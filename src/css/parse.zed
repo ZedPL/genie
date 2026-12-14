@@ -1,7 +1,7 @@
 //! CSS Stylesheet Parser (`@layer`, `@media`, `@supports`, `@container`, `@keyframes`, rules, decls)
 //! (`PortCaps = []`).
 
-import src.core.str_ops.{str_eq_ascii_ci, str_starts_with, str_to_ascii_lower, str_trim_ascii};
+import src.core.str_ops.{f64_to_str, str_eq_ascii_ci, str_starts_with, str_to_ascii_lower, str_trim_ascii};
 
 import src.css.selectors.{sel_parse_tokens};
 
@@ -121,7 +121,7 @@ css_tokens_to_text(toks: [CssToken]) -> Utf8String {
 /// Formats numeric token compactly (`12` when integer-valued or `-0` guarded).
 local fmt_css_num(v: f64, force_int: bool) -> Utf8String {
   iv = int(v) else #notFinite -> 0;
-  if force_int || f64(iv) == v { int_to_dec(iv) } else { Utf8String(v) }
+  if force_int || f64(iv) == v { int_to_dec(iv) } else { f64_to_str(v) }
 }
 
 /// Splits token stream on top-level `;` (respecting parentheses and braces).

@@ -1,0 +1,17 @@
+{
+  "name": "@genie/head-view",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Strictly isolated Shadow DOM TypeScript Head View proxy shim for the Genie Pure-Zed Browser + Wasm Engine",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "scripts": {
+    "build": "node /home/luke/node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "node --test dist/tests/*.test.js"
+  },
+  "exports": {
+    ".": "./dist/src/index.js",
+    "./wasi": "./dist/src/wasi_transport.js"
+  }
+}

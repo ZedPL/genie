@@ -24,6 +24,18 @@ import src.js.vm_step.{vm_step_one};
 
 local empty_frames_m() -> [JsFrame] = [];
 
+local concat_funcs(a: [JsFuncProto], b: [JsFuncProto]) -> [JsFuncProto] = loop i {
+  initial .out = a;
+  while i < b.len;
+  out' = out.push(b[i] else #outOfBounds -> dummy_func_proto());
+}.out;
+
+local concat_ics(a: [[IcSlot]], b: [[IcSlot]]) -> [[IcSlot]] = loop i {
+  initial .out = a;
+  while i < b.len;
+  out' = out.push(b[i] else #outOfBounds -> []);
+}.out;
+
 /// Drains active call frames and pending Promise microtask reactions up to [step_budget] steps.
 js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
   initial .vm = vm0;
@@ -151,7 +163,7 @@ local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModul
 js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
   fn_off = vm0.mod_code.funcs.len;
   (merged_atoms, shifted) = remap_module_into_atoms(vm0.heap.atoms, fn_off, raw_code);
-  code = shifted with { funcs = vm0.mod_code.funcs.concat(shifted.funcs) };
+  code = shifted with { funcs = concat_funcs(vm0.mod_code.funcs, shifted.funcs) };
   new_ics = loop fi {
     initial .out: [[IcSlot]] = [];
     while fi < shifted.funcs.len;
@@ -165,7 +177,7 @@ js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
   }.out;
   vm1 = vm0 with {
     mod_code = code,
-    ics = vm0.ics.concat(new_ics),
+    ics = concat_ics(vm0.ics, new_ics),
     frames = [],
     halted = false,
     threw = false,

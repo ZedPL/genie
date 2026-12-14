@@ -362,7 +362,13 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
         min_y' = if !has_any || cf.border_box.y < min_y { cf.border_box.y } else { min_y };
         max_r' = fmax(max_r, cf.border_box.x + cf.border_box.w);
         max_b' = fmax(max_b, cf.border_box.y + cf.border_box.h);
-        ls' = if cf.line_rects.len > 0 { ls.concat(cf.line_rects) } else { ls.push(cf.border_box) };
+        ls' = if cf.line_rects.len > 0 {
+          loop r_i {
+            initial .acc_r = ls;
+            while r_i < cf.line_rects.len;
+            acc_r' = acc_r.push(cf.line_rects[r_i] else #outOfBounds -> rect_zero());
+          }.acc_r
+        } else { ls.push(cf.border_box) };
         has_any' = true;
       };
     };

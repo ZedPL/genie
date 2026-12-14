@@ -14,6 +14,7 @@ import src.core.str_ops.{
 import src.js.atoms_val.{
   JsVal,
   js_atom_intern,
+  js_concat_vals,
   js_same_value_zero,
   js_strict_eq,
   js_to_i32,
@@ -292,7 +293,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
 local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -> (JsHeap, JsVal) {
   ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
   if op == "push" {
-    nd = ob.dense.concat(args);
+    nd = js_concat_vals(ob.dense, args);
     os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
     (h with { objs = os1 }, #jsInt(v: nd.len))
   } else if op == "pop" {
@@ -310,7 +311,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       (h with { objs = os1 }, first)
     }
   } else if op == "unshift" {
-    nd = args.concat(ob.dense);
+    nd = js_concat_vals(args, ob.dense);
     os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
     (h with { objs = os1 }, #jsInt(v: nd.len))
   } else if op == "slice" {
@@ -328,7 +329,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     };
     rem = ob.dense.slice(st, st + dc);
     ins = if args.len > 2 { args.slice(2, args.len) } else { empty_vals_m() };
-    nd = ob.dense.slice(0, st).concat(ins).concat(ob.dense.slice(st + dc, ob.dense.len));
+    nd = js_concat_vals(js_concat_vals(ob.dense.slice(0, st), ins), ob.dense.slice(st + dc, ob.dense.len));
     os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
     (h1, rid) = js_alloc_array(h with { objs = os1 }, rem);
     (h1, #jsObj(id: rid))
@@ -352,7 +353,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       acc' = match el {
         #jsObj(id: sid) -> {
           sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
-          if sob.kind is #okArray { acc.concat(sob.dense) } else { acc.push(el) }
+          if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
         },
         _ -> acc.push(el),
       };
@@ -391,7 +392,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       acc' = match el {
         #jsObj(id: sid) -> {
           sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
-          if sob.kind is #okArray { acc.concat(sob.dense) } else { acc.push(el) }
+          if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
         },
         _ -> acc.push(el),
       };

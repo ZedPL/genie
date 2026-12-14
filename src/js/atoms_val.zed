@@ -3,7 +3,14 @@
 //! Synthesizes QuickJS-NG's compact tagged values and interned atoms with safe algebraic ADTs (`JsVal`)
 //! compiling cleanly on both Cranelift native and Wasm32 (`RC == 1` Perceus friendly).
 
-import src.core.str_ops.{b_get, is_ascii_digit_b, parse_dec_int, str_trim_ascii};
+import src.core.str_ops.{
+  b_get,
+  f64_to_int_trunc,
+  f64_to_str,
+  is_ascii_digit_b,
+  parse_dec_int,
+  str_trim_ascii,
+};
 
 /// Tagged JavaScript runtime value (zero unsafe pointer tagging; native & wasm32 safe).
 type JsVal = #jsUndef
@@ -185,14 +192,14 @@ js_to_number(v: JsVal) -> f64 = match v {
 js_to_i32(v: JsVal) -> int = match v {
   #jsInt(v: n) -> n,
   #jsBool(v: b) -> if b { 1 } else { 0 },
-  #jsNum(v: x) -> int(x) else #notFinite -> 0,
-  #jsStr(v: s) -> int(str_to_f64_basic(s)) else #notFinite -> 0,
+  #jsNum(v: x) -> f64_to_int_trunc(x),
+  #jsStr(v: s) -> f64_to_int_trunc(str_to_f64_basic(s)),
   _ -> 0,
 };
 
 /// Converts [v] into a compact numeric [JsVal] (`#jsInt` when exact integer, else `#jsNum`).
 js_num_val(x: f64) -> JsVal = if x != x || x == 1.0 / 0.0 || x == -1.0 / 0.0 { #jsNum(v: x) } else {
-  iv = int(x) else #notFinite -> 0;
+  iv = f64_to_int_trunc(x);
   if f64(iv) == x && !(x == 0.0 && 1.0 / x < 0.0) { #jsInt(v: iv) } else { #jsNum(v: x) }
 };
 
@@ -205,8 +212,8 @@ js_to_str(v: JsVal) -> Utf8String = match v {
   #jsNum(v: x) -> if x != x { "NaN" } else if x == 1.0 / 0.0 { "Infinity" } else if x == -1.0 / 0.0 {
     "-Infinity"
   } else if x == 0.0 { "0" } else {
-    iv = int(x) else #notFinite -> 0;
-    if f64(iv) == x { int_to_dec(iv) } else { Utf8String(x) }
+    iv = f64_to_int_trunc(x);
+    if f64(iv) == x { int_to_dec(iv) } else { f64_to_str(x) }
   },
   #jsStr(v: s) -> s,
   #jsSym(id: _, sym_desc:) -> "Symbol(" ++ sym_desc ++ ")",
@@ -291,3 +298,10 @@ js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
     int_to_dec(ia + ib)
   }
 }
+
+/// Appends [b] onto [a] without `PrimOp::SeqConcat` (`++` / `.concat`) so Wasm lowers cleanly.
+js_concat_vals(a: [JsVal], b: [JsVal]) -> [JsVal] = loop i {
+  initial .out = a;
+  while i < b.len;
+  out' = out.push(b[i] else #outOfBounds -> #jsUndef);
+}.out;

@@ -26,6 +26,15 @@
 | `ZED-016` | Lexer / Numeric Prelude | Minor | `%` rejected (`mod` required); `min`/`max` restricted to `int` (`fmin`/`fmax` for `f64`); `int(f64)` returns `int \| #notFinite`; `shr(x, n)` requires `n: int[0..]` | Use `mod`, `fmin`/`fmax`, `else #notFinite -> 0`, and non-negative shift bounds |
 | `ZED-017` | Type-Checker / Diagnostics | Moderate | Returning `(State, #variantA)` vs `(State, #variantB)` triggers huge (>100 KB) structural record expansion & widening failures; loop tuples need explicit bounds like `int[0..=3]` | Wrap pairs in nominal structs (`struct WinJsRes { w: BrowserWindow, val: JsVal }`) and annotate loop tuples |
 | `ZED-018` | CLI Tooling (`zedc fmt`) | Minor | `zedc fmt a.zed b.zed` rejects multiple file arguments (`unexpected argument 'b.zed' found`) | Wrap `zedc fmt` / `--check` calls in a shell `for f` loop |
+| `ZED-019` | Wasm Backend (`PortOp::Sync`) | Critical | `--target wasm` rejects all `PortOp::Sync` (`readLine()`, `readFile()`, `clockNow()`) (`unsupported Wasm port`), and initializes `m.stdin` / `m.env` empty | Route WASI commands via `m.args` + `m.stdout <-`, use Native CLI for persistent NDJSON streaming |
+| `ZED-020` | Wasm Backend + `libzed` | Major | `Wasm cannot lower Prim(RangeContains)` on `x is int[48..=57]`, also breaking `libzed.codec.base` & `libzed.text.text.ascii_hex_val` on Wasm | Replace `is int[a..=b]` with `x >= a && x <= b` and implement local Wasm-safe hex/base64 codecs |
+| `ZED-021` | Wasm Backend (`PrimOp::SeqConcat`) | Major | `a.concat(b)` / `a ++ b` on arrays emits `PrimOp::SeqConcat` (`lower_reduce.rs:415`) while `wasm/prim.rs:56` matches only `ArrayConcat` | Add `concat_ints`, `js_concat_vals`, and typed `.push` loops avoiding array `SeqConcat` |
+| `ZED-022` | Wasm Backend + ZIR (`CastToInt`) | Major | `int(x)` on a variant-destructured `f64` leaves `edge_facts` as `ZirType::Unknown`, triggering `Wasm cannot lower Prim(CastToInt)` | Wrap inside a typed helper `f64_to_int_trunc(x: f64) -> int = int(x) else #notFinite -> 0` |
+| `ZED-023` | CLI / Cranelift (`--strip`) | Major | `--strip` enforces `MAX_STANDALONE_AOT_BYTES = 999_999` (`agent_elf.rs:296`), rejecting full-scale binaries (`13.4 MB` ELF) | Build large native binaries without `--strip` (16.9 MB), run system `strip` afterward if needed |
+| `ZED-024` | Elaboration (Loops + Ports) | Critical | `m.stdout <- expr` nested inside `match` / `if` inside a `loop { ... }` body is silently dropped at runtime on both `zedc run` and `zedc build` | Bind `out_line = match ...` inside the loop and emit a single top-level `m.stdout <- out_line;` |
+| `ZED-025` | Wasm Runtime + `libzed.core.hash` | Critical | `wasm/runtime.wat:151` `$shift` checks signed `i64` overflow via `(a << b) >>s b == a`, trapping `unreachable` on `shl(0xffffffff, 32)` (breaks `libzed.core.hash`) | Replace `fnv1a_64_bytes` / `SplitMix64` with signed-safe 60-bit FNV-1a and 32-bit Xorshift+Weyl |
+| `ZED-026` | Wasm Runtime (`CastToStr`) | Major | `wasm/collections.wat:134` `$cast_to_str` handles only `Str`/`Bool`/`Unit`/`Int`, trapping `unreachable` inside `$integer` on `Utf8String(x: f64)` | Format `f64` cleanly via pure integer-arithmetic `f64_to_str(x: f64)` |
+| `ZED-027` | Type-Checker (`E_NOT_CALLABLE`) | Minor | Conditionally pushing narrow variants (`xs = if c { a.push(#v) } else { a }`) without `: [Union]` breaks subsequent `.push` resolution | Annotate `xs: [PatchOp] = ...` or call typed `push_op(ops: [PatchOp], op: PatchOp)` |
 
 *(Additional entries will be appended continuously throughout Milestones M1–M7 as concrete compiler/PE/Wasm/stdlib friction is hit.)*
 
@@ -303,3 +312,135 @@
 - **Observed:** Passing multiple files to `zedc fmt file1.zed file2.zed` or `zedc fmt --check src/webapi/*.zed` aborts immediately with `error: unexpected argument 'file2.zed' found`.
 - **Workaround:** Wrap formatting/check commands in a shell loop (`for f in ...; do .tools/zedc fmt --check "$f"; done`).
 - **Recommendation for `zedc`:** Accept variadic `<FILES>...` arguments in `zedc fmt` (and `--check`).
+
+---
+
+### `ZED-019`: Wasm Backend Rejects All `PortOp::Sync` Operations & Leaves `m.stdin` Empty
+- **Area:** Wasm Backend (`crates/zed-codegen/src/wasm.rs`, `wasm/module.rs`)
+- **Severity:** Critical (blocks persistent WASI `stdin` streaming REPLs and `fs`/`clock` on Wasm)
+- **Minimal Reproducer:**
+  ```zed
+  main(m: MainArgs) -> int {
+    raw = readLine() else _ -> ();
+    m.stdout <- match raw { () -> "eof\n", s -> s ++ "\n" };
+    0
+  }
+  ```
+- **Exact Diagnostic:**
+  `Error: unsupported Wasm port 19 (Sync) at n81994` (`zed-codegen/src/wasm.rs:104-109` admits only `PortOp::Emit` on `stdout`, `stderr`, `stdio`). Additionally, `wasm/module.rs:226-230` populates `m.args` via WASI `$argv`, while `m.stdin` and `m.env` always receive empty zero-length sequences.
+- **Workaround Used:** Accept batched JSON-RPC commands via `m.args[1..]` in `src/wasm/entry.zed` (wrapped by `WasiBatchTransport` in `head-view/src/wasi_transport.ts`), and reserve persistent `readLine()` NDJSON piping for `src/cli/main.zed`.
+- **Recommendation for `zedc`:** Lower `OP_STDIN_READ_LINE`, `OP_STDIN_READ_BYTES`, and `OP_CLOCK_NOW` in `zed-codegen/src/wasm/` to WASI `fd_read` / `clock_time_get`.
+
+---
+
+### `ZED-020`: Wasm Backend Lacks `PrimOp::RangeContains` (Breaking `is int[a..=b]` and `libzed` Codecs)
+- **Area:** Wasm Backend (`crates/zed-codegen/src/wasm/prim.rs`) + `libzed`
+- **Severity:** Major
+- **Minimal Reproducer:**
+  ```zed
+  is_digit(b: int) -> bool = b is int[48..=57];
+  main() -> int = if is_digit(53) { 1 } else { 0 };
+  ```
+- **Exact Diagnostic:**
+  `Error: Wasm cannot lower Prim(RangeContains) at n594`
+- **Impact:** Directly breaks any Zed source using `x is int[lo..=hi]`, AND breaks `libzed.codec.base` (`base64_decode_u8`, `hex_encode_u8` via `text_enc.zed:18,91`) and `libzed.text.text.ascii_hex_val` on `--target wasm`.
+- **Workaround Used:** Replaced all `x is int[...]` range tests with explicit comparisons (`x >= 48 && x <= 57`) and wrote self-contained range-free `ascii_hex_val`, `hex_encode_u8`, `base64_encode_u8`, and `base64_decode_u8` in `src/core/str_ops.zed`, `src/webapi/crypto.zed`, and `src/webapi/encoding.zed`.
+- **Recommendation for `zedc`:** Lower `PrimOp::RangeContains` cleanly in `wasm/prim.rs` via compact interval comparisons (`i64.ge_s` / `i64.le_s`).
+
+---
+
+### `ZED-021`: Array `.concat()` / `++` Emits `PrimOp::SeqConcat` Which Wasm Backend Rejects
+- **Area:** Wasm Backend (`crates/zed-codegen/src/wasm/prim.rs:56`) vs `zed-check` (`lower_reduce.rs:415`)
+- **Severity:** Major
+- **Minimal Reproducer:**
+  ```zed
+  main() -> int = [1, 2].concat([3, 4]).len;
+  ```
+- **Exact Diagnostic:**
+  `Error: Wasm cannot lower Prim(SeqConcat) at n1276`
+- **Workaround Used:** Added `concat_ints` (`src/core/str_ops.zed`), `js_concat_vals` (`src/js/atoms_val.zed`), and typed `.push(...)` loops eliminating every array `SeqConcat` across `dom`, `layout`, `js`, and `webapi`.
+- **Recommendation for `zedc`:** Handle `PrimOp::SeqConcat` alongside `PrimOp::ArrayConcat | PrimOp::BytesConcat` in `wasm/prim.rs:56`.
+
+---
+
+### `ZED-022`: Wasm `CastToInt` Rejects Pattern-Destructured `f64` With `ZirType::Unknown` Edge Facts
+- **Area:** ZIR Fact Propagation + Wasm Backend (`crates/zed-codegen/src/wasm/prim.rs:135-142`)
+- **Severity:** Major
+- **Minimal Reproducer:**
+  ```zed
+  type Tok = #tkNum(v: f64) \| #tkNone;
+  f(t: Tok) -> int = match t { #tkNum(v:) -> int(v) else #notFinite -> 0, #tkNone -> 0 };
+  main() -> int = f(#tkNum(v: 42.0));
+  ```
+- **Exact Diagnostic:**
+  `Error: Wasm cannot lower Prim(CastToInt) at n6`
+- **Workaround Used:** Extract `f64_to_int_trunc(x: f64) -> int = int(x) else #notFinite -> 0;` in `src/core/str_ops.zed` so `edge_facts` stamps parameter `x` as `ZirType::F64`.
+- **Recommendation for `zedc`:** Stamp `AtomPayload` / `TupleGet` output edge types accurately in ZIR, or have `wasm/prim.rs` inspect runtime tags/cast when `self.ty(a[0]) == ZirType::Unknown`.
+
+---
+
+### `ZED-023`: `zedc build --strip` Enforces Hard `999,999`-Byte Budget Cap on Large Native Binaries
+- **Area:** Native Cranelift Driver (`crates/zed-driver/src/agent_elf.rs:296`, `obj_emit.rs:200`)
+- **Severity:** Major
+- **Exact Diagnostic:**
+  `Error: codegen error: cranelift backend error: ELF size 13444856 bytes reaches or exceeds budget 999999 bytes`
+- **Workaround Used:** Build full Genie CLI (`src/cli/main.zed`, 117 units) without `--strip` (`build/genie`, 16.9 MB), and strip symbols separately with host `strip` if desired.
+- **Recommendation for `zedc`:** Decouple DWARF/symbol stripping (`--strip`) from the `< 1 MB` canary budget flag (`--max-size-bytes=1000000`).
+
+---
+
+### `ZED-024`: Port Writes (`m.stdout <-`) Nested Inside `match` / `if` Within `loop` Are Silently Dropped
+- **Area:** ZIR Port Elaboration & Lowering
+- **Severity:** Critical (silent runtime data loss across `zedc run` and `zedc build`)
+- **Minimal Reproducer:**
+  ```zed
+  main(m: MainArgs) -> int {
+    res = loop step {
+      initial .acc = 0; initial .done = false;
+      while !done && step < 10;
+      raw = readLine();
+      m.stdout <- "ITER\n";
+      match raw {
+        () -> { done' = true; },
+        line -> { m.stdout <- "GOT:" ++ line ++ "\n"; acc' = acc + 1; },
+      };
+    };
+    m.stdout <- "AFTER:" ++ int_to_dec(res.acc) ++ "\n";
+    0
+  }
+  ```
+  On stdin `"hello\nworld\n"`, prints `ITER` x3 and `AFTER:2`, while completely dropping `"GOT:hello\n"` and `"GOT:world\n"` in both interpreter/JIT and AOT ELF!
+- **Workaround Used:** Compute `out_line: Utf8String` inside `match` / `if` branches and place a single unconditional `m.stdout <- out_line;` directly at the top level of the `loop` body (`src/cli/main.zed`, `src/wasm/entry.zed`).
+- **Recommendation for `zedc`:** Properly thread linear stdout/stderr port state tokens across nested `match` and `if` branches inside `loop` regions (or emit an explicit diagnostic rather than dropping effects).
+
+---
+
+### `ZED-025`: Wasm Runtime `$shift` Traps `unreachable` on Bit-63 Unsigned Shifts (Breaking `libzed.core.hash`)
+- **Area:** Wasm Runtime (`crates/zed-codegen/src/wasm/runtime.wat:143-152`) + `libzed`
+- **Severity:** Critical
+- **Observed:** `shl(4294967295, 32)` sets bit 63; `$shift` executes `(a << b) >>s b != a -> unreachable`, trapping at runtime whenever `libzed.core.hash.{fnv1a_64_bytes, prng_new, prng_next}` or `blake3.u64_mask` runs in Wasm (`wasmtime: wasm trap: unreachable instruction executed`).
+- **Workaround Used:** Replaced `fnv1a_64_bytes` and `SplitMix64` in `src/css/{selectors_ir,restyle}.zed` and `src/webapi/crypto.zed` with signed-safe 60-bit FNV-1a (`safe_fnv60_bytes`, max `< 2^60`) and 32-bit Marsaglia Xorshift+Weyl PRNG.
+- **Recommendation for `zedc` / `libzed`:** Either provide unsigned bitshifts/wrapping `u64` shifts for `bitAnd`/`bitOr`/`shl` masks or update `libzed.core.hash` constants to signed-safe masks on `wasm32`.
+
+---
+
+### `ZED-026`: Wasm Runtime `$cast_to_str` Traps `unreachable` on `Utf8String(x: f64)`
+- **Area:** Wasm Runtime (`crates/zed-codegen/src/wasm/collections.wat:134-158`)
+- **Severity:** Major
+- **Minimal Reproducer:**
+  ```zed
+  main(m: MainArgs) -> int { m.stdout <- Utf8String(12.5) ++ "\n"; 0 }
+  ```
+- **Observed:** Traps inside `$integer` -> `unreachable` because `$cast_to_str` dispatches only `Str` (`tag=5`), `Bool` (`tag=2`), `Unit` (`tag=4`), and falls through to `$integer` for `f64` (`tag=10`).
+- **Workaround Used:** Replaced every `Utf8String(f64_expr)` call across 9 source modules with pure integer-arithmetic `f64_to_str(x: f64)` in `src/core/str_ops.zed`.
+- **Recommendation for `zedc`:** Add `tag == 10` (`f64`) and `tag == 11` (`f32`) Ryu/fixed formatting arms to `$cast_to_str` in `collections.wat`.
+
+---
+
+### `ZED-027`: Conditional Variant-Narrow `.push()` Breaks Downstream `.push()` Type Resolution
+- **Area:** Type-Checker (`E_NOT_CALLABLE`)
+- **Severity:** Minor
+- **Observed:** Writing `ob = if cond { oa.push(#poSetStyleText(...)) } else { oa }; oc = ob.push(...)` fails with `error[E_NOT_CALLABLE]: cannot call non-function push` unless explicitly typed as `ob: [PatchOp] = ...`.
+- **Workaround Used:** Extracted `local push_op(ops: [PatchOp], op: PatchOp) -> [PatchOp] = ops.push(op);` in `src/protocol/patch.zed`.
+- **Recommendation for `zedc`:** Unify/widen `[#variantA | PatchOp]` array branch joins cleanly back to `[PatchOp]` when merging conditional `.push` expressions.
+

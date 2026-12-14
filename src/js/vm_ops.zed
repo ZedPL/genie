@@ -8,6 +8,7 @@ import src.js.atoms_val.{
   js_atom_intern,
   js_atom_name,
   js_bigint_add_dec,
+  js_concat_vals,
   js_loose_eq,
   js_num_val,
   js_strict_eq,
@@ -446,7 +447,7 @@ vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
         _ -> empty_vals_v(),
       };
       tob1 = h1.objs[tid] else #outOfBounds -> dummy_js_obj();
-      os1: [JsObj] = h1.objs.set(tid, tob1 with { dense = tob1.dense.concat(src_elems) })
+      os1: [JsObj] = h1.objs.set(tid, tob1 with { dense = js_concat_vals(tob1.dense, src_elems) })
         else #outOfBounds -> empty_objs_v();
       h1 with { objs = os1 }
     } else {

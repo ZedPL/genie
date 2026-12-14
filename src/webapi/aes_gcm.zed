@@ -1,8 +1,6 @@
 //! Pure-Zed FIPS-197 AES-128/AES-256 & NIST SP 800-38D AES-GCM AEAD (`PortCaps = []`).
 
-import libzed.text.text.{ascii_hex_val};
-
-import src.core.str_ops.{b_get};
+import src.core.str_ops.{ascii_hex_val, b_get, concat_ints};
 
 local aes_sbox() -> [int] {
   hx = "637c777bf26b6fc53001672bfed7ab76ca82c97dfa5947f0add4a2af9ca472c0"
@@ -184,7 +182,7 @@ local gcm_ghash(h: [int], aad: [int], ctext: [int]) -> [int] {
     while bitAnd(b.len, 15) != 0;
     b' = b.push(0);
   }.b;
-  buf2 = buf.concat(ctext);
+  buf2 = concat_ints(buf, ctext);
   buf3 = loop {
     initial .b = buf2;
     while bitAnd(b.len, 15) != 0;
@@ -253,7 +251,7 @@ aes_gcm_encrypt(key: [int], iv: [int], aad: [int], plaintext: [int]) -> [int] | 
     ctext = gcm_gctr(inc32_ctr(j0), plaintext, ks, nr, sb);
     s = gcm_ghash(h, aad, ctext);
     tag = gcm_gctr(j0, s, ks, nr, sb);
-    ctext.concat(tag)
+    concat_ints(ctext, tag)
   }
 }
 

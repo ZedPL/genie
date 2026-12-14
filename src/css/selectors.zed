@@ -1,6 +1,6 @@
 //! Stylo Selectors Level 4 Parser & Ancestor-Hash Extractor (`PortCaps = []`).
 
-import src.core.str_ops.{str_eq_ascii_ci, str_to_ascii_lower};
+import src.core.str_ops.{f64_to_int_trunc, str_eq_ascii_ci, str_to_ascii_lower};
 
 import src.css.selectors_ir.{
   AttrOp,
@@ -249,8 +249,8 @@ local parse_nth_from_toks(toks: [CssToken]) -> (int, int) {
     while i < toks.len;
     piece = match toks[i] else #outOfBounds -> #eof {
       #ident(val:) -> val,
-      #number(val:, is_int: _) -> int_to_dec(int(val) else #notFinite -> 0),
-      #dimension(val:, unit:) -> int_to_dec(int(val) else #notFinite -> 0) ++ unit,
+      #number(val:, is_int: _) -> int_to_dec(f64_to_int_trunc(val)),
+      #dimension(val:, unit:) -> int_to_dec(f64_to_int_trunc(val)) ++ unit,
       #delim(ch:) -> ch,
       #ws -> " ",
       _ -> "",

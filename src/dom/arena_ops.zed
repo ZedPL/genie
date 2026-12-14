@@ -2,7 +2,7 @@
 //! `DocumentFragment` expansion, `connected` propagation, `textContent`, HTML/XML serialization)
 //! (`PortCaps = []`).
 
-import src.core.str_ops.{join_strs, str_eq_ascii_ci};
+import src.core.str_ops.{concat_ints, join_strs, str_eq_ascii_ci};
 
 import src.dom.arena.{
   DomArena,
@@ -39,7 +39,7 @@ local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = i
     n = dom_get_node(cur, nid) else #outOfBounds -> dom_dummy_node();
     cur' = dom_put_node(cur, nid, n with { connected = conn });
     kids = dom_children(cur', nid);
-    stack' = rest_s.concat(kids);
+    stack' = concat_ints(rest_s, kids);
     guard' = guard + 1;
   }.cur
 };

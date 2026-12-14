@@ -1,7 +1,7 @@
 //! Pluggable Text Metrics Interface (`Mode A` deterministic tables + `Mode B` Head-View host cache)
 //! (`PortCaps = []`).
 
-import src.core.str_ops.{b_get, b_str, is_ascii_ws};
+import src.core.str_ops.{b_get, b_str, f64_to_str, is_ascii_ws};
 
 import src.css.values.{ComputedStyle};
 
@@ -35,7 +35,7 @@ text_metrics_with_host_cache(
 /// Constructs lookup key for host text cache.
 text_measure_cache_key(st: ComputedStyle, txt: Utf8String) -> Utf8String = st.font_family
   ++ "|"
-  ++ Utf8String(st.font_size)
+  ++ f64_to_str(st.font_size)
   ++ "|"
   ++ int_to_dec(st.font_weight)
   ++ "|"

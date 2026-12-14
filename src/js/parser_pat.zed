@@ -1,5 +1,7 @@
 //! JS Parser state, Pratt operator precedence tables, and Destructuring Pattern converter (`PortCaps = []`).
 
+import src.core.str_ops.{f64_to_int_trunc, f64_to_str};
+
 import src.js.ast.{JsAstArena, JsExpr, JsPat, JsPropDef, ast_add_expr, ast_add_pending_body, ast_get_expr};
 
 import src.js.lexer.{JsTok};
@@ -49,8 +51,8 @@ p_eat_prop_name(p: JsParser) -> (JsParser, Utf8String, bool) = match p_peek(p) {
   #tkKw(v:) -> (p_bump(p), v, true),
   #tkStr(v:) -> (p_bump(p), v, true),
   #tkNum(v:, is_int:) -> {
-    iv = int(v) else #notFinite -> 0;
-    s = if is_int || f64(iv) == v { int_to_dec(iv) } else { Utf8String(v) };
+    iv = f64_to_int_trunc(v);
+    s = if is_int || f64(iv) == v { int_to_dec(iv) } else { f64_to_str(v) };
     (p_bump(p), s, true)
   },
   _ -> (p, "", false),

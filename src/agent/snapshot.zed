@@ -1,7 +1,7 @@
 //! Pure-Zed Compact Accessibility Snapshot Serializer (`-i`, `-c`, `-u`, `-d`, `-s`, `--delta`, `--json`)
 //! (`PortCaps = []`).
 
-import src.core.str_ops.{b_get, b_str, join_strs, parse_dec_int};
+import src.core.str_ops.{b_get, b_str, f64_to_str, join_strs, parse_dec_int};
 
 import src.css.bloom.{bloom_new};
 
@@ -212,13 +212,13 @@ local build_snapshot_json(
       ++ "\",\"nth\":"
       ++ int_to_dec(ax.nth_index)
       ++ ",\"rect\":{\"x\":"
-      ++ Utf8String(ax.box_rect.x)
+      ++ f64_to_str(ax.box_rect.x)
       ++ ",\"y\":"
-      ++ Utf8String(ax.box_rect.y)
+      ++ f64_to_str(ax.box_rect.y)
       ++ ",\"width\":"
-      ++ Utf8String(ax.box_rect.w)
+      ++ f64_to_str(ax.box_rect.w)
       ++ ",\"height\":"
-      ++ Utf8String(ax.box_rect.h)
+      ++ f64_to_str(ax.box_rect.h)
       ++ "}}";
     out' = out.push(entry);
   }.out;

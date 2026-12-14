@@ -234,7 +234,12 @@ local parse_import_stmt(p0: JsParser) -> (JsParser, int[0..]) {
               ndone' = !cont;
             };
           };
-          (st_n.q, specs.concat(st_n.ns), true)
+          merged_specs = loop i {
+            initial .out = specs;
+            while i < st_n.ns.len;
+            out' = out.push(st_n.ns[i] else #outOfBounds -> #impNamed(imported: "", local_name: ""));
+          }.out;
+          (st_n.q, merged_specs, true)
         } else if p_is_pun(p, "*") {
           pa = p_eat_kw(p_bump(p), "as")[0];
           (pb, ns_name, _) = p_eat_prop_name(pa);

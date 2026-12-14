@@ -2,7 +2,7 @@
 
 import src.core.str_ops.{parse_dec_int};
 
-import src.js.atoms_val.{JsVal, js_atom_intern, js_to_bool, js_to_str};
+import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals, js_to_bool, js_to_str};
 
 import src.js.builtins.{js_call_pure_builtin};
 
@@ -260,7 +260,7 @@ vm_call_value(
         (_, tag_v) = js_get_prop_str(vm.heap, oid, "__native_tag");
         vm_call_native_tag(vm, js_to_str(tag_v), this_v, args, ret_dst)
       } else {
-        eff_args = bound_args.concat(args);
+        eff_args = js_concat_vals(bound_args, args);
         if is_ctor {
           (_, pv) = js_get_prop_str(vm.heap, oid, "prototype");
           (_, sup_v) = js_get_prop_str(vm.heap, oid, "__super_ctor");
@@ -343,7 +343,7 @@ local vm_call_native_tag(
         fob = vm.heap.objs[foid] else #outOfBounds -> dummy_js_obj();
         match fob.kind {
           #okFunction(fn_id:, env_id:, bound_this: _, bound_args:) -> {
-            ba = if args.len > 1 { bound_args.concat(args.slice(1, args.len)) } else { bound_args };
+            ba = if args.len > 1 { js_concat_vals(bound_args, args.slice(1, args.len)) } else { bound_args };
             (h1, bid) = js_alloc_obj(
               vm.heap,
               #okFunction(fn_id:, env_id:, bound_this: arg_c2(args, 0), bound_args: ba),

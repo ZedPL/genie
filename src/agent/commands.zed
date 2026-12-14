@@ -3,6 +3,7 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{
+  f64_to_str,
   join_strs,
   parse_dec_int,
   str_eq_ascii_ci,
@@ -351,7 +352,7 @@ agent_cmd_scroll(s: AgentSession, dx: f64, dy: f64) -> AgentCmdResult {
     0.0,
     true,
   )[0];
-  ok_res(s with { win = win_tick(w1, 0.0) }, Utf8String(sc1.scroll_x) ++ "," ++ Utf8String(sc1.scroll_y))
+  ok_res(s with { win = win_tick(w1, 0.0) }, f64_to_str(sc1.scroll_x) ++ "," ++ f64_to_str(sc1.scroll_y))
 }
 
 /// Waits either `[ms]` milliseconds or until CSS selector [arg] appears visibly in `AxTree`.

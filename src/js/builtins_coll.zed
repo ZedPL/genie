@@ -1,9 +1,9 @@
 //! Genie JS Built-In Collection Methods (`Map`, `Set`, `WeakMap`, `WeakSet`, `WeakSet.has`)
 //! (`PortCaps = []`).
 
-import src.core.str_ops.{get_int};
+import src.core.str_ops.{concat_ints, get_int};
 
-import src.js.atoms_val.{JsVal, js_same_value_zero, js_to_i32, js_to_str};
+import src.js.atoms_val.{JsVal, js_concat_vals, js_same_value_zero, js_to_i32, js_to_str};
 
 import src.js.heap.{JsHeap, JsObj, dummy_js_obj, js_alloc_array};
 
@@ -41,8 +41,8 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" {
           if idx < 0 { (h, #jsBool(v: false)) } else {
-            nk = keys.slice(0, idx).concat(keys.slice(idx + 1, keys.len));
-            nv = vals.slice(0, idx).concat(vals.slice(idx + 1, vals.len));
+            nk = js_concat_vals(keys.slice(0, idx), keys.slice(idx + 1, keys.len));
+            nv = js_concat_vals(vals.slice(0, idx), vals.slice(idx + 1, vals.len));
             os1: [JsObj] = h.objs.set(oid, ob with { kind = #okMap(keys: nk, vals: nv) })
               else #outOfBounds -> empty_objs_c();
             (h with { objs = os1 }, #jsBool(v: true))
@@ -78,7 +78,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
           }
         } else if op == "delete" {
           if idx < 0 { (h, #jsBool(v: false)) } else {
-            ni = items.slice(0, idx).concat(items.slice(idx + 1, items.len));
+            ni = js_concat_vals(items.slice(0, idx), items.slice(idx + 1, items.len));
             os1: [JsObj] = h.objs.set(oid, ob with { kind = #okSet(items: ni) })
               else #outOfBounds -> empty_objs_c();
             (h with { objs = os1 }, #jsBool(v: true))
@@ -120,7 +120,15 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             else #outOfBounds -> empty_objs_c();
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" && idx >= 0 {
-          ne = entries.slice(0, idx).concat(entries.slice(idx + 1, entries.len));
+          ne = loop i {
+            initial .out = entries.slice(0, idx);
+            while i < entries.len;
+            if i != idx {
+              if i > idx {
+                out' = out.push(entries[i] else #outOfBounds -> (-1, #jsUndef));
+              };
+            };
+          }.out;
           os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakMap(entries: ne) })
             else #outOfBounds -> empty_objs_c();
           (h with { objs = os1 }, #jsBool(v: true))
@@ -145,7 +153,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             else #outOfBounds -> empty_objs_c();
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" && idx >= 0 {
-          ni = ids.slice(0, idx).concat(ids.slice(idx + 1, ids.len));
+          ni = concat_ints(ids.slice(0, idx), ids.slice(idx + 1, ids.len));
           os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakSet(ids: ni) })
             else #outOfBounds -> empty_objs_c();
           (h with { objs = os1 }, #jsBool(v: true))

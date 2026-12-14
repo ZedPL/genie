@@ -2,7 +2,7 @@
 
 import src.core.str_ops.{get_int};
 
-import src.js.atoms_val.{JsVal, js_atom_intern};
+import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals};
 
 import src.js.bytecode.{JsFuncProto, dummy_func_proto};
 
@@ -398,7 +398,7 @@ vm_collect_gc(vm: JsVm, extra: [JsVal]) -> (JsVm, int) {
         is_ctor: _,
         ctor_this:,
         gen_oid: _,
-      ) -> rs.concat(regs).push(ctor_this),
+      ) -> js_concat_vals(rs, regs).push(ctor_this),
       #fkArrHof(
         op: _,
         src_arr_oid: _,
@@ -410,7 +410,7 @@ vm_collect_gc(vm: JsVm, extra: [JsVal]) -> (JsVm, int) {
         this_arg:,
         ret_dst: _,
         pending_phase: _,
-      ) -> rs.concat(items).concat(acc).push(val_acc).push(cb).push(this_arg),
+      ) -> js_concat_vals(js_concat_vals(rs, items), acc).push(val_acc).push(cb).push(this_arg),
     };
   }.rs;
   env_roots = loop i {

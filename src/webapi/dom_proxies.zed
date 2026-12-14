@@ -114,7 +114,15 @@ local elem_methods() -> [(Utf8String, Utf8String)] = [
   ("blur", "web.dom.blur"),
 ];
 
-local shadow_methods() -> [(Utf8String, Utf8String)] = doc_methods().concat(elem_methods());
+local shadow_methods() -> [(Utf8String, Utf8String)] {
+  d = doc_methods();
+  e = elem_methods();
+  loop i {
+    initial .out = d;
+    while i < e.len;
+    out' = out.push(e[i] else #outOfBounds -> ("", ""));
+  }.out
+}
 
 /// Returns cached JS `Proxy` wrapper for DOM node [nid] (preserving `===` object identity).
 wrap_dom_node(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) = if nid < 0 { (w, #jsNull) } else {

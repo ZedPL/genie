@@ -1,9 +1,7 @@
 //! Pure-Zed FIPS 180-4 SHA-512 & RFC 2104 HMAC-SHA-512 using signed-safe `(hi32, lo32)` words
 //! (`PortCaps = []`).
 
-import libzed.text.text.{ascii_hex_val};
-
-import src.core.str_ops.{b_get};
+import src.core.str_ops.{ascii_hex_val, b_get, concat_ints};
 
 /// Unsigned 64-bit integer split into non-negative 32-bit halves `(hi, lo)` in `[0..=4294967295]`.
 struct W64 { hi: int, lo: int }
@@ -228,6 +226,6 @@ hmac_sha512(key: [int], msg: [int]) -> [int] {
     ipad' = ipad.push(bitXor(kb, 54));
     opad' = opad.push(bitXor(kb, 92));
   };
-  inner = sha512_bytes(pads.ipad.concat(msg));
-  sha512_bytes(pads.opad.concat(inner))
+  inner = sha512_bytes(concat_ints(pads.ipad, msg));
+  sha512_bytes(concat_ints(pads.opad, inner))
 }

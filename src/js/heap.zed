@@ -3,7 +3,7 @@
 //! Synthesizes V8/QuickJS-NG Shapes + Hermes/Zipp Monomorphic Inline Caches + Perceus `RC=1` array slot
 //! mutation. Cycle collection lives in `src.js.gc`.
 
-import src.core.str_ops.{get_int, parse_dec_int, set_int};
+import src.core.str_ops.{f64_to_int_trunc, get_int, parse_dec_int, set_int};
 
 import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atom_name, js_atoms_new};
 
@@ -341,7 +341,7 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
     objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = d2 }) else #outOfBounds -> empty_objs();
     h with { objs = objs1 }
   } else if ob.kind is #okArray && pname == "length" {
-    new_len = max(0, match val { #jsInt(v: n) -> n, #jsNum(v: x) -> int(x) else #notFinite -> 0, _ -> 0 });
+    new_len = max(0, match val { #jsInt(v: n) -> n, #jsNum(v: x) -> f64_to_int_trunc(x), _ -> 0 });
     next_d = if new_len < ob.dense.len { ob.dense.slice(0, new_len) } else {
       loop {
         initial .d = ob.dense;

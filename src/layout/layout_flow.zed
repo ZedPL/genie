@@ -3,7 +3,7 @@
 
 import libzed.sys.parallel.{ChunkSpan, partition_chunks};
 
-import src.core.str_ops.{get_int};
+import src.core.str_ops.{concat_ints, get_int};
 
 import src.css.calc_media.{css_len_to_px};
 
@@ -80,7 +80,7 @@ shift_box_subtree(
       f0 = frags[bid] else #outOfBounds -> dummy_fragment();
       frags' = put_frag(frags, bid, frag_translate(f0, dx, dy));
       bx = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
-      stack' = rest_s.concat(bx.children);
+      stack' = concat_ints(rest_s, bx.children);
     } else {
       stack' = rest_s;
     };
@@ -205,7 +205,7 @@ local layout_ifc_container(
       cur' = layout_box_rec(a, tree, bid, avail_w, 0.0, -1.0, -1.0, tm, env, cur, workers, depth + 1);
       stack' = rest_s;
     } else if cb.kind is #inlineBox {
-      stack' = rest_s.concat(cb.children);
+      stack' = concat_ints(rest_s, cb.children);
     } else {
       stack' = rest_s;
     };

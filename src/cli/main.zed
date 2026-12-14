@@ -1,0 +1,85 @@
+//! Genie Native Browser CLI: Interactive NDJSON JSON-RPC Bridge & One-Shot Agent Runner
+//! (`PortCaps = [stdio, fs, clock, port(MainArgs)]`).
+
+import src.agent.commands.{agent_exec};
+
+import src.webapi.window_lifecycle.{win_load_html};
+
+import src.protocol.bridge.{bridge_handle_json, engine_session_new};
+
+main(m: MainArgs) -> int {
+  (_, now_ns) = clockNow() else _ -> (0, 0);
+  now_ms = f64(now_ns / 1000000);
+  s0 = engine_session_new("https://app.genie.test/", now_ms, 42);
+  a1 = m.args[1] else #outOfBounds -> "";
+  if a1 == "--eval-json" {
+    _ = loop {
+      initial i = 2;
+      initial .s = s0;
+      while i < m.args.len;
+      req = m.args[i] else #outOfBounds -> "";
+      (s', resp) = bridge_handle_json(s, req);
+      m.stdout <- resp ++ "\n";
+      i' = i + 1;
+    };
+    0
+  } else if a1 == "--snapshot-file" {
+    path = m.args[2] else #outOfBounds -> "";
+    html = readFile(path) else _ -> "";
+    if html == "" {
+      m.stderr <- "error: unable to read HTML file\n";
+      2
+    } else {
+      (_, load_resp) = bridge_handle_json(s0, "{\"op\":\"loadHtml\",\"html\":\"\"}");
+      _ = load_resp;
+      w1 = s0.agent.win;
+      w2 = win_load_html(w1, html, true);
+      ag1 = s0.agent with { win = w2 };
+      fin = loop {
+        initial i = 3;
+        initial .ag = ag1;
+        initial .out = "";
+        while i < m.args.len;
+        cmd = m.args[i] else #outOfBounds -> "";
+        r = agent_exec(ag, cmd);
+        ag' = r.session;
+        out' = r.output;
+        i' = i + 1;
+      };
+      res_str = if m.args.len <= 3 { agent_exec(ag1, "snapshot -i").output } else { fin.out };
+      m.stdout <- res_str ++ "\n";
+      0
+    }
+  } else if m.args.len >= 2 && a1 != "--ndjson" {
+    fin = loop {
+      initial i = 1;
+      initial .s = s0;
+      while i < m.args.len;
+      req = m.args[i] else #outOfBounds -> "";
+      (s', resp) = bridge_handle_json(s, req);
+      m.stdout <- resp ++ "\n";
+      i' = i + 1;
+    };
+    _ = fin;
+    0
+  } else {
+    _ = loop step {
+      initial .s = s0;
+      initial .done = false;
+      while !done && step < 100000;
+      raw = readLine() else _ -> ();
+      out_line = match raw {
+        () -> {
+          done' = true;
+          ""
+        },
+        line -> if line != "" {
+          (s', resp) = bridge_handle_json(s, line);
+          resp ++ "\n"
+        } else { "" },
+      };
+      m.stdout <- out_line;
+    };
+    0
+  }
+}

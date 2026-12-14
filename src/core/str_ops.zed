@@ -3,7 +3,7 @@
 //! Avoids UTF-8 codepoint re-walking by slicing directly over `Utf8String.bytes` and keeps all array updates
 //! uniquely owned (`bounds check` before `.set(...) else #outOfBounds -> []`) for `$O(1)` Perceus reuse.
 
-import libzed.text.text.{ascii_hex_val, join_str};
+import libzed.text.text.{join_str};
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
 get_int(xs: [int], idx: int, fallback: int) -> int = xs[idx] else #outOfBounds -> fallback;
@@ -67,25 +67,30 @@ b_str(bs: Bytes, lo: int, hi: int) -> Utf8String {
 str_slice_bytes(s: Utf8String, lo: int, hi: int) -> Utf8String = b_str(s.bytes(), lo, hi);
 
 /// Returns `true` when [b] is HTML/WHATWG ASCII whitespace (`TAB`, `LF`, `FF`, `CR`, `SPACE`).
-is_ascii_ws(b: int[0..=255]) -> bool = b is int[9..=10, 12..=13, 32];
+is_ascii_ws(b: int[0..=255]) -> bool = b == 9 || b == 10 || b == 12 || b == 13 || b == 32;
 
 /// Returns `true` when [b] is an ASCII decimal digit (`0`..`9`).
-is_ascii_digit_b(b: int[0..=255]) -> bool = b is int[48..=57];
+is_ascii_digit_b(b: int[0..=255]) -> bool = b >= 48 && b <= 57;
 
 /// Returns `true` when [b] is an ASCII hex digit (`0-9`, `A-F`, `a-f`).
-is_ascii_hex_b(b: int[0..=255]) -> bool = b is int[48..=57, 65..=70, 97..=102];
+is_ascii_hex_b(b: int[0..=255]) -> bool = b >= 48 && b <= 57 || b >= 65 && b <= 70 || b >= 97 && b <= 102;
 
 /// Returns `true` when [b] is an ASCII letter (`A-Z` or `a-z`).
-is_ascii_alpha_b(b: int[0..=255]) -> bool = b is int[65..=90, 97..=122];
+is_ascii_alpha_b(b: int[0..=255]) -> bool = b >= 65 && b <= 90 || b >= 97 && b <= 122;
 
 /// Returns `true` when [b] is ASCII alphanumeric (`A-Z`, `a-z`, `0-9`).
-is_ascii_alnum_b(b: int[0..=255]) -> bool = b is int[48..=57, 65..=90, 97..=122];
+is_ascii_alnum_b(b: int[0..=255]) -> bool = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122;
 
 /// Folds ASCII uppercase byte `A`..`Z` to lowercase `a`..`z`.
-ascii_lower_b(b: int[0..=255]) -> int[0..=255] = if b is int[65..=90] { bitAnd(b + 32, 255) } else { b };
+ascii_lower_b(b: int[0..=255]) -> int[0..=255] = if b >= 65 && b <= 90 { bitAnd(b + 32, 255) } else { b };
 
 /// Folds ASCII lowercase byte `a`..`z` to uppercase `A`..`Z`.
-ascii_upper_b(b: int[0..=255]) -> int[0..=255] = if b is int[97..=122] { bitAnd(b - 32, 255) } else { b };
+ascii_upper_b(b: int[0..=255]) -> int[0..=255] = if b >= 97 && b <= 122 { bitAnd(b - 32, 255) } else { b };
+
+/// Decodes one ASCII hex digit (`0-9`, `A-F`, `a-f`) to `0..=15` or `#invalidHex` without `RangeContains`.
+ascii_hex_val(b: int) -> int[0..=15] | #invalidHex = if b >= 48 && b <= 57 { bitAnd(b - 48, 15) } else if b
+  >= 65
+  && b <= 70 { bitAnd(b - 55, 15) } else if b >= 97 && b <= 102 { bitAnd(b - 87, 15) } else { #invalidHex };
 
 /// Converts all ASCII uppercase bytes in [s] to lowercase (`O(N)`).
 str_to_ascii_lower(s: Utf8String) -> Utf8String {
@@ -363,3 +368,56 @@ parse_hex_int(s: Utf8String) -> int[0..] | #invalidInt {
 
 /// Joins [parts] separated by [sep] in balanced `$O(N)` tree order.
 join_strs(parts: [Utf8String], sep: Utf8String) -> Utf8String = join_str(parts, sep);
+
+/// Converts `f64` [x] to truncated `int` (`0` when non-finite); parameter typing avoids `ZirType::Unknown` in
+/// Wasm `CastToInt`.
+f64_to_int_trunc(x: f64) -> int = int(x) else #notFinite -> 0;
+
+/// Converts `f64` [x] to canonical string without `PrimOp::CastToStr` on `f64` (unsupported in Wasm).
+f64_to_str(x: f64) -> Utf8String = if x != x { "NaN" } else if x == 1.0 / 0.0 { "Infinity" } else if x
+  == -1.0 / 0.0 { "-Infinity" } else if x == 0.0 { "0" } else {
+  neg = x < 0.0;
+  ax = if neg { 0.0 - x } else { x };
+  pfx = if neg { "-" } else { "" };
+  if ax >= 1000000000.0 { pfx ++ int_to_dec(f64_to_int_trunc(ax)) } else {
+    scaled = f64_to_int_trunc(ax * 1000000.0 + 0.5);
+    whole = scaled div 1000000;
+    frac0 = scaled mod 1000000;
+    if frac0 == 0 { pfx ++ int_to_dec(whole) } else {
+      st = loop {
+        initial .v = frac0;
+        initial .d = 6;
+        while d > 1 && v mod 10 == 0;
+        v' = v div 10;
+        d' = d - 1;
+      };
+      raw_f = int_to_dec(st.v);
+      padded = loop {
+        initial .s = raw_f;
+        while s.byte_len < st.d;
+        s' = "0" ++ s;
+      }.s;
+      pfx ++ int_to_dec(whole) ++ "." ++ padded
+    }
+  }
+};
+
+/// Appends [b] onto [a] without `PrimOp::SeqConcat` (`++` / `.concat`) so Wasm lowers cleanly.
+concat_ints(a: [int], b: [int]) -> [int] = loop i {
+  initial .out = a;
+  while i < b.len;
+  out' = out.push(get_int(b, i, 0));
+}.out;
+
+/// Signed-safe 60-bit FNV-1a hash over raw bytes (`< 2^60`, avoids bit-63 Wasm `$shift` trap).
+safe_fnv60_bytes(bs: Bytes) -> int {
+  st = loop i {
+    initial .h1 = 16909253;
+    initial .h2 = 18751813;
+    while i < bs.len;
+    b = b_get(bs, i);
+    h1' = bitAnd(bitXor(h1, b) * 16777619, 1073741823);
+    h2' = bitAnd(bitXor(h2, b + 17) * 16777619, 1073741823);
+  };
+  bitOr(shl(st.h1, 30), st.h2)
+}

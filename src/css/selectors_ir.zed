@@ -1,9 +1,15 @@
 //! Stylo Selectors Level 4 AST, Specificity `(a, b, c)`, `An+B` parser, and Bloom hash keys
 //! (`PortCaps = []`).
 
-import libzed.core.hash.{fnv1a_64_bytes};
-
-import src.core.str_ops.{b_get, b_str, parse_dec_int, str_contains, str_to_ascii_lower, str_trim_ascii};
+import src.core.str_ops.{
+  b_get,
+  b_str,
+  parse_dec_int,
+  safe_fnv60_bytes,
+  str_contains,
+  str_to_ascii_lower,
+  str_trim_ascii,
+};
 
 import src.css.tok.{CssToken};
 
@@ -62,7 +68,7 @@ spec_max(x: Specificity, y: Specificity) -> Specificity = if spec_cmp(x, y) >= 0
 /// Computes a 64-bit domain-tagged FNV-1a hash key for Stylo's ancestor Bloom filter (`0=tag, 1=id, 2=cls`).
 bloom_key_hash(kind: int, raw: Utf8String) -> int {
   pfx = if kind == 0 { "T:" } else if kind == 1 { "I:" } else { "C:" };
-  fnv1a_64_bytes((pfx ++ str_to_ascii_lower(raw)).bytes())
+  safe_fnv60_bytes((pfx ++ str_to_ascii_lower(raw)).bytes())
 }
 
 /// Parses an `An+B` microsyntax string (`odd`, `even`, integers, `n`, `2n+1`, `-n+3`).

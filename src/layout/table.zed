@@ -1,6 +1,6 @@
 //! CSS Table Layout Solver (`table-layout: auto | fixed`, `colspan`, `rowspan`) (`PortCaps = []`).
 
-import src.core.str_ops.{get_bool, get_int, parse_dec_int, set_bool, str_trim_ascii};
+import src.core.str_ops.{concat_ints, get_bool, get_int, parse_dec_int, set_bool, str_trim_ascii};
 
 import src.css.calc_media.{css_len_to_px};
 
@@ -61,7 +61,7 @@ table_collect_cell_ids(tree: LayoutBoxTree, table_bx: LayoutBox) -> [int] {
       out' = out.push(bid);
       stack' = rest_s;
     } else if cb.kind is #tableRow || cb.kind is #tableRowGroup {
-      stack' = rest_s.concat(cb.children);
+      stack' = concat_ints(rest_s, cb.children);
     } else {
       stack' = rest_s;
     };

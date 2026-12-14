@@ -1,6 +1,6 @@
 //! Genie JS AST -> Register Bytecode Compiler (Expressions, Patterns, Closures, Classes) (`PortCaps = []`).
 
-import src.core.str_ops.{get_int};
+import src.core.str_ops.{f64_to_int_trunc, get_int};
 
 import src.js.ast.{JsAstArena, JsMethodDef, JsPat, JsPropDef, ast_exprs_have_spread, ast_get_expr};
 
@@ -301,7 +301,7 @@ compile_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int, dst: int
     #exNull -> (emit_u(c0, #opLoadNull(dst:)), m0),
     #exBool(v:) -> (emit_u(c0, #opLoadBool(dst:, v:)), m0),
     #exNum(v:, is_int:) -> if is_int && v >= -2147483648.0 && v <= 2147483647.0 {
-      (emit_u(c0, #opLoadInt(dst:, v: int(v) else #notFinite -> 0)), m0)
+      (emit_u(c0, #opLoadInt(dst:, v: f64_to_int_trunc(v))), m0)
     } else { (emit_load_const_dst(c0, #jsNum(v:), dst), m0) },
     #exBigInt(dec:) -> (emit_load_const_dst(c0, #jsBigInt(dec:), dst), m0),
     #exStr(v:) -> (emit_load_const_dst(c0, #jsStr(v:), dst), m0),

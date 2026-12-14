@@ -1,11 +1,17 @@
 //! Stylo Parallel Top-Down Style Traversal, `<style>` Extraction, DBSP Cutoff Invalidation & CSSOM
 //! (`PortCaps = []`).
 
-import libzed.core.hash.{fnv1a_64_bytes};
-
 import libzed.sys.parallel.{ChunkSpan, partition_chunks};
 
-import src.core.str_ops.{get_bool, get_int, set_bool, set_int, str_to_ascii_lower};
+import src.core.str_ops.{
+  f64_to_str,
+  get_bool,
+  get_int,
+  safe_fnv60_bytes,
+  set_bool,
+  set_int,
+  str_to_ascii_lower,
+};
 
 import src.css.bloom.{AncestorBloom, RuleTree, bloom_new, bloom_push_element, rule_tree_new};
 
@@ -51,7 +57,7 @@ css_style_signature(st: ComputedStyle) -> int {
     ++ "|"
     ++ st.float_mode
     ++ "|"
-    ++ Utf8String(st.font_size)
+    ++ f64_to_str(st.font_size)
     ++ "|"
     ++ int_to_dec(st.font_weight)
     ++ "|"
@@ -65,18 +71,18 @@ css_style_signature(st: ComputedStyle) -> int {
     ++ "|"
     ++ len_sig(st.height)
     ++ "|"
-    ++ Utf8String(st.opacity)
+    ++ f64_to_str(st.opacity)
     ++ "|"
     ++ int_to_dec(st.rule_node_id);
-  fnv1a_64_bytes(sig_str.bytes())
+  safe_fnv60_bytes(sig_str.bytes())
 }
 
 local len_sig(l: CssLen) -> Utf8String = match l {
   #auto -> "auto",
   #none -> "none",
-  #px(v:) -> Utf8String(v) ++ "px",
-  #pct(v:) -> Utf8String(v) ++ "%",
-  #fr(v:) -> Utf8String(v) ++ "fr",
+  #px(v:) -> f64_to_str(v) ++ "px",
+  #pct(v:) -> f64_to_str(v) ++ "%",
+  #fr(v:) -> f64_to_str(v) ++ "fr",
   #minContent -> "min",
   #maxContent -> "max",
 };
@@ -305,9 +311,9 @@ cssom_get_computed_style(sm: StyleMap, nid: int, prop: Utf8String) -> Utf8String
     == "visibility" { st.visibility } else if p == "color" { st.color } else if p == "background-color" {
     st.background_color
   } else if p == "width" { len_sig(st.width) } else if p == "height" { len_sig(st.height) } else if p
-    == "font-size" { Utf8String(st.font_size) ++ "px" } else if p == "font-weight" {
+    == "font-size" { f64_to_str(st.font_size) ++ "px" } else if p == "font-weight" {
     int_to_dec(st.font_weight)
-  } else if p == "opacity" { Utf8String(st.opacity) } else if p == "z-index" {
+  } else if p == "opacity" { f64_to_str(st.opacity) } else if p == "z-index" {
     if st.z_index_auto { "auto" } else { int_to_dec(st.z_index) }
   } else if p == "flex-direction" { st.flex_direction } else if p == "justify-content" {
     st.justify_content

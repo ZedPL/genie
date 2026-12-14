@@ -103,7 +103,7 @@ cookie_parse_http_date(raw: Utf8String) -> int | #badDate {
     mon = parse_month(parts[1] else #outOfBounds -> "");
     yr = parse_dec_int(parts[2] else #outOfBounds -> "") else #invalidInt -> -1;
     hms = (parts[3] else #outOfBounds -> "").split(":");
-    if !(day is int[1..=31]) || !(mon is int[1..=12]) || yr < 1601 || hms.len != 3 { #badDate } else {
+    if day < 1 || day > 31 || mon < 1 || mon > 12 || yr < 1601 || hms.len != 3 { #badDate } else {
       hh = parse_dec_int(hms[0] else #outOfBounds -> "") else #invalidInt -> -1;
       mm = parse_dec_int(hms[1] else #outOfBounds -> "") else #invalidInt -> -1;
       ss = parse_dec_int(hms[2] else #outOfBounds -> "") else #invalidInt -> -1;

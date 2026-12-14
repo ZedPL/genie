@@ -1,8 +1,6 @@
 //! WebCrypto API: CSPRNG, `getRandomValues`, `randomUUID`, SHA-256, SHA-512, HMAC, AES-GCM (`PortCaps = []`).
 
-import libzed.codec.base.{hex_encode_u8};
-
-import libzed.core.hash.{SplitMix64, prng_new, prng_next};
+import src.core.str_ops.{concat_ints, join_strs};
 
 import src.webapi.aes_gcm.{aes_gcm_decrypt, aes_gcm_encrypt, gcm_ct_eq};
 
@@ -10,25 +8,46 @@ import src.webapi.sha512.{hmac_sha512, sha512_bytes};
 
 local empty_ints_c() -> [int] = [];
 
-/// Pure deterministic CSPRNG state (`crypto.getRandomValues` & `crypto.randomUUID`).
-struct CryptoRng { prng: SplitMix64 }
+/// Pure deterministic signed-safe Xorshift32+Weyl CSPRNG state (`crypto.getRandomValues` & `randomUUID`).
+struct CryptoRng { s: int, w: int }
 
-/// Initializes a [CryptoRng] from seed entropy.
-crypto_rng_new(seed: int) -> CryptoRng = CryptoRng(prng: prng_new(seed));
+/// Initializes a [CryptoRng] from seed entropy (`< 2^32`, avoids bit-63 Wasm `$shift` trap).
+crypto_rng_new(seed: int) -> CryptoRng {
+  s0 = bitAnd(bitXor(seed, 2463534242), 4294967295);
+  CryptoRng(s: if s0 == 0 { 2463534242 } else { s0 }, w: bitAnd(seed + 135792468, 4294967295))
+}
+
+local rng_step(r0: CryptoRng) -> (CryptoRng, int) {
+  x0 = if r0.s == 0 { 2463534242 } else { bitAnd(r0.s, 4294967295) };
+  x1 = bitAnd(bitXor(x0, shl(x0, 13)), 4294967295);
+  x2 = bitXor(x1, shr(x1, 17));
+  x3 = bitAnd(bitXor(x2, shl(x2, 5)), 4294967295);
+  w1 = bitAnd(r0.w + 2654435769, 4294967295);
+  (CryptoRng(s: if x3 == 0 { 2463534242 } else { x3 }, w: w1), bitXor(x3, w1))
+}
 
 /// Generates [count] uniformly distributed random bytes (`0..=255`) and updates [rng].
 crypto_random_bytes(rng0: CryptoRng, count: int[0..]) -> (CryptoRng, [int]) {
   res = loop {
     initial i = 0;
-    initial .p = rng0.prng;
+    initial .p = rng0;
     initial .out: [int] = [];
     while i < count;
-    (p1, r) = prng_next(p);
+    (p1, r) = rng_step(p);
     p' = p1;
     out' = out.push(bitAnd(shr(r, 17), 255));
     i' = i + 1;
   };
-  (CryptoRng(prng: res.p), res.out)
+  (res.p, res.out)
+}
+
+local hex_encode_u8(data: [int]) -> Utf8String {
+  parts = loop i {
+    initial .acc: [Utf8String] = [];
+    while i < data.len;
+    acc' = acc.push(byte_to_hex(bitAnd(data[i] else #outOfBounds -> 0, 255)));
+  }.acc;
+  join_strs(parts, "")
 }
 
 /// Generates an RFC 4122 Version 4 UUID (`crypto.randomUUID()`).
@@ -248,8 +267,8 @@ hmac_sha256(key: [int], msg: [int]) -> [int] {
     ipad' = ipad.push(bitXor(kb, 54));
     opad' = opad.push(bitXor(kb, 92));
   };
-  inner = sha256_bytes(pads.ipad.concat(msg));
-  sha256_bytes(pads.opad.concat(inner))
+  inner = sha256_bytes(concat_ints(pads.ipad, msg));
+  sha256_bytes(concat_ints(pads.opad, inner))
 }
 
 /// Imported WebCrypto key material (`CryptoKey`).

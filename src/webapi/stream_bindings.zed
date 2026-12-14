@@ -1,5 +1,7 @@
 //! WHATWG Streams, TextEncoder/TextDecoder, Blob & File JS Bindings (`PortCaps = []`).
 
+import src.core.str_ops.{concat_ints};
+
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_str};
 
 import src.js.heap.{
@@ -154,7 +156,7 @@ dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [J
         loop i {
           initial .acc: [int] = [];
           while i < pob.dense.len;
-          acc' = acc.concat(js_val_to_bytes(w0.vm.heap, pob.dense[i] else #outOfBounds -> #jsUndef));
+          acc' = concat_ints(acc, js_val_to_bytes(w0.vm.heap, pob.dense[i] else #outOfBounds -> #jsUndef));
         }.acc
       },
       _ -> [],

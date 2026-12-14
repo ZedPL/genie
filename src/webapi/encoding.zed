@@ -1,8 +1,6 @@
 //! `atob`/`btoa` Base64 Latin-1 Codecs & Cycle-Preserving `structuredClone` (`PortCaps = []`).
 
-import libzed.codec.base.{base64_decode_u8, base64_encode_u8};
-
-import src.core.str_ops.{b_get, is_ascii_ws};
+import src.core.str_ops.{b_get, is_ascii_ws, join_strs};
 
 import src.js.atoms_val.{JsVal, js_atom_name};
 
@@ -40,6 +38,83 @@ local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
   sid' = sh.parent;
   guard' = guard + 1;
 }.pairs;
+
+local b64_ch(
+  idx: int,
+) -> Utf8String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".slice(
+  bitAnd(idx, 63),
+  bitAnd(idx, 63) + 1,
+);
+
+local base64_encode_u8(bs: [int]) -> Utf8String {
+  parts = loop {
+    initial i = 0;
+    initial .out: [Utf8String] = [];
+    while i < bs.len;
+    b0 = bitAnd(bs[i] else #outOfBounds -> 0, 255);
+    has1 = i + 1 < bs.len;
+    has2 = i + 2 < bs.len;
+    b1 = if has1 { bitAnd(bs[i + 1] else #outOfBounds -> 0, 255) } else { 0 };
+    b2 = if has2 { bitAnd(bs[i + 2] else #outOfBounds -> 0, 255) } else { 0 };
+    c0 = b64_ch(shr(b0, 2));
+    c1 = b64_ch(bitOr(shl(bitAnd(b0, 3), 4), shr(b1, 4)));
+    c2 = if has1 { b64_ch(bitOr(shl(bitAnd(b1, 15), 2), shr(b2, 6))) } else { "=" };
+    c3 = if has2 { b64_ch(bitAnd(b2, 63)) } else { "=" };
+    out' = out.push(c0 ++ c1 ++ c2 ++ c3);
+    i' = i + 3;
+  }.out;
+  join_strs(parts, "")
+}
+
+local b64_val(b: int) -> int = if b >= 65 && b <= 90 { b - 65 } else if b >= 97 && b <= 122 {
+  b - 71
+} else if b >= 48 && b <= 57 { b + 4 } else if b == 43 { 62 } else if b == 47 { 63 } else { -1 };
+
+local base64_decode_u8(src0: [int]) -> [int] | #invalidB64 {
+  n0 = if src0.len >= 2
+    && (src0[src0.len - 1] else #outOfBounds -> 0) == 61
+    && (src0[src0.len - 2] else #outOfBounds -> 0) == 61 { src0.len - 2 } else if src0.len >= 1
+    && (src0[src0.len - 1] else #outOfBounds -> 0) == 61 { src0.len - 1 } else { src0.len };
+  if n0 mod 4 == 1 { #invalidB64 } else {
+    st = loop {
+      initial i = 0;
+      initial .out: [int] = [];
+      initial .bad = false;
+      while i < n0 && !bad;
+      d0 = b64_val(src0[i] else #outOfBounds -> 0);
+      d1 = b64_val(src0[i + 1] else #outOfBounds -> 0);
+      if d0 < 0 || d1 < 0 {
+        bad' = true;
+      } else {
+        out1 = out.push(bitOr(shl(d0, 2), shr(d1, 4)));
+        if i + 2 < n0 {
+          d2 = b64_val(src0[i + 2] else #outOfBounds -> 0);
+          if d2 < 0 {
+            bad' = true;
+          } else {
+            out2 = out1.push(bitAnd(bitOr(shl(d1, 4), shr(d2, 2)), 255));
+            if i + 3 < n0 {
+              d3 = b64_val(src0[i + 3] else #outOfBounds -> 0);
+              if d3 < 0 {
+                bad' = true;
+              } else {
+                out' = out2.push(bitAnd(bitOr(shl(d2, 6), d3), 255));
+                i' = i + 4;
+              };
+            } else {
+              out' = out2;
+              i' = i + 4;
+            };
+          };
+        } else {
+          out' = out1;
+          i' = i + 4;
+        };
+      };
+    };
+    if st.bad { #invalidB64 } else { st.out }
+  }
+}
 
 /// Encodes a Latin-1 byte-string (`codePoint <= 255`) as Base64 (`window.btoa`).
 web_btoa(s: Utf8String) -> Utf8String | #invalidCharacter {
@@ -82,7 +157,7 @@ web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
     };
   }.out;
   match base64_decode_u8(stripped) {
-    #badEncoding(_, _, _) -> #invalidCharacter,
+    #invalidB64 -> #invalidCharacter,
     raw_bytes -> {
       utf8 = loop i {
         initial .acc = Bytes();

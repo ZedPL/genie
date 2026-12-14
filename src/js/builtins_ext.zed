@@ -1,6 +1,6 @@
 //! Genie JS Extended Math Approximations & Built-In Constructor Dispatch (`PortCaps = []`).
 
-import src.core.str_ops.{parse_dec_int, str_trim_ascii};
+import src.core.str_ops.{f64_to_int_trunc, parse_dec_int, str_trim_ascii};
 
 import src.js.atoms_val.{
   JsVal,
@@ -95,7 +95,7 @@ eval_math(name: Utf8String, args: [JsVal], seed: int) -> (JsVal, int) = if name 
   a = js_to_number(arg_ext(args, 0));
   b = js_to_number(arg_ext(args, 1));
   res = if b == 0.0 { 1.0 } else if a == 0.0 { 0.0 } else if a < 0.0 {
-    ib = int(b) else #notFinite -> 0;
+    ib = f64_to_int_trunc(b);
     if f64(ib) == b && ib mod 2 != 0 { 0.0 - approx_exp(b * approx_ln(0.0 - a)) } else {
       approx_exp(b * approx_ln(fabs(a)))
     }
@@ -151,7 +151,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
   (h, #jsBool(v: x == x && x != 1.0 / 0.0 && x != -1.0 / 0.0), seed)
 } else if tag == "Number.isInteger" {
   x = js_to_number(arg_ext(args, 0));
-  iv = int(x) else #notFinite -> 0;
+  iv = f64_to_int_trunc(x);
   (h, #jsBool(v: x == x && x != 1.0 / 0.0 && x != -1.0 / 0.0 && f64(iv) == x), seed)
 } else if tag == "global.parseInt" || tag == "Number.parseInt" {
   s = str_trim_ascii(js_to_str(arg_ext(args, 0)));

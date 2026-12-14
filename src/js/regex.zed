@@ -43,11 +43,20 @@ local rx_char_matches(prog: RxProg, nd: RxNode, b: int[0..=255]) -> bool = match
 local set_cap_slot(caps: [(int, int)], cid: int, lo: int, hi: int) -> [(int, int)] = if cid < 0
   || cid >= caps.len { caps } else { caps.set(cid, (lo, hi)) else #outOfBounds -> [] };
 
-local prepend_nodes(ns: [int], rest: [RxWork]) -> [RxWork] = loop i {
-  initial .out: [RxWork] = [];
-  while i < ns.len;
-  out' = out.push(#wNode(nid: get_int(ns, i, -1)));
-}.out.concat(rest);
+local concat_work(a: [RxWork], b: [RxWork]) -> [RxWork] = loop i {
+  initial .out = a;
+  while i < b.len;
+  out' = out.push(b[i] else #outOfBounds -> #wNode(nid: -1));
+}.out;
+
+local prepend_nodes(ns: [int], rest: [RxWork]) -> [RxWork] = concat_work(
+  loop i {
+    initial .out: [RxWork] = [];
+    while i < ns.len;
+    out' = out.push(#wNode(nid: get_int(ns, i, -1)));
+  }.out,
+  rest,
+);
 
 /// Evaluates continuation worklist [work] starting at [pos] in [bs] (single self-recursive engine).
 local rx_run(
@@ -77,12 +86,14 @@ local rx_run(
     },
     #wRep(sub:, min_c:, max_c:, lazy:, last_pos:) -> {
       if min_c > 0 {
-        w2 = [#wNode(nid: sub), #wRep(sub:, min_c: min_c - 1, max_c: max_c - 1, lazy:, last_pos: pos)].concat(
+        w2 = concat_work(
+          [#wNode(nid: sub), #wRep(sub:, min_c: min_c - 1, max_c: max_c - 1, lazy:, last_pos: pos)],
           rest,
         );
         rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1)
       } else if max_c <= 0 || pos == last_pos { rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1) } else {
-        step_w = [#wNode(nid: sub), #wRep(sub:, min_c: 0, max_c: max_c - 1, lazy:, last_pos: pos)].concat(
+        step_w = concat_work(
+          [#wNode(nid: sub), #wRep(sub:, min_c: 0, max_c: max_c - 1, lazy:, last_pos: pos)],
           rest,
         );
         if lazy {
@@ -124,7 +135,7 @@ local rx_run(
           rx_run(prog, bs, pos + 1, rest, cstarts, caps, depth + 1)
         } else { (false, pos, caps) },
         #rxGroup(cap_id:, inner:) -> {
-          w2 = [#wCapStart(cid: cap_id), #wNode(nid: inner), #wCapEnd(cid: cap_id)].concat(rest);
+          w2 = concat_work([#wCapStart(cid: cap_id), #wNode(nid: inner), #wCapEnd(cid: cap_id)], rest);
           rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1)
         },
         #rxSeq(items:) -> rx_run(prog, bs, pos, prepend_nodes(items, rest), cstarts, caps, depth + 1),
@@ -132,7 +143,7 @@ local rx_run(
           prog,
           bs,
           pos,
-          [#wRep(sub:, min_c:, max_c:, lazy:, last_pos: -1)].concat(rest),
+          concat_work([#wRep(sub:, min_c:, max_c:, lazy:, last_pos: -1)], rest),
           cstarts,
           caps,
           depth + 1,
@@ -143,7 +154,7 @@ local rx_run(
             initial .ep = pos;
             initial .cs = caps;
             while i < branches.len && !ok;
-            w2 = [#wNode(nid: get_int(branches, i, -1))].concat(rest);
+            w2 = concat_work([#wNode(nid: get_int(branches, i, -1))], rest);
             (mok, mep, mcs) = rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1);
             if mok {
               ok' = true;

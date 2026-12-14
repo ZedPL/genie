@@ -3,7 +3,7 @@
 //! Resolves JS reference cycles (`obj.self = obj`, circular closures `fn -> env -> fn`) cleanly inside flat
 //! Perceus `RC=1` object/env arrays without host leaks (`free_objs`, `live_objs == 4` baseline).
 
-import src.core.str_ops.{get_bool, get_int, set_bool};
+import src.core.str_ops.{concat_ints, get_bool, get_int, set_bool};
 
 import src.js.atoms_val.{JsVal};
 
@@ -67,7 +67,7 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
               e_nxt = if env_id >= 0 { env_q.push(env_id) } else { env_q };
               (o_nxt, e_nxt)
             },
-            #okPromise(state: _, val:, then_jobs:) -> (push_val_ref(val, oq2).concat(then_jobs), env_q),
+            #okPromise(state: _, val:, then_jobs:) -> (concat_ints(push_val_ref(val, oq2), then_jobs), env_q),
             #okMap(keys:, vals:) -> (push_vals_refs(vals, push_vals_refs(keys, oq2)), env_q),
             #okSet(items:) -> (push_vals_refs(items, oq2), env_q),
             #okTypedArray(elem_kind: _, buf_id:, byte_off: _, ta_len: _) -> (

@@ -2,6 +2,7 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{
+  f64_to_int_trunc,
   get_bool,
   get_int,
   parse_dec_int,
@@ -96,7 +97,7 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
     match tk {
       #function(name:) -> if str_eq_ascii_ci(name, "repeat") && i + 3 < toks.len {
         rep_n = match toks[i + 1] else #outOfBounds -> #eof {
-          #number(val:, is_int: _) -> max(1, int(val) else #notFinite -> 1),
+          #number(val:, is_int: _) -> max(1, f64_to_int_trunc(val)),
           _ -> 1,
         };
         end_r = loop {

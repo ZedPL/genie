@@ -224,7 +224,7 @@ local parse_doctype_tok(bs: Bytes, pos0: int) -> (HtmlToken, int) {
       // Extract quoted public ID when present.
       q1 = loop {
         initial .k = name_end;
-        while k < gt && !(b_get(bs, k) is int[34, 39]);
+        while k < gt && !(b_get(bs, k) == 34 || b_get(bs, k) == 39);
         k' = k + 1;
       }.k;
       if q1 < gt {
@@ -297,7 +297,8 @@ local scan_raw_text_body(bs: Bytes, pos0: int, target_tag: Utf8String, is_rcdata
     if b_get(bs, p) == 60 && p + 2 + tlen <= n && b_get(bs, p + 1) == 47 {
       cand = b_str(bs, p + 2, p + 2 + tlen);
       after = p + 2 + tlen;
-      ok_next = after >= n || is_ascii_ws(b_get(bs, after)) || b_get(bs, after) is int[47, 62];
+      nc = b_get(bs, after);
+      ok_next = after >= n || is_ascii_ws(nc) || nc == 47 || nc == 62;
       if str_eq_ascii_ci(cand, target_tag) && ok_next {
         hit' = p;
         found' = true;

@@ -400,7 +400,7 @@ dom_dataset_attr_name(key: Utf8String) -> Utf8String {
     initial .acc = Bytes();
     while i < bs.len;
     b = bs.get(i) else #outOfBounds -> 0;
-    if b is int[65..=90] {
+    if b >= 65 && b <= 90 {
       acc' = acc ++ Bytes(45, bitAnd(b + 32, 255));
     } else {
       acc' = acc ++ Bytes(b);

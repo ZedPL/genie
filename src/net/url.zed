@@ -1,9 +1,8 @@
 //! WHATWG URL parser, serializer, relative resolver, URLSearchParams, Origin & Same-Origin Policy
 //! (`PortCaps = []`).
 
-import libzed.text.text.{ascii_hex_val};
-
 import src.core.str_ops.{
+  ascii_hex_val,
   b_get,
   b_str,
   is_ascii_alnum_b,
@@ -53,7 +52,7 @@ url_is_special_scheme(scheme: Utf8String) -> bool = scheme == "http"
   || scheme == "file";
 
 /// Returns `true` when byte [b] is valid inside a scheme after the first character.
-local is_scheme_char(b: int[0..=255]) -> bool = is_ascii_alnum_b(b) || b is int[43, 45, 46];
+local is_scheme_char(b: int[0..=255]) -> bool = is_ascii_alnum_b(b) || b == 43 || b == 45 || b == 46;
 
 /// Scans leading `scheme:` prefix; returns `(lower_scheme, rest_start_byte)` or `#noScheme`.
 local split_scheme(raw: Utf8String) -> (Utf8String, int) | #noScheme {
@@ -162,7 +161,7 @@ local split_auth_and_tail(after_slashes: Utf8String) -> (Utf8String, Utf8String)
   bs = after_slashes.bytes();
   cut = loop {
     initial .p = 0;
-    while p < bs.len && !(b_get(bs, p) is int[35, 47, 63]);
+    while p < bs.len && !(b_get(bs, p) == 35 || b_get(bs, p) == 47 || b_get(bs, p) == 63);
     p' = p + 1;
   }.p;
   (str_slice_bytes(after_slashes, 0, cut), str_slice_bytes(after_slashes, cut, bs.len))
@@ -336,7 +335,7 @@ pct_encode(s: Utf8String, space_as_plus: bool) -> Utf8String {
     initial .out: [Utf8String] = [];
     while i < bs.len;
     b = b_get(bs, i);
-    is_unreserved = is_ascii_alnum_b(b) || b is int[45, 46, 95, 126];
+    is_unreserved = is_ascii_alnum_b(b) || b == 45 || b == 46 || b == 95 || b == 126;
     tok = if space_as_plus && b == 32 { "+" } else if is_unreserved { from_codepoint(b) } else {
       pct_escape_byte(b)
     };
