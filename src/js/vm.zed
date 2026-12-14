@@ -1,5 +1,7 @@
 //! Genie JS VM Top-Level Driver: Microtask Drain, Cyclic GC, Script/Module Eval (`PortCaps = []`).
 
+import src.core.str_ops.{parse_dec_int};
+
 import src.js.ast.{JsAstArena};
 
 import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atom_name};
@@ -12,11 +14,11 @@ import src.js.heap.{IcSlot, ic_slot_empty, js_alloc_plain, js_get_prop_str, js_s
 
 import src.js.parser_stmt.{js_parse_program};
 
-import src.js.vm_async.{vm_collect_gc, vm_push_fn_frame, vm_resolve_promise};
+import src.js.vm_async.{vm_collect_gc, vm_push_fn_frame, vm_resolve_promise, vm_throw_val, vm_write_top_reg};
 
-import src.js.vm_calls.{vm_call_value};
+import src.js.vm_calls.{vm_advance_hof, vm_call_value};
 
-import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, js_vm_new};
+import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, js_host_req_none, js_vm_new};
 
 import src.js.vm_step.{vm_step_one};
 
@@ -35,12 +37,21 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
     } else {
       vm' = v1;
     };
-  } else if !vm.threw && vm.microtasks.len > 0 {
+  } else if !vm.host_req.active && !vm.threw && vm.microtasks.len > 0 {
     (cb, arg_v, tgt_oid) = vm.microtasks[0] else #outOfBounds -> (#jsUndef, #jsUndef, -1);
     rest_mt = vm.microtasks.slice(1, vm.microtasks.len);
     vm_d = vm with { microtasks = rest_mt, halted = false };
-    if cb is #jsUndef {
+    prom_tag = match cb { #jsNativeFn(tag:, name: _) -> tag, _ -> "" };
+    if cb is #jsUndef || prom_tag == "__prom_pass_ok" {
       vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 1, arg_v) } else { vm_d };
+    } else if prom_tag == "__prom_pass_err" {
+      vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 2, arg_v) } else { vm_d };
+    } else if prom_tag.slice(0, min(14, prom_tag.byte_len)) == "__prom_fwd_ok:" {
+      fwd_id = parse_dec_int(prom_tag.slice(14, prom_tag.byte_len)) else #invalidInt -> -1;
+      vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 1, arg_v) } else { vm_d };
+    } else if prom_tag.slice(0, min(15, prom_tag.byte_len)) == "__prom_fwd_err:" {
+      fwd_id = parse_dec_int(prom_tag.slice(15, prom_tag.byte_len)) else #invalidInt -> -1;
+      vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 2, arg_v) } else { vm_d };
     } else {
       vm_c = vm_call_value(vm_d, cb, #jsUndef, [arg_v], -1, false);
       vm' = if tgt_oid >= 0 && vm_c.frames.len > 0 {
@@ -189,6 +200,50 @@ js_vm_eval_module(vm0: JsVm, mod_spec: Utf8String, src: Utf8String) -> JsVm {
   h4 = js_set_prop_str(h3, m_oid, mod_spec, #jsObj(id: mod_obj));
   vm2 with { heap = h4 }
 }
+
+/// Resumes [vm] after the embedder fulfilled `vm.host_req` with return value [ret_v].
+js_vm_resume_host(vm: JsVm, ret_v: JsVal) -> JsVm = if !vm.host_req.active { vm } else {
+  rd = vm.host_req.ret_dst;
+  v0 = vm with { halted = false, host_req = js_host_req_none() };
+  if rd == -2 && v0.frames.len > 0 {
+    top_i = v0.frames.len - 1;
+    match v0.frames[top_i] else #outOfBounds -> dummy_frame() {
+      #fkArrHof(
+        op:,
+        src_arr_oid:,
+        items:,
+        idx:,
+        acc:,
+        val_acc:,
+        cb:,
+        this_arg:,
+        ret_dst:,
+        pending_phase: _,
+      ) -> vm_advance_hof(
+        v0,
+        #fkArrHof(
+          op:,
+          src_arr_oid:,
+          items:,
+          idx:,
+          acc:,
+          val_acc:,
+          cb:,
+          this_arg:,
+          ret_dst:,
+          pending_phase: 1,
+        ),
+        ret_v,
+      ),
+      _ -> vm_write_top_reg(v0, rd, ret_v),
+    }
+  } else { vm_write_top_reg(v0, rd, ret_v) }
+};
+
+/// Throws JS exception [err_v] out of a paused `vm.host_req` and resumes unwinding.
+js_vm_throw_host(vm: JsVm, err_v: JsVal) -> JsVm = if !vm.host_req.active { vm } else {
+  vm_throw_val(vm with { halted = false, host_req = js_host_req_none() }, err_v)
+};
 
 /// Parses, compiles, and runs [src] in a fresh [JsVm] returning `(final_vm, result)`.
 js_eval(src: Utf8String) -> (JsVm, JsVal) {

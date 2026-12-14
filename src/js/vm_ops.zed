@@ -65,6 +65,12 @@ type JsFrame = #fkCode(
     pending_phase: int,
   );
 
+/// Pending synchronous `"web.*"` browser host invocation trapping out of `JsVm`.
+struct JsHostReq { active: bool, tag: Utf8String, this_v: JsVal, args: [JsVal], ret_dst: int }
+
+/// Sentinel empty [JsHostReq].
+js_host_req_none() -> JsHostReq = JsHostReq(active: false, tag: "", this_v: #jsUndef, args: [], ret_dst: -1);
+
 /// Top-level Genie JS Virtual Machine state.
 struct JsVm {
   heap: JsHeap,
@@ -78,6 +84,7 @@ struct JsVm {
   halted: bool,
   threw: bool,
   result: JsVal,
+  host_req: JsHostReq,
 }
 
 local empty_vals_v() -> [JsVal] = [];
@@ -145,6 +152,7 @@ js_vm_new(code: JsModuleCode) -> JsVm {
     halted: false,
     threw: false,
     result: #jsUndef,
+    host_req: js_host_req_none(),
   )
 }
 

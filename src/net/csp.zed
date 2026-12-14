@@ -75,7 +75,10 @@ local source_matches_url(src_expr: Utf8String, cand_url: Url, doc_url: Url) -> b
   } else if str_starts_with(e, "*.") {
     suffix = str_to_ascii_lower(str_slice_bytes(e, 1, e.byte_len));
     str_ends_with(str_to_ascii_lower(cand_url.host), suffix)
-  } else if str_starts_with_ci(e, "http://") || str_starts_with_ci(e, "https://") {
+  } else if str_starts_with_ci(e, "http://")
+    || str_starts_with_ci(e, "https://")
+    || str_starts_with_ci(e, "ws://")
+    || str_starts_with_ci(e, "wss://") {
     match url_parse(e, #none) {
       #badUrl -> false,
       su -> su.scheme == cand_url.scheme && su.host == cand_url.host,

@@ -1,0 +1,394 @@
+//! `MutationObserver`, `ResizeObserver`, `IntersectionObserver` & `EventTarget` / DOM `Event` JS Bindings
+//! (`PortCaps = []`).
+
+import src.dom.arena.{MutationRecord};
+
+import src.dom.range.{MutationObserverEntry, mutation_observe, mutation_take_records};
+
+import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_number, js_to_str};
+
+import src.js.heap.{JsHeap, js_alloc_array, js_alloc_plain, js_get_prop_str};
+
+import src.webapi.dom_props.{wrap_dom_list, wrap_win_node};
+
+import src.webapi.dom_proxies.{alloc_proxy_obj, alloc_tagged_methods_obj, wrap_dom_node};
+
+import src.webapi.events.{
+  evt_add_listener,
+  evt_alloc,
+  evt_composed_path_for_viewer,
+  evt_get,
+  evt_put,
+  evt_remove_listener,
+};
+
+import src.webapi.globals_init.{install_props_table};
+
+import src.webapi.obs.{
+  intersect_obs_new,
+  intersect_obs_observe,
+  intersect_obs_unobserve,
+  obs_set_mutation_cb,
+  resize_obs_new,
+  resize_obs_observe,
+  resize_obs_unobserve,
+};
+
+import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
+
+/// Converts an array of DOM [MutationRecord] structs into a JS `Array` of MutationRecord objects.
+mut_records_to_js(w0: BrowserWindow, recs: [MutationRecord]) -> WinJsRes {
+  res = loop i {
+    initial .w = w0;
+    initial .out: [JsVal] = [];
+    while i < recs.len;
+    rec = recs[i]
+      else #outOfBounds -> MutationRecord(
+        kind: #childList,
+        target_id: -1,
+        added_ids: [],
+        removed_ids: [],
+        prev_sibling_id: -1,
+        next_sibling_id: -1,
+        attr_name: "",
+        old_value: "",
+      );
+    (w1, tgt_v) = wrap_dom_node(w, rec.target_id);
+    (w2, add_v) = wrap_dom_list(w1, rec.added_ids);
+    (w3, rem_v) = wrap_dom_list(w2, rec.removed_ids);
+    kstr = match rec.kind {
+      #childList -> "childList",
+      #attributes -> "attributes",
+      #characterData -> "characterData",
+    };
+    (h1, oid) = js_alloc_plain(w3.vm.heap);
+    h2 = install_props_table(
+      h1,
+      oid,
+      [
+        ("type", #jsStr(v: kstr)),
+        ("target", tgt_v),
+        ("addedNodes", add_v),
+        ("removedNodes", rem_v),
+        ("attributeName", if rec.attr_name == "" { #jsNull } else { #jsStr(v: rec.attr_name) }),
+        ("oldValue", if rec.old_value == "" { #jsNull } else { #jsStr(v: rec.old_value) }),
+      ],
+    );
+    w' = w3 with { vm = w3.vm with { heap = h2 } };
+    out' = out.push(#jsObj(id: oid));
+  };
+  (ha, aid) = js_alloc_array(res.w.vm.heap, res.out);
+  wres(res.w with { vm = res.w.vm with { heap = ha } }, #jsObj(id: aid))
+}
+
+local opt_bool(h: JsHeap, opts: JsVal, k: Utf8String, def_v: bool) -> bool = match opts {
+  #jsObj(id: oid) -> {
+    (_, v) = js_get_prop_str(h, oid, k);
+    if v is #jsUndef { def_v } else { js_to_bool(v) }
+  },
+  _ -> def_v,
+};
+
+local opt_num(h: JsHeap, opts: JsVal, k: Utf8String, def_v: f64) -> f64 = match opts {
+  #jsObj(id: oid) -> {
+    (_, v) = js_get_prop_str(h, oid, k);
+    if v is #jsUndef { def_v } else { js_to_number(v) }
+  },
+  _ -> def_v,
+};
+
+local opt_int(h: JsHeap, opts: JsVal, k: Utf8String, def_v: int) -> int = match opts {
+  #jsObj(id: oid) -> {
+    (_, v) = js_get_prop_str(h, oid, k);
+    if v is #jsUndef { def_v } else { js_to_i32(v) }
+  },
+  _ -> def_v,
+};
+
+local opt_str(h: JsHeap, opts: JsVal, k: Utf8String, def_v: Utf8String) -> Utf8String = match opts {
+  #jsObj(id: oid) -> {
+    (_, v) = js_get_prop_str(h, oid, k);
+    if v is #jsUndef { def_v } else { js_to_str(v) }
+  },
+  _ -> def_v,
+};
+
+local opt_val(h: JsHeap, opts: JsVal, k: Utf8String, def_v: JsVal) -> JsVal = match opts {
+  #jsObj(id: oid) -> {
+    (_, v) = js_get_prop_str(h, oid, k);
+    if v is #jsUndef { def_v } else { v }
+  },
+  _ -> def_v,
+};
+
+/// Allocates and wraps an `Event` proxy object for internal event ID [eid].
+wrap_event_proxy(w: BrowserWindow, eid: int[1..]) -> (BrowserWindow, JsVal) {
+  (h1, pid) = alloc_proxy_obj(
+    w.vm.heap,
+    "event",
+    eid,
+    "web.proxy.evt.get",
+    "",
+    [
+      ("preventDefault", "web.evt.preventDefault"),
+      ("stopPropagation", "web.evt.stopProp"),
+      ("stopImmediatePropagation", "web.evt.stopImm"),
+      ("composedPath", "web.evt.composedPath"),
+    ],
+  );
+  (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
+}
+
+local parse_listener_flags(h: JsHeap, opts: JsVal) -> (bool, bool, bool) = match opts {
+  #jsBool(v:) -> (v, false, false),
+  #jsObj(id: _) -> (
+    opt_bool(h, opts, "capture", false),
+    opt_bool(h, opts, "once", false),
+    opt_bool(h, opts, "passive", false),
+  ),
+  _ -> (false, false, false),
+};
+
+/// Dispatches `"web.obs.*"` (`MutationObserver`, `ResizeObserver`, `IntersectionObserver`) host calls.
+dispatch_obs_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
+  a0 = args[0] else #outOfBounds -> #jsUndef;
+  a1 = args[1] else #outOfBounds -> #jsUndef;
+  if tag == "web.obs.ctor.MutationObserver" {
+    oid = max(1, w0.mut_reg.next_id);
+    w1 = w0 with {
+      mut_reg = w0.mut_reg with { next_id = oid + 1 },
+      obs_pool = obs_set_mutation_cb(w0.obs_pool, oid, a0),
+    };
+    (h1, jid) = alloc_tagged_methods_obj(
+      w1.vm.heap,
+      "mutObs",
+      oid,
+      [
+        ("observe", "web.obs.mutObserve"),
+        ("disconnect", "web.obs.mutDisconnect"),
+        ("takeRecords", "web.obs.mutTakeRecords"),
+      ],
+    );
+    wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: jid))
+  } else if tag == "web.obs.mutObserve" {
+    oid = max(0, win_read_obj_id(w0, this_v));
+    nid = win_read_obj_id(w0, a0);
+    h = w0.vm.heap;
+    reg1 = mutation_observe(
+      w0.mut_reg,
+      oid,
+      nid,
+      opt_bool(h, a1, "childList", false),
+      opt_bool(h, a1, "attributes", false),
+      opt_bool(h, a1, "characterData", false),
+      opt_bool(h, a1, "subtree", false),
+      opt_bool(h, a1, "attributeOldValue", false),
+      opt_bool(h, a1, "characterDataOldValue", false),
+    );
+    wres(w0 with { mut_reg = reg1 }, #jsUndef)
+  } else if tag == "web.obs.mutDisconnect" {
+    oid = win_read_obj_id(w0, this_v);
+    kept = loop i {
+      initial .out: [MutationObserverEntry] = [];
+      while i < w0.mut_reg.observers.len;
+      e = w0.mut_reg.observers[i]
+        else #outOfBounds -> MutationObserverEntry(
+          id: 0,
+          target_id: -1,
+          child_list: false,
+          attributes: false,
+          character_data: false,
+          subtree: false,
+          attribute_old_value: false,
+          char_old_value: false,
+          pending: [],
+        );
+      if e.id != oid {
+        out' = out.push(e);
+      };
+    }.out;
+    wres(w0 with { mut_reg = w0.mut_reg with { observers = kept } }, #jsUndef)
+  } else if tag == "web.obs.mutTakeRecords" {
+    oid = max(0, win_read_obj_id(w0, this_v));
+    (recs, reg1) = mutation_take_records(w0.mut_reg, oid);
+    mut_records_to_js(w0 with { mut_reg = reg1 }, recs)
+  } else if tag == "web.obs.ctor.ResizeObserver" {
+    (op1, oid) = resize_obs_new(w0.obs_pool, a0);
+    (h1, jid) = alloc_tagged_methods_obj(
+      w0.vm.heap,
+      "resObs",
+      oid,
+      [
+        ("observe", "web.obs.resObserve"),
+        ("unobserve", "web.obs.resUnobserve"),
+        ("disconnect", "web.obs.resDisconnect"),
+      ],
+    );
+    wres(w0 with { obs_pool = op1, vm = w0.vm with { heap = h1 } }, #jsObj(id: jid))
+  } else if tag == "web.obs.resObserve" {
+    oid = max(1, win_read_obj_id(w0, this_v));
+    nid = max(0, win_read_obj_id(w0, a0));
+    wres(w0 with { obs_pool = resize_obs_observe(w0.obs_pool, oid, nid) }, #jsUndef)
+  } else if tag == "web.obs.resUnobserve" || tag == "web.obs.resDisconnect" {
+    oid = max(1, win_read_obj_id(w0, this_v));
+    nid = if tag == "web.obs.resDisconnect" { -1 } else { max(0, win_read_obj_id(w0, a0)) };
+    wres(w0 with { obs_pool = resize_obs_unobserve(w0.obs_pool, oid, nid) }, #jsUndef)
+  } else if tag == "web.obs.ctor.IntersectionObserver" {
+    root_v = opt_val(w0.vm.heap, a1, "root", #jsNull);
+    root_nid = if root_v is #jsNull || root_v is #jsUndef { -1 } else { win_read_obj_id(w0, root_v) };
+    thresh = opt_num(w0.vm.heap, a1, "threshold", 0.0);
+    (op1, oid) = intersect_obs_new(w0.obs_pool, a0, root_nid, thresh);
+    (h1, jid) = alloc_tagged_methods_obj(
+      w0.vm.heap,
+      "intObs",
+      oid,
+      [
+        ("observe", "web.obs.intObserve"),
+        ("unobserve", "web.obs.intUnobserve"),
+        ("disconnect", "web.obs.intDisconnect"),
+      ],
+    );
+    wres(w0 with { obs_pool = op1, vm = w0.vm with { heap = h1 } }, #jsObj(id: jid))
+  } else if tag == "web.obs.intObserve" {
+    oid = max(1, win_read_obj_id(w0, this_v));
+    nid = max(0, win_read_obj_id(w0, a0));
+    wres(w0 with { obs_pool = intersect_obs_observe(w0.obs_pool, oid, nid) }, #jsUndef)
+  } else if tag == "web.obs.intUnobserve" || tag == "web.obs.intDisconnect" {
+    oid = max(1, win_read_obj_id(w0, this_v));
+    nid = if tag == "web.obs.intDisconnect" { -1 } else { max(0, win_read_obj_id(w0, a0)) };
+    wres(w0 with { obs_pool = intersect_obs_unobserve(w0.obs_pool, oid, nid) }, #jsUndef)
+  } else { wres(w0, #jsUndef) }
+}
+
+/// Dispatches non-reentrant `"web.evt.*"` Event constructors, listener registration & event flags.
+dispatch_evt_non_reentrant(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
+  a0 = args[0] else #outOfBounds -> #jsUndef;
+  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a2 = args[2] else #outOfBounds -> #jsUndef;
+  h = w0.vm.heap;
+  if tag.slice(0, min(13, tag.byte_len)) == "web.evt.ctor." {
+    etype = js_to_str(a0);
+    bubbles = opt_bool(h, a1, "bubbles", false);
+    cancelable = opt_bool(h, a1, "cancelable", false);
+    composed = opt_bool(h, a1, "composed", false);
+    detail = opt_val(h, a1, "detail", #jsNull);
+    cx = opt_num(h, a1, "clientX", 0.0);
+    cy = opt_num(h, a1, "clientY", 0.0);
+    btn = opt_int(h, a1, "button", 0);
+    key_s = opt_str(h, a1, "key", "");
+    code_s = opt_str(h, a1, "code", "");
+    idata = opt_str(h, a1, "data", "");
+    itype = opt_str(h, a1, "inputType", "");
+    pstate = opt_val(h, a1, "state", #jsNull);
+    ourl = opt_str(h, a1, "oldURL", "");
+    nurl = opt_str(h, a1, "newURL", "");
+    (reg1, eid) = evt_alloc(
+      w0.evt_reg,
+      etype,
+      bubbles,
+      cancelable,
+      composed,
+      detail,
+      cx,
+      cy,
+      btn,
+      key_s,
+      code_s,
+      idata,
+      itype,
+      pstate,
+      ourl,
+      nurl,
+      false,
+    );
+    (w1, ev_proxy) = wrap_event_proxy(w0 with { evt_reg = reg1 }, eid);
+    wres(w1, ev_proxy)
+  } else if tag == "web.evt.addListener"
+    || tag == "web.evt.winAddListener"
+    || tag == "web.evt.wsAddListener"
+    || tag == "web.evt.esAddListener" {
+    tgt_nid = if tag == "web.evt.winAddListener" { -1 } else if tag == "web.evt.wsAddListener" {
+      -1000 - max(0, win_read_obj_id(w0, this_v))
+    } else if tag == "web.evt.esAddListener" { -200000 - max(0, win_read_obj_id(w0, this_v)) } else {
+      win_read_obj_id(w0, this_v)
+    };
+    (cap, once, passv) = parse_listener_flags(h, a2);
+    reg1 = evt_add_listener(w0.evt_reg, tgt_nid, js_to_str(a0), a1, cap, once, passv, -1);
+    wres(w0 with { evt_reg = reg1 }, #jsUndef)
+  } else if tag == "web.evt.removeListener" || tag == "web.evt.winRemoveListener" {
+    tgt_nid = if tag == "web.evt.winRemoveListener" { -1 } else { win_read_obj_id(w0, this_v) };
+    (cap, _, _) = parse_listener_flags(h, a2);
+    reg1 = evt_remove_listener(w0.evt_reg, tgt_nid, js_to_str(a0), a1, cap);
+    wres(w0 with { evt_reg = reg1 }, #jsUndef)
+  } else if tag == "web.evt.preventDefault" {
+    eid = win_read_obj_id(w0, this_v);
+    ev = evt_get(w0.evt_reg, eid);
+    if ev.cancelable && !ev.passive_now {
+      wres(w0 with { evt_reg = evt_put(w0.evt_reg, ev with { default_prevented = true }) }, #jsUndef)
+    } else { wres(w0, #jsUndef) }
+  } else if tag == "web.evt.stopProp" {
+    eid = win_read_obj_id(w0, this_v);
+    ev = evt_get(w0.evt_reg, eid);
+    wres(w0 with { evt_reg = evt_put(w0.evt_reg, ev with { prop_stopped = true }) }, #jsUndef)
+  } else if tag == "web.evt.stopImm" {
+    eid = win_read_obj_id(w0, this_v);
+    ev = evt_get(w0.evt_reg, eid);
+    wres(
+      w0 with { evt_reg = evt_put(w0.evt_reg, ev with { prop_stopped = true, imm_stopped = true }) },
+      #jsUndef,
+    )
+  } else if tag == "web.evt.composedPath" {
+    eid = win_read_obj_id(w0, this_v);
+    ev = evt_get(w0.evt_reg, eid);
+    ids = evt_composed_path_for_viewer(w0.arena, ev);
+    // Filter out `-1` (window) vs DOM nodes cleanly (`>= 0` as wrapped DOM nodes, `-1` as `window`)
+    wrap_res = loop i {
+      initial .w = w0;
+      initial .out: [JsVal] = [];
+      while i < ids.len;
+      nid = ids[i] else #outOfBounds -> -1;
+      if nid < 0 {
+        out' = out.push(#jsObj(id: w.vm.heap.global_obj));
+      } else {
+        rw = wrap_win_node(w, nid);
+        w' = rw.w;
+        out' = out.push(rw.val);
+      };
+    };
+    (ha, aid) = js_alloc_array(wrap_res.w.vm.heap, wrap_res.out);
+    wres(wrap_res.w with { vm = wrap_res.w.vm with { heap = ha } }, #jsObj(id: aid))
+  } else if tag == "web.proxy.evt.get" {
+    eid = win_read_obj_id(w0, a0);
+    ev = evt_get(w0.evt_reg, eid);
+    p = js_to_str(a1);
+    if p == "type" { wres(w0, #jsStr(v: ev.etype)) } else if p == "bubbles" {
+      wres(w0, #jsBool(v: ev.bubbles))
+    } else if p == "cancelable" { wres(w0, #jsBool(v: ev.cancelable)) } else if p == "composed" {
+      wres(w0, #jsBool(v: ev.composed))
+    } else if p == "defaultPrevented" { wres(w0, #jsBool(v: ev.default_prevented)) } else if p
+      == "isTrusted" { wres(w0, #jsBool(v: ev.is_trusted)) } else if p == "eventPhase" {
+      wres(w0, #jsInt(v: ev.phase))
+    } else if p == "target" {
+      if ev.orig_target_nid < 0 { wres(w0, #jsObj(id: w0.vm.heap.global_obj)) } else {
+        wrap_win_node(w0, ev.orig_target_nid)
+      }
+    } else if p == "currentTarget" {
+      if ev.current_nid < 0 { wres(w0, #jsObj(id: w0.vm.heap.global_obj)) } else {
+        wrap_win_node(w0, ev.current_nid)
+      }
+    } else if p == "detail" { wres(w0, ev.detail) } else if p == "clientX" {
+      wres(w0, #jsNum(v: ev.client_x))
+    } else if p == "clientY" { wres(w0, #jsNum(v: ev.client_y)) } else if p == "button" {
+      wres(w0, #jsInt(v: ev.button))
+    } else if p == "key" { wres(w0, #jsStr(v: ev.key)) } else if p == "code" {
+      wres(w0, #jsStr(v: ev.code))
+    } else if p == "data" { wres(w0, #jsStr(v: ev.input_data)) } else if p == "inputType" {
+      wres(w0, #jsStr(v: ev.input_type))
+    } else if p == "state" { wres(w0, ev.pop_state) } else if p == "oldURL" {
+      wres(w0, #jsStr(v: ev.old_url))
+    } else if p == "newURL" { wres(w0, #jsStr(v: ev.new_url)) } else {
+      (_, mv) = js_get_prop_str(w0.vm.heap, match a0 { #jsObj(id: x) -> x, _ -> 0 }, p);
+      wres(w0, mv)
+    }
+  } else { wres(w0, #jsUndef) }
+}

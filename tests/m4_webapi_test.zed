@@ -1,0 +1,280 @@
+//! Milestone 4 conformance tests: Pure-Zed Web APIs, DOM Proxies, Events, Forms, Fetch/CORS/CSP, Streams,
+//! WebSockets, EventSource, Observers, Timers, Cookies/Storage, and WebCrypto.
+
+import libzed.codec.base.{hex_encode_u8};
+
+import src.dom.arena_ops.{dom_get_element_by_id};
+
+import src.js.atoms_val.{js_to_str};
+
+import src.net.cookies.{cookie_jar_get_http_header, cookie_jar_set_http};
+
+import src.net.fetch.{FetchResponse, headers_append, headers_new, net_register_mock, net_take_pending};
+
+import src.net.realtime.{ws_take_outbox};
+
+import src.net.url.{url_origin};
+
+import src.webapi.crypto.{sha256_bytes};
+
+import src.webapi.sha512.{sha512_bytes};
+
+import src.webapi.window.{browser_window_new, win_eval_js};
+
+import src.webapi.window_lifecycle.{
+  win_deliver_fetch_response,
+  win_deliver_ws_event,
+  win_dispatch_dom_event,
+  win_feed_sse_chunk,
+  win_load_html,
+  win_tick,
+};
+
+import src.webapi.window_state.{BrowserWindow, win_ensure_layout};
+
+local eval_w(w: BrowserWindow, src: Utf8String) -> BrowserWindow = win_eval_js(w, src)[0];
+
+local eval_str(w: BrowserWindow, src: Utf8String) -> Utf8String = js_to_str(win_eval_js(w, src)[1]);
+
+/// Tests Mini-React reconciliation, proxy `===` identity + expandos, styles, layout & Shadow/XML.
+prop_webapi_dom_react_style_layout() -> bool {
+  w0 = browser_window_new("https://app.genie.test/app", 100.0, 101);
+  html = "<style>.card{width:140px;height:50px;color:red;}</style><div id='app'></div>";
+  w1 = win_load_html(w0, html, false);
+  js = "const app = document.getElementById('app');"
+    ++ "const mk = (id, txt) => { const d = document.createElement('div'); d.id = id; d.classList.add('card'); d.dataset.role = 'tile'; d.style.backgroundColor = 'blue'; d.textContent = txt; return d; };"
+    ++ "const c1 = mk('c1', 'one'); const c2 = mk('c2', 'two'); c1.expando = 77;"
+    ++ "app.appendChild(c1); app.appendChild(c2);"
+    ++ "const c0 = mk('c0', 'zero'); app.insertBefore(c0, c2); app.removeChild(c2);"
+    ++ "const sameRef = (document.getElementById('c1') === c1);"
+    ++ "const r = c1.getBoundingClientRect();"
+    ++ "const cs = getComputedStyle(c1);"
+    ++ "const host = document.createElement('div'); app.appendChild(host);"
+    ++ "const sr = host.attachShadow({ mode: 'open' });"
+    ++ "sr.innerHTML = '<slot name=\"hdr\"></slot>';"
+    ++ "const sl = document.createElement('span'); sl.setAttribute('slot', 'hdr'); sl.textContent = 'S';"
+    ++ "host.appendChild(sl);"
+    ++ "const doc2 = new DOMParser().parseFromString('<p id=\"x\">hi</p>', 'text/html');"
+    ++ "const xs = new XMLSerializer().serializeToString(doc2.getElementById('x'));"
+    ++ "[sameRef, document.getElementById('c1').expando, c1.classList.contains('card'), c1.dataset.role, r.width, c1.offsetWidth, cs.color, c0.closest('#app').id, app.querySelectorAll('.card').length, xs].join(':');";
+  got = eval_str(w1, js);
+  got == "true:77:true:tile:140:140:red:app:2:<p id=\"x\">hi</p>"
+}
+
+/// Tests Event capture/target/bubble, stopPropagation, checkbox default, closed Shadow DOM & Forms.
+prop_webapi_events_forms_shadow_retarget() -> bool {
+  w0 = browser_window_new("https://app.genie.test/form", 200.0, 202);
+  html = "<div id='outer'><button id='btn'>Go</button></div>"
+    ++ "<input id='cb1' type='checkbox' /><input id='cb2' type='checkbox' />"
+    ++ "<form id='f'><input id='email' name='email' type='email' required value='a@b.com' /></form>"
+    ++ "<div id='sh'></div>";
+  w1 = win_load_html(w0, html, false);
+  js = "globalThis.log = [];"
+    ++ "const outer = document.getElementById('outer');"
+    ++ "const btn = document.getElementById('btn');"
+    ++ "outer.addEventListener('click', e => log.push('oc:' + e.eventPhase), { capture: true });"
+    ++ "outer.addEventListener('click', e => log.push('ob:' + e.eventPhase));"
+    ++ "btn.onclick = e => log.push('bt:' + e.eventPhase + ':trusted=' + e.isTrusted);"
+    ++ "btn.click();"
+    ++ "btn.addEventListener('ping', e => { log.push('p1'); e.stopImmediatePropagation(); });"
+    ++ "btn.addEventListener('ping', e => { log.push('p2_bad'); });"
+    ++ "btn.dispatchEvent(new CustomEvent('ping', { bubbles: true, detail: { ok: 1 } }));"
+    ++ "const cb1 = document.getElementById('cb1'); const cb2 = document.getElementById('cb2');"
+    ++ "cb1.click();"
+    ++ "cb2.addEventListener('click', e => e.preventDefault()); cb2.click();"
+    ++ "const em = document.getElementById('email');"
+    ++ "const v0 = em.checkValidity();"
+    ++ "em.setCustomValidity('bad email');"
+    ++ "const v1 = em.checkValidity() + ':' + em.validity.customError;"
+    ++ "const sh = document.getElementById('sh'); const sr = sh.attachShadow({ mode: 'closed' });"
+    ++ "sr.innerHTML = '<button id=\"inb\">X</button>';"
+    ++ "const inb = sr.firstElementChild;"
+    ++ "sh.addEventListener('poke', e => log.push('re=' + e.target.id + ':cp=' + e.composedPath().length));"
+    ++ "inb.dispatchEvent(new Event('poke', { bubbles: true, composed: true }));"
+    ++ "log.join(',') + '|cb=' + cb1.checked + ',' + cb2.checked + '|v=' + v0 + ',' + v1;";
+  r0 = win_eval_js(w1, js);
+  btn_nid = dom_get_element_by_id(r0[0].arena, 0, "btn") else #notFound -> -1;
+  (w2, ok_evt) = win_dispatch_dom_event(r0[0], btn_nid, "click", true, true, true, #jsNull, 12.0, 24.0, true);
+  got = js_to_str(r0[1]);
+  log_fin = eval_str(w2, "log.join(',')");
+  btn_nid > 0
+    && ok_evt
+    && got == "oc:1,bt:2:trusted=false,ob:3,p1,re=sh:cp=5|cb=true,false|v=true,false:true"
+    && log_fin == "oc:1,bt:2:trusted=false,ob:3,p1,re=sh:cp=5,oc:1,bt:2:trusted=true,ob:3"
+}
+
+/// Tests SPA History, Location, Storage, HttpOnly/SameSite Cookie isolation, and Captive Transparency.
+prop_webapi_navigation_storage_cookies_csp() -> bool {
+  w0 = browser_window_new("https://app.genie.test/login?a=1#init", 300.0, 303);
+  w1 = w0 with {
+    cookies = cookie_jar_set_http(w0.cookies, "sid=secret99; HttpOnly; SameSite=Strict; Path=/", w0.url, 10),
+  };
+  js = "globalThis.navs = [];"
+    ++ "window.addEventListener('popstate', e => navs.push('pop:' + location.pathname + ':' + JSON.stringify(e.state)));"
+    ++ "window.addEventListener('hashchange', e => navs.push('hash:' + e.newURL));"
+    ++ "history.pushState({ p: 2 }, '', '/dash?tab=9#s2');"
+    ++ "const p1 = location.pathname + location.search + location.hash;"
+    ++ "history.back();"
+    ++ "const p2 = location.pathname;"
+    ++ "location.hash = '#sec3';"
+    ++ "localStorage.setItem('tok', 'abc'); sessionStorage.setItem('s', '1');"
+    ++ "document.cookie = 'theme=dark; Path=/';"
+    ++ "document.cookie = 'sid=hacked; HttpOnly; Path=/';"
+    ++ "const transp = (window.top === window) && (window.self === window) && (window.frameElement === null) && (navigator.webdriver === false) && (navigator.userAgentData.brands.length >= 2);"
+    ++ "const fd = new FormData(); fd.append('k', 'v1'); fd.append('k', 'v2');"
+    ++ "const sp = new URLSearchParams('x=1&y=2'); sp.set('y', '3');"
+    ++ "[p1, p2, navs.join(';'), localStorage.getItem('tok') + ':' + sessionStorage.getItem('s'), document.cookie, transp, fd.getAll('k').join('+'), sp.toString()].join('|');";
+  r = win_eval_js(w1, js);
+  w2 = r[0];
+  http_ck = cookie_jar_get_http_header(w2.cookies, w2.url, url_origin(w2.url), false, 10);
+  js_to_str(r[1])
+    == "/dash?tab=9#s2|/login|pop:/login:null;hash:https://app.genie.test/login?a=1#sec3|abc:1|theme=dark|true|v1+v2|x=1&y=3"
+    && http_ck == "sid=secret99; theme=dark"
+}
+
+/// Tests Fetch, async fulfillment, CORS exposure, CSP enforcement, XHR, WebSocket, EventSource & Streams.
+prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
+  w0 = browser_window_new("https://app.genie.test/index.html", 400.0, 404);
+  h_cors = headers_append(
+    headers_append(
+      headers_append(headers_new(#hgNone), "Access-Control-Allow-Origin", "https://app.genie.test"),
+      "Access-Control-Expose-Headers",
+      "X-Public",
+    ),
+    "X-Secret",
+    "hidden",
+  );
+  h_cors2 = headers_append(h_cors, "X-Public", "ok42");
+  resp_cors = FetchResponse(
+    status: 200,
+    status_text: "OK",
+    url: "https://api.cors.test/data",
+    headers: h_cors2,
+    body: "{\"ok\":true}",
+    redirected: false,
+    resp_type: "default",
+    network_error: "",
+  );
+  resp_blocked = FetchResponse(
+    status: 200,
+    status_text: "OK",
+    url: "https://evil-cors.cors.test/no",
+    headers: headers_new(#hgNone),
+    body: "secret",
+    redirected: false,
+    resp_type: "default",
+    network_error: "",
+  );
+  nb1 = net_register_mock(w0.net, "https://api.cors.test/data", resp_cors);
+  nb2 = net_register_mock(nb1, "https://evil-cors.cors.test/no", resp_blocked);
+  w1 = w0 with { net = nb2 };
+  html = "<meta http-equiv='Content-Security-Policy' content=\"script-src 'nonce-ok123'; connect-src https://app.genie.test https://api.cors.test wss://ws.genie.test\">"
+    ++ "<script>globalThis.cspBad = 1;</script>"
+    ++ "<script nonce='ok123'>globalThis.cspOk = 1;</script>";
+  w2 = win_load_html(w1, html, true);
+  js = "globalThis.res = [];"
+    ++ "fetch('https://api.cors.test/data').then(r => r.json().then(j => res.push('cors=' + j.ok + ':' + (r.headers.get('x-public') || '') + ':' + (r.headers.get('x-secret') || 'none'))));"
+    ++ "fetch('https://evil.nope/x').catch(e => res.push('cspBlocked'));"
+    ++ "const rh = new Request('/r', { headers: { 'Set-Cookie': 'x=1', 'X-App': 'genie' } }).headers; rh.set('Cookie', 'bad');"
+    ++ "res.push('hdr=' + rh.has('set-cookie') + ':' + rh.get('x-app'));"
+    ++ "fetch('/async-pending').then(r => r.text()).then(t => res.push('async=' + t));"
+    ++ "globalThis.ws = new WebSocket('wss://ws.genie.test/rt', 'chat');"
+    ++ "ws.addEventListener('open', () => { res.push('wsOpen'); ws.send('hello'); });"
+    ++ "ws.addEventListener('message', e => res.push('wsMsg=' + e.data));"
+    ++ "globalThis.es = new EventSource('/sse');"
+    ++ "es.addEventListener('ping', e => res.push('sse=' + e.data));"
+    ++ "const rs = new ReadableStream({ start(c) { c.enqueue('A'); c.enqueue('B'); c.close(); } });"
+    ++ "const pair = rs.tee(); const rd0 = pair[0].getReader();"
+    ++ "const wsOut = new WritableStream(); pair[1].pipeTo(wsOut);"
+    ++ "rd0.read().then(x => res.push('st=' + x.value));"
+    ++ "const tb = new TextDecoder().decode(new TextEncoder().encode('Hi!'));"
+    ++ "const cyc = { x: 1 }; cyc.self = cyc; const cl = structuredClone(cyc);"
+    ++ "res.push('code=' + tb + ':' + btoa(atob('SGVsbG8=')) + ':' + (cl !== cyc && cl.self === cl && cl.x === 1));";
+  w3 = eval_w(w2, js);
+  // Fulfill async pending fetch via host API:
+  (nb3, pend) = net_take_pending(w3.net);
+  w4 = if pend.len == 1 {
+    req0 = pend[0] else #outOfBounds -> pend[0];
+    win_deliver_fetch_response(
+      w3 with { net = nb3 },
+      req0,
+      FetchResponse(
+        status: 200,
+        status_text: "OK",
+        url: req0.url,
+        headers: headers_new(#hgNone),
+        body: "live",
+        redirected: false,
+        resp_type: "default",
+        network_error: "",
+      ),
+    )
+  } else { w3 };
+  // Deliver WebSocket open + message + SSE chunk:
+  w5 = win_deliver_ws_event(w4, 1, "open", "chat", 0, "");
+  w6 = win_deliver_ws_event(w5, 1, "message", "pong", 0, "");
+  ob_pair = ws_take_outbox(w6.ws_pool) else #outOfBounds -> (w6.ws_pool, w6.ws_pool.outbox);
+  outbox = ob_pair[1];
+  w7 = win_feed_sse_chunk(w6, 1, "event: ping\ndata: ok\n\n");
+  summary = eval_str(w7, "(globalThis.cspBad || 0) + ':' + (globalThis.cspOk || 0) + '|' + res.join('|')");
+  pend.len == 1
+    && outbox.len == 2
+    && summary
+      == "0:1|hdr=false:genie|cspBlocked|cors=true:ok42:none|code=Hi!:SGVsbG8=:true|st=A|async=live|wsOpen|wsMsg=pong|sse=ok"
+}
+
+/// Tests Timers, rAF, Performance, Observers, CSPRNG/UUIDv4, NIST SHA-256/512, HMAC, and AES-GCM.
+prop_webapi_timers_observers_crypto() -> bool {
+  w0 = browser_window_new("https://app.genie.test/", 500.0, 505);
+  w1 = win_load_html(w0, "<div id='box' style='width:80px;height:30px'>0</div>", false);
+  w2 = win_ensure_layout(w1);
+  js = "globalThis.evs = [];"
+    ++ "const box = document.getElementById('box');"
+    ++ "new MutationObserver(rs => evs.push('mut=' + rs.length)).observe(box, { childList: true });"
+    ++ "new ResizeObserver(es => evs.push('res=' + es[0].contentRect.width)).observe(box);"
+    ++ "new IntersectionObserver(es => evs.push('int=' + es[0].isIntersecting)).observe(box);"
+    ++ "setTimeout(() => { evs.push('tm'); box.textContent = '1'; }, 10);"
+    ++ "requestAnimationFrame(t => evs.push('raf=' + t));"
+    ++ "queueMicrotask(() => evs.push('micro'));"
+    ++ "performance.mark('m0'); performance.measure('d', 'm0');"
+    ++ "const rnd = crypto.getRandomValues(new Uint8Array(8));"
+    ++ "const uid = crypto.randomUUID();"
+    ++ "const enc = new TextEncoder();"
+    ++ "crypto.subtle.digest('SHA-512', enc.encode('abc')).then(h => { evs.push('sha512=' + h.length + ':' + h[0] + ':' + h[1]); });"
+    ++ "crypto.subtle.importKey('raw', enc.encode('secret'), { name: 'HMAC', hash: 'SHA-256' }, true, ['sign', 'verify']).then(k => {"
+    ++ "  return crypto.subtle.sign('HMAC', k, enc.encode('msg')).then(sig => {"
+    ++ "    return crypto.subtle.verify('HMAC', k, sig, enc.encode('msg')).then(ok => evs.push('hmac=' + ok));"
+    ++ "  });"
+    ++ "});"
+    ++ "const aesKeyBytes = new Uint8Array(16); for (let i = 0; i < 16; i++) aesKeyBytes[i] = i + 1;"
+    ++ "const iv = new Uint8Array(12); iv[0] = 9;"
+    ++ "crypto.subtle.importKey('raw', aesKeyBytes, 'AES-GCM', true, ['encrypt', 'decrypt']).then(k => {"
+    ++ "  return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode('hello-gcm')).then(ct => {"
+    ++ "    const bad = new Uint8Array(ct.length); for (let i = 0; i < ct.length; i++) bad[i] = ct[i]; bad[0] ^= 255;"
+    ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct).then(pt => evs.push('pt=' + new TextDecoder().decode(pt)));"
+    ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, bad).catch(() => evs.push('gcmTamperBlocked'));"
+    ++ "  });"
+    ++ "});"
+    ++ "uid.length + ':' + rnd.length + ':' + performance.getEntriesByName('d').length;";
+  r0 = win_eval_js(w2, js);
+  w3 = win_tick(r0[0], 20.0);
+  ev_str = eval_str(w3, "evs.join('|')");
+  // Pure-Zed FIPS NIST vectors for SHA-256("abc") and SHA-512("abc")
+  h256 = hex_encode_u8(sha256_bytes([97, 98, 99]));
+  h512 = hex_encode_u8(sha512_bytes([97, 98, 99]));
+  h256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    && h512.slice(0, 16) == "ddaf35a193617aba"
+    && js_to_str(r0[1]) == "36:8:1"
+    && ev_str
+      == "sha512=64:221:175|hmac=true|pt=hello-gcm|gcmTamperBlocked|micro|tm|mut=2|raf=20|res=80|int=true"
+}
+
+main() -> int = if !prop_webapi_dom_react_style_layout() {
+  1
+} else if !prop_webapi_events_forms_shadow_retarget() {
+  2
+} else if !prop_webapi_navigation_storage_cookies_csp() {
+  3
+} else if !prop_webapi_fetch_cors_csp_streams_realtime() {
+  4
+} else if !prop_webapi_timers_observers_crypto() { 5 } else { 0 };

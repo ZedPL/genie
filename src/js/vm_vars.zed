@@ -1,6 +1,6 @@
 //! Genie JS VM Lexical Env & Proxy Property Step Helpers (`PortCaps = []`).
 
-import src.js.atoms_val.{JsVal, js_atom_name};
+import src.js.atoms_val.{JsVal, js_atom_name, js_to_str};
 
 import src.js.heap.{
   JsEnvFrame,
@@ -16,7 +16,16 @@ import src.js.vm_async.{vm_set_top_frame, vm_set_top_pc};
 
 import src.js.vm_calls.{vm_call_value};
 
-import src.js.vm_ops.{JsVm, dummy_frame, vm_get_reg, vm_prop_get, vm_prop_set, vm_set_reg};
+import src.js.vm_ops.{
+  JsVm,
+  dummy_frame,
+  vm_elem_get,
+  vm_elem_set,
+  vm_get_reg,
+  vm_prop_get,
+  vm_prop_set,
+  vm_set_reg,
+};
 
 /// Writes virtual register [r] on the active top `#fkCode` frame.
 vm_set_reg_vm(vm: JsVm, r: int, v: JsVal) -> JsVm {
@@ -190,6 +199,81 @@ step_set_prop(
     }
   } else {
     h1 = vm_prop_set(vm.heap, recv, atom, val);
+    vm_set_top_pc(vm with { heap = h1 }, pc + 1)
+  }
+}
+
+/// Executes `#opGetElem` (`obj[key]`), forwarding through `Proxy.get` traps when present.
+step_get_elem(
+  vm: JsVm,
+  pc: int[0..],
+  dst: int[0..],
+  obj_r: int[0..],
+  key_r: int[0..],
+  regs: [JsVal],
+) -> JsVm {
+  recv = vm_get_reg(regs, obj_r);
+  kval = vm_get_reg(regs, key_r);
+  is_proxy = match recv {
+    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
+    _ -> false,
+  };
+  if is_proxy {
+    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+      #okProxy(target:, handler:) -> {
+        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else { (vm.heap, #jsUndef) };
+        if !(trap is #jsUndef) {
+          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+          vm_call_value(vm1, trap, handler, [target, #jsStr(v: js_to_str(kval)), recv], dst, false)
+        } else {
+          (h2, v) = vm_elem_get(h1, target, kval);
+          vm_set_top_pc(vm_set_reg_vm(vm with { heap = h2 }, dst, v), pc + 1)
+        }
+      },
+      _ -> vm_set_top_pc(vm, pc + 1),
+    }
+  } else {
+    (h1, v) = vm_elem_get(vm.heap, recv, kval);
+    vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, v), pc + 1)
+  }
+}
+
+/// Executes `#opSetElem` (`obj[key] = val`), forwarding through `Proxy.set` traps when present.
+step_set_elem(
+  vm: JsVm,
+  pc: int[0..],
+  obj_r: int[0..],
+  key_r: int[0..],
+  val_r: int[0..],
+  regs: [JsVal],
+) -> JsVm {
+  recv = vm_get_reg(regs, obj_r);
+  kval = vm_get_reg(regs, key_r);
+  val = vm_get_reg(regs, val_r);
+  is_proxy = match recv {
+    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
+    _ -> false,
+  };
+  if is_proxy {
+    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+      #okProxy(target:, handler:) -> {
+        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else { (vm.heap, #jsUndef) };
+        if !(trap is #jsUndef) {
+          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+          vm_call_value(vm1, trap, handler, [target, #jsStr(v: js_to_str(kval)), val, recv], -1, false)
+        } else {
+          h2 = vm_elem_set(h1, target, kval, val);
+          vm_set_top_pc(vm with { heap = h2 }, pc + 1)
+        }
+      },
+      _ -> vm_set_top_pc(vm, pc + 1),
+    }
+  } else {
+    h1 = vm_elem_set(vm.heap, recv, kval, val);
     vm_set_top_pc(vm with { heap = h1 }, pc + 1)
   }
 }

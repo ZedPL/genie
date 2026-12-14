@@ -5,7 +5,7 @@ import src.js.ast.{JsAstArena, JsExpr, JsPat, JsPropDef, ast_add_expr, ast_add_p
 import src.js.lexer.{JsTok};
 
 /// Parser state passing token stream, cursor index, and AST arena cleanly (`depth` guards recursion).
-struct JsParser { toks: [JsTok], pos: int[0..], ast: JsAstArena, depth: int[0..] }
+struct JsParser { toks: [JsTok], pos: int[0..], ast: JsAstArena, depth: int[0..], base_off: int[0..] }
 
 /// Sentinel dummy property definition.
 dummy_prop_def() -> JsPropDef = #propKv(key: "", val: 0);
@@ -65,6 +65,9 @@ js_infix_bp(tk: JsTok) -> int = match tk {
     || op == "*="
     || op == "/="
     || op == "%="
+    || op == "^="
+    || op == "&="
+    || op == "|="
     || op == "**="
     || op == "<<="
     || op == ">>="
@@ -90,6 +93,9 @@ js_is_assign_op(op: Utf8String) -> bool = op == "="
   || op == "*="
   || op == "/="
   || op == "%="
+  || op == "^="
+  || op == "&="
+  || op == "|="
   || op == "**="
   || op == "<<="
   || op == ">>="
@@ -212,7 +218,7 @@ p_skip_brace_span(p0: JsParser) -> (JsParser, int[0..], int[0..]) {
 
 /// Registers deferred function body span `(tok_lo, tok_hi)` onto [fn_expr_id].
 p_defer_body(p: JsParser, fn_expr_id: int[0..], tok_lo: int[0..], tok_hi: int[0..]) -> JsParser = p with {
-  ast = ast_add_pending_body(p.ast, fn_expr_id, tok_lo, tok_hi),
+  ast = ast_add_pending_body(p.ast, fn_expr_id, p.base_off + tok_lo, p.base_off + tok_hi),
 };
 
 /// Advances comma-separated construct (`true` = continue after `,`, `false` = consumed [close_op]).

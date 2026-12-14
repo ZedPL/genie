@@ -18,8 +18,6 @@ import src.js.heap.{
   js_set_prop_str,
 };
 
-import src.js.atoms_val.{JsVal, js_atom_intern, js_to_bool, js_to_str};
-
 import src.js.vm_async.{
   vm_alloc_promise,
   vm_promise_then,
@@ -31,7 +29,7 @@ import src.js.vm_async.{
   vm_write_top_reg,
 };
 
-import src.js.vm_ops.{JsFrame, JsVm, vm_set_reg};
+import src.js.vm_ops.{JsFrame, JsHostReq, JsVm, vm_set_reg};
 
 local empty_vals_c2() -> [JsVal] = [];
 
@@ -485,6 +483,8 @@ local vm_call_native_tag(
   || tag.slice(0, min(3, tag.byte_len)) == "ta." {
   (h1, rv) = js_call_instance_method(vm.heap, tag, this_v, args);
   vm_write_top_reg(vm with { heap = h1 }, ret_dst, rv)
+} else if tag.slice(0, min(4, tag.byte_len)) == "web." {
+  vm with { halted = true, host_req = JsHostReq(active: true, tag:, this_v:, args:, ret_dst:) }
 } else {
   (h1, rv, ns) = js_call_pure_builtin(vm.heap, tag, this_v, args, vm.rng_seed, vm.now_ms);
   vm_write_top_reg(vm with { heap = h1, rng_seed = ns }, ret_dst, rv)

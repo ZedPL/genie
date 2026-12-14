@@ -105,40 +105,76 @@ vm_alloc_promise(h: JsHeap, state: int, val: JsVal) -> (JsHeap, int[0..]) = js_a
   h.obj_proto,
 );
 
-/// Settles Promise [prom_oid] (`state`: `1` fulfilled, `2` rejected) and enqueues attached microtasks.
-vm_resolve_promise(vm: JsVm, prom_oid: int, state: int, val: JsVal) -> JsVm = if prom_oid < 0
+local vm_resolve_promise_rec(vm: JsVm, prom_oid: int, state: int, val: JsVal, depth: int) -> JsVm = if depth
+  > 16
+  || prom_oid < 0
   || prom_oid >= vm.heap.objs.len { vm } else {
   pob = vm.heap.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
   match pob.kind {
     #okPromise(state: cur_s, val: _, then_jobs:) -> if cur_s != 0 { vm } else {
-      os1: [JsObj] = vm.heap.objs.set(prom_oid, pob with { kind = #okPromise(state:, val:, then_jobs: []) })
-        else #outOfBounds -> empty_objs_a();
-      vm1 = vm with { heap = vm.heap with { objs = os1 } };
-      loop i {
-        initial .v = vm1;
-        while i < then_jobs.len;
-        roid = get_int(then_jobs, i, -1);
-        cb_key = if state == 1 { "ok" } else { "err" };
-        (_, tv) = js_get_prop_str(v.heap, roid, "target");
-        tgt_id = match tv { #jsInt(v: tid) -> tid, _ -> -1 };
-        (h2, cb) = js_get_prop_str(v.heap, roid, cb_key);
-        v' = v with { heap = h2, microtasks = v.microtasks.push((cb, val, tgt_id)) };
-      }.v
+      unwrap = if state == 1 {
+        match val {
+          #jsObj(id: inner_id) -> if inner_id == prom_oid { 0 } else {
+            iob = vm.heap.objs[inner_id] else #outOfBounds -> dummy_js_obj();
+            if iob.kind is #okPromise { 1 } else { 0 }
+          },
+          _ -> 0,
+        }
+      } else { 0 };
+      if unwrap == 1 {
+        inner_id = match val { #jsObj(id:) -> id, _ -> 0 };
+        iob = vm.heap.objs[inner_id] else #outOfBounds -> dummy_js_obj();
+        match iob.kind {
+          #okPromise(state: ist, val: iv, then_jobs: _) -> if ist == 1 {
+            vm_resolve_promise_rec(vm, prom_oid, 1, iv, depth + 1)
+          } else if ist == 2 { vm_resolve_promise_rec(vm, prom_oid, 2, iv, depth + 1) } else {
+            fwd_ok = #jsNativeFn(tag: "__prom_fwd_ok:" ++ int_to_dec(prom_oid), name: "fwdOk");
+            fwd_err = #jsNativeFn(tag: "__prom_fwd_err:" ++ int_to_dec(prom_oid), name: "fwdErr");
+            vm_promise_then(vm, inner_id, fwd_ok, fwd_err)[0]
+          },
+          _ -> vm,
+        }
+      } else {
+        os1: [JsObj] = vm.heap.objs.set(prom_oid, pob with { kind = #okPromise(state:, val:, then_jobs: []) })
+          else #outOfBounds -> empty_objs_a();
+        vm1 = vm with { heap = vm.heap with { objs = os1 } };
+        loop i {
+          initial .v = vm1;
+          while i < then_jobs.len;
+          roid = get_int(then_jobs, i, -1);
+          cb_key = if state == 1 { "ok" } else { "err" };
+          (_, tv) = js_get_prop_str(v.heap, roid, "target");
+          tgt_id = match tv { #jsInt(v: tid) -> tid, _ -> -1 };
+          (h2, cb) = js_get_prop_str(v.heap, roid, cb_key);
+          v' = v with { heap = h2, microtasks = v.microtasks.push((cb, val, tgt_id)) };
+        }.v
+      }
     },
     _ -> vm,
   }
 };
 
+/// Settles Promise [prom_oid] (`state`: `1` fulfilled, `2` rejected) and enqueues attached microtasks.
+vm_resolve_promise(vm: JsVm, prom_oid: int, state: int, val: JsVal) -> JsVm = vm_resolve_promise_rec(
+  vm,
+  prom_oid,
+  state,
+  val,
+  0,
+);
+
 /// Attaches `.then(on_ful, on_rej)` onto Promise [prom_oid] returning
 /// `(next_vm, #jsObj(id: child_prom_oid))`.
 vm_promise_then(vm: JsVm, prom_oid: int, on_ful: JsVal, on_rej: JsVal) -> (JsVm, JsVal) {
+  eff_ful = if on_ful is #jsUndef { #jsNativeFn(tag: "__prom_pass_ok", name: "passOk") } else { on_ful };
+  eff_rej = if on_rej is #jsUndef { #jsNativeFn(tag: "__prom_pass_err", name: "passErr") } else { on_rej };
   (h1, ch_oid) = vm_alloc_promise(vm.heap, 0, #jsUndef);
   pob = h1.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
   match pob.kind {
     #okPromise(state:, val:, then_jobs:) -> if state == 0 {
       (h2, roid) = js_alloc_plain(h1);
       h3 = js_set_prop_str(
-        js_set_prop_str(js_set_prop_str(h2, roid, "ok", on_ful), roid, "err", on_rej),
+        js_set_prop_str(js_set_prop_str(h2, roid, "ok", eff_ful), roid, "err", eff_rej),
         roid,
         "target",
         #jsInt(v: ch_oid),
@@ -151,11 +187,11 @@ vm_promise_then(vm: JsVm, prom_oid: int, on_ful: JsVal, on_rej: JsVal) -> (JsVm,
         else #outOfBounds -> empty_objs_a();
       (vm with { heap = h3 with { objs = os1 } }, #jsObj(id: ch_oid))
     } else {
-      cb = if state == 1 { on_ful } else { on_rej };
+      cb = if state == 1 { eff_ful } else { eff_rej };
       (vm with { heap = h1, microtasks = vm.microtasks.push((cb, val, ch_oid)) }, #jsObj(id: ch_oid))
     },
     _ -> (
-      vm with { heap = h1, microtasks = vm.microtasks.push((on_ful, #jsUndef, ch_oid)) },
+      vm with { heap = h1, microtasks = vm.microtasks.push((eff_ful, #jsUndef, ch_oid)) },
       #jsObj(id: ch_oid),
     ),
   }

@@ -324,7 +324,10 @@ local scan_punct(bs: Bytes, i: int) -> (Utf8String, int) {
     || s2 == "-="
     || s2 == "*="
     || s2 == "/="
-    || s2 == "%=" { (s2, i + 2) } else { (b_str(bs, i, i + 1), i + 1) }
+    || s2 == "%="
+    || s2 == "^="
+    || s2 == "&="
+    || s2 == "|=" { (s2, i + 2) } else { (b_str(bs, i, i + 1), i + 1) }
 }
 
 /// Tokenizes ECMAScript source [src] into a `[JsTok]` stream terminated with `#tkEof`.

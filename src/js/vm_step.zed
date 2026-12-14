@@ -35,8 +35,6 @@ import src.js.vm_ops.{
   JsVm,
   dummy_frame,
   vm_collect_iter,
-  vm_elem_get,
-  vm_elem_set,
   vm_eval_binop,
   vm_get_reg,
   vm_prop_get,
@@ -48,7 +46,9 @@ import src.js.vm_ops.{
 import src.js.vm_vars.{
   js_get_global_atom,
   js_prop_set_global,
+  step_get_elem,
   step_get_prop,
+  step_set_elem,
   step_set_prop,
   vm_get_var,
   vm_set_reg_vm,
@@ -108,16 +108,8 @@ local step_code_op(
     ),
     #opGetProp(dst:, obj:, atom:, ic_idx:) -> step_get_prop(vm, fn_id, pc, dst, obj, atom, ic_idx, regs),
     #opSetProp(obj:, atom:, val:) -> step_set_prop(vm, pc, obj, atom, val, regs),
-    #opGetElem(dst:, obj:, key:) -> {
-      (h1, vv) = vm_elem_get(vm.heap, vm_get_reg(regs, obj), vm_get_reg(regs, key));
-      vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, vv), pc + 1)
-    },
-    #opSetElem(obj:, key:, val:) -> vm_set_top_pc(
-      vm with {
-        heap = vm_elem_set(vm.heap, vm_get_reg(regs, obj), vm_get_reg(regs, key), vm_get_reg(regs, val)),
-      },
-      pc + 1,
-    ),
+    #opGetElem(dst:, obj:, key:) -> step_get_elem(vm, pc, dst, obj, key, regs),
+    #opSetElem(obj:, key:, val:) -> step_set_elem(vm, pc, obj, key, val, regs),
     #opNewObj(dst:) -> {
       (h1, oid) = js_alloc_plain(vm.heap);
       vm_set_top_pc(

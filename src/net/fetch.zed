@@ -1,0 +1,380 @@
+//! Fetch API, Headers, Request, Response, FormData, AbortSignal, CORS, XHR & Network Log Bridge
+//! (`PortCaps = []`).
+
+import src.core.str_ops.{
+  join_strs,
+  split_ascii_ws,
+  str_contains,
+  str_eq_ascii_ci,
+  str_index_of_from,
+  str_slice_bytes,
+  str_starts_with_ci,
+  str_to_ascii_lower,
+  str_to_ascii_upper,
+  str_trim_ascii,
+};
+
+import src.net.csp.{CspPolicy, csp_allows_url};
+
+import src.net.url.{Url, UrlOrigin, origin_same, origin_to_str, url_href, url_origin, url_parse};
+
+/// Fetch Headers guard level (§2.2.5).
+type HeadersGuard = #hgNone | #hgImmutable | #hgRequest | #hgRequestNoCors | #hgResponse;
+
+/// Case-insensitive HTTP header list preserving insertion order and combined `get(name)` lookup.
+struct HttpHeaders { entries: [(Utf8String, Utf8String)], guard: HeadersGuard }
+
+local empty_hdrs() -> [(Utf8String, Utf8String)] = [];
+
+local empty_strs_f() -> [Utf8String] = [];
+
+/// Creates an initialized [HttpHeaders] map with [guard].
+headers_new(guard: HeadersGuard) -> HttpHeaders = HttpHeaders(entries: [], guard:);
+
+/// Returns `true` if [name] is a forbidden request header name per Fetch Spec.
+headers_is_forbidden_req(name: Utf8String) -> bool {
+  n = str_to_ascii_lower(str_trim_ascii(name));
+  n == "accept-charset"
+    || n == "accept-encoding"
+    || n == "access-control-request-headers"
+    || n == "access-control-request-method"
+    || n == "connection"
+    || n == "content-length"
+    || n == "cookie"
+    || n == "cookie2"
+    || n == "date"
+    || n == "dnt"
+    || n == "expect"
+    || n == "host"
+    || n == "keep-alive"
+    || n == "origin"
+    || n == "referer"
+    || n == "set-cookie"
+    || n == "te"
+    || n == "trailer"
+    || n == "transfer-encoding"
+    || n == "upgrade"
+    || n == "via"
+    || str_starts_with_ci(n, "proxy-")
+    || str_starts_with_ci(n, "sec-")
+}
+
+/// Returns `true` if [name] is a forbidden response header name (`Set-Cookie`, `Set-Cookie2`).
+headers_is_forbidden_resp(name: Utf8String) -> bool {
+  n = str_to_ascii_lower(str_trim_ascii(name));
+  n == "set-cookie" || n == "set-cookie2"
+}
+
+/// Returns `true` if [name] is a CORS-safelisted response header name.
+headers_is_cors_safelisted_resp(name: Utf8String) -> bool {
+  n = str_to_ascii_lower(str_trim_ascii(name));
+  n == "cache-control"
+    || n == "content-language"
+    || n == "content-length"
+    || n == "content-type"
+    || n == "expires"
+    || n == "last-modified"
+    || n == "pragma"
+}
+
+local headers_can_mutate(guard: HeadersGuard, lower_name: Utf8String) -> bool = match guard {
+  #hgImmutable -> false,
+  #hgRequest -> !headers_is_forbidden_req(lower_name),
+  #hgResponse -> !headers_is_forbidden_resp(lower_name),
+  #hgRequestNoCors -> lower_name == "accept"
+    || lower_name == "accept-language"
+    || lower_name == "content-language"
+    || lower_name == "content-type",
+  #hgNone -> true,
+};
+
+/// Appends header `(name, value)` respecting [h.guard].
+headers_append(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders {
+  k = str_to_ascii_lower(str_trim_ascii(name));
+  v = str_trim_ascii(value);
+  if k == "" || !headers_can_mutate(h.guard, k) { h } else { h with { entries = h.entries.push((k, v)) } }
+}
+
+/// Sets header [name] replacing any existing entries for [name].
+headers_set(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders {
+  k = str_to_ascii_lower(str_trim_ascii(name));
+  v = str_trim_ascii(value);
+  if k == "" || !headers_can_mutate(h.guard, k) { h } else {
+    kept = loop i {
+      initial .out = empty_hdrs();
+      while i < h.entries.len;
+      (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+      if ek != k {
+        out' = out.push((ek, ev));
+      };
+    }.out;
+    h with { entries = kept.push((k, v)) }
+  }
+}
+
+/// Deletes all entries matching [name] respecting [h.guard].
+headers_delete(h: HttpHeaders, name: Utf8String) -> HttpHeaders {
+  k = str_to_ascii_lower(str_trim_ascii(name));
+  if !headers_can_mutate(h.guard, k) { h } else {
+    kept = loop i {
+      initial .out = empty_hdrs();
+      while i < h.entries.len;
+      (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+      if ek != k {
+        out' = out.push((ek, ev));
+      };
+    }.out;
+    h with { entries = kept }
+  }
+}
+
+/// Returns combined `", "` header value for [name] or `#notFound`.
+headers_get(h: HttpHeaders, name: Utf8String) -> Utf8String | #notFound {
+  k = str_to_ascii_lower(str_trim_ascii(name));
+  vals = loop i {
+    initial .out = empty_strs_f();
+    while i < h.entries.len;
+    (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+    if ek == k {
+      out' = out.push(ev);
+    };
+  }.out;
+  if vals.len == 0 { #notFound } else { join_strs(vals, ", ") }
+}
+
+/// Returns `true` when [name] is present in [h].
+headers_has(h: HttpHeaders, name: Utf8String) -> bool = match headers_get(h, name) {
+  #notFound -> false,
+  _ -> true,
+};
+
+/// Normalized Fetch `Request`.
+struct FetchRequest {
+  id: int[1..],
+  method: Utf8String,
+  url: Utf8String,
+  headers: HttpHeaders,
+  body: Utf8String,
+  mode: Utf8String,
+  credentials: Utf8String,
+  redirect: Utf8String,
+  signal_id: int,
+}
+
+/// Normalized Fetch `Response`.
+struct FetchResponse {
+  status: int,
+  status_text: Utf8String,
+  url: Utf8String,
+  headers: HttpHeaders,
+  body: Utf8String,
+  redirected: bool,
+  resp_type: Utf8String,
+  network_error: Utf8String,
+}
+
+/// Normalized HTTP request log entry for debugging & agent `network` inspection.
+struct NetLogEntry {
+  id: int[1..],
+  method: Utf8String,
+  url: Utf8String,
+  status: int,
+  ok: bool,
+  blocked_reason: Utf8String,
+}
+
+/// Host HTTP/XHR/Fetch bridge with CSP/CORS checks, deterministic test mocks, and log buffer.
+struct NetBridge {
+  pending: [FetchRequest],
+  fulfilled: Map(int, FetchResponse),
+  aborted: Map(int, Utf8String),
+  mocks: Map(Utf8String, FetchResponse),
+  logs: [NetLogEntry],
+  next_req_id: int[1..],
+}
+
+local empty_reqs() -> [FetchRequest] = [];
+
+/// Creates an empty [NetBridge].
+net_bridge_new() -> NetBridge = NetBridge(
+  pending: [],
+  fulfilled: Map(),
+  aborted: Map(),
+  mocks: Map(),
+  logs: [],
+  next_req_id: 1,
+);
+
+local normalize_method(m: Utf8String) -> Utf8String {
+  u = str_to_ascii_upper(str_trim_ascii(m));
+  if u == "" { "GET" } else { u }
+}
+
+/// Validates URL, CSP `connect-src`, and method constraints before issuing a fetch.
+fetch_prepare(req: FetchRequest, base_url: Url | #none, csp: CspPolicy) -> (FetchRequest, bool, Utf8String) {
+  m = normalize_method(req.method);
+  if m == "CONNECT" || m == "TRACE" || m == "TRACK" {
+    (req, false, "TypeError: Forbidden HTTP method: " ++ m)
+  } else {
+    match url_parse(req.url, base_url) {
+      #badUrl -> (req, false, "TypeError: Failed to parse URL from " ++ req.url),
+      u -> {
+        href = url_href(u);
+        doc_u = match base_url { #none -> u, bu -> bu };
+        if !csp_allows_url(csp, "connect-src", u, doc_u) {
+          (req, false, "TypeError: Blocked by Content-Security-Policy connect-src: " ++ href)
+        } else {
+          r1 = req with { method = m, url = href };
+          (r1, true, "")
+        }
+      },
+    }
+  }
+}
+
+/// Applies Fetch CORS enforcement & response-header exposure filtering against [doc_origin].
+cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchResponse) -> (
+  bool,
+  FetchResponse,
+  Utf8String,
+) {
+  if resp.network_error != "" { (false, resp, resp.network_error) } else {
+    ru = url_parse(req.url, #none);
+    match ru {
+      #badUrl -> (false, resp, "TypeError: Invalid response URL"),
+      u -> {
+        r_orig = url_origin(u);
+        same = origin_same(doc_origin, r_orig);
+        if same || req.mode == "same-origin" && same {
+          (true, resp with { resp_type = "basic" }, "")
+        } else if req.mode == "same-origin" {
+          (false, resp, "TypeError: Cross-origin request blocked in same-origin mode")
+        } else if req.mode == "no-cors" {
+          opaque_h = headers_new(#hgImmutable);
+          (
+            true,
+            resp with { status = 0, status_text = "", headers = opaque_h, body = "", resp_type = "opaque" },
+            "",
+          )
+        } else {
+          acao = match headers_get(resp.headers, "access-control-allow-origin") { #notFound -> "", x -> x };
+          acac = match headers_get(resp.headers, "access-control-allow-credentials") {
+            #notFound -> "",
+            x -> str_to_ascii_lower(x),
+          };
+          doc_o_str = origin_to_str(doc_origin);
+          creds_inc = req.credentials == "include";
+          allow_star = acao == "*" && !creds_inc;
+          allow_exact = acao != "" && acao == doc_o_str;
+          cred_ok = !creds_inc || acac == "true";
+          if !(allow_star || allow_exact) || !cred_ok {
+            (false, resp, "TypeError: CORS policy blocked " ++ req.url)
+          } else {
+            expose_raw = match headers_get(resp.headers, "access-control-expose-headers") {
+              #notFound -> "",
+              x -> x,
+            };
+            exposed_list = expose_raw.split(",");
+            allow_all_exp = str_trim_ascii(expose_raw) == "*" && !creds_inc;
+            kept_hdrs = loop i {
+              initial .out = headers_new(#hgResponse);
+              while i < resp.headers.entries.len;
+              (hk, hv) = resp.headers.entries[i] else #outOfBounds -> ("", "");
+              in_exp = loop j {
+                initial .hit = false;
+                while j < exposed_list.len && !hit;
+                cand = str_to_ascii_lower(str_trim_ascii(exposed_list[j] else #outOfBounds -> ""));
+                if cand == hk && cand != "" {
+                  hit' = true;
+                };
+              }.hit;
+              if !headers_is_forbidden_resp(hk)
+                && (headers_is_cors_safelisted_resp(hk) || allow_all_exp || in_exp) {
+                out' = headers_append(out, hk, hv);
+              };
+            }.out;
+            (true, resp with { headers = kept_hdrs, resp_type = "cors" }, "")
+          }
+        }
+      },
+    }
+  }
+}
+
+/// Registers an in-engine deterministic mock HTTP response keyed by normalized URL (or method+space+URL).
+net_register_mock(nb: NetBridge, key: Utf8String, resp: FetchResponse) -> NetBridge {
+  nb with { mocks = nb.mocks.set(key, resp) }
+}
+
+/// Enqueues a prepared Fetch request, settling immediately if a matching mock is registered.
+net_enqueue_fetch(
+  nb: NetBridge,
+  req: FetchRequest,
+  base_url: Url | #none,
+  doc_origin: UrlOrigin,
+  csp: CspPolicy,
+) -> (NetBridge, int[1..], FetchResponse | #pending | #blocked(msg: Utf8String)) {
+  rid = nb.next_req_id;
+  (r0, prep_ok, prep_err) = fetch_prepare(req with { id = rid }, base_url, csp);
+  if !prep_ok {
+    lg = NetLogEntry(id: rid, method: r0.method, url: r0.url, status: 0, ok: false, blocked_reason: prep_err);
+    (nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) }, rid, #blocked(msg: prep_err))
+  } else {
+    mk_key = r0.method ++ " " ++ r0.url;
+    mock_hit: FetchResponse | #none = match nb.mocks.get(mk_key) {
+      #notFound -> match nb.mocks.get(r0.url) { #notFound -> #none, mr -> mr },
+      mr -> mr,
+    };
+    match mock_hit {
+      #none -> {
+        lg = NetLogEntry(id: rid, method: r0.method, url: r0.url, status: 0, ok: false, blocked_reason: "");
+        (
+          nb with { pending = nb.pending.push(r0), next_req_id = rid + 1, logs = nb.logs.push(lg) },
+          rid,
+          #pending,
+        )
+      },
+      mr -> {
+        (cors_ok, fresp, cors_err) = cors_filter_response(r0, doc_origin, mr);
+        lg = NetLogEntry(
+          id: rid,
+          method: r0.method,
+          url: r0.url,
+          status: if cors_ok { fresp.status } else { 0 },
+          ok: cors_ok && fresp.status >= 200 && fresp.status < 300,
+          blocked_reason: cors_err,
+        );
+        nb1 = nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) };
+        if cors_ok { (nb1 with { fulfilled = nb1.fulfilled.set(rid, fresp) }, rid, fresp) } else {
+          (nb1, rid, #blocked(msg: cors_err))
+        }
+      },
+    }
+  }
+}
+
+/// Host fulfills an asynchronous network request [req_id] with [resp].
+net_deliver_response(nb: NetBridge, req: FetchRequest, doc_origin: UrlOrigin, resp: FetchResponse) -> (
+  NetBridge,
+  bool,
+  Utf8String,
+) {
+  (cors_ok, fresp, err) = cors_filter_response(req, doc_origin, resp);
+  lg = NetLogEntry(
+    id: req.id,
+    method: req.method,
+    url: req.url,
+    status: if cors_ok { fresp.status } else { 0 },
+    ok: cors_ok && fresp.status >= 200 && fresp.status < 300,
+    blocked_reason: err,
+  );
+  if cors_ok {
+    (nb with { fulfilled = nb.fulfilled.set(req.id, fresp), logs = nb.logs.push(lg) }, true, "")
+  } else { (nb with { aborted = nb.aborted.set(req.id, err), logs = nb.logs.push(lg) }, false, err) }
+}
+
+/// Drains pending outgoing requests waiting for host transport execution.
+net_take_pending(nb: NetBridge) -> (NetBridge, [FetchRequest]) {
+  reqs = nb.pending;
+  (nb with { pending = empty_reqs() }, reqs)
+}

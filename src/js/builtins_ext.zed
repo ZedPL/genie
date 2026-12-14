@@ -284,11 +284,20 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
         },
         _ -> {
           tlen = sob.dense.len;
-          bs = loop i {
-            initial .out: [int] = [];
-            while i < tlen * bpe;
-            out' = out.push(0);
-          }.out;
+          bs = if ek == 1 {
+            loop i {
+              initial .out: [int] = [];
+              while i < tlen;
+              ev = sob.dense[i] else #outOfBounds -> #jsUndef;
+              out' = out.push(bitAnd(js_to_i32(ev), 255));
+            }.out
+          } else {
+            loop i {
+              initial .out: [int] = [];
+              while i < tlen * bpe;
+              out' = out.push(0);
+            }.out
+          };
           (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
           (h2, tid) = js_alloc_obj(
             h1,

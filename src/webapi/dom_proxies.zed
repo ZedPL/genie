@@ -1,0 +1,242 @@
+//! JS Wrapper & Proxy Object Builders + Browser Global Environment Installer (`PortCaps = []`).
+
+import src.core.str_ops.{
+  b_get,
+  join_strs,
+  str_index_of_from,
+  str_slice_bytes,
+  str_to_ascii_lower,
+  str_trim_ascii,
+};
+
+import src.dom.arena.{dom_dummy_node, dom_get_node};
+
+import src.js.atoms_val.{JsVal};
+
+import src.js.heap.{JsHeap, js_alloc_obj, js_alloc_plain, js_set_prop_str};
+
+import src.webapi.window_state.{BrowserWindow};
+
+/// Installs table of `(method_name, native_tag)` functions onto target JS object [oid].
+install_method_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, Utf8String)]) -> JsHeap = loop i {
+  initial .h = h0;
+  while i < pairs.len;
+  (mname, mtag) = pairs[i] else #outOfBounds -> ("", "");
+  h' = js_set_prop_str(h, oid, mname, #jsNativeFn(tag: mtag, name: mname));
+}.h;
+
+/// Allocates a plain host object tagged with `(__web_kind, __web_id)` and [methods].
+alloc_tagged_methods_obj(
+  h0: JsHeap,
+  kind_tag: Utf8String,
+  rec_id: int,
+  methods: [(Utf8String, Utf8String)],
+) -> (JsHeap, int[0..]) {
+  (h1, oid) = js_alloc_plain(h0);
+  h2 = js_set_prop_str(
+    js_set_prop_str(h1, oid, "__web_kind", #jsStr(v: kind_tag)),
+    oid,
+    "__web_id",
+    #jsInt(v: rec_id),
+  );
+  h3 = install_method_table(h2, oid, methods);
+  (h3, oid)
+}
+
+/// Allocates a JS `Proxy(target, handler)` backed by host `(__web_kind, __web_id)` and trap tags.
+alloc_proxy_obj(
+  h0: JsHeap,
+  kind_tag: Utf8String,
+  rec_id: int,
+  get_tag: Utf8String,
+  set_tag: Utf8String,
+  methods: [(Utf8String, Utf8String)],
+) -> (JsHeap, int[0..]) {
+  (h1, toid) = alloc_tagged_methods_obj(h0, kind_tag, rec_id, methods);
+  (h2, hoid) = js_alloc_plain(h1);
+  h3 = if get_tag != "" { js_set_prop_str(h2, hoid, "get", #jsNativeFn(tag: get_tag, name: "get")) } else {
+    h2
+  };
+  h4 = if set_tag != "" { js_set_prop_str(h3, hoid, "set", #jsNativeFn(tag: set_tag, name: "set")) } else {
+    h3
+  };
+  js_alloc_obj(h4, #okProxy(target: #jsObj(id: toid), handler: #jsObj(id: hoid)), h4.obj_proto)
+}
+
+local doc_methods() -> [(Utf8String, Utf8String)] = [
+  ("createElement", "web.dom.createElement"),
+  ("createElementNS", "web.dom.createElementNS"),
+  ("createTextNode", "web.dom.createTextNode"),
+  ("createComment", "web.dom.createComment"),
+  ("createDocumentFragment", "web.dom.createDocumentFragment"),
+  ("getElementById", "web.dom.getElementById"),
+  ("getElementsByTagName", "web.dom.getElementsByTagName"),
+  ("getElementsByClassName", "web.dom.getElementsByClassName"),
+  ("querySelector", "web.dom.querySelector"),
+  ("querySelectorAll", "web.dom.querySelectorAll"),
+  ("addEventListener", "web.evt.addListener"),
+  ("removeEventListener", "web.evt.removeListener"),
+  ("dispatchEvent", "web.evt.dispatch"),
+];
+
+local elem_methods() -> [(Utf8String, Utf8String)] = [
+  ("appendChild", "web.dom.appendChild"),
+  ("insertBefore", "web.dom.insertBefore"),
+  ("removeChild", "web.dom.removeChild"),
+  ("replaceChild", "web.dom.replaceChild"),
+  ("cloneNode", "web.dom.cloneNode"),
+  ("contains", "web.dom.contains"),
+  ("remove", "web.dom.remove"),
+  ("querySelector", "web.dom.querySelector"),
+  ("querySelectorAll", "web.dom.querySelectorAll"),
+  ("getElementsByTagName", "web.dom.getElementsByTagName"),
+  ("getElementsByClassName", "web.dom.getElementsByClassName"),
+  ("matches", "web.dom.matches"),
+  ("closest", "web.dom.closest"),
+  ("getAttribute", "web.dom.getAttribute"),
+  ("setAttribute", "web.dom.setAttribute"),
+  ("removeAttribute", "web.dom.removeAttribute"),
+  ("hasAttribute", "web.dom.hasAttribute"),
+  ("insertAdjacentHTML", "web.dom.insertAdjacentHTML"),
+  ("addEventListener", "web.evt.addListener"),
+  ("removeEventListener", "web.evt.removeListener"),
+  ("dispatchEvent", "web.evt.dispatch"),
+  ("getBoundingClientRect", "web.css.getBoundingClientRect"),
+  ("getClientRects", "web.css.getClientRects"),
+  ("attachShadow", "web.dom.attachShadow"),
+  ("assignedNodes", "web.dom.assignedNodes"),
+  ("assignedElements", "web.dom.assignedElements"),
+  ("checkValidity", "web.form.checkValidity"),
+  ("reportValidity", "web.form.reportValidity"),
+  ("setCustomValidity", "web.form.setCustomValidity"),
+  ("click", "web.dom.click"),
+  ("focus", "web.dom.focus"),
+  ("blur", "web.dom.blur"),
+];
+
+local shadow_methods() -> [(Utf8String, Utf8String)] = doc_methods().concat(elem_methods());
+
+/// Returns cached JS `Proxy` wrapper for DOM node [nid] (preserving `===` object identity).
+wrap_dom_node(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) = if nid < 0 { (w, #jsNull) } else {
+  match w.dom_node_proxies.get(nid) {
+    #notFound -> {
+      ndk = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
+      ms = if nid == 0 || ndk.kind is #document || ndk.kind is #docFragment {
+        doc_methods()
+      } else if ndk.kind is #shadowRoot { shadow_methods() } else { elem_methods() };
+      (h1, pid) = alloc_proxy_obj(w.vm.heap, "node", nid, "web.proxy.dom.get", "web.proxy.dom.set", ms);
+      w1 = w with { vm = w.vm with { heap = h1 }, dom_node_proxies = w.dom_node_proxies.set(nid, pid) };
+      (w1, #jsObj(id: pid))
+    },
+    cached_pid -> (w, #jsObj(id: max(0, cached_pid))),
+  }
+};
+
+/// Returns cached `CSSStyleDeclaration` proxy for DOM node [nid].
+wrap_style_decl(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
+  match w.style_proxies.get(nid) {
+    #notFound -> {
+      ms = [
+        ("getPropertyValue", "web.css.styleGetProp"),
+        ("setProperty", "web.css.styleSetProp"),
+        ("removeProperty", "web.css.styleRemoveProp"),
+      ];
+      (h1, pid) = alloc_proxy_obj(w.vm.heap, "style", nid, "web.proxy.style.get", "web.proxy.style.set", ms);
+      (
+        w with { vm = w.vm with { heap = h1 }, style_proxies = w.style_proxies.set(nid, pid) },
+        #jsObj(id: pid),
+      )
+    },
+    cached_pid -> (w, #jsObj(id: max(0, cached_pid))),
+  }
+}
+
+/// Returns cached `DOMStringMap` (`element.dataset`) proxy for DOM node [nid].
+wrap_dataset(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
+  match w.dataset_proxies.get(nid) {
+    #notFound -> {
+      (h1, pid) = alloc_proxy_obj(w.vm.heap, "dataset", nid, "web.proxy.data.get", "web.proxy.data.set", []);
+      (
+        w with { vm = w.vm with { heap = h1 }, dataset_proxies = w.dataset_proxies.set(nid, pid) },
+        #jsObj(id: pid),
+      )
+    },
+    cached_pid -> (w, #jsObj(id: max(0, cached_pid))),
+  }
+}
+
+/// Returns cached `DOMTokenList` (`element.classList`) wrapper for DOM node [nid].
+wrap_class_list(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
+  match w.classlist_objs.get(nid) {
+    #notFound -> {
+      ms = [
+        ("add", "web.dom.classAdd"),
+        ("remove", "web.dom.classRemove"),
+        ("toggle", "web.dom.classToggle"),
+        ("contains", "web.dom.classContains"),
+      ];
+      (h1, oid) = alloc_proxy_obj(w.vm.heap, "classList", nid, "web.proxy.classlist.get", "", ms);
+      (
+        w with { vm = w.vm with { heap = h1 }, classlist_objs = w.classlist_objs.set(nid, oid) },
+        #jsObj(id: oid),
+      )
+    },
+    cached_oid -> (w, #jsObj(id: max(0, cached_oid))),
+  }
+}
+
+/// Converts camelCase CSS DOM style property names (`backgroundColor`) into kebab-case (`background-color`).
+camel_to_kebab(s: Utf8String) -> Utf8String {
+  bs = s.bytes();
+  out_bs = loop i {
+    initial .acc = Bytes();
+    while i < bs.len;
+    b = b_get(bs, i);
+    if b >= 65 && b <= 90 {
+      acc' = acc ++ Bytes(45, bitAnd(b + 32, 255));
+    } else {
+      acc' = acc ++ Bytes(b);
+    };
+  }.acc;
+  str_from_bytes(out_bs) else #badEncoding -> str_to_ascii_lower(s)
+}
+
+/// Reads normalized inline CSS property [prop_name] from a raw `style="..."` string.
+inline_style_get(raw: Utf8String, prop_name: Utf8String) -> Utf8String {
+  k = camel_to_kebab(prop_name);
+  parts = raw.split(";");
+  loop i {
+    initial .found = "";
+    while i < parts.len;
+    seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+    found' = match str_index_of_from(seg, ":", 0) {
+      #notFound -> found,
+      c -> {
+        pk = str_to_ascii_lower(str_trim_ascii(str_slice_bytes(seg, 0, c)));
+        if pk == k { str_trim_ascii(str_slice_bytes(seg, c + 1, seg.byte_len)) } else { found }
+      },
+    };
+  }.found
+}
+
+/// Writes or clears [prop_name] inside a raw `style="..."` string.
+inline_style_set(raw: Utf8String, prop_name: Utf8String, val: Utf8String) -> Utf8String {
+  k = camel_to_kebab(prop_name);
+  parts = raw.split(";");
+  kept = loop i {
+    initial .out: [Utf8String] = [];
+    while i < parts.len;
+    seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+    if seg != "" {
+      pk = match str_index_of_from(seg, ":", 0) {
+        #notFound -> "",
+        c -> str_to_ascii_lower(str_trim_ascii(str_slice_bytes(seg, 0, c))),
+      };
+      if pk != k {
+        out' = out.push(seg);
+      };
+    };
+  }.out;
+  kept2 = if str_trim_ascii(val) != "" { kept.push(k ++ ": " ++ str_trim_ascii(val)) } else { kept };
+  join_strs(kept2, "; ")
+}

@@ -1,0 +1,233 @@
+//! Pure-Zed FIPS 180-4 SHA-512 & RFC 2104 HMAC-SHA-512 using signed-safe `(hi32, lo32)` words
+//! (`PortCaps = []`).
+
+import libzed.text.text.{ascii_hex_val};
+
+import src.core.str_ops.{b_get};
+
+/// Unsigned 64-bit integer split into non-negative 32-bit halves `(hi, lo)` in `[0..=4294967295]`.
+struct W64 { hi: int, lo: int }
+
+local m32() -> int = 4294967295;
+
+local u32(x: int) -> int = bitAnd(x, m32());
+
+local w64_add(a: W64, b: W64) -> W64 {
+  lo_sum = a.lo + b.lo;
+  carry = shr(lo_sum, 32);
+  W64(hi: u32(a.hi + b.hi + carry), lo: u32(lo_sum))
+}
+
+local w64_xor(a: W64, b: W64) -> W64 = W64(hi: u32(bitXor(a.hi, b.hi)), lo: u32(bitXor(a.lo, b.lo)));
+
+local w64_and(a: W64, b: W64) -> W64 = W64(hi: bitAnd(a.hi, b.hi), lo: bitAnd(a.lo, b.lo));
+
+local w64_not(a: W64) -> W64 = W64(hi: u32(bitXor(a.hi, m32())), lo: u32(bitXor(a.lo, m32())));
+
+local w64_rotr(w: W64, n: int[0..=63]) -> W64 = if n == 0 { w } else if n < 32 {
+  inv = max(0, 32 - n);
+  nh = u32(bitOr(shr(w.hi, n), shl(w.lo, inv)));
+  nl = u32(bitOr(shr(w.lo, n), shl(w.hi, inv)));
+  W64(hi: nh, lo: nl)
+} else if n == 32 { W64(hi: w.lo, lo: w.hi) } else {
+  k = max(0, n - 32);
+  inv = max(0, 32 - k);
+  nh = u32(bitOr(shr(w.lo, k), shl(w.hi, inv)));
+  nl = u32(bitOr(shr(w.hi, k), shl(w.lo, inv)));
+  W64(hi: nh, lo: nl)
+};
+
+local w64_shr(w: W64, n: int[0..=63]) -> W64 = if n == 0 { w } else if n < 32 {
+  inv = max(0, 32 - n);
+  W64(hi: shr(w.hi, n), lo: u32(bitOr(shr(w.lo, n), shl(w.hi, inv))))
+} else { W64(hi: 0, lo: shr(w.hi, max(0, n - 32))) };
+
+local decode_w64_list(hx: Utf8String, count: int) -> [W64] {
+  bs = hx.bytes();
+  loop i {
+    initial .out: [W64] = [];
+    while i < count;
+    base = i * 16;
+    hi = loop j {
+      initial .acc = 0;
+      while j < 8;
+      d = ascii_hex_val(b_get(bs, base + j)) else #invalidHex -> 0;
+      acc' = u32(bitOr(shl(acc, 4), d));
+    }.acc;
+    lo = loop j {
+      initial .acc = 0;
+      while j < 8;
+      d = ascii_hex_val(b_get(bs, base + 8 + j)) else #invalidHex -> 0;
+      acc' = u32(bitOr(shl(acc, 4), d));
+    }.acc;
+    out' = out.push(W64(hi:, lo:));
+  }.out
+}
+
+local sha512_iv() -> [W64] = decode_w64_list(
+  "6a09e667f3bcc908bb67ae8584caa73b3c6ef372fe94f82ba54ff53a5f1d36f1"
+    ++ "510e527fade682d19b05688c2b3e6c1f1f83d9abfb41bd6b5be0cd19137e2179",
+  8,
+);
+
+local sha512_k() -> [W64] = decode_w64_list(
+  "428a2f98d728ae227137449123ef65cdb5c0fbcfec4d3b2fe9b5dba58189dbbc"
+    ++ "3956c25bf348b53859f111f1b605d019923f82a4af194f9bab1c5ed5da6d8118"
+    ++ "d807aa98a303024212835b0145706fbe243185be4ee4b28c550c7dc3d5ffb4e2"
+    ++ "72be5d74f27b896f80deb1fe3b1696b19bdc06a725c71235c19bf174cf692694"
+    ++ "e49b69c19ef14ad2efbe4786384f25e30fc19dc68b8cd5b5240ca1cc77ac9c65"
+    ++ "2de92c6f592b02754a7484aa6ea6e4835cb0a9dcbd41fbd476f988da831153b5"
+    ++ "983e5152ee66dfaba831c66d2db43210b00327c898fb213fbf597fc7beef0ee4"
+    ++ "c6e00bf33da88fc2d5a79147930aa72506ca6351e003826f142929670a0e6e70"
+    ++ "27b70a8546d22ffc2e1b21385c26c9264d2c6dfc5ac42aed53380d139d95b3df"
+    ++ "650a73548baf63de766a0abb3c77b2a881c2c92e47edaee692722c851482353b"
+    ++ "a2bfe8a14cf10364a81a664bbc423001c24b8b70d0f89791c76c51a30654be30"
+    ++ "d192e819d6ef5218d69906245565a910f40e35855771202a106aa07032bbd1b8"
+    ++ "19a4c116b8d2d0c81e376c085141ab532748774cdf8eeb9934b0bcb5e19b48a8"
+    ++ "391c0cb3c5c95a634ed8aa4ae3418acb5b9cca4f7763e373682e6ff3d6b2b8a3"
+    ++ "748f82ee5defb2fc78a5636f43172f6084c87814a1f0ab728cc702081a6439ec"
+    ++ "90befffa23631e28a4506cebde82bde9bef9a3f7b2c67915c67178f2e372532b"
+    ++ "ca273eceea26619cd186b8c721c0c207eada7dd6cde0eb1ef57d4f7fee6ed178"
+    ++ "06f067aa72176fba0a637dc5a2c898a6113f9804bef90dae1b710b35131c471b"
+    ++ "28db77f523047d8432caab7b40c724933c9ebe0a15c9bebc431d67c49c100d4c"
+    ++ "4cc5d4becb3e42b6597f299cfc657e2a5fcb6fab3ad6faec6c44198c4a475817",
+  80,
+);
+
+local dummy_w64() -> W64 = W64(hi: 0, lo: 0);
+
+local b_u8(xs: [int], i: int) -> int = if i >= 0 && i < xs.len {
+  bitAnd(xs[i] else #outOfBounds -> 0, 255)
+} else { 0 };
+
+local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
+  w0 = loop i {
+    initial .w: [W64] = [];
+    while i < 16;
+    off = i * 8;
+    hi = u32(
+      bitOr(
+        bitOr(shl(b_u8(blk, off), 24), shl(b_u8(blk, off + 1), 16)),
+        bitOr(shl(b_u8(blk, off + 2), 8), b_u8(blk, off + 3)),
+      ),
+    );
+    lo = u32(
+      bitOr(
+        bitOr(shl(b_u8(blk, off + 4), 24), shl(b_u8(blk, off + 5), 16)),
+        bitOr(shl(b_u8(blk, off + 6), 8), b_u8(blk, off + 7)),
+      ),
+    );
+    w' = w.push(W64(hi:, lo:));
+  }.w;
+  w80 = loop {
+    initial i = 16;
+    initial .w = w0;
+    while i < 80;
+    x0 = w[i - 15] else #outOfBounds -> dummy_w64();
+    x1 = w[i - 2] else #outOfBounds -> dummy_w64();
+    s0 = w64_xor(w64_xor(w64_rotr(x0, 1), w64_rotr(x0, 8)), w64_shr(x0, 7));
+    s1 = w64_xor(w64_xor(w64_rotr(x1, 19), w64_rotr(x1, 61)), w64_shr(x1, 6));
+    nw = w64_add(
+      w64_add(w[i - 16] else #outOfBounds -> dummy_w64(), s0),
+      w64_add(w[i - 7] else #outOfBounds -> dummy_w64(), s1),
+    );
+    w' = w.push(nw);
+    i' = i + 1;
+  }.w;
+  st = loop i {
+    initial .a = h[0] else #outOfBounds -> dummy_w64();
+    initial .b = h[1] else #outOfBounds -> dummy_w64();
+    initial .c = h[2] else #outOfBounds -> dummy_w64();
+    initial .d = h[3] else #outOfBounds -> dummy_w64();
+    initial .e = h[4] else #outOfBounds -> dummy_w64();
+    initial .f = h[5] else #outOfBounds -> dummy_w64();
+    initial .g = h[6] else #outOfBounds -> dummy_w64();
+    initial .hv = h[7] else #outOfBounds -> dummy_w64();
+    while i < 80;
+    s1 = w64_xor(w64_xor(w64_rotr(e, 14), w64_rotr(e, 18)), w64_rotr(e, 41));
+    ch = w64_xor(w64_and(e, f), w64_and(w64_not(e), g));
+    t1 = w64_add(
+      w64_add(hv, s1),
+      w64_add(ch, w64_add(ktbl[i] else #outOfBounds -> dummy_w64(), w80[i] else #outOfBounds -> dummy_w64())),
+    );
+    s0 = w64_xor(w64_xor(w64_rotr(a, 28), w64_rotr(a, 34)), w64_rotr(a, 39));
+    maj = w64_xor(w64_xor(w64_and(a, b), w64_and(a, c)), w64_and(b, c));
+    t2 = w64_add(s0, maj);
+    hv' = g;
+    g' = f;
+    f' = e;
+    e' = w64_add(d, t1);
+    d' = c;
+    c' = b;
+    b' = a;
+    a' = w64_add(t1, t2);
+  };
+  [
+    w64_add(h[0] else #outOfBounds -> dummy_w64(), st.a),
+    w64_add(h[1] else #outOfBounds -> dummy_w64(), st.b),
+    w64_add(h[2] else #outOfBounds -> dummy_w64(), st.c),
+    w64_add(h[3] else #outOfBounds -> dummy_w64(), st.d),
+    w64_add(h[4] else #outOfBounds -> dummy_w64(), st.e),
+    w64_add(h[5] else #outOfBounds -> dummy_w64(), st.f),
+    w64_add(h[6] else #outOfBounds -> dummy_w64(), st.g),
+    w64_add(h[7] else #outOfBounds -> dummy_w64(), st.hv),
+  ]
+}
+
+/// Computes FIPS 180-4 SHA-512 digest (64 bytes) over [msg].
+sha512_bytes(msg: [int]) -> [int] {
+  p1 = msg.push(128);
+  padded0 = loop {
+    initial .p = p1;
+    while bitAnd(p.len, 127) != 112;
+    p' = p.push(0);
+  }.p;
+  bit_len = msg.len * 8;
+  padded = loop i {
+    initial .p = padded0;
+    while i < 16;
+    b = if i < 8 { 0 } else { bitAnd(shr(bit_len, max(0, (15 - i) * 8)), 255) };
+    p' = p.push(b);
+  }.p;
+  ktbl = sha512_k();
+  nblocks = padded.len / 128;
+  hs = loop bi {
+    initial .h = sha512_iv();
+    while bi < nblocks;
+    h' = sha512_block(h, padded.slice(bi * 128, (bi + 1) * 128), ktbl);
+  }.h;
+  loop wi {
+    initial .out: [int] = [];
+    while wi < 8;
+    w = hs[wi] else #outOfBounds -> dummy_w64();
+    out' = out
+      .push(bitAnd(shr(w.hi, 24), 255))
+      .push(bitAnd(shr(w.hi, 16), 255))
+      .push(bitAnd(shr(w.hi, 8), 255))
+      .push(bitAnd(w.hi, 255))
+      .push(bitAnd(shr(w.lo, 24), 255))
+      .push(bitAnd(shr(w.lo, 16), 255))
+      .push(bitAnd(shr(w.lo, 8), 255))
+      .push(bitAnd(w.lo, 255));
+  }.out
+}
+
+/// Computes RFC 2104 HMAC-SHA-512 tag (64 bytes) over [msg] using [key].
+hmac_sha512(key: [int], msg: [int]) -> [int] {
+  k0 = if key.len > 128 { sha512_bytes(key) } else { key };
+  k128 = loop {
+    initial .k = k0;
+    while k.len < 128;
+    k' = k.push(0);
+  }.k;
+  pads = loop i {
+    initial .ipad: [int] = [];
+    initial .opad: [int] = [];
+    while i < 128;
+    kb = b_u8(k128, i);
+    ipad' = ipad.push(bitXor(kb, 54));
+    opad' = opad.push(bitXor(kb, 92));
+  };
+  inner = sha512_bytes(pads.ipad.concat(msg));
+  sha512_bytes(pads.opad.concat(inner))
+}

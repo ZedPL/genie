@@ -1,0 +1,274 @@
+//! Pure-Zed FIPS-197 AES-128/AES-256 & NIST SP 800-38D AES-GCM AEAD (`PortCaps = []`).
+
+import libzed.text.text.{ascii_hex_val};
+
+import src.core.str_ops.{b_get};
+
+local aes_sbox() -> [int] {
+  hx = "637c777bf26b6fc53001672bfed7ab76ca82c97dfa5947f0add4a2af9ca472c0"
+    ++ "b7fd9326363ff7cc34a5e5f171d8311504c723c31896059a071280e2eb27b275"
+    ++ "09832c1a1b6e5aa0523bd6b329e32f8453d100ed20fcb15b6acbbe394a4c58cf"
+    ++ "d0efaafb434d338545f9027f503c9fa851a3408f929d38f5bcb6da2110fff3d2"
+    ++ "cd0c13ec5f974417c4a77e3d645d197360814fdc222a908846eeb814de5e0bdb"
+    ++ "e0323a0a4906245cc2d3ac629195e479e7c8376d8dd54ea96c56f4ea657aae08"
+    ++ "ba78252e1ca6b4c6e8dd741f4bbd8b8a703eb5664803f60e613557b986c11d9e"
+    ++ "e1f8981169d98e949b1e87e9ce5528df8ca1890dbfe6426841992d0fb054bb16";
+  bs = hx.bytes();
+  loop i {
+    initial .out: [int] = [];
+    while i < 256;
+    hi = ascii_hex_val(b_get(bs, i * 2)) else #invalidHex -> 0;
+    lo = ascii_hex_val(b_get(bs, i * 2 + 1)) else #invalidHex -> 0;
+    out' = out.push(bitOr(shl(hi, 4), lo));
+  }.out
+}
+
+local rcon_byte(round_i: int) -> int {
+  if round_i == 1 { 1 } else if round_i == 2 { 2 } else if round_i == 3 { 4 } else if round_i == 4 {
+    8
+  } else if round_i == 5 { 16 } else if round_i == 6 { 32 } else if round_i == 7 { 64 } else if round_i == 8 {
+    128
+  } else if round_i == 9 { 27 } else if round_i == 10 { 54 } else { 0 }
+}
+
+local sbox_at(sb: [int], idx: int) -> int = bitAnd(sb[bitAnd(idx, 255)] else #outOfBounds -> 0, 255);
+
+local b_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len {
+  bitAnd(xs[idx] else #outOfBounds -> 0, 255)
+} else { 0 };
+
+local xtime(b: int) -> int {
+  shifted = bitAnd(shl(b, 1), 255);
+  if b >= 128 { bitXor(shifted, 27) } else { shifted }
+}
+
+local aes_expand_key(key: [int], sb: [int]) -> ([int], int) {
+  nk = if key.len >= 32 { 8 } else { 4 };
+  nr = if nk == 8 { 14 } else { 10 };
+  need_bytes = (nr + 1) * 16;
+  ks = loop {
+    initial .w: [int] = loop k {
+      initial .acc: [int] = [];
+      while k < nk * 4;
+      acc' = acc.push(b_at(key, k));
+    }.acc;
+    initial i = nk;
+    while w.len < need_bytes;
+    base = w.len - 4;
+    t0 = b_at(w, base);
+    t1 = b_at(w, base + 1);
+    t2 = b_at(w, base + 2);
+    t3 = b_at(w, base + 3);
+    (u0, u1, u2, u3) = if bitAnd(i, nk - 1) == 0 {
+      rc = rcon_byte(shr(i, if nk == 8 { 3 } else { 2 }));
+      (bitXor(sbox_at(sb, t1), rc), sbox_at(sb, t2), sbox_at(sb, t3), sbox_at(sb, t0))
+    } else if nk == 8 && bitAnd(i, 7) == 4 {
+      (sbox_at(sb, t0), sbox_at(sb, t1), sbox_at(sb, t2), sbox_at(sb, t3))
+    } else { (t0, t1, t2, t3) };
+    p_base = w.len - nk * 4;
+    w' = w
+      .push(bitXor(b_at(w, p_base), u0))
+      .push(bitXor(b_at(w, p_base + 1), u1))
+      .push(bitXor(b_at(w, p_base + 2), u2))
+      .push(bitXor(b_at(w, p_base + 3), u3));
+    i' = i + 1;
+  }.w;
+  (ks, nr)
+}
+
+local xor_round_key(st: [int], ks: [int], r: int) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < 16;
+  out' = out.push(bitXor(b_at(st, i), b_at(ks, r * 16 + i)));
+}.out;
+
+local sub_and_shift(st: [int], sb: [int]) -> [int] {
+  [
+    sbox_at(sb, b_at(st, 0)),
+    sbox_at(sb, b_at(st, 5)),
+    sbox_at(sb, b_at(st, 10)),
+    sbox_at(sb, b_at(st, 15)),
+    sbox_at(sb, b_at(st, 4)),
+    sbox_at(sb, b_at(st, 9)),
+    sbox_at(sb, b_at(st, 14)),
+    sbox_at(sb, b_at(st, 3)),
+    sbox_at(sb, b_at(st, 8)),
+    sbox_at(sb, b_at(st, 13)),
+    sbox_at(sb, b_at(st, 2)),
+    sbox_at(sb, b_at(st, 7)),
+    sbox_at(sb, b_at(st, 12)),
+    sbox_at(sb, b_at(st, 1)),
+    sbox_at(sb, b_at(st, 6)),
+    sbox_at(sb, b_at(st, 11)),
+  ]
+}
+
+local mix_columns(st: [int]) -> [int] = loop col {
+  initial .out: [int] = [];
+  while col < 4;
+  c = col * 4;
+  s0 = b_at(st, c);
+  s1 = b_at(st, c + 1);
+  s2 = b_at(st, c + 2);
+  s3 = b_at(st, c + 3);
+  t = bitXor(bitXor(s0, s1), bitXor(s2, s3));
+  r0 = bitXor(bitXor(s0, t), xtime(bitXor(s0, s1)));
+  r1 = bitXor(bitXor(s1, t), xtime(bitXor(s1, s2)));
+  r2 = bitXor(bitXor(s2, t), xtime(bitXor(s2, s3)));
+  r3 = bitXor(bitXor(s3, t), xtime(bitXor(s3, s0)));
+  out' = out.push(r0).push(r1).push(r2).push(r3);
+}.out;
+
+local aes_encrypt_block(block: [int], ks: [int], nr: int, sb: [int]) -> [int] {
+  s0 = xor_round_key(block, ks, 0);
+  s_mid = loop {
+    initial r = 1;
+    initial .st = s0;
+    while r < nr;
+    st' = xor_round_key(mix_columns(sub_and_shift(st, sb)), ks, r);
+    r' = r + 1;
+  }.st;
+  xor_round_key(sub_and_shift(s_mid, sb), ks, nr)
+}
+
+local zero_block16() -> [int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+local gf_bit_is_set(xs: [int], bit_idx: int) -> bool {
+  bi = shr(bit_idx, 3);
+  mask = shl(1, 7 - bitAnd(bit_idx, 7));
+  bitAnd(b_at(xs, bi), mask) != 0
+}
+
+local gf_xor_blocks(a: [int], b: [int]) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < 16;
+  out' = out.push(bitXor(b_at(a, i), b_at(b, i)));
+}.out;
+
+local gf_shr1_r(v: [int]) -> [int] {
+  lsb = bitAnd(b_at(v, 15), 1);
+  shifted = loop i {
+    initial .out: [int] = [];
+    while i < 16;
+    cur = b_at(v, i);
+    prev_lsb = if i > 0 { bitAnd(b_at(v, i - 1), 1) } else { 0 };
+    nb = bitOr(shr(cur, 1), shl(prev_lsb, 7));
+    out' = out.push(bitAnd(nb, 255));
+  }.out;
+  if lsb != 0 {
+    b0 = bitXor(b_at(shifted, 0), 225);
+    shifted.set(0, b0) else #outOfBounds -> zero_block16()
+  } else { shifted }
+}
+
+local gf_mul(x: [int], y: [int]) -> [int] = loop i {
+  initial .z = zero_block16();
+  initial .v = y;
+  while i < 128;
+  if gf_bit_is_set(x, i) {
+    z' = gf_xor_blocks(z, v);
+  };
+  v' = gf_shr1_r(v);
+}.z;
+
+local push_u64_be(acc0: [int], v: int) -> [int] = loop i {
+  initial .acc = acc0;
+  while i < 8;
+  sh = max(0, (7 - i) * 8);
+  acc' = acc.push(bitAnd(shr(v, sh), 255));
+}.acc;
+
+local gcm_ghash(h: [int], aad: [int], ctext: [int]) -> [int] {
+  buf = loop {
+    initial .b = aad;
+    while bitAnd(b.len, 15) != 0;
+    b' = b.push(0);
+  }.b;
+  buf2 = buf.concat(ctext);
+  buf3 = loop {
+    initial .b = buf2;
+    while bitAnd(b.len, 15) != 0;
+    b' = b.push(0);
+  }.b;
+  aad_bits = aad.len * 8;
+  ct_bits = ctext.len * 8;
+  full = push_u64_be(push_u64_be(buf3, aad_bits), ct_bits);
+  blocks = full.len / 16;
+  loop bi {
+    initial .y = zero_block16();
+    while bi < blocks;
+    blk = full.slice(bi * 16, (bi + 1) * 16);
+    y' = gf_mul(gf_xor_blocks(y, blk), h);
+  }.y
+}
+
+local inc32_ctr(cb: [int]) -> [int] {
+  w = bitOr(bitOr(shl(b_at(cb, 12), 24), shl(b_at(cb, 13), 16)), bitOr(shl(b_at(cb, 14), 8), b_at(cb, 15)));
+  nw = bitAnd(w + 1, 4294967295);
+  prefix = cb.slice(0, 12);
+  prefix
+    .push(bitAnd(shr(nw, 24), 255))
+    .push(bitAnd(shr(nw, 16), 255))
+    .push(bitAnd(shr(nw, 8), 255))
+    .push(bitAnd(nw, 255))
+}
+
+local gcm_gctr(icb: [int], input: [int], ks: [int], nr: int, sb: [int]) -> [int] = loop {
+  initial off = 0;
+  initial .cb = icb;
+  initial .out: [int] = [];
+  while off < input.len;
+  ks_blk = aes_encrypt_block(cb, ks, nr, sb);
+  take = min(16, input.len - off);
+  out' = loop j {
+    initial .acc = out;
+    while j < take;
+    acc' = acc.push(bitXor(b_at(input, off + j), b_at(ks_blk, j)));
+  }.acc;
+  cb' = inc32_ctr(cb);
+  off' = off + 16;
+}.out;
+
+local gcm_j0(h: [int], iv: [int]) -> [int] {
+  if iv.len == 12 { iv.push(0).push(0).push(0).push(1) } else { gcm_ghash(h, [], iv) }
+}
+
+/// Constant-time comparison of two equal-length byte vectors.
+gcm_ct_eq(a: [int], b: [int]) -> bool = if a.len != b.len { false } else {
+  diff = loop i {
+    initial .d = 0;
+    while i < a.len;
+    d' = bitOr(d, bitXor(b_at(a, i), b_at(b, i)));
+  }.d;
+  diff == 0
+};
+
+/// Encrypts [plaintext] with AES-128/256-GCM returning `(ciphertext_with_16B_tag)` or `#invalidKeyOrIv`.
+aes_gcm_encrypt(key: [int], iv: [int], aad: [int], plaintext: [int]) -> [int] | #invalidKeyOrIv {
+  if key.len != 16 && key.len != 32 || iv.len == 0 { #invalidKeyOrIv } else {
+    sb = aes_sbox();
+    (ks, nr) = aes_expand_key(key, sb);
+    h = aes_encrypt_block(zero_block16(), ks, nr, sb);
+    j0 = gcm_j0(h, iv);
+    ctext = gcm_gctr(inc32_ctr(j0), plaintext, ks, nr, sb);
+    s = gcm_ghash(h, aad, ctext);
+    tag = gcm_gctr(j0, s, ks, nr, sb);
+    ctext.concat(tag)
+  }
+}
+
+/// Decrypts & authenticates [ciphertext_with_tag] under AES-128/256-GCM (`16`-byte tag at tail).
+aes_gcm_decrypt(key: [int], iv: [int], aad: [int], ciphertext_with_tag: [int]) -> [int] | #authFailed {
+  if key.len != 16 && key.len != 32 || iv.len == 0 || ciphertext_with_tag.len < 16 { #authFailed } else {
+    split_at = ciphertext_with_tag.len - 16;
+    ctext = if split_at > 0 { ciphertext_with_tag.slice(0, split_at) } else { [] };
+    given_tag = ciphertext_with_tag.slice(split_at, ciphertext_with_tag.len);
+    sb = aes_sbox();
+    (ks, nr) = aes_expand_key(key, sb);
+    h = aes_encrypt_block(zero_block16(), ks, nr, sb);
+    j0 = gcm_j0(h, iv);
+    s = gcm_ghash(h, aad, ctext);
+    exp_tag = gcm_gctr(j0, s, ks, nr, sb);
+    if !gcm_ct_eq(given_tag, exp_tag) { #authFailed } else { gcm_gctr(inc32_ctr(j0), ctext, ks, nr, sb) }
+  }
+}

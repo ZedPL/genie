@@ -23,6 +23,9 @@
 | `ZED-013` | Loops / Flow Inference | Moderate | `loop` `initial var = x` stays private unless dot-prefixed (`initial .var = x`); `match` arms must agree between Form 0 (`()`) and Form 1 (value); `int(x)` yields `#notFinite` | Always use `.field` for exported loop accumulators and explicit typed helpers for `[]` |
 | `ZED-014` | Staging / Partial Eval | Major | `mix(fn, const_arg)` is registered in `prelude_corpus.rs` & typechecks cleanly, yet `kernel_bridge_step.rs::emit_kprelude` lacks a `"mix"` arm (`UnsupportedExpr: unsupported prelude function`) | Invoke specialized kernels directly on `S0` constants + emit fused `JsSpecPlan` traces |
 | `ZED-015` | Parser / Codegen & JIT RC | Major | Chaining `arr[i] else #outOfBounds -> #variant is #otherVariant` parses/lowers into a runtime leaked/mis-tagged atom (`atom:545(int:3,int:0)`) & causes `JIT evaluation leaked heap objects` | Bind `x = arr[i] else #outOfBounds -> fallback;` in a local first, then match explicitly |
+| `ZED-016` | Lexer / Numeric Prelude | Minor | `%` rejected (`mod` required); `min`/`max` restricted to `int` (`fmin`/`fmax` for `f64`); `int(f64)` returns `int \| #notFinite`; `shr(x, n)` requires `n: int[0..]` | Use `mod`, `fmin`/`fmax`, `else #notFinite -> 0`, and non-negative shift bounds |
+| `ZED-017` | Type-Checker / Diagnostics | Moderate | Returning `(State, #variantA)` vs `(State, #variantB)` triggers huge (>100 KB) structural record expansion & widening failures; loop tuples need explicit bounds like `int[0..=3]` | Wrap pairs in nominal structs (`struct WinJsRes { w: BrowserWindow, val: JsVal }`) and annotate loop tuples |
+| `ZED-018` | CLI Tooling (`zedc fmt`) | Minor | `zedc fmt a.zed b.zed` rejects multiple file arguments (`unexpected argument 'b.zed' found`) | Wrap `zedc fmt` / `--check` calls in a shell `for f` loop |
 
 *(Additional entries will be appended continuously throughout Milestones M1–M7 as concrete compiler/PE/Wasm/stdlib friction is hit.)*
 
@@ -255,3 +258,48 @@
   ```
 - **Workaround:** Always bind `x = arr[i] else ...;` into a local variable first and inspect variants with `match x { ... }` rather than chaining `else ... is #Variant` inline.
 - **Recommendation for `zedc`:** Verify precedence between postfix `else` failure-handling clauses and `is #Variant` pattern checks in `zed-syntax`, and ensure error/variant lowering cannot retain un-dropped RC words on non-matching paths.
+
+---
+
+### `ZED-016`: `%` Remainder Operator, `f64` `min`/`max`, `int(f64)` Failure & `shr` Refinement
+- **Area:** Lexer / Numeric Prelude (`zed-syntax`, `zed/prelude/math.zed`)
+- **Severity:** Minor
+- **Observed:** During Milestone 4 WebCrypto (`SHA-512`, `AES-GCM`), Event Loop, and CSSOM metric implementations:
+  1. `%` fails lexing with `error[E_LEX_UNEXPECTED_CHAR]` (`mod` keyword required).
+  2. `min` / `max` reject `f64` (`fmin` / `fmax` required).
+  3. `int(f64)` yields `int | #notFinite` rather than clamping directly, requiring `else #notFinite -> 0`.
+  4. `shr(x, n)` fails unless the compiler proves `n: int[0..]`.
+- **Minimal Reproducer:**
+  ```zed
+  f(x: f64, s: int) -> int {
+    r = max(0.0, x);        // type error: expects int
+    k = int(r);             // E_UNHANDLED_FAILURE: #notFinite
+    shr(k, s) mod 2         // if s: int, fails `n: int[0..]`
+  }
+  ```
+- **Workaround:** Use `fmax`/`fmin` for `f64`, attach `else #notFinite -> 0`, use `mod`, and clamp/prove shift amounts `int[0..]`.
+- **Recommendation for `zedc`:** Add a targeted diagnostic hint mapping `% -> mod` and `min/max(f64) -> fmin/fmax`.
+
+---
+
+### `ZED-017`: Structural Record Expansion (>100 KB) & Variant Tuple Widening on Large State Structs
+- **Area:** Type-Checker / Diagnostics (`zed-check`)
+- **Severity:** Moderate
+- **Observed:** Whenever a branch returns `(BrowserWindow, #jsInt(v: 1))` alongside `(BrowserWindow, #jsStr(v: "a"))`, or a loop accumulator lacks explicit field refinements (`phase: int` vs `int[0..=3]`), `zed-check` fails to widen tuple elements cleanly across union variants and prints full structural expansion of `BrowserWindow` (>100 KB per diagnostic, truncating actionable source spans).
+- **Minimal Reproducer:**
+  ```zed
+  type Val = #a(int) | #b(Utf8String);
+  struct BigState { x: int, y: Utf8String }
+  pick(s: BigState, c: bool) -> (BigState, Val) = if c { (s, #a(1)) } else { (s, #b("x")) };
+  ```
+- **Workaround:** Replace anonymous `(BrowserWindow, JsVal)` return pairs across host handlers with a nominal struct wrapper `struct WinJsRes { w: BrowserWindow, val: JsVal }` + helper `wres(w, val)`, and add explicit refinement annotations on loop accumulator types (`initial .out: [(int, bool, int[0..=3])] = []`).
+- **Recommendation for `zedc`:** Display nominal `struct`/`type` alias names in error diagnostics instead of full recursive structural expansion, and enable contextual target-type propagation across tuple branches carrying open variants.
+
+---
+
+### `ZED-018`: `zedc fmt` Rejects Multiple `<FILE>` Arguments
+- **Area:** CLI Tooling (`zedc fmt`)
+- **Severity:** Minor
+- **Observed:** Passing multiple files to `zedc fmt file1.zed file2.zed` or `zedc fmt --check src/webapi/*.zed` aborts immediately with `error: unexpected argument 'file2.zed' found`.
+- **Workaround:** Wrap formatting/check commands in a shell loop (`for f in ...; do .tools/zedc fmt --check "$f"; done`).
+- **Recommendation for `zedc`:** Accept variadic `<FILES>...` arguments in `zedc fmt` (and `--check`).

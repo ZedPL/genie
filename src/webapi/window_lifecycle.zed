@@ -1,0 +1,373 @@
+//! Document Loading (`win_load_html`), DOM Event Entrypoint (`win_dispatch_dom_event`), Event Loop Tick
+//! (`win_tick`), Fetch/WebSocket/SSE Host Delivery Bridges (`PortCaps = []`).
+
+import src.core.str_ops.{str_eq_ascii_ci, str_trim_ascii};
+
+import src.dom.arena.{dom_get_attr};
+
+import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
+
+import src.dom.html5_parse.{dom_parse_html};
+
+import src.dom.shadow.{dom_distribute_slots};
+
+import src.js.atoms_val.{JsVal};
+
+import src.js.heap.{js_alloc_array, js_alloc_plain, js_set_prop_str};
+
+import src.js.vm_async.{vm_resolve_promise};
+
+import src.layout.geom.{LayoutRect};
+
+import src.net.csp.{csp_allows_inline, csp_parse};
+
+import src.net.event_loop.{RafEntry, loop_advance_time, loop_take_due_timer, loop_take_raf_batch, perf_now};
+
+import src.net.fetch.{FetchRequest, FetchResponse, net_deliver_response};
+
+import src.net.realtime.{
+  SseEvent,
+  WsEvent,
+  sse_feed_chunk,
+  sse_new,
+  sse_take_events,
+  ws_host_close,
+  ws_host_message,
+  ws_host_open,
+  ws_take_events,
+};
+
+import src.net.url.{url_origin};
+
+import src.webapi.dom_props.{rect_to_js_obj};
+
+import src.webapi.dom_proxies.{wrap_dom_node};
+
+import src.webapi.events.{evt_alloc};
+
+import src.webapi.globals_init.{install_props_table};
+
+import src.webapi.net_bindings.{wrap_response_obj};
+
+import src.webapi.obs.{IntersectDelivery, ResizeDelivery, intersect_obs_evaluate, resize_obs_evaluate};
+
+import src.webapi.obs_evt_bindings.{wrap_event_proxy};
+
+import src.webapi.window.{win_eval_js, win_pump, win_pump_core};
+
+import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_sheet_dirty};
+
+/// Dispatches a DOM or Window Event with full capture/target/bubble propagation.
+win_dispatch_dom_event(
+  w0: BrowserWindow,
+  target_nid: int,
+  etype: Utf8String,
+  bubbles: bool,
+  cancelable: bool,
+  composed: bool,
+  detail: JsVal,
+  client_x: f64,
+  client_y: f64,
+  is_trusted: bool,
+) -> (BrowserWindow, bool) {
+  (reg1, eid) = evt_alloc(
+    w0.evt_reg,
+    etype,
+    bubbles,
+    cancelable,
+    composed,
+    detail,
+    client_x,
+    client_y,
+    0,
+    "",
+    "",
+    "",
+    "",
+    #jsNull,
+    "",
+    "",
+    is_trusted,
+  );
+  (w1, ev_p) = wrap_event_proxy(w0 with { evt_reg = reg1 }, eid);
+  (w2, ok_b) = win_pump_core(w1, 400, #jsUndef, #jsUndef, [], target_nid, eid, ev_p, 2, 0);
+  (win_pump(w2, 300), ok_b)
+}
+
+/// Loads HTML document [html] into [w0], extracts CSP/styles, runs inline `<script>`s if requested,
+/// dispatches `DOMContentLoaded` / `load`, and refreshes initial layout.
+win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> BrowserWindow {
+  ar0 = dom_distribute_slots(dom_parse_html(html), 0);
+  ar = ar0 with { mutations = [] };
+  metas = dom_get_elements_by_tag(ar, 0, "meta");
+  csp1 = loop i {
+    initial .pol = w0.csp;
+    while i < metas.len;
+    mid = metas[i] else #outOfBounds -> -1;
+    eq = dom_get_attr(ar, mid, "http-equiv") else #notFound -> "";
+    if str_eq_ascii_ci(eq, "content-security-policy") {
+      pol' = csp_parse(dom_get_attr(ar, mid, "content") else #notFound -> "");
+    };
+  }.pol;
+  w1 = win_mark_sheet_dirty(w0 with { arena = ar, csp = csp1, dom_node_proxies = Map() });
+  (w1b, doc_v) = wrap_dom_node(w1, 0);
+  w2 = w1b with {
+    vm = w1b.vm with { heap = js_set_prop_str(w1b.vm.heap, w1b.vm.heap.global_obj, "document", doc_v) },
+  };
+  w3 = if !exec_scripts { w2 } else {
+    scripts = dom_get_elements_by_tag(w2.arena, 0, "script");
+    loop si {
+      initial .cur = w2;
+      while si < scripts.len;
+      sid = scripts[si] else #outOfBounds -> -1;
+      stype = str_trim_ascii(dom_get_attr(cur.arena, sid, "type") else #notFound -> "");
+      is_js = stype == ""
+        || str_eq_ascii_ci(stype, "text/javascript")
+        || str_eq_ascii_ci(stype, "application/javascript")
+        || str_eq_ascii_ci(stype, "module");
+      nonce = dom_get_attr(cur.arena, sid, "nonce") else #notFound -> "";
+      if is_js && csp_allows_inline(cur.csp, "script-src", nonce, "") {
+        (next_w, _) = win_eval_js(cur, dom_text_content(cur.arena, sid));
+        cur' = next_w;
+      };
+    }.cur
+  };
+  (w4, _) = win_dispatch_dom_event(w3, 0, "DOMContentLoaded", true, false, false, #jsNull, 0.0, 0.0, true);
+  (w5, _) = win_dispatch_dom_event(w4, -1, "load", false, false, false, #jsNull, 0.0, 0.0, true);
+  win_ensure_layout(w5)
+}
+
+/// Advances [w0] clock by [delta_ms], firing due timers, rAF batch, microtasks, layout & observers.
+win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
+  w1 = w0 with { event_loop = loop_advance_time(w0.event_loop, delta_ms) };
+  w2 = loop t_i {
+    initial .w = w1;
+    initial .done = false;
+    while t_i < 256 && !done;
+    (el1, t_opt) = loop_take_due_timer(w.event_loop);
+    w1a = w with { event_loop = el1 };
+    match t_opt {
+      #none -> {
+        w' = w1a;
+        done' = true;
+      },
+      t -> match w1a.js_cbs.get(t.cb_handle) {
+        #notFound -> {
+          w' = w1a;
+        },
+        cb -> {
+          (wn, _) = win_pump_core(w1a, 300, cb, #jsUndef, [], -1, 1, #jsUndef, 1, 0);
+          w' = win_pump(wn, 200);
+        },
+      },
+    };
+  }.w;
+  (el_raf, raf_batch) = loop_take_raf_batch(w2.event_loop);
+  now_t = perf_now(el_raf);
+  w3 = loop ri {
+    initial .w = w2 with { event_loop = el_raf };
+    while ri < raf_batch.len;
+    r = raf_batch[ri] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    w' = match w.js_cbs.get(r.cb_handle) {
+      #notFound -> w,
+      cb -> {
+        (wn, _) = win_pump_core(w, 300, cb, #jsUndef, [#jsNum(v: now_t)], -1, 1, #jsUndef, 1, 0);
+        win_pump(wn, 200)
+      },
+    };
+  }.w;
+  w4 = win_ensure_layout(w3);
+  (op1, res_delivs) = resize_obs_evaluate(w4.obs_pool, w4.layout);
+  w5 = loop i {
+    initial .w = w4 with { obs_pool = op1 };
+    while i < res_delivs.len;
+    d = res_delivs[i] else #outOfBounds -> ResizeDelivery(cb: #jsUndef, nid: 0, width: 0.0, height: 0.0);
+    r0 = rect_to_js_obj(w, LayoutRect(x: 0.0, y: 0.0, w: d.width, h: d.height));
+    (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
+    (h1, eoid) = js_alloc_plain(w_t.vm.heap);
+    h2 = install_props_table(h1, eoid, [("target", tgt_v), ("contentRect", r0.val)]);
+    (ha, aid) = js_alloc_array(h2, [#jsObj(id: eoid)]);
+    (wn, _) = win_pump_core(
+      w_t with { vm = w_t.vm with { heap = ha } },
+      200,
+      d.cb,
+      #jsUndef,
+      [#jsObj(id: aid)],
+      -1,
+      1,
+      #jsUndef,
+      1,
+      0,
+    );
+    w' = win_pump(wn, 200);
+  }.w;
+  (op2, int_delivs) = intersect_obs_evaluate(
+    w5.obs_pool,
+    w5.layout,
+    f64(w5.screen.inner_width),
+    f64(w5.screen.inner_height),
+  );
+  loop i {
+    initial .w = w5 with { obs_pool = op2 };
+    while i < int_delivs.len;
+    d = int_delivs[i]
+      else #outOfBounds -> IntersectDelivery(
+        cb: #jsUndef,
+        nid: 0,
+        is_intersecting: false,
+        ratio: 0.0,
+        rect: LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
+      );
+    r0 = rect_to_js_obj(w, d.rect);
+    (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
+    (h1, eoid) = js_alloc_plain(w_t.vm.heap);
+    h2 = install_props_table(
+      h1,
+      eoid,
+      [
+        ("target", tgt_v),
+        ("isIntersecting", #jsBool(v: d.is_intersecting)),
+        ("intersectionRatio", #jsNum(v: d.ratio)),
+        ("boundingClientRect", r0.val),
+      ],
+    );
+    (ha, aid) = js_alloc_array(h2, [#jsObj(id: eoid)]);
+    (wn, _) = win_pump_core(
+      w_t with { vm = w_t.vm with { heap = ha } },
+      200,
+      d.cb,
+      #jsUndef,
+      [#jsObj(id: aid)],
+      -1,
+      1,
+      #jsUndef,
+      1,
+      0,
+    );
+    w' = win_pump(wn, 200);
+  }.w
+}
+
+/// Host fulfills an asynchronous `fetch()` request and settles its JS Promise.
+win_deliver_fetch_response(w0: BrowserWindow, req: FetchRequest, resp: FetchResponse) -> BrowserWindow {
+  (nb1, cors_ok, cors_err) = net_deliver_response(w0.net, req, url_origin(w0.url), resp);
+  w1 = w0 with { net = nb1 };
+  match w1.fetch_promises.get(req.id) {
+    #notFound -> w1,
+    pid -> if cors_ok {
+      rr = wrap_response_obj(w1, resp);
+      vm1 = vm_resolve_promise(rr.w.vm, pid, 1, rr.val);
+      win_pump(rr.w with { vm = vm1 }, 300)
+    } else {
+      vm1 = vm_resolve_promise(w1.vm, pid, 2, #jsStr(v: cors_err));
+      win_pump(w1 with { vm = vm1 }, 300)
+    },
+  }
+}
+
+/// Host delivers an inbound WebSocket lifecycle event onto WebSocket [wid].
+win_deliver_ws_event(
+  w0: BrowserWindow,
+  wid: int,
+  kind: Utf8String,
+  data: Utf8String,
+  code: int,
+  reason: Utf8String,
+) -> BrowserWindow {
+  wsp1 = if kind == "open" { ws_host_open(w0.ws_pool, wid, data) } else if kind == "message" {
+    ws_host_message(w0.ws_pool, wid, data, false)
+  } else { ws_host_close(w0.ws_pool, wid, code, reason, true) };
+  (wsp2, evs) = ws_take_events(wsp1, wid);
+  w1 = w0 with { ws_pool = wsp2 };
+  new_rs = if kind == "open" || kind == "message" { 1 } else { 3 };
+  w2 = match w1.ws_js_objs.get(wid) {
+    #notFound -> w1,
+    #jsObj(id: oid) -> {
+      h1 = js_set_prop_str(w1.vm.heap, oid, "readyState", #jsInt(v: new_rs));
+      h2 = if kind == "open" && data != "" { js_set_prop_str(h1, oid, "protocol", #jsStr(v: data)) } else {
+        h1
+      };
+      w1 with { vm = w1.vm with { heap = h2 } }
+    },
+    _ -> w1,
+  };
+  loop i {
+    initial .w = w2;
+    while i < evs.len;
+    e = evs[i] else #outOfBounds -> #wsEvtOpen;
+    (etype, msg_d) = match e {
+      #wsEvtOpen -> ("open", ""),
+      #wsEvtMessage(data: d, is_binary: _) -> ("message", d),
+      #wsEvtError(msg: m) -> ("error", m),
+      #wsEvtClose(code: _, reason: r, was_clean: _) -> ("close", r),
+    };
+    (reg1, eid) = evt_alloc(
+      w.evt_reg,
+      etype,
+      false,
+      false,
+      false,
+      #jsStr(v: msg_d),
+      0.0,
+      0.0,
+      0,
+      "",
+      "",
+      msg_d,
+      "",
+      #jsNull,
+      "",
+      "",
+      true,
+    );
+    (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid);
+    (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -1000 - wid, eid, ev_p, 2, 0);
+    w' = win_pump(w_d, 200);
+  }.w
+}
+
+/// Host feeds a Server-Sent Events stream chunk into `EventSource` [es_id].
+win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserWindow {
+  idx = es_id - 1;
+  if idx < 0 || idx >= w0.sse_clients.len { w0 } else {
+    st0 = w0.sse_clients[idx] else #outOfBounds -> sse_new(1, "", false);
+    st1 = sse_feed_chunk(st0, chunk);
+    (st2, evs) = sse_take_events(st1);
+    scs1 = w0.sse_clients.set(idx, st2) else #outOfBounds -> [];
+    w1 = match w0.es_js_objs.get(es_id) {
+      #notFound -> w0 with { sse_clients = scs1 },
+      #jsObj(id: oid) -> w0 with {
+        sse_clients = scs1,
+        vm = w0.vm with { heap = js_set_prop_str(w0.vm.heap, oid, "readyState", #jsInt(v: 1)) },
+      },
+      _ -> w0 with { sse_clients = scs1 },
+    };
+    loop i {
+      initial .w = w1;
+      while i < evs.len;
+      se = evs[i] else #outOfBounds -> SseEvent(event_type: "message", data: "", last_event_id: "");
+      (reg1, eid) = evt_alloc(
+        w.evt_reg,
+        se.event_type,
+        false,
+        false,
+        false,
+        #jsStr(v: se.data),
+        0.0,
+        0.0,
+        0,
+        "",
+        "",
+        se.data,
+        se.last_event_id,
+        #jsNull,
+        "",
+        "",
+        true,
+      );
+      (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid);
+      (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -200000 - es_id, eid, ev_p, 2, 0);
+      w' = win_pump(w_d, 200);
+    }.w
+  }
+}

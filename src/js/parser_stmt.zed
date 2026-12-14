@@ -380,7 +380,7 @@ local resolve_pending_bodies(ast0: JsAstArena, toks: [JsTok]) -> JsAstArena = lo
   if fn_id >= 0 && lo >= 0 && hi >= lo && hi <= toks.len {
     sub_toks = toks.slice(lo, hi).push(#tkEof);
     sub_st = loop {
-      initial .p = JsParser(toks: sub_toks, pos: 0, depth: 0, ast:);
+      initial .p = JsParser(toks: sub_toks, pos: 0, depth: 0, base_off: lo, ast:);
       initial .stmts = empty_int_s();
       while !(p_peek(p) is #tkEof);
       (p1, sid) = parse_stmt(p);
@@ -421,7 +421,7 @@ local resolve_pending_bodies(ast0: JsAstArena, toks: [JsTok]) -> JsAstArena = lo
 js_parse_program(src: Utf8String) -> JsAstArena {
   toks = js_tokenize(src);
   st = loop {
-    initial .p = JsParser(toks:, pos: 0, depth: 0, ast: js_ast_new());
+    initial .p = JsParser(toks:, pos: 0, depth: 0, base_off: 0, ast: js_ast_new());
     initial .top = empty_int_s();
     while !(p_peek(p) is #tkEof);
     (p1, sid) = parse_stmt(p);

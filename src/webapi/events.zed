@@ -1,0 +1,318 @@
+//! WHATWG EventTarget Registry, Propagation Path (Capture/Target/Bubble) & Shadow DOM Retargeting
+//! (`PortCaps = []`).
+
+import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
+
+import src.js.atoms_val.{JsVal};
+
+/// Single `addEventListener` subscription record (`target_nid == -1` denotes `window`).
+struct EventListenerRec {
+  id: int[1..],
+  target_nid: int,
+  etype: Utf8String,
+  cb: JsVal,
+  capture: bool,
+  once: bool,
+  passive: bool,
+  signal_id: int,
+  removed: bool,
+}
+
+/// Active dispatched DOM event runtime state tracked during capture/target/bubble delivery.
+struct EventDispatchState {
+  id: int[1..],
+  etype: Utf8String,
+  orig_target_nid: int,
+  current_nid: int,
+  phase: int[0..=3],
+  bubbles: bool,
+  cancelable: bool,
+  composed: bool,
+  default_prevented: bool,
+  prop_stopped: bool,
+  imm_stopped: bool,
+  is_trusted: bool,
+  passive_now: bool,
+  full_path: [int],
+  retarget_ids: [int],
+  detail: JsVal,
+  client_x: f64,
+  client_y: f64,
+  button: int,
+  key: Utf8String,
+  code: Utf8String,
+  input_data: Utf8String,
+  input_type: Utf8String,
+  pop_state: JsVal,
+  old_url: Utf8String,
+  new_url: Utf8String,
+}
+
+/// Complete DOM & Window EventListener + Active Event Dispatch Registry.
+struct EventRegistry { listeners: [EventListenerRec], events: [EventDispatchState] }
+
+local empty_ls() -> [EventListenerRec] = [];
+
+local empty_ids_e() -> [int] = [];
+
+local dummy_listener() -> EventListenerRec = EventListenerRec(
+  id: 1,
+  target_nid: -1,
+  etype: "",
+  cb: #jsUndef,
+  capture: false,
+  once: false,
+  passive: false,
+  signal_id: -1,
+  removed: true,
+);
+
+local dummy_event() -> EventDispatchState = EventDispatchState(
+  id: 1,
+  etype: "",
+  orig_target_nid: -1,
+  current_nid: -1,
+  phase: 0,
+  bubbles: false,
+  cancelable: false,
+  composed: false,
+  default_prevented: false,
+  prop_stopped: false,
+  imm_stopped: false,
+  is_trusted: false,
+  passive_now: false,
+  full_path: [],
+  retarget_ids: [],
+  detail: #jsUndef,
+  client_x: 0.0,
+  client_y: 0.0,
+  button: 0,
+  key: "",
+  code: "",
+  input_data: "",
+  input_type: "",
+  pop_state: #jsNull,
+  old_url: "",
+  new_url: "",
+);
+
+/// Creates an empty [EventRegistry].
+event_registry_new() -> EventRegistry = EventRegistry(listeners: [], events: []);
+
+local same_fn_identity(a: JsVal, b: JsVal) -> bool = match a {
+  #jsObj(id: x) -> match b { #jsObj(id: y) -> x == y, _ -> false },
+  #jsNativeFn(tag: ta, name: _) -> match b { #jsNativeFn(tag: tb, name: _) -> ta == tb, _ -> false },
+  _ -> false,
+};
+
+/// Registers `addEventListener(type, cb, opts)` deduplicating identical `(target, type, cb, capture)`.
+evt_add_listener(
+  reg: EventRegistry,
+  target_nid: int,
+  etype: Utf8String,
+  cb: JsVal,
+  capture: bool,
+  once: bool,
+  passive: bool,
+  signal_id: int,
+) -> EventRegistry {
+  if !(cb is #jsObj) && !(cb is #jsNativeFn) { reg } else {
+    dup = loop i {
+      initial .found = false;
+      while i < reg.listeners.len && !found;
+      l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+      if !l.removed
+        && l.target_nid == target_nid
+        && l.etype == etype
+        && l.capture == capture
+        && same_fn_identity(l.cb, cb) {
+        found' = true;
+      };
+    }.found;
+    if dup { reg } else {
+      lid = reg.listeners.len + 1;
+      rec = EventListenerRec(
+        id: lid,
+        target_nid:,
+        etype:,
+        cb:,
+        capture:,
+        once:,
+        passive:,
+        signal_id:,
+        removed: false,
+      );
+      reg with { listeners = reg.listeners.push(rec) }
+    }
+  }
+}
+
+/// Removes matching `removeEventListener(type, cb, capture)` subscription.
+evt_remove_listener(
+  reg: EventRegistry,
+  target_nid: int,
+  etype: Utf8String,
+  cb: JsVal,
+  capture: bool,
+) -> EventRegistry {
+  next_ls = loop i {
+    initial .out = empty_ls();
+    while i < reg.listeners.len;
+    l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+    hit = !l.removed
+      && l.target_nid == target_nid
+      && l.etype == etype
+      && l.capture == capture
+      && same_fn_identity(l.cb, cb);
+    out' = out.push(if hit { l with { removed = true } } else { l });
+  }.out;
+  reg with { listeners = next_ls }
+}
+
+/// Removes listener by unique [lid] (used when firing `once` listeners).
+evt_mark_removed(reg: EventRegistry, lid: int) -> EventRegistry {
+  idx = lid - 1;
+  if idx < 0 || idx >= reg.listeners.len { reg } else {
+    l = reg.listeners[idx] else #outOfBounds -> dummy_listener();
+    ls1: [EventListenerRec] = reg.listeners.set(idx, l with { removed = true })
+      else #outOfBounds -> empty_ls();
+    reg with { listeners = ls1 }
+  }
+}
+
+/// Builds WHATWG DOM propagation path from `target_nid` up through parents/shadow hosts to `-1` (window),
+/// plus parallel effective retargeted `target` ID at each hop (respecting Shadow DOM encapsulation!).
+evt_build_propagation_path(a: DomArena, start_nid: int, composed: bool) -> ([int], [int]) {
+  if start_nid == -1 { ([-1], [-1]) } else {
+    res = loop {
+      initial cur = start_nid;
+      initial cur_target = start_nid;
+      initial .path = empty_ids_e();
+      initial .retgts = empty_ids_e();
+      initial .hit_shadow_stop = false;
+      initial guard = 0;
+      while cur >= 0 && !hit_shadow_stop && guard <= a.nodes.len + 4;
+      nd = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+      path' = path.push(cur);
+      retgts' = retgts.push(cur_target);
+      if nd.kind is #shadowRoot {
+        if !composed {
+          hit_shadow_stop' = true;
+        } else {
+          // Cross ShadowRoot into host and retarget `event.target` to the shadow host!
+          host_id = nd.parent;
+          cur' = host_id;
+          cur_target' = host_id;
+        };
+      } else if nd.kind is #document || cur == a.document_id {
+        cur' = -1;
+      } else {
+        cur' = nd.parent;
+      };
+      guard' = guard + 1;
+    };
+    if res.hit_shadow_stop { (res.path, res.retgts) } else {
+      (res.path.push(-1), res.retgts.push(res.retgts[res.retgts.len - 1] else #outOfBounds -> start_nid))
+    }
+  }
+}
+
+/// Allocates a new [EventDispatchState] and returns `(reg, event_id)`.
+evt_alloc(
+  reg: EventRegistry,
+  etype: Utf8String,
+  bubbles: bool,
+  cancelable: bool,
+  composed: bool,
+  detail: JsVal,
+  client_x: f64,
+  client_y: f64,
+  button: int,
+  key: Utf8String,
+  code: Utf8String,
+  input_data: Utf8String,
+  input_type: Utf8String,
+  pop_state: JsVal,
+  old_url: Utf8String,
+  new_url: Utf8String,
+  is_trusted: bool,
+) -> (EventRegistry, int[1..]) {
+  eid = reg.events.len + 1;
+  ev = EventDispatchState(
+    id: eid,
+    etype:,
+    orig_target_nid: -1,
+    current_nid: -1,
+    phase: 0,
+    bubbles:,
+    cancelable:,
+    composed:,
+    default_prevented: false,
+    prop_stopped: false,
+    imm_stopped: false,
+    is_trusted:,
+    passive_now: false,
+    full_path: [],
+    retarget_ids: [],
+    detail:,
+    client_x:,
+    client_y:,
+    button:,
+    key:,
+    code:,
+    input_data:,
+    input_type:,
+    pop_state:,
+    old_url:,
+    new_url:,
+  );
+  (reg with { events = reg.events.push(ev) }, eid)
+}
+
+/// Looks up [EventDispatchState] by [eid].
+evt_get(reg: EventRegistry, eid: int) -> EventDispatchState = if eid < 1 || eid > reg.events.len {
+  dummy_event()
+} else { reg.events[eid - 1] else #outOfBounds -> dummy_event() };
+
+/// Updates [EventDispatchState] [ev] inside [reg].
+evt_put(reg: EventRegistry, ev: EventDispatchState) -> EventRegistry {
+  idx = ev.id - 1;
+  if idx < 0 || idx >= reg.events.len { reg } else {
+    evs1: [EventDispatchState] = reg.events.set(idx, ev) else #outOfBounds -> [];
+    reg with { events = evs1 }
+  }
+}
+
+/// Computes sanitized `event.composedPath()` visible at [viewer_nid] (clips closed shadow internals!).
+evt_composed_path_for_viewer(a: DomArena, ev: EventDispatchState) -> [int] {
+  // Never expose nodes inside closed ShadowRoots when outer non-shadow listeners inspect `composedPath()`,
+  // AND never return any node ID outside the captive document tree.
+  loop i {
+    initial .out = empty_ids_e();
+    while i < ev.full_path.len;
+    nid = ev.full_path[i] else #outOfBounds -> -1;
+    nd = if nid >= 0 { dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node() } else { dom_dummy_node() };
+    is_closed_sr = nid >= 0 && nd.kind is #shadowRoot && nd.shadow_mode is #closed;
+    if is_closed_sr {
+      // Closed ShadowRoot & its internal shadow children are stripped from public composedPath()!
+      out' = empty_ids_e();
+    } else {
+      out' = out.push(nid);
+    };
+  }.out
+}
+
+/// Collects matching active listeners on [target_nid] for `(etype, want_capture)` in registration order.
+evt_matching_listeners(
+  reg: EventRegistry,
+  target_nid: int,
+  etype: Utf8String,
+  want_capture: bool,
+) -> [EventListenerRec] = loop i {
+  initial .out = empty_ls();
+  while i < reg.listeners.len;
+  l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+  if !l.removed && l.target_nid == target_nid && l.etype == etype && l.capture == want_capture {
+    out' = out.push(l);
+  };
+}.out;

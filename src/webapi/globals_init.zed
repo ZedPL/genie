@@ -1,0 +1,350 @@
+//! Browser Global Window Environment Installer (`window`, `document`, `navigator`, `crypto`, WebAPIs)
+//! (`PortCaps = []`).
+
+import src.js.atoms_val.{JsVal};
+
+import src.js.heap.{JsHeap, js_alloc_array, js_alloc_obj, js_alloc_plain, js_set_prop_str};
+
+import src.webapi.dom_proxies.{
+  alloc_proxy_obj,
+  alloc_tagged_methods_obj,
+  install_method_table,
+  wrap_dom_node,
+};
+
+import src.webapi.env.{UaBrand};
+
+import src.webapi.window_state.{BrowserWindow};
+
+/// Installs table of `(key, val)` properties onto object [oid] in deterministic order.
+install_props_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, JsVal)]) -> JsHeap = loop i {
+  initial .h = h0;
+  while i < pairs.len;
+  (k, v) = pairs[i] else #outOfBounds -> ("", #jsUndef);
+  h' = js_set_prop_str(h, oid, k, v);
+}.h;
+
+local install_ctor(
+  h0: JsHeap,
+  goid: int[0..],
+  name: Utf8String,
+  tag: Utf8String,
+  statics: [(Utf8String, JsVal)],
+) -> JsHeap {
+  (h1, poid) = js_alloc_plain(h0);
+  (h2, coid) = js_alloc_obj(
+    h1,
+    #okFunction(fn_id: -1, env_id: -1, bound_this: #jsUndef, bound_args: []),
+    h1.fn_proto,
+  );
+  h3 = install_props_table(
+    h2,
+    coid,
+    [("__native_tag", #jsStr(v: tag)), ("prototype", #jsObj(id: poid)), ("name", #jsStr(v: name))],
+  );
+  h4 = install_props_table(h3, coid, statics);
+  js_set_prop_str(h4, goid, name, #jsObj(id: coid))
+}
+
+local install_ctors(
+  h0: JsHeap,
+  goid: int[0..],
+  pairs: [(Utf8String, Utf8String, [(Utf8String, JsVal)])],
+) -> JsHeap = loop i {
+  initial .h = h0;
+  while i < pairs.len;
+  (name, tag, st) = pairs[i] else #outOfBounds -> ("", "", []);
+  h' = install_ctor(h, goid, name, tag, st);
+}.h;
+
+local storage_methods() -> [(Utf8String, Utf8String)] = [
+  ("getItem", "web.env.storageGetItem"),
+  ("setItem", "web.env.storageSetItem"),
+  ("removeItem", "web.env.storageRemoveItem"),
+  ("clear", "web.env.storageClear"),
+  ("key", "web.env.storageKey"),
+];
+
+/// Installs full captive-transparent browser Web API globals onto `w.vm.heap.global_obj`.
+install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
+  goid = w0.vm.heap.global_obj;
+  (w1, doc_v) = wrap_dom_node(w0, 0);
+  h1 = install_method_table(
+    w1.vm.heap,
+    goid,
+    [
+      ("fetch", "web.net.fetch"),
+      ("atob", "web.env.atob"),
+      ("btoa", "web.env.btoa"),
+      ("structuredClone", "web.env.structuredClone"),
+      ("setTimeout", "web.env.setTimeout"),
+      ("clearTimeout", "web.env.clearTimeout"),
+      ("setInterval", "web.env.setInterval"),
+      ("clearInterval", "web.env.clearInterval"),
+      ("queueMicrotask", "web.env.queueMicrotask"),
+      ("requestAnimationFrame", "web.env.rAF"),
+      ("cancelAnimationFrame", "web.env.cancelRAF"),
+      ("getComputedStyle", "web.css.getComputedStyle"),
+      ("matchMedia", "web.env.matchMedia"),
+      ("addEventListener", "web.evt.winAddListener"),
+      ("removeEventListener", "web.evt.winRemoveListener"),
+      ("dispatchEvent", "web.evt.winDispatch"),
+    ],
+  );
+  h2 = install_ctors(
+    h1,
+    goid,
+    [
+      ("URL", "web.net.ctor.URL", []),
+      ("URLSearchParams", "web.net.ctor.URLSearchParams", []),
+      ("Headers", "web.net.ctor.Headers", []),
+      ("Request", "web.net.ctor.Request", []),
+      ("Response", "web.net.ctor.Response", []),
+      ("FormData", "web.net.ctor.FormData", []),
+      ("AbortController", "web.net.ctor.AbortController", []),
+      (
+        "AbortSignal",
+        "web.net.ctor.AbortSignal",
+        [
+          ("abort", #jsNativeFn(tag: "web.net.abortSignalAbort", name: "abort")),
+          ("timeout", #jsNativeFn(tag: "web.net.abortSignalTimeout", name: "timeout")),
+        ],
+      ),
+      ("Event", "web.evt.ctor.Event", []),
+      ("CustomEvent", "web.evt.ctor.CustomEvent", []),
+      ("UIEvent", "web.evt.ctor.MouseEvent", []),
+      ("MouseEvent", "web.evt.ctor.MouseEvent", []),
+      ("PointerEvent", "web.evt.ctor.MouseEvent", []),
+      ("KeyboardEvent", "web.evt.ctor.KeyboardEvent", []),
+      ("InputEvent", "web.evt.ctor.InputEvent", []),
+      ("FocusEvent", "web.evt.ctor.FocusEvent", []),
+      ("SubmitEvent", "web.evt.ctor.Event", []),
+      ("PopStateEvent", "web.evt.ctor.PopStateEvent", []),
+      ("HashChangeEvent", "web.evt.ctor.HashChangeEvent", []),
+      ("MutationObserver", "web.obs.ctor.MutationObserver", []),
+      ("ResizeObserver", "web.obs.ctor.ResizeObserver", []),
+      ("IntersectionObserver", "web.obs.ctor.IntersectionObserver", []),
+      (
+        "WebSocket",
+        "web.net.ctor.WebSocket",
+        [
+          ("CONNECTING", #jsInt(v: 0)),
+          ("OPEN", #jsInt(v: 1)),
+          ("CLOSING", #jsInt(v: 2)),
+          ("CLOSED", #jsInt(v: 3)),
+        ],
+      ),
+      (
+        "EventSource",
+        "web.net.ctor.EventSource",
+        [("CONNECTING", #jsInt(v: 0)), ("OPEN", #jsInt(v: 1)), ("CLOSED", #jsInt(v: 2))],
+      ),
+      ("ReadableStream", "web.stream.ctor.ReadableStream", []),
+      ("WritableStream", "web.stream.ctor.WritableStream", []),
+      ("TransformStream", "web.stream.ctor.TransformStream", []),
+      ("TextEncoder", "web.stream.ctor.TextEncoder", []),
+      ("TextDecoder", "web.stream.ctor.TextDecoder", []),
+      ("Blob", "web.stream.ctor.Blob", []),
+      ("File", "web.stream.ctor.File", []),
+      (
+        "XMLHttpRequest",
+        "web.net.ctor.XMLHttpRequest",
+        [
+          ("UNSENT", #jsInt(v: 0)),
+          ("OPENED", #jsInt(v: 1)),
+          ("HEADERS_RECEIVED", #jsInt(v: 2)),
+          ("LOADING", #jsInt(v: 3)),
+          ("DONE", #jsInt(v: 4)),
+        ],
+      ),
+      ("DOMParser", "web.dom.ctor.DOMParser", []),
+      ("XMLSerializer", "web.dom.ctor.XMLSerializer", []),
+    ],
+  );
+  (h3, loc_pid) = alloc_proxy_obj(
+    h2,
+    "location",
+    0,
+    "web.proxy.loc.get",
+    "web.proxy.loc.set",
+    [
+      ("assign", "web.env.locAssign"),
+      ("replace", "web.env.locReplace"),
+      ("reload", "web.env.locReload"),
+      ("toString", "web.env.locToString"),
+    ],
+  );
+  (h4, hist_pid) = alloc_proxy_obj(
+    h3,
+    "history",
+    0,
+    "web.proxy.hist.get",
+    "",
+    [
+      ("pushState", "web.env.histPushState"),
+      ("replaceState", "web.env.histReplaceState"),
+      ("go", "web.env.histGo"),
+      ("back", "web.env.histBack"),
+      ("forward", "web.env.histForward"),
+    ],
+  );
+  (h5, ls_pid) = alloc_proxy_obj(
+    h4,
+    "storage",
+    0,
+    "web.proxy.storage.get",
+    "web.proxy.storage.set",
+    storage_methods(),
+  );
+  (h6, ss_pid) = alloc_proxy_obj(
+    h5,
+    "storage",
+    1,
+    "web.proxy.storage.get",
+    "web.proxy.storage.set",
+    storage_methods(),
+  );
+  (h7, perf_id) = alloc_tagged_methods_obj(
+    h6,
+    "performance",
+    0,
+    [
+      ("now", "web.env.perfNow"),
+      ("mark", "web.env.perfMark"),
+      ("measure", "web.env.perfMeasure"),
+      ("getEntriesByName", "web.env.perfEntriesByName"),
+    ],
+  );
+  (h8, con_id) = alloc_tagged_methods_obj(
+    h7,
+    "console",
+    0,
+    [
+      ("log", "web.env.consoleLog"),
+      ("info", "web.env.consoleInfo"),
+      ("warn", "web.env.consoleWarn"),
+      ("error", "web.env.consoleError"),
+      ("debug", "web.env.consoleDebug"),
+      ("clear", "web.env.consoleClear"),
+    ],
+  );
+  (h9, subtle_id) = alloc_tagged_methods_obj(
+    h8,
+    "subtle",
+    0,
+    [
+      ("digest", "web.crypto.digest"),
+      ("importKey", "web.crypto.importKey"),
+      ("sign", "web.crypto.sign"),
+      ("verify", "web.crypto.verify"),
+      ("encrypt", "web.crypto.encrypt"),
+      ("decrypt", "web.crypto.decrypt"),
+    ],
+  );
+  (h10, crypto_id) = alloc_tagged_methods_obj(
+    h9,
+    "crypto",
+    0,
+    [("getRandomValues", "web.crypto.getRandomValues"), ("randomUUID", "web.crypto.randomUUID")],
+  );
+  h11 = js_set_prop_str(h10, crypto_id, "subtle", #jsObj(id: subtle_id));
+  nv = w1.nav;
+  sc = w1.screen;
+  (h12, lang_arr) = js_alloc_array(h11, [#jsStr(v: "en-US"), #jsStr(v: "en")]);
+  brand_vals = loop i {
+    initial .hh = h12;
+    initial .out: [JsVal] = [];
+    while i < nv.brands.len;
+    br = nv.brands[i] else #outOfBounds -> UaBrand(brand: "", version: "");
+    (hn, boid) = js_alloc_plain(hh);
+    hn2 = install_props_table(hn, boid, [("brand", #jsStr(v: br.brand)), ("version", #jsStr(v: br.version))]);
+    hh' = hn2;
+    out' = out.push(#jsObj(id: boid));
+  };
+  (h13, br_arr) = js_alloc_array(brand_vals.hh, brand_vals.out);
+  (h14, uad_id) = alloc_tagged_methods_obj(h13, "uaData", 0, []);
+  h15 = install_props_table(
+    h14,
+    uad_id,
+    [
+      ("brands", #jsObj(id: br_arr)),
+      ("mobile", #jsBool(v: nv.mobile)),
+      ("platform", #jsStr(v: nv.ua_platform)),
+    ],
+  );
+  (h16, nav_id) = js_alloc_plain(h15);
+  h17 = install_props_table(
+    h16,
+    nav_id,
+    [
+      ("userAgent", #jsStr(v: nv.user_agent)),
+      ("platform", #jsStr(v: nv.platform)),
+      ("vendor", #jsStr(v: nv.vendor)),
+      ("language", #jsStr(v: nv.language)),
+      ("languages", #jsObj(id: lang_arr)),
+      ("webdriver", #jsBool(v: nv.webdriver)),
+      ("cookieEnabled", #jsBool(v: nv.cookie_enabled)),
+      ("onLine", #jsBool(v: nv.on_line)),
+      ("hardwareConcurrency", #jsInt(v: nv.hardware_concurrency)),
+      ("deviceMemory", #jsInt(v: nv.device_memory)),
+      ("userAgentData", #jsObj(id: uad_id)),
+    ],
+  );
+  (h18, scr_id) = js_alloc_plain(h17);
+  h19 = install_props_table(
+    h18,
+    scr_id,
+    [
+      ("width", #jsInt(v: sc.width)),
+      ("height", #jsInt(v: sc.height)),
+      ("availWidth", #jsInt(v: sc.avail_width)),
+      ("availHeight", #jsInt(v: sc.avail_height)),
+      ("colorDepth", #jsInt(v: sc.color_depth)),
+      ("pixelDepth", #jsInt(v: sc.pixel_depth)),
+    ],
+  );
+  // Install Chrome `Node` integer constants cleanly (`Element.ELEMENT_NODE` etc.)
+  (h20, node_ctor_id) = js_alloc_plain(h19);
+  h21 = install_props_table(
+    h20,
+    node_ctor_id,
+    [
+      ("ELEMENT_NODE", #jsInt(v: 1)),
+      ("TEXT_NODE", #jsInt(v: 3)),
+      ("COMMENT_NODE", #jsInt(v: 8)),
+      ("DOCUMENT_NODE", #jsInt(v: 9)),
+      ("DOCUMENT_TYPE_NODE", #jsInt(v: 10)),
+      ("DOCUMENT_FRAGMENT_NODE", #jsInt(v: 11)),
+    ],
+  );
+  h22 = install_props_table(
+    h21,
+    goid,
+    [
+      ("window", #jsObj(id: goid)),
+      ("self", #jsObj(id: goid)),
+      ("top", #jsObj(id: goid)),
+      ("parent", #jsObj(id: goid)),
+      ("frameElement", #jsNull),
+      ("document", doc_v),
+      ("location", #jsObj(id: loc_pid)),
+      ("history", #jsObj(id: hist_pid)),
+      ("localStorage", #jsObj(id: ls_pid)),
+      ("sessionStorage", #jsObj(id: ss_pid)),
+      ("console", #jsObj(id: con_id)),
+      ("performance", #jsObj(id: perf_id)),
+      ("crypto", #jsObj(id: crypto_id)),
+      ("navigator", #jsObj(id: nav_id)),
+      ("screen", #jsObj(id: scr_id)),
+      ("Node", #jsObj(id: node_ctor_id)),
+      ("innerWidth", #jsInt(v: sc.inner_width)),
+      ("innerHeight", #jsInt(v: sc.inner_height)),
+      ("outerWidth", #jsInt(v: sc.outer_width)),
+      ("outerHeight", #jsInt(v: sc.outer_height)),
+      ("devicePixelRatio", #jsNum(v: sc.device_pixel_ratio)),
+      ("scrollX", #jsNum(v: sc.scroll_x)),
+      ("scrollY", #jsNum(v: sc.scroll_y)),
+    ],
+  );
+  w1 with { vm = w1.vm with { heap = h22 } }
+}

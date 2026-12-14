@@ -1,0 +1,231 @@
+//! `ResizeObserver`, `IntersectionObserver` & `MutationObserver` JS Callback Registries (`PortCaps = []`).
+
+import src.js.atoms_val.{JsVal};
+
+import src.layout.engine.{cssom_get_bounding_client_rect};
+
+import src.layout.geom.{LayoutRect, LayoutTree};
+
+/// Tracked `(obs_id, dom_nid)` pair inside `ResizeObserver` along with last delivered size.
+struct ResizeWatch { obs_id: int[1..], nid: int[0..], last_w: f64, last_h: f64, has_prev: bool }
+
+/// Active `ResizeObserver` registration.
+struct ResizeObserverRec { id: int[1..], cb: JsVal, disconnected: bool }
+
+/// Tracked target inside `IntersectionObserver` along with previous state.
+struct IntersectWatch {
+  obs_id: int[1..],
+  nid: int[0..],
+  root_nid: int,
+  threshold: f64,
+  last_intersecting: bool,
+  last_ratio: f64,
+  has_prev: bool,
+}
+
+/// Active `IntersectionObserver` registration.
+struct IntersectObserverRec { id: int[1..], cb: JsVal, root_nid: int, threshold: f64, disconnected: bool }
+
+/// Delivered `ResizeObserver` notification batch ready to invoke JS callback.
+struct ResizeDelivery { cb: JsVal, nid: int[0..], width: f64, height: f64 }
+
+/// Delivered `IntersectionObserver` notification entry ready to invoke JS callback.
+struct IntersectDelivery { cb: JsVal, nid: int[0..], is_intersecting: bool, ratio: f64, rect: LayoutRect }
+
+/// Unified Observer Pool managing `MutationObserver` callbacks, `ResizeObserver`, and `IntersectionObserver`.
+struct ObserverPool {
+  mut_callbacks: Map(int, JsVal),
+  resize_obs: [ResizeObserverRec],
+  resize_watches: [ResizeWatch],
+  intersect_obs: [IntersectObserverRec],
+  intersect_watches: [IntersectWatch],
+}
+
+local empty_rw() -> [ResizeWatch] = [];
+
+local empty_iw() -> [IntersectWatch] = [];
+
+local empty_rd() -> [ResizeDelivery] = [];
+
+local empty_id() -> [IntersectDelivery] = [];
+
+local dummy_robs() -> ResizeObserverRec = ResizeObserverRec(id: 1, cb: #jsUndef, disconnected: true);
+
+local dummy_iobs() -> IntersectObserverRec = IntersectObserverRec(
+  id: 1,
+  cb: #jsUndef,
+  root_nid: -1,
+  threshold: 0.0,
+  disconnected: true,
+);
+
+/// Creates an empty [ObserverPool].
+observer_pool_new() -> ObserverPool = ObserverPool(
+  mut_callbacks: Map(),
+  resize_obs: [],
+  resize_watches: [],
+  intersect_obs: [],
+  intersect_watches: [],
+);
+
+/// Associates `MutationObserver` ID [obs_id] with JS callback [cb].
+obs_set_mutation_cb(p: ObserverPool, obs_id: int, cb: JsVal) -> ObserverPool {
+  p with { mut_callbacks = p.mut_callbacks.set(obs_id, cb) }
+}
+
+/// Registers a new `ResizeObserver(cb)` and returns `(pool, obs_id)`.
+resize_obs_new(p: ObserverPool, cb: JsVal) -> (ObserverPool, int[1..]) {
+  oid = p.resize_obs.len + 1;
+  rec = ResizeObserverRec(id: oid, cb:, disconnected: false);
+  (p with { resize_obs = p.resize_obs.push(rec) }, oid)
+}
+
+/// Starts observing DOM node [nid] with `ResizeObserver` [obs_id].
+resize_obs_observe(p: ObserverPool, obs_id: int[1..], nid: int[0..]) -> ObserverPool {
+  has = loop i {
+    initial .found = false;
+    while i < p.resize_watches.len && !found;
+    w = p.resize_watches[i]
+      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    if w.obs_id == obs_id && w.nid == nid {
+      found' = true;
+    };
+  }.found;
+  if has { p } else {
+    rw = ResizeWatch(obs_id:, nid:, last_w: -1.0, last_h: -1.0, has_prev: false);
+    p with { resize_watches = p.resize_watches.push(rw) }
+  }
+}
+
+/// Unobserves [nid] or disconnects all watches when [nid < 0].
+resize_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> ObserverPool {
+  kept = loop i {
+    initial .out = empty_rw();
+    while i < p.resize_watches.len;
+    w = p.resize_watches[i]
+      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
+    if !drop {
+      out' = out.push(w);
+    };
+  }.out;
+  p with { resize_watches = kept }
+}
+
+/// Evaluates size changes across all `ResizeObserver` watches against [lt].
+resize_obs_evaluate(p: ObserverPool, lt: LayoutTree) -> (ObserverPool, [ResizeDelivery]) {
+  res = loop i {
+    initial .ws: [ResizeWatch] = empty_rw();
+    initial .delivs = empty_rd();
+    while i < p.resize_watches.len;
+    w = p.resize_watches[i]
+      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    ob = p.resize_obs[w.obs_id - 1] else #outOfBounds -> dummy_robs();
+    r = cssom_get_bounding_client_rect(lt, w.nid);
+    changed = !ob.disconnected && (!w.has_prev || r.w != w.last_w || r.h != w.last_h);
+    if changed {
+      delivs' = delivs.push(ResizeDelivery(cb: ob.cb, nid: w.nid, width: r.w, height: r.h));
+      ws' = ws.push(w with { last_w = r.w, last_h = r.h, has_prev = true });
+    } else {
+      ws' = ws.push(w);
+    };
+  };
+  (p with { resize_watches = res.ws }, res.delivs)
+}
+
+/// Registers a new `IntersectionObserver(cb, root_nid, threshold)`.
+intersect_obs_new(p: ObserverPool, cb: JsVal, root_nid: int, threshold: f64) -> (ObserverPool, int[1..]) {
+  oid = p.intersect_obs.len + 1;
+  rec = IntersectObserverRec(id: oid, cb:, root_nid:, threshold:, disconnected: false);
+  (p with { intersect_obs = p.intersect_obs.push(rec) }, oid)
+}
+
+/// Starts observing DOM node [nid] on `IntersectionObserver` [obs_id].
+intersect_obs_observe(p: ObserverPool, obs_id: int[1..], nid: int[0..]) -> ObserverPool {
+  ob = p.intersect_obs[obs_id - 1] else #outOfBounds -> dummy_iobs();
+  iw = IntersectWatch(
+    obs_id:,
+    nid:,
+    root_nid: ob.root_nid,
+    threshold: ob.threshold,
+    last_intersecting: false,
+    last_ratio: -1.0,
+    has_prev: false,
+  );
+  p with { intersect_watches = p.intersect_watches.push(iw) }
+}
+
+/// Unobserves [nid] or disconnects all targets on `IntersectionObserver` [obs_id].
+intersect_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> ObserverPool {
+  kept = loop i {
+    initial .out = empty_iw();
+    while i < p.intersect_watches.len;
+    w = p.intersect_watches[i]
+      else #outOfBounds -> IntersectWatch(
+        obs_id: 1,
+        nid: 0,
+        root_nid: -1,
+        threshold: 0.0,
+        last_intersecting: false,
+        last_ratio: -1.0,
+        has_prev: false,
+      );
+    drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
+    if !drop {
+      out' = out.push(w);
+    };
+  }.out;
+  p with { intersect_watches = kept }
+}
+
+local fmax_o(a: f64, b: f64) -> f64 = if a >= b { a } else { b };
+
+local fmin_o(a: f64, b: f64) -> f64 = if a <= b { a } else { b };
+
+/// Evaluates element vs viewport/root intersections against [lt] and viewport dimensions.
+intersect_obs_evaluate(p: ObserverPool, lt: LayoutTree, vp_w: f64, vp_h: f64) -> (
+  ObserverPool,
+  [IntersectDelivery],
+) {
+  res = loop i {
+    initial .ws = empty_iw();
+    initial .delivs = empty_id();
+    while i < p.intersect_watches.len;
+    w = p.intersect_watches[i]
+      else #outOfBounds -> IntersectWatch(
+        obs_id: 1,
+        nid: 0,
+        root_nid: -1,
+        threshold: 0.0,
+        last_intersecting: false,
+        last_ratio: -1.0,
+        has_prev: false,
+      );
+    ob = p.intersect_obs[w.obs_id - 1] else #outOfBounds -> dummy_iobs();
+    tr = cssom_get_bounding_client_rect(lt, w.nid);
+    root_r = if w.root_nid < 0 { LayoutRect(x: 0.0, y: 0.0, w: vp_w, h: vp_h) } else {
+      cssom_get_bounding_client_rect(lt, w.root_nid)
+    };
+    ix0 = fmax_o(tr.x, root_r.x);
+    iy0 = fmax_o(tr.y, root_r.y);
+    ix1 = fmin_o(tr.x + tr.w, root_r.x + root_r.w);
+    iy1 = fmin_o(tr.y + tr.h, root_r.y + root_r.h);
+    iw = fmax_o(0.0, ix1 - ix0);
+    ih = fmax_o(0.0, iy1 - iy0);
+    area = tr.w * tr.h;
+    ratio = if area <= 0.0 {
+      if tr.w == 0.0 && tr.h == 0.0 && ix1 >= ix0 && iy1 >= iy0 { 1.0 } else { 0.0 }
+    } else { fmin_o(1.0, iw * ih / area) };
+    is_int = iw > 0.0 && ih > 0.0 && ratio >= w.threshold;
+    changed = !ob.disconnected && (!w.has_prev || is_int != w.last_intersecting);
+    if changed {
+      delivs' = delivs.push(
+        IntersectDelivery(cb: ob.cb, nid: w.nid, is_intersecting: is_int, ratio:, rect: tr),
+      );
+      ws' = ws.push(w with { last_intersecting = is_int, last_ratio = ratio, has_prev = true });
+    } else {
+      ws' = ws.push(w);
+    };
+  };
+  (p with { intersect_watches = res.ws }, res.delivs)
+}

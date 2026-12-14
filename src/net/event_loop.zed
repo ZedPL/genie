@@ -1,0 +1,327 @@
+//! WHATWG HTML5 Event Loop: Timers, Microtask FIFO, rAF Batching & Performance Timeline (`PortCaps = []`).
+
+/// Kind of scheduled task in the event loop task queue.
+type TaskKind = #tkTimeout | #tkInterval | #tkMessage;
+
+/// A scheduled timer/macrotask entry.
+struct LoopTask {
+  id: int[1..],
+  kind: TaskKind,
+  cb_handle: int,
+  due_ms: f64,
+  interval_ms: f64,
+  order: int,
+  canceled: bool,
+  payload: Utf8String,
+}
+
+/// Reason a microtask was queued onto the microtask checkpoint queue.
+type MicrotaskKind = #mtPromise | #mtUser | #mtMutationObserver;
+
+/// A single queued microtask entry.
+struct MicrotaskItem { kind: MicrotaskKind, cb_handle: int, payload: Utf8String }
+
+/// Registered `requestAnimationFrame` callback waiting for the next animation frame tick.
+struct RafEntry { id: int[1..], cb_handle: int, canceled: bool }
+
+/// Recorded `performance.mark` or `performance.measure` entry.
+struct PerfEntry { name: Utf8String, entry_type: Utf8String, start_time: f64, duration: f64 }
+
+/// Pure deterministic Event Loop state supporting multiple task queues, microtasks, rAF, and Timing.
+struct EventLoop {
+  now_ms: f64,
+  origin_ms: f64,
+  tasks: [LoopTask],
+  microtasks: [MicrotaskItem],
+  rafs: [RafEntry],
+  marks: Map(Utf8String, f64),
+  entries: [PerfEntry],
+  next_timer_id: int[1..],
+  next_raf_id: int[1..],
+  seq_counter: int,
+  raf_ticks: int[0..],
+}
+
+local fmax(a: f64, b: f64) -> f64 = if a >= b { a } else { b };
+
+local empty_tasks() -> [LoopTask] = [];
+
+local empty_mts() -> [MicrotaskItem] = [];
+
+local empty_rafs() -> [RafEntry] = [];
+
+local empty_perf() -> [PerfEntry] = [];
+
+/// Creates an initialized [EventLoop] anchored at monotonic/origin timestamp [origin_ms].
+event_loop_new(origin_ms: f64) -> EventLoop = EventLoop(
+  now_ms: origin_ms,
+  origin_ms:,
+  tasks: [],
+  microtasks: [],
+  rafs: [],
+  marks: Map(),
+  entries: [],
+  next_timer_id: 1,
+  next_raf_id: 1,
+  seq_counter: 0,
+  raf_ticks: 0,
+);
+
+/// Schedules a one-shot `setTimeout` callback handle and returns `(updated_loop, timer_id)`.
+loop_set_timeout(el: EventLoop, cb_handle: int, delay_ms: f64) -> (EventLoop, int) {
+  tid = el.next_timer_id;
+  d = if delay_ms < 0.0 { 0.0 } else { delay_ms };
+  t = LoopTask(
+    id: tid,
+    kind: #tkTimeout,
+    cb_handle:,
+    due_ms: el.now_ms + d,
+    interval_ms: 0.0,
+    order: el.seq_counter,
+    canceled: false,
+    payload: "",
+  );
+  el1 = el with { tasks = el.tasks.push(t), next_timer_id = tid + 1, seq_counter = el.seq_counter + 1 };
+  (el1, tid)
+}
+
+/// Schedules a repeating `setInterval` callback handle (clamped >= 4ms on deep nesting by HTML spec).
+loop_set_interval(el: EventLoop, cb_handle: int, delay_ms: f64) -> (EventLoop, int) {
+  tid = el.next_timer_id;
+  d = if delay_ms < 4.0 { 4.0 } else { delay_ms };
+  t = LoopTask(
+    id: tid,
+    kind: #tkInterval,
+    cb_handle:,
+    due_ms: el.now_ms + d,
+    interval_ms: d,
+    order: el.seq_counter,
+    canceled: false,
+    payload: "",
+  );
+  el1 = el with { tasks = el.tasks.push(t), next_timer_id = tid + 1, seq_counter = el.seq_counter + 1 };
+  (el1, tid)
+}
+
+/// Queues an asynchronous task (e.g. `MessageChannel` / `postMessage` / network delivery) due immediately.
+loop_queue_message_task(el: EventLoop, cb_handle: int, payload: Utf8String) -> (EventLoop, int) {
+  tid = el.next_timer_id;
+  t = LoopTask(
+    id: tid,
+    kind: #tkMessage,
+    cb_handle:,
+    due_ms: el.now_ms,
+    interval_ms: 0.0,
+    order: el.seq_counter,
+    canceled: false,
+    payload:,
+  );
+  el1 = el with { tasks = el.tasks.push(t), next_timer_id = tid + 1, seq_counter = el.seq_counter + 1 };
+  (el1, tid)
+}
+
+/// Marks timer [timer_id] as canceled (`clearTimeout` / `clearInterval`).
+loop_clear_timer(el: EventLoop, timer_id: int) -> EventLoop {
+  ts = loop i {
+    initial .out = empty_tasks();
+    while i < el.tasks.len;
+    t = el.tasks[i]
+      else #outOfBounds -> LoopTask(
+        id: 1,
+        kind: #tkTimeout,
+        cb_handle: -1,
+        due_ms: 0.0,
+        interval_ms: 0.0,
+        order: 0,
+        canceled: true,
+        payload: "",
+      );
+    t1 = if t.id == timer_id { t with { canceled = true } } else { t };
+    if !t1.canceled {
+      out' = out.push(t1);
+    };
+  }.out;
+  el with { tasks = ts }
+}
+
+/// Queues a microtask (`queueMicrotask`, `Promise` job, or `MutationObserver` notification).
+loop_queue_microtask(el: EventLoop, kind: MicrotaskKind, cb_handle: int, payload: Utf8String) -> EventLoop {
+  el with { microtasks = el.microtasks.push(MicrotaskItem(kind:, cb_handle:, payload:)) }
+}
+
+/// Pops the oldest pending microtask in FIFO order or returns `#none`.
+loop_take_microtask(el: EventLoop) -> (EventLoop, MicrotaskItem | #none) {
+  if el.microtasks.len == 0 { (el, #none) } else {
+    first = el.microtasks[0] else #outOfBounds -> MicrotaskItem(kind: #mtUser, cb_handle: -1, payload: "");
+    rest = if el.microtasks.len > 1 { el.microtasks.slice(1, el.microtasks.len) } else { empty_mts() };
+    (el with { microtasks = rest }, first)
+  }
+}
+
+/// Pops the earliest non-canceled task whose `due_ms <= el.now_ms`; reschedules intervals automatically.
+loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
+  best = loop i {
+    initial .best_i = -1;
+    initial best_due = 0.0;
+    initial best_ord = 0;
+    while i < el.tasks.len;
+    t = el.tasks[i]
+      else #outOfBounds -> LoopTask(
+        id: 1,
+        kind: #tkTimeout,
+        cb_handle: -1,
+        due_ms: 0.0,
+        interval_ms: 0.0,
+        order: 0,
+        canceled: true,
+        payload: "",
+      );
+    if !t.canceled && t.due_ms <= el.now_ms {
+      better = best_i < 0 || t.due_ms < best_due || t.due_ms == best_due && t.order < best_ord;
+      if better {
+        best_i' = i;
+        best_due' = t.due_ms;
+        best_ord' = t.order;
+      };
+    };
+  };
+  if best.best_i < 0 { (el, #none) } else {
+    chosen = el.tasks[best.best_i]
+      else #outOfBounds -> LoopTask(
+        id: 1,
+        kind: #tkTimeout,
+        cb_handle: -1,
+        due_ms: 0.0,
+        interval_ms: 0.0,
+        order: 0,
+        canceled: true,
+        payload: "",
+      );
+    next_tasks = loop j {
+      initial .out = empty_tasks();
+      while j < el.tasks.len;
+      t = el.tasks[j]
+        else #outOfBounds -> LoopTask(
+          id: 1,
+          kind: #tkTimeout,
+          cb_handle: -1,
+          due_ms: 0.0,
+          interval_ms: 0.0,
+          order: 0,
+          canceled: true,
+          payload: "",
+        );
+      if j == best.best_i {
+        if t.kind is #tkInterval {
+          next_due = fmax(el.now_ms + t.interval_ms, t.due_ms + t.interval_ms);
+          out' = out.push(t with { due_ms = next_due, order = el.seq_counter });
+        };
+      } else if !t.canceled {
+        out' = out.push(t);
+      };
+    }.out;
+    (el with { tasks = next_tasks, seq_counter = el.seq_counter + 1 }, chosen)
+  }
+}
+
+/// Returns the smallest `due_ms` across active timers, or `-1.0` when none are queued.
+loop_next_wake_ms(el: EventLoop) -> f64 = loop i {
+  initial .best = -1.0;
+  while i < el.tasks.len;
+  t = el.tasks[i]
+    else #outOfBounds -> LoopTask(
+      id: 1,
+      kind: #tkTimeout,
+      cb_handle: -1,
+      due_ms: 0.0,
+      interval_ms: 0.0,
+      order: 0,
+      canceled: true,
+      payload: "",
+    );
+  if !t.canceled && (best < 0.0 || t.due_ms < best) {
+    best' = t.due_ms;
+  };
+}.best;
+
+/// Advances virtual clock forward by [delta_ms] (`>= 0.0`).
+loop_advance_time(el: EventLoop, delta_ms: f64) -> EventLoop {
+  d = if delta_ms < 0.0 { 0.0 } else { delta_ms };
+  el with { now_ms = el.now_ms + d }
+}
+
+/// Sets absolute monotonic clock to [now_ms] (clamped monotonic `>= el.now_ms`).
+loop_set_time(el: EventLoop, now_ms: f64) -> EventLoop {
+  t = if now_ms < el.now_ms { el.now_ms } else { now_ms };
+  el with { now_ms = t }
+}
+
+/// Registers an animation frame callback (`window.requestAnimationFrame`).
+loop_request_animation_frame(el: EventLoop, cb_handle: int) -> (EventLoop, int) {
+  rid = el.next_raf_id;
+  entry = RafEntry(id: rid, cb_handle:, canceled: false);
+  (el with { rafs = el.rafs.push(entry), next_raf_id = rid + 1 }, rid)
+}
+
+/// Cancels a pending animation frame callback (`window.cancelAnimationFrame`).
+loop_cancel_animation_frame(el: EventLoop, raf_id: int) -> EventLoop {
+  rs = loop i {
+    initial .out = empty_rafs();
+    while i < el.rafs.len;
+    r = el.rafs[i] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    r1 = if r.id == raf_id { r with { canceled = true } } else { r };
+    if !r1.canceled {
+      out' = out.push(r1);
+    };
+  }.out;
+  el with { rafs = rs }
+}
+
+/// Atomically claims the active `rAF` batch for the current vsync frame and clears the queue.
+loop_take_raf_batch(el: EventLoop) -> (EventLoop, [RafEntry]) {
+  batch = loop i {
+    initial .out = empty_rafs();
+    while i < el.rafs.len;
+    r = el.rafs[i] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    if !r.canceled {
+      out' = out.push(r);
+    };
+  }.out;
+  (el with { rafs = empty_rafs(), raf_ticks = el.raf_ticks + 1 }, batch)
+}
+
+/// Returns high-resolution elapsed time since document time origin (`performance.now()`).
+perf_now(el: EventLoop) -> f64 = fmax(0.0, el.now_ms - el.origin_ms);
+
+/// Records a `performance.mark(name)` entry at `perf_now(el)`.
+perf_mark(el: EventLoop, name: Utf8String) -> EventLoop {
+  t = perf_now(el);
+  e = PerfEntry(name:, entry_type: "mark", start_time: t, duration: 0.0);
+  el with { marks = el.marks.set(name, t), entries = el.entries.push(e) }
+}
+
+/// Records `performance.measure(name, start_mark, end_mark)` using recorded mark times (or origin/now).
+perf_measure(el: EventLoop, name: Utf8String, start_mark: Utf8String, end_mark: Utf8String) -> (
+  EventLoop,
+  PerfEntry,
+) {
+  s_t = if start_mark == "" { 0.0 } else { match el.marks.get(start_mark) { #notFound -> 0.0, x -> x } };
+  e_t = if end_mark == "" { perf_now(el) } else {
+    match el.marks.get(end_mark) { #notFound -> perf_now(el), x -> x }
+  };
+  dur = e_t - s_t;
+  entry = PerfEntry(name:, entry_type: "measure", start_time: s_t, duration: dur);
+  (el with { entries = el.entries.push(entry) }, entry)
+}
+
+/// Queries recorded performance entries matching [name] (and optional non-empty [entry_type]).
+perf_get_entries(el: EventLoop, name: Utf8String, entry_type: Utf8String) -> [PerfEntry] = loop i {
+  initial .out = empty_perf();
+  while i < el.entries.len;
+  e = el.entries[i] else #outOfBounds -> PerfEntry(name: "", entry_type: "", start_time: 0.0, duration: 0.0);
+  match_n = name == "" || e.name == name;
+  match_t = entry_type == "" || e.entry_type == entry_type;
+  if match_n && match_t {
+    out' = out.push(e);
+  };
+}.out;

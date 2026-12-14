@@ -1,0 +1,485 @@
+//! Genie `BrowserWindow` Runtime: JS-Browser Trampoline, Event Capture/Bubble Dispatch,
+//! Microtasks/MutationObserver/Timers/rAF Pump & Host Delivery Bridges (`PortCaps = []`).
+
+import src.core.str_ops.{str_eq_ascii_ci};
+
+import src.dom.arena.{dom_dummy_node, dom_get_attr, dom_get_node};
+
+import src.dom.forms.{form_control_checked, form_set_control_checked};
+
+import src.dom.range.{MutationObserverEntry, mutation_deliver, mutation_take_records};
+
+import src.js.atoms_val.{JsVal, js_to_str};
+
+import src.js.compiler.{js_compile_module};
+
+import src.js.heap.{dummy_js_obj, js_get_prop_str};
+
+import src.js.json.{js_json_parse};
+
+import src.js.parser_stmt.{js_parse_program};
+
+import src.js.vm.{js_vm_exec_in, js_vm_resume_host, js_vm_run_until_idle};
+
+import src.js.vm_calls.{vm_call_value};
+
+import src.js.vm_ops.{js_host_req_none};
+
+import src.net.event_loop.{loop_take_microtask, perf_now};
+
+import src.net.history.{history_current};
+
+import src.net.url.{url_href};
+
+import src.webapi.dom_bindings.{dispatch_dom_host};
+
+import src.webapi.dom_props.{dispatch_dom_prop_host};
+
+import src.webapi.dom_proxies.{wrap_dom_node};
+
+import src.webapi.env.{console_push};
+
+import src.webapi.env_bindings.{dispatch_env_host};
+
+import src.webapi.events.{
+  EventListenerRec,
+  evt_alloc,
+  evt_build_propagation_path,
+  evt_get,
+  evt_mark_removed,
+  evt_matching_listeners,
+  evt_put,
+};
+
+import src.webapi.globals_init.{install_browser_globals};
+
+import src.webapi.net_bindings.{dispatch_net_host};
+
+import src.webapi.obs_evt_bindings.{
+  dispatch_evt_non_reentrant,
+  dispatch_obs_host,
+  mut_records_to_js,
+  wrap_event_proxy,
+};
+
+import src.webapi.stream_bindings.{dispatch_stream_host};
+
+import src.webapi.window_state.{
+  BrowserWindow,
+  WinJsRes,
+  browser_window_base,
+  win_mark_dom_dirty,
+  win_read_obj_id,
+  wres,
+};
+
+local single_id_list(x: int) -> [int] = [x];
+
+/// Initializes a captive-transparent [BrowserWindow] navigated to [url_str] with all WebAPIs installed.
+browser_window_new(url_str: Utf8String, origin_ms: f64, seed: int) -> BrowserWindow {
+  w0 = browser_window_base(url_str, origin_ms, seed);
+  install_browser_globals(w0)
+}
+
+local dispatch_non_reentrant_host(
+  w: BrowserWindow,
+  tag: Utf8String,
+  this_v: JsVal,
+  args: [JsVal],
+) -> WinJsRes = if tag.slice(0, min(10, tag.byte_len)) == "web.proxy."
+  || tag.slice(0, min(8, tag.byte_len)) == "web.css."
+  || tag.slice(0, min(9, tag.byte_len)) == "web.form." {
+  if tag == "web.proxy.loc.get"
+    || tag == "web.proxy.loc.set"
+    || tag == "web.proxy.hist.get"
+    || tag == "web.proxy.storage.get"
+    || tag == "web.proxy.storage.set" { dispatch_env_host(w, tag, this_v, args) } else if tag
+    == "web.proxy.url.get"
+    || tag == "web.proxy.url.set"
+    || tag == "web.proxy.sig.get" { dispatch_net_host(w, tag, this_v, args) } else if tag
+    == "web.proxy.evt.get" { dispatch_evt_non_reentrant(w, tag, this_v, args) } else {
+    dispatch_dom_prop_host(w, tag, this_v, args)
+  }
+} else if tag.slice(0, min(8, tag.byte_len)) == "web.dom." {
+  dispatch_dom_host(w, tag, this_v, args)
+} else if tag.slice(0, min(8, tag.byte_len)) == "web.env."
+  || tag.slice(0, min(11, tag.byte_len)) == "web.crypto." {
+  dispatch_env_host(w, tag, this_v, args)
+} else if tag.slice(0, min(11, tag.byte_len)) == "web.stream." {
+  dispatch_stream_host(w, tag, this_v, args)
+} else if tag.slice(0, min(8, tag.byte_len)) == "web.net." {
+  dispatch_net_host(w, tag, this_v, args)
+} else if tag.slice(0, min(8, tag.byte_len)) == "web.obs." {
+  dispatch_obs_host(w, tag, this_v, args)
+} else if tag.slice(0, min(8, tag.byte_len)) == "web.evt." {
+  dispatch_evt_non_reentrant(w, tag, this_v, args)
+} else { wres(w, #jsUndef) };
+
+local find_inline_prop_handler(w: BrowserWindow, nid: int, etype: Utf8String) -> JsVal = if nid < 0 {
+  #jsUndef
+} else {
+  match w.dom_node_proxies.get(nid) {
+    #notFound -> #jsUndef,
+    pid -> {
+      pob = w.vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj();
+      match pob.kind {
+        #okProxy(target:, handler: _) -> match target {
+          #jsObj(id: toid) -> {
+            (_, fn_v) = js_get_prop_str(w.vm.heap, toid, "on" ++ etype);
+            fn_v
+          },
+          _ -> #jsUndef,
+        },
+        _ -> #jsUndef,
+      }
+    },
+  }
+};
+
+/// Unified bounded re-entrant JS/Host/Event/Mutation pump (`mode`: 0=pump, 1=callback, 2=dispatch).
+win_pump_core(
+  w0: BrowserWindow,
+  budget: int,
+  cb_fn: JsVal,
+  cb_this: JsVal,
+  cb_args: [JsVal],
+  evt_tgt: int,
+  evt_id: int[1..],
+  evt_proxy: JsVal,
+  mode: int,
+  depth: int,
+) -> (BrowserWindow, bool) = if depth > 14 { (w0, true) } else if mode == 1 {
+  saved_frames = w0.vm.frames;
+  saved_halted = w0.vm.halted;
+  saved_threw = w0.vm.threw;
+  saved_res = w0.vm.result;
+  saved_hr = w0.vm.host_req;
+  vm_sub = w0.vm with { frames = [], halted = false, threw = false, host_req = js_host_req_none() };
+  vm_c = vm_call_value(vm_sub, cb_fn, cb_this, cb_args, -1, false);
+  (w_done, _) = win_pump_core(
+    w0 with { vm = vm_c },
+    max(120, budget),
+    #jsUndef,
+    #jsUndef,
+    [],
+    -1,
+    1,
+    #jsUndef,
+    0,
+    depth + 1,
+  );
+  vm_restored = w_done.vm with {
+    frames = saved_frames,
+    halted = saved_halted,
+    threw = saved_threw,
+    result = saved_res,
+    host_req = saved_hr,
+  };
+  (w_done with { vm = vm_restored }, true)
+} else if mode == 2 {
+  ev0 = evt_get(w0.evt_reg, evt_id);
+  (path, retgts) = if evt_tgt < -1 { (single_id_list(evt_tgt), single_id_list(evt_tgt)) } else {
+    evt_build_propagation_path(w0.arena, evt_tgt, ev0.composed)
+  };
+  ev1 = ev0 with { orig_target_nid = evt_tgt, full_path = path, retarget_ids = retgts };
+  w1 = w0 with { evt_reg = evt_put(w0.evt_reg, ev1) };
+  // Build `(hop_idx, want_capture, phase)` sequence: capture (outer -> inner), target, bubble (inner ->
+  // outer)
+  hops = loop {
+    initial .out: [(int, bool, int[0..=3])] = [];
+    initial ci = path.len - 1;
+    while ci >= 1;
+    out' = out.push((ci, true, 1));
+    ci' = ci - 1;
+  }.out;
+  hops2 = hops.push((0, true, 2)).push((0, false, 2));
+  hops3 = if ev0.bubbles && path.len > 1 {
+    loop {
+      initial .acc = hops2;
+      initial bi = 1;
+      while bi < path.len;
+      acc' = acc.push((bi, false, 3));
+      bi' = bi + 1;
+    }.acc
+  } else { hops2 };
+  w2 = loop hi {
+    initial .cur_w = w1;
+    while hi < hops3.len;
+    cur_ev = evt_get(cur_w.evt_reg, evt_id);
+    if !cur_ev.prop_stopped {
+      (pidx, want_cap, ph_val) = hops3[hi] else #outOfBounds -> (0, false, 2);
+      cnid = path[pidx] else #outOfBounds -> -1;
+      rtgt = retgts[pidx] else #outOfBounds -> evt_tgt;
+      cur_w1 = cur_w with {
+        evt_reg = evt_put(
+          cur_w.evt_reg,
+          cur_ev with { current_nid = cnid, orig_target_nid = rtgt, phase = ph_val },
+        ),
+      };
+      ls = evt_matching_listeners(cur_w1.evt_reg, cnid, cur_ev.etype, want_cap);
+      (cw_v, c_v) = if cnid < 0 { (cur_w1, #jsObj(id: cur_w1.vm.heap.global_obj)) } else {
+        (wx, vx) = wrap_dom_node(cur_w1, cnid);
+        (wx, vx)
+      };
+      w_after_ls = loop li {
+        initial .lw = cw_v;
+        while li < ls.len;
+        ev_now = evt_get(lw.evt_reg, evt_id);
+        if !ev_now.imm_stopped {
+          l = ls[li]
+            else #outOfBounds -> EventListenerRec(
+              id: 1,
+              target_nid: -1,
+              etype: "",
+              cb: #jsUndef,
+              capture: false,
+              once: false,
+              passive: false,
+              signal_id: -1,
+              removed: true,
+            );
+          lw1 = lw with { evt_reg = evt_put(lw.evt_reg, ev_now with { passive_now = l.passive }) };
+          lw2 = if l.once { lw1 with { evt_reg = evt_mark_removed(lw1.evt_reg, l.id) } } else { lw1 };
+          (lw3, _) = win_pump_core(lw2, 200, l.cb, c_v, [evt_proxy], -1, 1, #jsUndef, 1, depth + 1);
+          lw' = lw3;
+        };
+      }.lw;
+      // Also run `el.on<etype>` inline property listener during non-capture phase at target/bubble!
+      w_after_on = if !want_cap && !evt_get(w_after_ls.evt_reg, evt_id).imm_stopped {
+        on_fn = find_inline_prop_handler(w_after_ls, cnid, cur_ev.etype);
+        if on_fn is #jsObj || on_fn is #jsNativeFn {
+          (lw4, _) = win_pump_core(w_after_ls, 200, on_fn, c_v, [evt_proxy], -1, 1, #jsUndef, 1, depth + 1);
+          lw4
+        } else { w_after_ls }
+      } else { w_after_ls };
+      cur_w' = w_after_on;
+    };
+  }.cur_w;
+  ev_fin = evt_get(w2.evt_reg, evt_id);
+  w3 = w2 with { evt_reg = evt_put(w2.evt_reg, ev_fin with { phase = 0, current_nid = -1 }) };
+  // Default action on non-prevented `click`: toggle checkbox state cleanly.
+  w4 = if !ev_fin.default_prevented && ev_fin.etype == "click" && evt_tgt >= 0 {
+    tn = dom_get_node(w3.arena, evt_tgt) else #outOfBounds -> dom_dummy_node();
+    itype = dom_get_attr(w3.arena, evt_tgt, "type") else #notFound -> "";
+    if tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox") {
+      chk = form_control_checked(w3.arena, evt_tgt);
+      win_mark_dom_dirty(w3 with { arena = form_set_control_checked(w3.arena, evt_tgt, !chk) })
+    } else { w3 }
+  } else { w3 };
+  (w4, !ev_fin.default_prevented)
+} else {
+  // mode == 0: iterative JS VM + `"web.*"` host trampoline + microtasks + MutationObserver delivery
+  res = loop step_i {
+    initial .w = w0;
+    initial .done = false;
+    while step_i < budget && !done;
+    vm1 = js_vm_run_until_idle(w.vm, 40000);
+    w1 = w with { vm = vm1 };
+    if vm1.threw {
+      err_txt = js_to_str(vm1.result);
+      w2 = w1 with {
+        console = console_push(w1.console, "error", err_txt, perf_now(w1.event_loop)),
+        last_error = err_txt,
+        vm = vm1 with { threw = false, halted = true },
+      };
+      w' = w2;
+      done' = true;
+    } else if vm1.host_req.active {
+      req = vm1.host_req;
+      if req.tag == "web.evt.dispatch" || req.tag == "web.evt.winDispatch" {
+        tgt = if req.tag == "web.evt.winDispatch" { -1 } else { win_read_obj_id(w1, req.this_v) };
+        ev_v = req.args[0] else #outOfBounds -> #jsUndef;
+        eid = max(1, win_read_obj_id(w1, ev_v));
+        (w2, ok_b) = win_pump_core(w1, budget, #jsUndef, #jsUndef, [], tgt, eid, ev_v, 2, depth + 1);
+        w' = w2 with { vm = js_vm_resume_host(w2.vm, #jsBool(v: ok_b)) };
+      } else if req.tag == "web.dom.click" {
+        tgt = win_read_obj_id(w1, req.this_v);
+        (reg1, eid) = evt_alloc(
+          w1.evt_reg,
+          "click",
+          true,
+          true,
+          true,
+          #jsNull,
+          0.0,
+          0.0,
+          0,
+          "",
+          "",
+          "",
+          "",
+          #jsNull,
+          "",
+          "",
+          false,
+        );
+        (w2, ev_p) = wrap_event_proxy(w1 with { evt_reg = reg1 }, eid);
+        (w3, _) = win_pump_core(w2, budget, #jsUndef, #jsUndef, [], tgt, eid, ev_p, 2, depth + 1);
+        w' = w3 with { vm = js_vm_resume_host(w3.vm, #jsUndef) };
+      } else if req.tag == "web.stream.ctor.ReadableStream" {
+        hr = dispatch_non_reentrant_host(w1, req.tag, req.this_v, req.args);
+        a0 = req.args[0] else #outOfBounds -> #jsUndef;
+        (start_fn, ctrl_v) = match (a0, hr.val) {
+          (#jsObj(id: uoid), #jsObj(id: rsoid)) -> {
+            (_, sf) = js_get_prop_str(hr.w.vm.heap, uoid, "start");
+            (_, cv) = js_get_prop_str(hr.w.vm.heap, rsoid, "_controller");
+            (sf, cv)
+          },
+          _ -> (#jsUndef, #jsUndef),
+        };
+        w_after_s = if !(start_fn is #jsUndef) && !(ctrl_v is #jsUndef) {
+          win_pump_core(hr.w, 200, start_fn, a0, [ctrl_v], -1, 1, #jsUndef, 1, depth + 1)[0]
+        } else { hr.w };
+        w' = w_after_s with { vm = js_vm_resume_host(w_after_s.vm, hr.val) };
+      } else if req.tag == "web.env.histGo"
+        || req.tag == "web.env.histBack"
+        || req.tag == "web.env.histForward"
+        || req.tag == "web.proxy.loc.set" {
+        hr = dispatch_non_reentrant_host(w1, req.tag, req.this_v, req.args);
+        old_u = url_href(w1.url);
+        new_u = url_href(hr.w.url);
+        same_doc = w1.url.scheme == hr.w.url.scheme
+          && w1.url.host == hr.w.url.host
+          && w1.url.port == hr.w.url.port
+          && w1.url.pathname == hr.w.url.pathname
+          && w1.url.search == hr.w.url.search;
+        w_pop = if req.tag != "web.proxy.loc.set" && hr.w.history.index != w1.history.index {
+          cur_e = history_current(hr.w.history);
+          (hp, st_v) = if cur_e.state_json == "" { (hr.w.vm.heap, #jsNull) } else {
+            js_json_parse(hr.w.vm.heap, cur_e.state_json)
+          };
+          (reg1, eid) = evt_alloc(
+            hr.w.evt_reg,
+            "popstate",
+            false,
+            false,
+            false,
+            #jsNull,
+            0.0,
+            0.0,
+            0,
+            "",
+            "",
+            "",
+            "",
+            st_v,
+            "",
+            "",
+            true,
+          );
+          (wp, ev_p) = wrap_event_proxy(hr.w with { vm = hr.w.vm with { heap = hp }, evt_reg = reg1 }, eid);
+          win_pump_core(wp, budget, #jsUndef, #jsUndef, [], -1, eid, ev_p, 2, depth + 1)[0]
+        } else { hr.w };
+        w_hc = if same_doc && w1.url.hash != hr.w.url.hash {
+          (reg2, eid2) = evt_alloc(
+            w_pop.evt_reg,
+            "hashchange",
+            false,
+            false,
+            false,
+            #jsNull,
+            0.0,
+            0.0,
+            0,
+            "",
+            "",
+            "",
+            "",
+            #jsNull,
+            old_u,
+            new_u,
+            true,
+          );
+          (wp2, ev_p2) = wrap_event_proxy(w_pop with { evt_reg = reg2 }, eid2);
+          win_pump_core(wp2, budget, #jsUndef, #jsUndef, [], -1, eid2, ev_p2, 2, depth + 1)[0]
+        } else { w_pop };
+        w' = w_hc with { vm = js_vm_resume_host(w_hc.vm, hr.val) };
+      } else {
+        hr = dispatch_non_reentrant_host(w1, req.tag, req.this_v, req.args);
+        w' = hr.w with { vm = js_vm_resume_host(hr.w.vm, hr.val) };
+      };
+    } else if w1.event_loop.microtasks.len > 0 {
+      (el1, mt_opt) = loop_take_microtask(w1.event_loop);
+      w2 = w1 with { event_loop = el1 };
+      match mt_opt {
+        #none -> {
+          w' = w2;
+        },
+        mt -> match w2.js_cbs.get(mt.cb_handle) {
+          #notFound -> {
+            w' = w2;
+          },
+          cb -> {
+            (w3, _) = win_pump_core(w2, 200, cb, #jsUndef, [], -1, 1, #jsUndef, 1, depth + 1);
+            w' = w3;
+          },
+        },
+      };
+    } else if w1.arena.mutations.len > 0 && w1.mut_reg.observers.len > 0 {
+      (ar1, reg1) = mutation_deliver(w1.arena, w1.mut_reg);
+      w_m = loop oi {
+        initial .mw = w1 with { arena = ar1, mut_reg = reg1 };
+        while oi < reg1.observers.len;
+        obs = reg1.observers[oi]
+          else #outOfBounds -> MutationObserverEntry(
+            id: 0,
+            target_id: -1,
+            child_list: false,
+            attributes: false,
+            character_data: false,
+            subtree: false,
+            attribute_old_value: false,
+            char_old_value: false,
+            pending: [],
+          );
+        (recs, reg_next) = mutation_take_records(mw.mut_reg, obs.id);
+        if recs.len > 0 {
+          mw1 = mw with { mut_reg = reg_next };
+          rr = mut_records_to_js(mw1, recs);
+          match mw1.obs_pool.mut_callbacks.get(obs.id) {
+            #notFound -> {
+              mw' = rr.w;
+            },
+            cb -> {
+              (mw2, _) = win_pump_core(
+                rr.w,
+                200,
+                cb,
+                #jsUndef,
+                [rr.val, #jsUndef],
+                -1,
+                1,
+                #jsUndef,
+                1,
+                depth + 1,
+              );
+              mw' = mw2;
+            },
+          };
+        } else {
+          mw' = mw with { mut_reg = reg_next };
+        };
+      }.mw;
+      w' = w_m;
+    } else {
+      w' = w1;
+      done' = true;
+    };
+  };
+  (res.w, true)
+};
+
+/// Pumps JS execution, `"web.*"` host traps, microtasks & MutationObserver records until quiescent.
+win_pump(w: BrowserWindow, max_traps: int) -> BrowserWindow {
+  (w1, _) = win_pump_core(w, max_traps, #jsUndef, #jsUndef, [], -1, 1, #jsUndef, 0, 0);
+  w1
+}
+
+/// Evaluates JS [src] inside [w], executing any host traps, Promise microtasks, and DOM mutations.
+win_eval_js(w0: BrowserWindow, src: Utf8String) -> (BrowserWindow, JsVal) {
+  ast0 = js_parse_program(src);
+  code = js_compile_module(ast0);
+  vm1 = js_vm_exec_in(w0.vm, code)[0];
+  w1 = win_pump(w0 with { vm = vm1 }, 500);
+  (w1, w1.vm.result)
+}
