@@ -1,0 +1,215 @@
+//! Stylo-style 128-slot counting Ancestor Bloom Filter & shared persistent Rule Tree (`PortCaps = []`).
+//!
+//! - `AncestorBloom`: `O(1)` fast-reject for ancestor/descendant CSS selectors during top-down traversal.
+//! - `RuleTree`: Deduplicates matched CSS rule chains across DOM siblings for fast cascade sharing.
+
+import src.core.str_ops.{get_int, set_int, split_ascii_ws};
+
+import src.css.selectors_ir.{Specificity, bloom_key_hash, spec_zero};
+
+import src.dom.arena.{DomArena, dom_attr_id, dom_get_attr, dom_get_node};
+
+/// Counting Bloom filter (`128` 32-bit saturating counters) tracking ancestor tag/id/class keys.
+struct AncestorBloom { counts: [int] }
+
+/// Creates an empty 128-slot counting [AncestorBloom] filter.
+bloom_new() -> AncestorBloom {
+  counts = loop i {
+    initial .out: [int] = [];
+    while i < 128;
+    out' = out.push(0);
+  }.out;
+  AncestorBloom(counts:)
+}
+
+/// Maps 64-bit hash [h] to two independent 7-bit slot indices in `0..127`.
+local bloom_slots(h: int) -> (int[0..=127], int[0..=127]) {
+  s1 = min(127, max(0, bitAnd(h, 127)));
+  s2 = min(127, max(0, bitAnd(bitXor(shr(h, 7), shr(h, 19)), 127)));
+  (s1, s2)
+}
+
+/// Inserts or removes key hash [h] (`delta = 1` for push, `-1` for pop).
+local bloom_update_hash(b: AncestorBloom, h: int, delta: int) -> AncestorBloom {
+  (s1, s2) = bloom_slots(h);
+  c1 = max(0, get_int(b.counts, s1, 0) + delta);
+  arr1 = set_int(b.counts, s1, c1);
+  c2 = max(0, get_int(arr1, s2, 0) + delta);
+  arr2 = set_int(arr1, s2, c2);
+  AncestorBloom(counts: arr2)
+}
+
+local empty_ints() -> [int] = [];
+
+local dummy_rule_node() -> RuleNode = RuleNode(
+  id: 0,
+  parent: -1,
+  rule_id: -1,
+  origin: 0,
+  layer_rank: 0,
+  spec: spec_zero(),
+  order: 0,
+  children: [],
+);
+
+local empty_rule_nodes() -> [RuleNode] = [];
+
+/// Extracts all Bloom key hashes (tag, id, classes) belonging to DOM element [eid].
+bloom_element_hashes(a: DomArena, eid: int) -> [int] = match dom_get_node(a, eid) {
+  #outOfBounds -> empty_ints(),
+  node -> if !(node.kind is #element) { empty_ints() } else {
+    h0: [int] = if node.tag != "" { empty_ints().push(bloom_key_hash(0, node.tag)) } else { empty_ints() };
+    idv = dom_attr_id(a, eid);
+    h1 = if idv != "" { h0.push(bloom_key_hash(1, idv)) } else { h0 };
+    cls_raw = dom_get_attr(a, eid, "class") else #notFound -> "";
+    clss = split_ascii_ws(cls_raw);
+    loop i {
+      initial .out: [int] = h1;
+      while i < clss.len;
+      c = clss[i] else #outOfBounds -> "";
+      if c != "" {
+        out' = out.push(bloom_key_hash(2, c));
+      };
+    }.out
+  },
+};
+
+/// Pushes element [eid]'s tag/id/class keys onto [b].
+bloom_push_element(b: AncestorBloom, a: DomArena, eid: int) -> AncestorBloom {
+  hs = bloom_element_hashes(a, eid);
+  loop i {
+    initial .cur = b;
+    while i < hs.len;
+    cur' = bloom_update_hash(cur, get_int(hs, i, 0), 1);
+  }.cur
+}
+
+/// Pops element [eid]'s tag/id/class keys from [b].
+bloom_pop_element(b: AncestorBloom, a: DomArena, eid: int) -> AncestorBloom {
+  hs = bloom_element_hashes(a, eid);
+  loop i {
+    initial .cur = b;
+    while i < hs.len;
+    cur' = bloom_update_hash(cur, get_int(hs, i, 0), -1);
+  }.cur
+}
+
+/// Checks if a single key hash [h] may exist in the ancestor chain (`false` = guaranteed absent!).
+bloom_may_contain(b: AncestorBloom, h: int) -> bool {
+  (s1, s2) = bloom_slots(h);
+  get_int(b.counts, s1, 0) > 0 && get_int(b.counts, s2, 0) > 0
+}
+
+/// Returns `true` iff every required ancestor hash in [hashes] passes [bloom_may_contain].
+bloom_may_contain_all(b: AncestorBloom, hashes: [int]) -> bool = loop i {
+  initial .ok = true;
+  while i < hashes.len && ok;
+  ok' = bloom_may_contain(b, get_int(hashes, i, 0));
+}.ok;
+
+// --- Persistent Rule Tree (Stylo rule path deduplication) ---
+
+/// Child transition edge in the persistent RuleTree trie.
+struct RuleEdge { rule_id: int, origin: int, layer_rank: int, child_node: int }
+
+/// A node in the Stylo persistent RuleTree (`root_id == 0`).
+struct RuleNode {
+  id: int[0..],
+  parent: int,
+  rule_id: int,
+  origin: int,
+  layer_rank: int,
+  spec: Specificity,
+  order: int,
+  children: [RuleEdge],
+}
+
+/// Persistent trie of matched rule lists shared across elements with identical matching paths.
+struct RuleTree { nodes: [RuleNode] }
+
+/// Creates a [RuleTree] with root sentinel node `0`.
+rule_tree_new() -> RuleTree = RuleTree(
+  nodes: [
+    RuleNode(
+      id: 0,
+      parent: -1,
+      rule_id: -1,
+      origin: 0,
+      layer_rank: 0,
+      spec: spec_zero(),
+      order: 0,
+      children: [],
+    ),
+  ],
+);
+
+/// Matched rule descriptor passed for sorted insertion into [RuleTree].
+struct MatchedRuleKey { rule_id: int, origin: int, layer_rank: int, spec: Specificity, order: int }
+
+/// Inserts or reuses child edge for [mk] under [node_id], returning `(updated_tree, child_id)`.
+local rule_tree_step(rt: RuleTree, node_id: int[0..], mk: MatchedRuleKey) -> (RuleTree, int[0..]) {
+  nd = rt.nodes[node_id] else #outOfBounds -> dummy_rule_node();
+  hit = loop i {
+    initial .cid = -1;
+    while i < nd.children.len && cid < 0;
+    ed = nd.children[i] else #outOfBounds -> RuleEdge(rule_id: -1, origin: 0, layer_rank: 0, child_node: -1);
+    if ed.rule_id == mk.rule_id && ed.origin == mk.origin && ed.layer_rank == mk.layer_rank {
+      cid' = ed.child_node;
+    };
+  }.cid;
+  if hit >= 0 { (rt, hit) } else {
+    new_id = rt.nodes.len;
+    child = RuleNode(
+      id: new_id,
+      parent: node_id,
+      rule_id: mk.rule_id,
+      origin: mk.origin,
+      layer_rank: mk.layer_rank,
+      spec: mk.spec,
+      order: mk.order,
+      children: [],
+    );
+    ed = RuleEdge(rule_id: mk.rule_id, origin: mk.origin, layer_rank: mk.layer_rank, child_node: new_id);
+    up_nd = nd with { children = nd.children.push(ed) };
+    nodes1: [RuleNode] = rt.nodes.set(node_id, up_nd) else #outOfBounds -> empty_rule_nodes();
+    (RuleTree(nodes: nodes1.push(child)), new_id)
+  }
+}
+
+/// Inserts a matched-rule chain (low-to-high precedence) into [rt], sharing existing prefixes.
+rule_tree_insert_path(rt: RuleTree, path: [MatchedRuleKey]) -> (RuleTree, int[0..]) {
+  st = loop i {
+    initial .cur_rt = rt;
+    initial .cur_node: int[0..] = 0;
+    while i < path.len;
+    mk = path[i]
+      else #outOfBounds -> MatchedRuleKey(rule_id: -1, origin: 0, layer_rank: 0, spec: spec_zero(), order: 0);
+    if mk.rule_id >= 0 {
+      (nxt_rt, nxt_id) = rule_tree_step(cur_rt, cur_node, mk);
+      cur_rt' = nxt_rt;
+      cur_node' = nxt_id;
+    };
+  };
+  (st.cur_rt, st.cur_node)
+}
+
+/// Extracts matched [RuleNode] records from root -> [rule_node_id] order.
+rule_tree_collect_chain(rt: RuleTree, rule_node_id: int) -> [RuleNode] {
+  rev = loop {
+    initial cur = rule_node_id;
+    initial .out: [RuleNode] = [];
+    initial guard = 0;
+    while cur > 0 && cur < rt.nodes.len && guard <= rt.nodes.len;
+    nd = rt.nodes[cur] else #outOfBounds -> dummy_rule_node();
+    out' = out.push(nd);
+    cur' = nd.parent;
+    guard' = guard + 1;
+  }.out;
+  loop {
+    initial j = rev.len - 1;
+    initial .out: [RuleNode] = [];
+    while j >= 0;
+    out' = out.push(rev[j] else #outOfBounds -> dummy_rule_node());
+    j' = j - 1;
+  }.out
+}

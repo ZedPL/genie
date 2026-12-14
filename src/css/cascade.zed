@@ -1,0 +1,357 @@
+//! CSS Cascade (Origin, `!important`, `@layer`, Specificity, Order), UA Defaults & Custom Properties
+//! (`PortCaps = []`).
+
+import src.core.str_ops.{str_starts_with, str_to_ascii_lower, str_trim_ascii};
+
+import src.css.bloom.{AncestorBloom, MatchedRuleKey, RuleTree, rule_tree_insert_path};
+
+import src.css.parse.{CssDecl, CssRule, CssStylesheet, css_parse_inline_style, stylesheet_layer_rank};
+
+import src.css.props_apply.{css_apply_property};
+
+import src.css.selector_match.{UiInteractionState, complex_sel_matches};
+
+import src.css.selectors_ir.{ComplexSel, Specificity, spec_cmp, spec_zero};
+
+import src.css.values.{
+  ComputedStyle,
+  CssEnv,
+  css_eval_media_query,
+  css_eval_supports_query,
+  css_resolve_var,
+  computed_style_inherit,
+  computed_style_initial,
+};
+
+import src.dom.arena.{DomArena, dom_dummy_node, dom_get_attr, dom_get_node};
+
+/// Flattened declaration with full cascade sort key.
+struct CascadeDecl {
+  prop: Utf8String,
+  raw_val: Utf8String,
+  important: bool,
+  origin: int,
+  layer_rank: int,
+  spec: Specificity,
+  order: int,
+  decl_order: int,
+  is_inline: bool,
+}
+
+local empty_cdecls() -> [CascadeDecl] = [];
+
+local empty_css_decls() -> [CssDecl] = [];
+
+local empty_ints() -> [int] = [];
+
+/// Applies HTML User-Agent default presentation rules to base inherited [st].
+ua_apply_defaults(a: DomArena, nid: int, parent_st: ComputedStyle, is_root: bool) -> ComputedStyle {
+  base = if is_root { computed_style_initial() } else { computed_style_inherit(parent_st) };
+  nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+  if !(nd.kind is #element) { base } else {
+    tag = str_to_ascii_lower(nd.tag);
+    if tag == "head"
+      || tag == "style"
+      || tag == "script"
+      || tag == "template"
+      || tag == "title"
+      || tag == "meta"
+      || tag == "link"
+      || !(dom_get_attr(a, nid, "hidden") is #notFound) { base with { display = "none" } } else if tag
+      == "html"
+      || tag == "body"
+      || tag == "div"
+      || tag == "p"
+      || tag == "section"
+      || tag == "article"
+      || tag == "header"
+      || tag == "footer"
+      || tag == "main"
+      || tag == "nav"
+      || tag == "aside"
+      || tag == "ul"
+      || tag == "ol"
+      || tag == "li"
+      || tag == "form"
+      || tag == "blockquote"
+      || tag == "pre"
+      || tag == "dialog"
+      || tag == "fieldset" {
+      if tag == "body" {
+        base with {
+          display = "block",
+          margin_top = #px(v: 8.0),
+          margin_right = #px(v: 8.0),
+          margin_bottom = #px(v: 8.0),
+          margin_left = #px(v: 8.0),
+        }
+      } else if tag == "p" || tag == "ul" || tag == "ol" {
+        base with { display = "block", margin_top = #px(v: 16.0), margin_bottom = #px(v: 16.0) }
+      } else { base with { display = "block" } }
+    } else if tag == "h1" {
+      base with {
+        display = "block",
+        font_size = 32.0,
+        line_height = 38.4,
+        font_weight = 700,
+        margin_top = #px(v: 21.44),
+        margin_bottom = #px(v: 21.44),
+      }
+    } else if tag == "h2" {
+      base with {
+        display = "block",
+        font_size = 24.0,
+        line_height = 28.8,
+        font_weight = 700,
+        margin_top = #px(v: 19.92),
+        margin_bottom = #px(v: 19.92),
+      }
+    } else if tag == "h3" {
+      base with { display = "block", font_size = 18.72, font_weight = 700 }
+    } else if tag == "strong" || tag == "b" { base with { font_weight = 700 } } else if tag == "table" {
+      base with { display = "table" }
+    } else if tag == "thead" || tag == "tbody" || tag == "tfoot" {
+      base with { display = "table-row-group" }
+    } else if tag == "tr" { base with { display = "table-row" } } else if tag == "td" || tag == "th" {
+      base with {
+        display = "table-cell",
+        padding_top = 1.0,
+        padding_right = 1.0,
+        padding_bottom = 1.0,
+        padding_left = 1.0,
+      }
+    } else if tag == "input" || tag == "button" || tag == "select" || tag == "textarea" {
+      base with { display = "inline-block" }
+    } else { base }
+  }
+}
+
+/// Evaluates if cascade declaration [b] overrides [a] under CSS Cascade L5 (`!important` + `@layer`).
+local cascade_overrides(a: CascadeDecl, b: CascadeDecl) -> bool = if a.important != b.important {
+  b.important
+} else if !a.important {
+  if a.origin != b.origin { b.origin > a.origin } else if a.is_inline != b.is_inline {
+    b.is_inline
+  } else if a.layer_rank != b.layer_rank { b.layer_rank > a.layer_rank } else {
+    sc = spec_cmp(b.spec, a.spec);
+    if sc != 0 { sc > 0 } else if b.order != a.order { b.order > a.order } else {
+      b.decl_order >= a.decl_order
+    }
+  }
+} else {
+  // Important tier reverses origin and layer precedence.
+  if a.origin != b.origin { b.origin < a.origin } else if a.is_inline != b.is_inline {
+    b.is_inline
+  } else if a.layer_rank != b.layer_rank { b.layer_rank < a.layer_rank } else {
+    sc = spec_cmp(b.spec, a.spec);
+    if sc != 0 { sc > 0 } else if b.order != a.order { b.order > a.order } else {
+      b.decl_order >= a.decl_order
+    }
+  }
+};
+
+/// Sorts `[CascadeDecl]` in ascending precedence order (later overwrites earlier).
+local sort_cascade_decls(xs: [CascadeDecl]) -> [CascadeDecl] {
+  dummy = CascadeDecl(
+    prop: "",
+    raw_val: "",
+    important: false,
+    origin: 0,
+    layer_rank: 0,
+    spec: spec_zero(),
+    order: 0,
+    decl_order: 0,
+    is_inline: false,
+  );
+  loop outer {
+    initial .arr = xs;
+    while outer < xs.len;
+    arr' = loop {
+      initial j = outer;
+      initial .cur = arr;
+      while j > 0 && j < cur.len;
+      da = cur[j - 1] else #outOfBounds -> dummy;
+      db = cur[j] else #outOfBounds -> dummy;
+      if !cascade_overrides(da, db) {
+        c1: [CascadeDecl] = cur.set(j - 1, db) else #outOfBounds -> empty_cdecls();
+        c2: [CascadeDecl] = c1.set(j, da) else #outOfBounds -> empty_cdecls();
+        cur' = c2;
+      };
+      j' = j - 1;
+    }.cur;
+  }.arr
+}
+
+/// Applies explicit `inherit` keyword for key layout/inherited properties.
+local copy_inherited_prop(
+  cur: ComputedStyle,
+  parent_st: ComputedStyle,
+  prop: Utf8String,
+) -> ComputedStyle = if prop == "color" { cur with { color = parent_st.color } } else if prop
+  == "background-color" { cur with { background_color = parent_st.background_color } } else if prop
+  == "display" { cur with { display = parent_st.display } } else if prop == "font-size" {
+  cur with { font_size = parent_st.font_size, line_height = parent_st.line_height }
+} else if prop == "font-weight" { cur with { font_weight = parent_st.font_weight } } else if prop
+  == "visibility" { cur with { visibility = parent_st.visibility } } else if prop == "text-align" {
+  cur with { text_align = parent_st.text_align }
+} else if prop == "width" { cur with { width = parent_st.width } } else if prop == "height" {
+  cur with { height = parent_st.height }
+} else { cur };
+
+/// Collects matching stylesheet declarations for element [eid].
+local collect_matched_rules(
+  sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  bloom: AncestorBloom,
+  env: CssEnv,
+  ui: UiInteractionState,
+) -> ([MatchedRuleKey], [CascadeDecl]) {
+  res = loop ri {
+    initial .keys: [MatchedRuleKey] = [];
+    initial .decls: [CascadeDecl] = [];
+    while ri < sheet.rules.len;
+    r = sheet.rules[ri]
+      else #outOfBounds -> CssRule(
+        id: 0,
+        sel_list_id: 0,
+        decls: empty_css_decls(),
+        origin: 2,
+        layer_name: "",
+        media_query: "",
+        supports_query: "",
+        container_query: "",
+        order: 0,
+      );
+    cond_ok = css_eval_media_query(r.media_query, env)
+      && css_eval_supports_query(r.supports_query)
+      && css_eval_media_query(r.container_query, env);
+    if cond_ok && r.sel_list_id < sheet.sel_pool.lists.len {
+      cids = sheet.sel_pool.lists[r.sel_list_id] else #outOfBounds -> empty_ints();
+      best = loop ci {
+        initial .hit = false;
+        initial .best_sp = spec_zero();
+        while ci < cids.len;
+        cid = cids[ci] else #outOfBounds -> -1;
+        if cid >= 0 && cid < sheet.sel_pool.complexes.len {
+          cx = sheet.sel_pool.complexes[cid]
+            else #outOfBounds -> ComplexSel(
+              compounds: [],
+              combinators: [],
+              spec: spec_zero(),
+              ancestor_hashes: [],
+            );
+          if complex_sel_matches(sheet.sel_pool, cx, a, eid, bloom, true, ui, 0) {
+            if !hit || spec_cmp(cx.spec, best_sp) > 0 {
+              hit' = true;
+              best_sp' = cx.spec;
+            };
+          };
+        };
+      };
+      if best.hit {
+        lrank = stylesheet_layer_rank(sheet, r.layer_name);
+        keys' = keys.push(
+          MatchedRuleKey(
+            rule_id: r.id,
+            origin: r.origin,
+            layer_rank: lrank,
+            spec: best.best_sp,
+            order: r.order,
+          ),
+        );
+        decls' = loop di {
+          initial .ds = decls;
+          while di < r.decls.len;
+          d = r.decls[di]
+            else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
+          ds' = ds.push(
+            CascadeDecl(
+              prop: d.prop,
+              raw_val: d.raw_val,
+              important: d.important,
+              origin: r.origin,
+              layer_rank: lrank,
+              spec: best.best_sp,
+              order: r.order,
+              decl_order: d.order,
+              is_inline: false,
+            ),
+          );
+        }.ds;
+      };
+    };
+  };
+  (res.keys, res.decls)
+}
+
+/// Computes element [eid]'s [ComputedStyle] using Stylo rule matching, [AncestorBloom], [RuleTree], CSS
+/// Cascade L5, and custom property `var()` expansion.
+css_cascade_element(
+  sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  parent_st: ComputedStyle,
+  is_root: bool,
+  bloom: AncestorBloom,
+  rt0: RuleTree,
+  env: CssEnv,
+  ui: UiInteractionState,
+) -> (RuleTree, ComputedStyle) {
+  base_st = ua_apply_defaults(a, eid, parent_st, is_root);
+  (mkeys, mdecls) = collect_matched_rules(sheet, a, eid, bloom, env, ui);
+  (rt1, rnode_id) = rule_tree_insert_path(rt0, mkeys);
+  inline_decls = css_parse_inline_style(dom_get_attr(a, eid, "style") else #notFound -> "");
+  all_decls = loop ii {
+    initial .ds = mdecls;
+    while ii < inline_decls.len;
+    d = inline_decls[ii]
+      else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
+    ds' = ds.push(
+      CascadeDecl(
+        prop: d.prop,
+        raw_val: d.raw_val,
+        important: d.important,
+        origin: 2,
+        layer_rank: 1000001,
+        spec: spec_zero(),
+        order: 1000000,
+        decl_order: d.order,
+        is_inline: true,
+      ),
+    );
+  }.ds;
+  sorted = sort_cascade_decls(all_decls);
+  dummy_cd = CascadeDecl(
+    prop: "",
+    raw_val: "",
+    important: false,
+    origin: 0,
+    layer_rank: 0,
+    spec: spec_zero(),
+    order: 0,
+    decl_order: 0,
+    is_inline: false,
+  );
+  vars_final = loop vi {
+    initial .m = base_st.custom_vars;
+    while vi < sorted.len;
+    cd = sorted[vi] else #outOfBounds -> dummy_cd;
+    if str_starts_with(cd.prop, "--") {
+      m' = m.set(cd.prop, css_resolve_var(cd.raw_val, m, 0));
+    };
+  }.m;
+  st_vars = base_st with { custom_vars = vars_final, rule_node_id = rnode_id };
+  st_final = loop pi {
+    initial .cur = st_vars;
+    while pi < sorted.len;
+    cd = sorted[pi] else #outOfBounds -> dummy_cd;
+    if !str_starts_with(cd.prop, "--") {
+      exp_v = css_resolve_var(cd.raw_val, cur.custom_vars, 0);
+      cur' = if str_trim_ascii(exp_v) == "inherit" { copy_inherited_prop(cur, parent_st, cd.prop) } else {
+        css_apply_property(cur, cd.prop, exp_v, env)
+      };
+    };
+  }.cur;
+  (rt1, st_final)
+}

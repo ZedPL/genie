@@ -1,0 +1,317 @@
+//! Stylo Parallel Top-Down Style Traversal, `<style>` Extraction, DBSP Cutoff Invalidation & CSSOM
+//! (`PortCaps = []`).
+
+import libzed.core.hash.{fnv1a_64_bytes};
+
+import libzed.sys.parallel.{ChunkSpan, partition_chunks};
+
+import src.core.str_ops.{get_bool, get_int, set_bool, set_int, str_to_ascii_lower};
+
+import src.css.bloom.{AncestorBloom, RuleTree, bloom_new, bloom_push_element, rule_tree_new};
+
+import src.css.cascade.{css_cascade_element};
+
+import src.css.parse.{CssStylesheet, css_origin_author, css_parse_stylesheet};
+
+import src.css.selector_match.{UiInteractionState};
+
+import src.css.values.{ComputedStyle, CssEnv, CssLen, computed_style_initial, css_eval_media_query};
+
+import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_node};
+
+import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
+
+import src.dom.shadow.{dom_flattened_children};
+
+/// Computed styles & incremental hashes indexed by `DomArena` node ID.
+struct StyleMap {
+  styles: [ComputedStyle],
+  hashes: [int],
+  has_style: [bool],
+  blooms: [AncestorBloom],
+  rule_tree: RuleTree,
+}
+
+/// Statistics returned by incremental cutoff restyle traversal.
+struct RestyleStats { recomputed: int[0..], cutoff_skipped: int[0..] }
+
+local empty_styles() -> [ComputedStyle] = [];
+
+local empty_blooms() -> [AncestorBloom] = [];
+
+local empty_pairs_bool() -> [(int, bool)] = [];
+
+local dummy_span() -> ChunkSpan = ChunkSpan(worker: 0, start: 0, end: 0);
+
+/// Computes a fast FNV-1a signature of layout/inherited fields on [st] for cutoff detection.
+css_style_signature(st: ComputedStyle) -> int {
+  sig_str = st.display
+    ++ "|"
+    ++ st.position
+    ++ "|"
+    ++ st.float_mode
+    ++ "|"
+    ++ Utf8String(st.font_size)
+    ++ "|"
+    ++ int_to_dec(st.font_weight)
+    ++ "|"
+    ++ st.color
+    ++ "|"
+    ++ st.background_color
+    ++ "|"
+    ++ st.visibility
+    ++ "|"
+    ++ len_sig(st.width)
+    ++ "|"
+    ++ len_sig(st.height)
+    ++ "|"
+    ++ Utf8String(st.opacity)
+    ++ "|"
+    ++ int_to_dec(st.rule_node_id);
+  fnv1a_64_bytes(sig_str.bytes())
+}
+
+local len_sig(l: CssLen) -> Utf8String = match l {
+  #auto -> "auto",
+  #none -> "none",
+  #px(v:) -> Utf8String(v) ++ "px",
+  #pct(v:) -> Utf8String(v) ++ "%",
+  #fr(v:) -> Utf8String(v) ++ "fr",
+  #minContent -> "min",
+  #maxContent -> "max",
+};
+
+/// Initializes empty [StyleMap] sized for [node_count] nodes.
+style_map_new(node_count: int[0..]) -> StyleMap {
+  init_st = computed_style_initial();
+  empty_b = bloom_new();
+  s = loop i {
+    initial .sts: [ComputedStyle] = [];
+    initial .hs: [int] = [];
+    initial .has: [bool] = [];
+    initial .bs: [AncestorBloom] = [];
+    while i < node_count;
+    sts' = sts.push(init_st);
+    hs' = hs.push(0);
+    has' = has.push(false);
+    bs' = bs.push(empty_b);
+  };
+  StyleMap(styles: s.sts, hashes: s.hs, has_style: s.has, blooms: s.bs, rule_tree: rule_tree_new())
+}
+
+/// Extracts and parses all `<style>` elements inside [a] layered onto [base_sheet].
+css_extract_document_stylesheet(a: DomArena, base_sheet: CssStylesheet) -> CssStylesheet {
+  styles = dom_get_elements_by_tag(a, a.document_id, "style");
+  loop i {
+    initial .sh = base_sheet;
+    while i < styles.len;
+    sid = get_int(styles, i, -1);
+    css_txt = dom_text_content(a, sid);
+    if css_txt != "" {
+      sh' = css_parse_stylesheet(css_txt, css_origin_author(), sh);
+    };
+  }.sh
+}
+
+/// Safely reads [ComputedStyle] for node [nid] (falls back to initial if missing).
+style_map_get(sm: StyleMap, nid: int) -> ComputedStyle = if nid < 0 || nid >= sm.styles.len {
+  computed_style_initial()
+} else { sm.styles[nid] else #outOfBounds -> computed_style_initial() };
+
+local set_style_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap = if nid < 0
+  || nid >= sm.styles.len { sm } else {
+  sts1: [ComputedStyle] = sm.styles.set(nid, st) else #outOfBounds -> empty_styles();
+  bs1: [AncestorBloom] = sm.blooms.set(nid, b) else #outOfBounds -> empty_blooms();
+  hs1 = set_int(sm.hashes, nid, css_style_signature(st));
+  has1 = set_bool(sm.has_style, nid, true);
+  sm with { styles = sts1, hashes = hs1, has_style = has1, blooms = bs1 }
+};
+
+/// Styles one frontier wave `wave` in deterministic `partition_chunks(wave.len, workers)` order.
+local restyle_wave_chunked(
+  sheet: CssStylesheet,
+  a: DomArena,
+  wave: [(int, int)],
+  sm0: StyleMap,
+  env: CssEnv,
+  ui: UiInteractionState,
+  workers: int,
+) -> (StyleMap, [(int, int)], int) {
+  chunks = partition_chunks(wave.len, max(1, workers));
+  res = loop ci {
+    initial .sm = sm0;
+    initial .next_wave: [(int, int)] = [];
+    initial .cnt = 0;
+    while ci < chunks.len;
+    span = chunks[ci] else #outOfBounds -> dummy_span();
+    step_st = loop {
+      initial cur_i = span.start;
+      initial .cur_sm = sm;
+      initial .nw = next_wave;
+      initial .c = cnt;
+      while cur_i < span.end && cur_i < wave.len;
+      (nid, pid) = wave[cur_i] else #outOfBounds -> (-1, -1);
+      nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+      is_root = pid < 0 || pid == a.document_id;
+      parent_st = if is_root { computed_style_initial() } else { style_map_get(cur_sm, pid) };
+      parent_b = if is_root || pid < 0 || pid >= cur_sm.blooms.len { bloom_new() } else {
+        cur_sm.blooms[pid] else #outOfBounds -> bloom_new()
+      };
+      if nd.kind is #element {
+        (rt1, st1) = css_cascade_element(
+          sheet,
+          a,
+          nid,
+          parent_st,
+          is_root,
+          parent_b,
+          cur_sm.rule_tree,
+          env,
+          ui,
+        );
+        b_self = bloom_push_element(parent_b, a, nid);
+        cur_sm' = set_style_slot(cur_sm with { rule_tree = rt1 }, nid, st1, b_self);
+        c' = c + 1;
+        if st1.display != "none" {
+          kids = dom_flattened_children(a, nid);
+          nw' = loop ki {
+            initial .acc = nw;
+            while ki < kids.len;
+            acc' = acc.push((get_int(kids, ki, -1), nid));
+          }.acc;
+        };
+      };
+      cur_i' = cur_i + 1;
+    };
+    sm' = step_st.cur_sm;
+    next_wave' = step_st.nw;
+    cnt' = step_st.c;
+  };
+  (res.sm, res.next_wave, res.cnt)
+}
+
+/// Performs deterministic top-down Stylo parallel style resolution over document [a] (`1-core == N-core`).
+restyle_document(
+  a: DomArena,
+  sheet: CssStylesheet,
+  env: CssEnv,
+  ui: UiInteractionState,
+  workers: int,
+) -> StyleMap {
+  top_kids = dom_children(a, a.document_id);
+  init_wave = loop i {
+    initial .out: [(int, int)] = [];
+    while i < top_kids.len;
+    cid = get_int(top_kids, i, -1);
+    cn = dom_get_node(a, cid) else #outOfBounds -> dom_dummy_node();
+    if cn.kind is #element {
+      out' = out.push((cid, a.document_id));
+    };
+  }.out;
+  loop {
+    initial .sm = style_map_new(a.nodes.len);
+    initial wave = init_wave;
+    initial guard = 0;
+    while wave.len > 0 && guard <= a.nodes.len + 2;
+    (sm1, nw, _) = restyle_wave_chunked(sheet, a, wave, sm, env, ui, workers);
+    sm' = sm1;
+    wave' = nw;
+    guard' = guard + 1;
+  }.sm
+}
+
+/// Incremental DBSP-style dirty restyle with early style-hash cutoff on unchanged subtrees.
+restyle_incremental(
+  a: DomArena,
+  sheet: CssStylesheet,
+  prev_sm0: StyleMap,
+  dirty_ids: [int],
+  env: CssEnv,
+  ui: UiInteractionState,
+) -> (StyleMap, RestyleStats) {
+  // Resize style map if new DOM nodes were allocated since previous style pass.
+  sm0 = if prev_sm0.styles.len >= a.nodes.len { prev_sm0 } else {
+    fresh = style_map_new(a.nodes.len);
+    loop k {
+      initial .cur = fresh;
+      while k < prev_sm0.styles.len;
+      if get_bool(prev_sm0.has_style, k, false) {
+        st_k = style_map_get(prev_sm0, k);
+        b_k = prev_sm0.blooms[k] else #outOfBounds -> bloom_new();
+        cur' = set_style_slot(cur, k, st_k, b_k);
+      };
+    }.cur with {
+      rule_tree = prev_sm0.rule_tree,
+    }
+  };
+  init_q = loop i {
+    initial .out: [(int, bool)] = [];
+    while i < dirty_ids.len;
+    out' = out.push((get_int(dirty_ids, i, -1), true));
+  }.out;
+  st = loop {
+    initial queue = init_q;
+    initial .sm = sm0;
+    initial .recomp: int[0..] = 0;
+    initial .skipped: int[0..] = 0;
+    initial guard = 0;
+    while queue.len > 0 && guard <= a.nodes.len * 2;
+    (rest_q, item) = match queue.pop() { #empty -> (empty_pairs_bool(), (-1, false)), p -> p };
+    (nid, forced) = item;
+    nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    if nd.kind is #element && nid >= 0 && nid < sm.styles.len {
+      pid = nd.parent;
+      is_root = pid < 0 || pid == a.document_id;
+      parent_st = if is_root { computed_style_initial() } else { style_map_get(sm, pid) };
+      parent_b = if is_root || pid < 0 || pid >= sm.blooms.len { bloom_new() } else {
+        sm.blooms[pid] else #outOfBounds -> bloom_new()
+      };
+      old_hash = get_int(sm.hashes, nid, 0);
+      had = get_bool(sm.has_style, nid, false);
+      (rt1, st1) = css_cascade_element(sheet, a, nid, parent_st, is_root, parent_b, sm.rule_tree, env, ui);
+      new_hash = css_style_signature(st1);
+      if !forced && had && old_hash == new_hash {
+        skipped' = skipped + 1;
+        queue' = rest_q;
+      } else {
+        b_self = bloom_push_element(parent_b, a, nid);
+        sm' = set_style_slot(sm with { rule_tree = rt1 }, nid, st1, b_self);
+        recomp' = recomp + 1;
+        kids = dom_flattened_children(a, nid);
+        queue' = loop ki {
+          initial .q = rest_q;
+          while ki < kids.len;
+          q' = q.push((get_int(kids, ki, -1), false));
+        }.q;
+      };
+    } else {
+      queue' = rest_q;
+    };
+    guard' = guard + 1;
+  };
+  (st.sm, RestyleStats(recomputed: st.recomp, cutoff_skipped: st.skipped))
+}
+
+/// Evaluates `window.matchMedia(query).matches`.
+cssom_match_media(query: Utf8String, env: CssEnv) -> bool = css_eval_media_query(query, env);
+
+/// Implements CSSOM `getComputedStyle(el).getPropertyValue(prop)` for core properties.
+cssom_get_computed_style(sm: StyleMap, nid: int, prop: Utf8String) -> Utf8String {
+  st = style_map_get(sm, nid);
+  p = str_to_ascii_lower(prop);
+  if p == "display" { st.display } else if p == "position" { st.position } else if p == "float" {
+    st.float_mode
+  } else if p == "clear" { st.clear_mode } else if p == "box-sizing" { st.box_sizing } else if p
+    == "visibility" { st.visibility } else if p == "color" { st.color } else if p == "background-color" {
+    st.background_color
+  } else if p == "width" { len_sig(st.width) } else if p == "height" { len_sig(st.height) } else if p
+    == "font-size" { Utf8String(st.font_size) ++ "px" } else if p == "font-weight" {
+    int_to_dec(st.font_weight)
+  } else if p == "opacity" { Utf8String(st.opacity) } else if p == "z-index" {
+    if st.z_index_auto { "auto" } else { int_to_dec(st.z_index) }
+  } else if p == "flex-direction" { st.flex_direction } else if p == "justify-content" {
+    st.justify_content
+  } else if p == "align-items" { st.align_items } else {
+    match st.custom_vars.get(prop) { #notFound -> st.extra_props.get(p) else #notFound -> "", cv -> cv }
+  }
+}

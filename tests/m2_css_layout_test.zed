@@ -1,0 +1,217 @@
+//! Milestone 2 conformance tests: Stylo Parallel CSS Engine & Quantum/Servo Parallel Layout Engine.
+
+import src.core.str_ops.{get_int};
+
+import src.css.bloom.{
+  bloom_new,
+  bloom_pop_element,
+  bloom_push_element,
+  bloom_element_hashes,
+  bloom_may_contain_all,
+};
+
+import src.css.parse.{css_origin_author, css_parse_stylesheet, stylesheet_new};
+
+import src.css.props_apply.{css_sample_keyframes};
+
+import src.css.restyle.{
+  css_extract_document_stylesheet,
+  cssom_get_computed_style,
+  cssom_match_media,
+  restyle_document,
+  restyle_incremental,
+  style_map_get,
+};
+
+import src.css.selector_match.{sel_list_matches, ui_state_empty};
+
+import src.css.selectors.{sel_parse};
+
+import src.css.selectors_ir.{sel_pool_new};
+
+import src.css.values.{CssEnv, css_env_default, computed_style_initial};
+
+import src.dom.arena.{dom_set_attr};
+
+import src.dom.arena_ops.{dom_get_element_by_id, dom_get_elements_by_class, dom_get_elements_by_tag};
+
+import src.dom.html5_parse.{dom_parse_html};
+
+import src.layout.engine.{
+  cssom_client_metrics,
+  cssom_get_bounding_client_rect,
+  cssom_get_client_rects,
+  cssom_offset_metrics,
+  cssom_scroll_metrics,
+  layout_document,
+  layout_document_at_scroll,
+};
+
+import src.layout.text_metrics.{text_measure_cache_key, text_metrics_builtin, text_metrics_with_host_cache};
+
+local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
+
+prop_css_selectors_l4_and_bloom() -> bool = c1_code() == 0;
+
+local c1_code() -> int {
+  html = "<!DOCTYPE html><body><header id=top class=\"bar dark\"><nav><ul><li class=item data-kind=nav-main><a class=\"btn primary\" href=\"#\">Home</a></li><li class=item data-kind=aux disabled><span class=badge>2</span></li></ul></nav></header></body>";
+  a = dom_parse_html(html);
+  top_id = dom_get_element_by_id(a, a.document_id, "top") else #notFound -> -1;
+  btn_id = get_int(dom_get_elements_by_class(a, a.document_id, "btn"), 0, -1);
+  li_id = get_int(dom_get_elements_by_class(a, a.document_id, "item"), 1, -1);
+  nav_id = get_int(dom_get_elements_by_tag(a, top_id, "nav"), 0, -1);
+  li0_id = get_int(dom_get_elements_by_class(a, a.document_id, "item"), 0, -1);
+  b0 = bloom_new();
+  b1 = bloom_push_element(b0, a, top_id);
+  b_btn = bloom_push_element(bloom_push_element(b1, a, nav_id), a, li0_id);
+  top_hashes = bloom_element_hashes(a, top_id);
+  b_popped = bloom_pop_element(b1, a, top_id);
+  (p1, lid_match) = sel_parse(
+    sel_pool_new(),
+    "header#top > nav li[data-kind^=\"nav\"]:not([disabled]) a.btn",
+  );
+  (p2, lid_has) = sel_parse(p1, "li:has(span.badge):nth-child(2n)");
+  (p3, lid_where) = sel_parse(p2, ":where(#top) :is(.primary, .secondary)");
+  ui = ui_state_empty();
+  if !bloom_may_contain_all(b1, top_hashes) { 10 } else if bloom_may_contain_all(b_popped, top_hashes) {
+    11
+  } else if !sel_list_matches(p3, lid_match, a, btn_id, b_btn, true, ui) { 12 } else if !sel_list_matches(
+    p3,
+    lid_has,
+    a,
+    li_id,
+    b1,
+    true,
+    ui,
+  ) { 13 } else if !sel_list_matches(p3, lid_where, a, btn_id, b0, false, ui) { 14 } else { 0 }
+}
+
+prop_css_cascade_layers_vars_media_keyframes() -> bool = c2_code() == 0;
+
+local c2_code() -> int {
+  css = "@layer base, theme; :root { --accent: rgb(10, 20, 30); --w: 120px; } @layer theme { #box { color: blue; opacity: 0.8; width: calc(var(--w) + 20px); } } @layer base { #box { color: red !important; opacity: 0.2; } } @media (min-width: 800px) { #box { margin: 10px 20px; } } @supports (display: grid) { #box { padding: 4px; } } @keyframes fade { from { opacity: 0; left: 0px; } to { opacity: 1; left: 100px; } }";
+  a = dom_parse_html(
+    "<!DOCTYPE html><body><div id=box><span id=child style=\"width: var(--w)\">hi</span></div></body>",
+  );
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(a, sh, env, ui_state_empty(), 1);
+  bid = dom_get_element_by_id(a, a.document_id, "box") else #notFound -> -1;
+  cid = dom_get_element_by_id(a, a.document_id, "child") else #notFound -> -1;
+  st_box = style_map_get(sm, bid);
+  kf_mid = css_sample_keyframes(sh, st_box, "fade", 0.25, env);
+  kf_left = match kf_mid.left { #px(v:) -> v, _ -> -1.0 };
+  if cssom_get_computed_style(sm, bid, "color") != "red" { 20 } else if !approx_eq(st_box.opacity, 0.8) {
+    21
+  } else if cssom_get_computed_style(sm, bid, "width") != "140px" { 22 } else if cssom_get_computed_style(
+    sm,
+    cid,
+    "width",
+  )
+    != "120px" { 23 } else if !cssom_match_media("(min-width: 1000px)", env) { 24 } else if cssom_match_media(
+    "(max-width: 600px)",
+    env,
+  ) { 25 } else if !approx_eq(kf_mid.opacity, 0.25) { 26 } else if !approx_eq(kf_left, 25.0) { 27 } else { 0 }
+}
+
+prop_stylo_parallel_rule_tree_and_dbsp_cutoff() -> bool = c3_code() == 0;
+
+local c3_code() -> int {
+  html = "<!DOCTYPE html><body><style>.row { font-size: 15px; color: navy; } .hi { background-color: yellow; }</style><ul id=list><li class=row>1</li><li class=row>2</li><li class=row>3</li></ul><div id=leaf>unchanged</div></body>";
+  a0 = dom_parse_html(html);
+  sh = css_extract_document_stylesheet(a0, stylesheet_new());
+  env = css_env_default();
+  sm1 = restyle_document(a0, sh, env, ui_state_empty(), 1);
+  sm8 = restyle_document(a0, sh, env, ui_state_empty(), 8);
+  rows = dom_get_elements_by_class(a0, a0.document_id, "row");
+  r0 = get_int(rows, 0, -1);
+  r1 = get_int(rows, 1, -1);
+  same_rt = style_map_get(sm1, r0).rule_node_id == style_map_get(sm1, r1).rule_node_id;
+  parity = loop i {
+    initial .ok = sm1.hashes.len == sm8.hashes.len;
+    while i < sm1.hashes.len && ok;
+    ok' = get_int(sm1.hashes, i, 0) == get_int(sm8.hashes, i, -1);
+  }.ok;
+  a1 = dom_set_attr(a0, r0, "data-tag", "x");
+  lid = dom_get_element_by_id(a1, a1.document_id, "list") else #notFound -> -1;
+  (_, stats) = restyle_incremental(a1, sh, sm1, [lid], env, ui_state_empty());
+  if !same_rt { 30 } else if !parity { 31 } else if stats.recomputed < 1 { 32 } else if stats.cutoff_skipped
+    < 1 { 33 } else { 0 }
+}
+
+prop_quantum_bfc_ifc_and_text_metrics() -> bool = c4_code() == 0;
+
+local c4_code() -> int {
+  html = "<!DOCTYPE html><body><style>#wrap { width: 400px; padding: 10px; box-sizing: border-box; } #b1 { width: 200px; height: 40px; margin: 20px auto; box-sizing: border-box; padding: 5px; border-width: 5px; } #b2 { height: 30px; margin-top: 30px; } #wrapText { width: 90px; }</style><div id=wrap><div id=b1></div><div id=b2></div><p id=wrapText><span id=sp>alpha beta gamma delta epsilon</span></p></div></body>";
+  a = dom_parse_html(html);
+  sh = css_extract_document_stylesheet(a, stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(a, sh, env, ui_state_empty(), 1);
+  (tree, lt1) = layout_document(a, sm, text_metrics_builtin(), env, 1);
+  (_, lt4) = layout_document(a, sm, text_metrics_builtin(), env, 4);
+  b1 = dom_get_element_by_id(a, a.document_id, "b1") else #notFound -> -1;
+  b2 = dom_get_element_by_id(a, a.document_id, "b2") else #notFound -> -1;
+  wt = dom_get_element_by_id(a, a.document_id, "wrapText") else #notFound -> -1;
+  sp = dom_get_element_by_id(a, a.document_id, "sp") else #notFound -> -1;
+  rb1 = cssom_get_bounding_client_rect(lt1, b1);
+  rb2 = cssom_get_bounding_client_rect(lt1, b2);
+  rwt = cssom_get_bounding_client_rect(lt1, wt);
+  sp_rects = cssom_get_client_rects(lt1, sp);
+  om = cssom_offset_metrics(a, tree, lt1, b2);
+  cm = cssom_client_metrics(lt1, b1);
+  st_sp = style_map_get(sm, sp);
+  host_w = Map().set(text_measure_cache_key(st_sp, "alpha"), 77.0);
+  (_, lt_b) = layout_document(a, sm, text_metrics_with_host_cache(host_w, Map()), env, 1);
+  _ = rwt;
+  if !approx_eq(rb1.w, 200.0) { 40 } else if !approx_eq(rb1.h, 40.0) { 41 } else if !approx_eq(
+    om.width,
+    rb2.w,
+  ) { 42 } else if !approx_eq(cm.width, 190.0) { 43 } else if !approx_eq(rb2.y - (rb1.y + rb1.h), 30.0) {
+    44
+  } else if sp_rects.len < 2 { 45 } else if lt1.frags.len != lt4.frags.len { 46 } else if lt_b.frags.len
+    != lt1.frags.len { 47 } else { 0 }
+}
+
+prop_flex_grid_table_float_positioned() -> bool = c5_code() == 0;
+
+local c5_code() -> int {
+  html = "<!DOCTYPE html><body><style>#flex { display: flex; width: 320px; gap: 20px; } .f1 { flex-grow: 1; height: 20px; } .f2 { flex-grow: 2; height: 40px; } #grid { display: grid; width: 320px; grid-template-columns: 100px repeat(2, 1fr); column-gap: 10px; } .gs { grid-column: span 2; height: 25px; } #tbl { display: table; width: 200px; table-layout: fixed; } .tr { display: table-row; } .td { display: table-cell; height: 20px; } #relbox { position: relative; width: 200px; height: 100px; } #abs { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 20px; z-index: 99; } #stk { position: sticky; top: 12px; height: 20px; }</style><div id=flex><div id=fi1 class=f1></div><div id=fi2 class=f2></div></div><div id=grid><div id=g1 class=gs></div><div id=g2 style=\"height:25px\"></div></div><table id=tbl><tr class=tr><td id=c1 class=td>a</td><td id=c2 class=td>b</td></tr></table><div id=relbox><div id=abs></div><div id=stk></div></div></body>";
+  a = dom_parse_html(html);
+  sh = css_extract_document_stylesheet(a, stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(a, sh, env, ui_state_empty(), 2);
+  (_, lt) = layout_document_at_scroll(a, sm, text_metrics_builtin(), env, 500.0, 2);
+  f1_id = dom_get_element_by_id(a, a.document_id, "fi1") else #notFound -> -1;
+  f2_id = dom_get_element_by_id(a, a.document_id, "fi2") else #notFound -> -1;
+  g1_id = dom_get_element_by_id(a, a.document_id, "g1") else #notFound -> -1;
+  c1_id = dom_get_element_by_id(a, a.document_id, "c1") else #notFound -> -1;
+  c2_id = dom_get_element_by_id(a, a.document_id, "c2") else #notFound -> -1;
+  rel_id = dom_get_element_by_id(a, a.document_id, "relbox") else #notFound -> -1;
+  abs_id = dom_get_element_by_id(a, a.document_id, "abs") else #notFound -> -1;
+  stk_id = dom_get_element_by_id(a, a.document_id, "stk") else #notFound -> -1;
+  flx_id = dom_get_element_by_id(a, a.document_id, "flex") else #notFound -> -1;
+  f1 = cssom_get_bounding_client_rect(lt, f1_id);
+  f2 = cssom_get_bounding_client_rect(lt, f2_id);
+  g1 = cssom_get_bounding_client_rect(lt, g1_id);
+  c1 = cssom_get_bounding_client_rect(lt, c1_id);
+  c2 = cssom_get_bounding_client_rect(lt, c2_id);
+  rel = cssom_get_bounding_client_rect(lt, rel_id);
+  abs = cssom_get_bounding_client_rect(lt, abs_id);
+  stk = cssom_get_bounding_client_rect(lt, stk_id);
+  sc = cssom_scroll_metrics(lt, flx_id, 0.0, 0.0);
+  top_frag_id = get_int(lt.stacking_order, lt.stacking_order.len - 1, -1);
+  abs_bid = get_int(lt.dom_to_frag, abs_id, -2);
+  if !approx_eq(f1.w, 100.0) { 50 } else if !approx_eq(f2.w, 200.0) { 51 } else if !approx_eq(
+    f2.x - f1.x,
+    120.0,
+  ) { 52 } else if !approx_eq(g1.w, 210.0) { 53 } else if !approx_eq(c1.w, 100.0) { 54 } else if !approx_eq(
+    c2.w,
+    100.0,
+  ) { 55 } else if !approx_eq(abs.x, rel.x + 150.0) { 56 } else if !approx_eq(abs.y, rel.y + 70.0) {
+    57
+  } else if stk.y < rel.y { 58 } else if !approx_eq(sc.width, 320.0) { 59 } else if top_frag_id != abs_bid {
+    60
+  } else { 0 }
+}
+
+main() -> int = c1_code() + c2_code() + c3_code() + c4_code() + c5_code();

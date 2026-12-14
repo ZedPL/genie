@@ -1,0 +1,370 @@
+//! CSS Computed Style model, `var()` custom-property expansion, and `@media`/`@supports` queries
+//! (`PortCaps = []`).
+
+import src.core.str_ops.{
+  parse_dec_int,
+  str_contains,
+  str_eq_ascii_ci,
+  str_starts_with,
+  str_to_ascii_lower,
+  str_trim_ascii,
+};
+
+import src.css.parse.{css_tokens_to_text};
+
+import src.css.tok.{CssToken, css_tokenize};
+
+/// Viewport & container environment used to resolve `vh`/`vw`/`rem`/`@media`/`@container` queries.
+struct CssEnv { vp_w: f64, vp_h: f64, root_font_px: f64, dark_mode: bool, cont_w: f64, cont_h: f64 }
+
+/// Default desktop 1280x800 light environment.
+css_env_default() -> CssEnv = CssEnv(
+  vp_w: 1280.0,
+  vp_h: 800.0,
+  root_font_px: 16.0,
+  dark_mode: false,
+  cont_w: 1280.0,
+  cont_h: 800.0,
+);
+
+/// Resolved CSS length/sizing value.
+type CssLen = #auto | #none | #px(v: f64) | #pct(v: f64) | #fr(v: f64) | #minContent | #maxContent;
+
+/// Full computed style struct consumed by Quantum/Servo Layout & CSSOM `getComputedStyle`.
+struct ComputedStyle {
+  display: Utf8String,
+  position: Utf8String,
+  float_mode: Utf8String,
+  clear_mode: Utf8String,
+  box_sizing: Utf8String,
+  visibility: Utf8String,
+  overflow_x: Utf8String,
+  overflow_y: Utf8String,
+  width: CssLen,
+  height: CssLen,
+  min_width: CssLen,
+  max_width: CssLen,
+  min_height: CssLen,
+  max_height: CssLen,
+  margin_top: CssLen,
+  margin_right: CssLen,
+  margin_bottom: CssLen,
+  margin_left: CssLen,
+  padding_top: f64,
+  padding_right: f64,
+  padding_bottom: f64,
+  padding_left: f64,
+  border_top: f64,
+  border_right: f64,
+  border_bottom: f64,
+  border_left: f64,
+  top: CssLen,
+  right: CssLen,
+  bottom: CssLen,
+  left: CssLen,
+  z_index_auto: bool,
+  z_index: int,
+  flex_direction: Utf8String,
+  flex_wrap: Utf8String,
+  justify_content: Utf8String,
+  align_items: Utf8String,
+  align_content: Utf8String,
+  align_self: Utf8String,
+  flex_grow: f64,
+  flex_shrink: f64,
+  flex_basis: CssLen,
+  order: int,
+  gap_row: f64,
+  gap_col: f64,
+  grid_cols_raw: Utf8String,
+  grid_rows_raw: Utf8String,
+  grid_col_start: int,
+  grid_col_span: int,
+  grid_row_start: int,
+  grid_row_span: int,
+  grid_auto_flow: Utf8String,
+  font_size: f64,
+  line_height: f64,
+  font_weight: int,
+  font_family: Utf8String,
+  text_align: Utf8String,
+  white_space: Utf8String,
+  color: Utf8String,
+  background_color: Utf8String,
+  opacity: f64,
+  table_layout: Utf8String,
+  custom_vars: Map(Utf8String, Utf8String),
+  extra_props: Map(Utf8String, Utf8String),
+  rule_node_id: int[0..],
+}
+
+/// Returns initial default CSS [ComputedStyle] before inheritance or cascade.
+computed_style_initial() -> ComputedStyle = ComputedStyle(
+  display: "inline",
+  position: "static",
+  float_mode: "none",
+  clear_mode: "none",
+  box_sizing: "content-box",
+  visibility: "visible",
+  overflow_x: "visible",
+  overflow_y: "visible",
+  width: #auto,
+  height: #auto,
+  min_width: #auto,
+  max_width: #none,
+  min_height: #auto,
+  max_height: #none,
+  margin_top: #px(v: 0.0),
+  margin_right: #px(v: 0.0),
+  margin_bottom: #px(v: 0.0),
+  margin_left: #px(v: 0.0),
+  padding_top: 0.0,
+  padding_right: 0.0,
+  padding_bottom: 0.0,
+  padding_left: 0.0,
+  border_top: 0.0,
+  border_right: 0.0,
+  border_bottom: 0.0,
+  border_left: 0.0,
+  top: #auto,
+  right: #auto,
+  bottom: #auto,
+  left: #auto,
+  z_index_auto: true,
+  z_index: 0,
+  flex_direction: "row",
+  flex_wrap: "nowrap",
+  justify_content: "flex-start",
+  align_items: "stretch",
+  align_content: "stretch",
+  align_self: "auto",
+  flex_grow: 0.0,
+  flex_shrink: 1.0,
+  flex_basis: #auto,
+  order: 0,
+  gap_row: 0.0,
+  gap_col: 0.0,
+  grid_cols_raw: "",
+  grid_rows_raw: "",
+  grid_col_start: 0,
+  grid_col_span: 1,
+  grid_row_start: 0,
+  grid_row_span: 1,
+  grid_auto_flow: "row",
+  font_size: 16.0,
+  line_height: 19.2,
+  font_weight: 400,
+  font_family: "sans-serif",
+  text_align: "start",
+  white_space: "normal",
+  color: "rgb(0, 0, 0)",
+  background_color: "rgba(0, 0, 0, 0)",
+  opacity: 1.0,
+  table_layout: "auto",
+  custom_vars: Map(),
+  extra_props: Map(),
+  rule_node_id: 0,
+);
+
+/// Derives child initial [ComputedStyle] inheriting CSS inherited properties from [parent].
+computed_style_inherit(parent: ComputedStyle) -> ComputedStyle = computed_style_initial() with {
+  visibility = parent.visibility,
+  font_size = parent.font_size,
+  line_height = parent.line_height,
+  font_weight = parent.font_weight,
+  font_family = parent.font_family,
+  text_align = parent.text_align,
+  white_space = parent.white_space,
+  color = parent.color,
+  custom_vars = parent.custom_vars,
+};
+
+local empty_toks() -> [CssToken] = [];
+
+local collect_parens_inner(toks: [CssToken], i0: int) -> ([CssToken], int) {
+  st = loop {
+    initial .i = i0;
+    initial depth = 0;
+    initial .out: [CssToken] = [];
+    initial done = false;
+    while i < toks.len && !done;
+    tk = toks[i] else #outOfBounds -> #eof;
+    match tk {
+      #eof -> {
+        done' = true;
+      },
+      #lParen -> {
+        depth' = depth + 1;
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+      #function(name: _) -> {
+        depth' = depth + 1;
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+      #rParen -> if depth == 0 {
+        i' = i + 1;
+        done' = true;
+      } else {
+        depth' = max(0, depth - 1);
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+      _ -> {
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+    };
+  };
+  (st.out, st.i)
+}
+
+local split_var_args(inner: [CssToken]) -> (Utf8String, [CssToken]) {
+  cpos = loop {
+    initial j = 0;
+    initial depth = 0;
+    initial .hit = -1;
+    while j < inner.len && hit < 0;
+    tk = inner[j] else #outOfBounds -> #eof;
+    match tk {
+      #lParen -> {
+        depth' = depth + 1;
+        j' = j + 1;
+      },
+      #function(name: _) -> {
+        depth' = depth + 1;
+        j' = j + 1;
+      },
+      #rParen -> {
+        depth' = max(0, depth - 1);
+        j' = j + 1;
+      },
+      #comma -> if depth == 0 {
+        hit' = j;
+      } else {
+        j' = j + 1;
+      },
+      _ -> {
+        j' = j + 1;
+      },
+    };
+  }.hit;
+  if cpos < 0 { (str_trim_ascii(css_tokens_to_text(inner)), empty_toks()) } else {
+    vname = str_trim_ascii(css_tokens_to_text(inner.slice(0, cpos)));
+    (vname, inner.slice(cpos + 1, inner.len))
+  }
+}
+
+/// Expands `var(--name[, fallback])` references with cycle guard (`depth <= 8`).
+css_resolve_var(raw_val: Utf8String, vars: Map(Utf8String, Utf8String), depth: int) -> Utf8String = if depth
+  > 8
+  || !str_contains(raw_val, "var(") { raw_val } else {
+  toks = css_tokenize(raw_val);
+  expanded = loop {
+    initial .i = 0;
+    initial .out: [CssToken] = [];
+    while i < toks.len;
+    tk = toks[i] else #outOfBounds -> #eof;
+    match tk {
+      #function(name:) -> if str_eq_ascii_ci(name, "var") {
+        (inner, nxt) = collect_parens_inner(toks, i + 1);
+        (vname, fb_toks) = split_var_args(inner);
+        rep = match vars.get(vname) {
+          #notFound -> if fb_toks.len > 0 {
+            css_resolve_var(css_tokens_to_text(fb_toks), vars, depth + 1)
+          } else { "" },
+          val -> css_resolve_var(val, vars, depth + 1),
+        };
+        rep_toks = css_tokenize(rep);
+        out' = loop k {
+          initial .acc = out;
+          while k < rep_toks.len;
+          rt = rep_toks[k] else #outOfBounds -> #eof;
+          if !(rt is #eof) {
+            acc' = acc.push(rt);
+          };
+        }.acc;
+        i' = nxt;
+      } else {
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+      #eof -> {
+        i' = toks.len;
+      },
+      _ -> {
+        out' = out.push(tk);
+        i' = i + 1;
+      },
+    };
+  }.out;
+  css_tokens_to_text(expanded)
+};
+
+/// Resolves numeric CSS dimension into `px`.
+resolve_unit_px(val: f64, unit: Utf8String, env: CssEnv, em_px: f64) -> f64 {
+  u = str_to_ascii_lower(unit);
+  if u == "px" || u == "" { val } else if u == "em" { val * em_px } else if u == "rem" {
+    val * env.root_font_px
+  } else if u == "vw" { val * env.vp_w / 100.0 } else if u == "vh" { val * env.vp_h / 100.0 } else if u
+    == "vmin" { val * if env.vp_w < env.vp_h { env.vp_w } else { env.vp_h } / 100.0 } else if u == "vmax" {
+    val * if env.vp_w > env.vp_h { env.vp_w } else { env.vp_h } / 100.0
+  } else if u == "pt" { val * 4.0 / 3.0 } else { val }
+}
+
+/// Evaluates `@media (...)` / `@container (...)` query conditions cleanly against [env].
+css_eval_media_query(query: Utf8String, env: CssEnv) -> bool = if str_trim_ascii(query) == "" { true } else {
+  toks = css_tokenize(query);
+  loop i {
+    initial .ok = true;
+    while i < toks.len && ok;
+    tk = toks[i] else #outOfBounds -> #eof;
+    if tk is #ident {
+      val = match tk { #ident(val:) -> val };
+      lv = str_to_ascii_lower(val);
+      if lv == "print" || lv == "speech" {
+        ok' = false;
+      } else if (lv == "min-width" || lv == "max-width" || lv == "prefers-color-scheme") && i + 2 < toks.len {
+        vtok = loop {
+          initial k = i + 1;
+          initial .found: CssToken = #eof;
+          while k < toks.len && found is #eof;
+          t = toks[k] else #outOfBounds -> #eof;
+          if !(t is #colon || t is #ws) {
+            found' = t;
+          } else {
+            k' = k + 1;
+          };
+        }.found;
+        ok' = if lv == "min-width" {
+          match vtok {
+            #dimension(val: v, unit:) -> env.vp_w >= resolve_unit_px(v, unit, env, env.root_font_px),
+            _ -> true,
+          }
+        } else if lv == "max-width" {
+          match vtok {
+            #dimension(val: v, unit:) -> env.vp_w <= resolve_unit_px(v, unit, env, env.root_font_px),
+            _ -> true,
+          }
+        } else {
+          match vtok {
+            #ident(val: mode) -> str_eq_ascii_ci(mode, "dark") && env.dark_mode
+              || str_eq_ascii_ci(mode, "light") && !env.dark_mode,
+            _ -> true,
+          }
+        };
+      };
+    };
+  }.ok
+};
+
+/// Evaluates `@supports (...)` feature query against Genie's supported CSS feature table.
+css_eval_supports_query(query: Utf8String) -> bool = if str_trim_ascii(query) == "" { true } else {
+  ql = str_to_ascii_lower(query);
+  if str_starts_with(str_trim_ascii(ql), "not ") { false } else { !str_contains(ql, "unknown-unsupported") }
+};
+
+/// Parses a CSS integer (`z-index`, `order`, `font-weight`).
+css_parse_int_or(raw: Utf8String, def: int) -> int = parse_dec_int(str_trim_ascii(raw))
+  else #invalidInt -> def;

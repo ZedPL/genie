@@ -1,0 +1,311 @@
+//! Quantum / Servo Top-Level Layout Driver: Positioning (`relative`/`absolute`/`fixed`/`sticky`), Stacking
+//! Contexts, Scroll Extents & CSSOM Measurement APIs (`PortCaps = []`).
+
+import src.core.str_ops.{get_int};
+
+import src.css.calc_media.{css_len_to_px};
+
+import src.css.restyle.{StyleMap};
+
+import src.css.values.{ComputedStyle, CssEnv};
+
+import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
+
+import src.layout.box_tree.{LayoutBox, LayoutBoxTree, build_layout_box_tree, dummy_layout_box};
+
+import src.layout.geom.{
+  BoxFragment,
+  LayoutRect,
+  LayoutTree,
+  dummy_fragment,
+  edges_horiz,
+  edges_vert,
+  fclamp,
+  fmax,
+  rect_zero,
+};
+
+import src.layout.layout_flow.{layout_box_rec, put_frag, shift_box_subtree};
+
+import src.layout.text_metrics.{TextMetricsProvider};
+
+/// CSSOM `offsetTop`, `offsetLeft`, `offsetWidth`, `offsetHeight`, and `offsetParent` DOM node ID.
+struct OffsetMetrics { top: f64, left: f64, width: f64, height: f64, offset_parent_dom_id: int }
+
+/// CSSOM `clientTop`, `clientLeft`, `clientWidth`, `clientHeight`.
+struct ClientMetrics { top: f64, left: f64, width: f64, height: f64 }
+
+/// CSSOM `scrollTop`, `scrollLeft`, `scrollWidth`, `scrollHeight`.
+struct ScrollMetrics { top: f64, left: f64, width: f64, height: f64 }
+
+local find_positioned_ancestor_box(tree: LayoutBoxTree, box_id: int) -> int = loop {
+  initial cur = (tree.boxes[box_id] else #outOfBounds -> dummy_layout_box()).parent;
+  initial .hit = tree.root_box;
+  initial .done = false;
+  initial guard = 0;
+  while cur >= 0 && cur < tree.boxes.len && !done && guard <= tree.boxes.len;
+  cb = tree.boxes[cur] else #outOfBounds -> dummy_layout_box();
+  if cb.style.position != "static" || cur == tree.root_box {
+    hit' = cur;
+    done' = true;
+  } else {
+    cur' = cb.parent;
+    guard' = guard + 1;
+  };
+}.hit;
+
+/// Applies `position: relative`, `absolute`, `fixed`, and `sticky` offsets cleanly across the tree.
+local apply_positioning_pass(
+  a: DomArena,
+  tree: LayoutBoxTree,
+  frags0: [BoxFragment],
+  tm: TextMetricsProvider,
+  env: CssEnv,
+  scroll_y: f64,
+  workers: int,
+) -> [BoxFragment] {
+  // Pass A: `absolute` and `fixed` (out-of-flow layout against containing padding box or viewport).
+  f_abs = loop i {
+    initial .cur = frags0;
+    while i < tree.boxes.len;
+    bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    pos = bx.style.position;
+    if pos == "absolute" || pos == "fixed" {
+      (cb_x, cb_y, cb_w, cb_h) = if pos == "fixed" { (0.0, 0.0, env.vp_w, env.vp_h) } else {
+        anc_id = find_positioned_ancestor_box(tree, bx.id);
+        af = cur[anc_id] else #outOfBounds -> dummy_fragment();
+        (
+          af.border_box.x + af.border.left,
+          af.border_box.y + af.border.top,
+          af.border_box.w - edges_horiz(af.border),
+          af.border_box.h - edges_vert(af.border),
+        )
+      };
+      // Support stretch when both opposite edges (`left`/`right` or `top`/`bottom`) specified with auto size.
+      st = bx.style;
+      has_l = !(st.left is #auto);
+      has_r = !(st.right is #auto);
+      has_t = !(st.top is #auto);
+      has_b = !(st.bottom is #auto);
+      l_px = css_len_to_px(st.left, cb_w, 0.0);
+      r_px = css_len_to_px(st.right, cb_w, 0.0);
+      t_px = css_len_to_px(st.top, cb_h, 0.0);
+      b_px = css_len_to_px(st.bottom, cb_h, 0.0);
+      fw = if has_l && has_r && st.width is #auto { fmax(0.0, cb_w - l_px - r_px) } else { -1.0 };
+      fh = if has_t && has_b && st.height is #auto { fmax(0.0, cb_h - t_px - b_px) } else { -1.0 };
+      c1 = layout_box_rec(a, tree, bx.id, cb_w, cb_h, fw, fh, tm, env, cur, workers, 1);
+      f0 = c1[bx.id] else #outOfBounds -> dummy_fragment();
+      tx = if has_l { cb_x + l_px } else if has_r { cb_x + cb_w - r_px - f0.border_box.w } else {
+        f0.border_box.x
+      };
+      ty = if has_t { cb_y + t_px } else if has_b { cb_y + cb_h - b_px - f0.border_box.h } else {
+        f0.border_box.y
+      };
+      cur' = shift_box_subtree(tree, c1, bx.id, tx - f0.border_box.x, ty - f0.border_box.y);
+    };
+  }.cur;
+  // Pass B: visual offsets for `relative` and `sticky` (without perturbing sibling flow).
+  loop i {
+    initial .cur = f_abs;
+    while i < tree.boxes.len;
+    bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    st = bx.style;
+    if st.position == "relative" {
+      pf = cur[max(0, bx.parent)] else #outOfBounds -> dummy_fragment();
+      dx = if !(st.left is #auto) {
+        css_len_to_px(st.left, pf.content_box.w, 0.0)
+      } else if !(st.right is #auto) { 0.0 - css_len_to_px(st.right, pf.content_box.w, 0.0) } else { 0.0 };
+      dy = if !(st.top is #auto) {
+        css_len_to_px(st.top, pf.content_box.h, 0.0)
+      } else if !(st.bottom is #auto) { 0.0 - css_len_to_px(st.bottom, pf.content_box.h, 0.0) } else { 0.0 };
+      cur' = shift_box_subtree(tree, cur, bx.id, dx, dy);
+    } else if st.position == "sticky" {
+      pf = cur[max(0, bx.parent)] else #outOfBounds -> dummy_fragment();
+      f0 = cur[bx.id] else #outOfBounds -> dummy_fragment();
+      top_off = if !(st.top is #auto) { css_len_to_px(st.top, pf.content_box.h, 0.0) } else { 0.0 };
+      sticky_y = fclamp(
+        fmax(f0.border_box.y, scroll_y + top_off),
+        f0.border_box.y,
+        fmax(f0.border_box.y, pf.content_box.y + pf.content_box.h - f0.border_box.h),
+      );
+      cur' = shift_box_subtree(tree, cur, bx.id, 0.0, sticky_y - f0.border_box.y);
+    };
+  }.cur
+}
+
+/// Computes `scroll_w` & `scroll_h` overflow extents bottom-up across boxes.
+local update_scroll_extents(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFragment] = loop {
+  initial i = tree.boxes.len - 1;
+  initial .cur = frags0;
+  while i >= 0;
+  bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+  f0 = cur[i] else #outOfBounds -> dummy_fragment();
+  ext = loop k {
+    initial .mw = f0.border_box.w - edges_horiz(f0.border);
+    initial .mh = f0.border_box.h - edges_vert(f0.border);
+    while k < bx.children.len;
+    cid = get_int(bx.children, k, -1);
+    cf = cur[cid] else #outOfBounds -> dummy_fragment();
+    rel_r = cf.border_box.x + cf.border_box.w - (f0.border_box.x + f0.border.left);
+    rel_b = cf.border_box.y + cf.border_box.h - (f0.border_box.y + f0.border.top);
+    mw' = fmax(mw, rel_r);
+    mh' = fmax(mh, rel_b);
+  };
+  cur' = put_frag(cur, i, f0 with { scroll_w = ext.mw, scroll_h = ext.mh });
+  i' = i - 1;
+}.cur;
+
+/// Builds paint stacking order sorted deterministically by `z_index`, then tree order.
+local build_stacking_order(frags: [BoxFragment]) -> [int] {
+  ids = loop i {
+    initial .out: [int] = [];
+    while i < frags.len;
+    out' = out.push(i);
+  }.out;
+  loop outer {
+    initial .arr = ids;
+    while outer < arr.len;
+    arr' = loop {
+      initial j = outer;
+      initial .cur = arr;
+      while j > 0 && j < cur.len;
+      ia = get_int(cur, j - 1, 0);
+      ib = get_int(cur, j, 0);
+      za = (frags[ia] else #outOfBounds -> dummy_fragment()).z_index;
+      zb = (frags[ib] else #outOfBounds -> dummy_fragment()).z_index;
+      if zb < za {
+        c1: [int] = cur.set(j - 1, ib) else #outOfBounds -> [];
+        c2: [int] = c1.set(j, ia) else #outOfBounds -> [];
+        cur' = c2;
+      };
+      j' = j - 1;
+    }.cur;
+  }.arr
+}
+
+/// Runs full Quantum/Servo layout for [a] + [sm] returning `(LayoutBoxTree, LayoutTree)`.
+layout_document_at_scroll(
+  a: DomArena,
+  sm: StyleMap,
+  tm: TextMetricsProvider,
+  env: CssEnv,
+  scroll_y: f64,
+  workers: int,
+) -> (LayoutBoxTree, LayoutTree) {
+  tree = build_layout_box_tree(a, sm);
+  if tree.boxes.len == 0 {
+    (
+      tree,
+      LayoutTree(frags: [], dom_to_frag: tree.dom_to_box, stacking_order: [], vp_w: env.vp_w, vp_h: env.vp_h),
+    )
+  } else {
+    init_frags = loop i {
+      initial .out: [BoxFragment] = [];
+      while i < tree.boxes.len;
+      bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+      out' = out.push(dummy_fragment() with { box_id = i, dom_id = bx.dom_id });
+    }.out;
+    f_flow = layout_box_rec(
+      a,
+      tree,
+      tree.root_box,
+      env.vp_w,
+      env.vp_h,
+      -1.0,
+      -1.0,
+      tm,
+      env,
+      init_frags,
+      workers,
+      0,
+    );
+    f_pos = apply_positioning_pass(a, tree, f_flow, tm, env, scroll_y, workers);
+    f_scr = update_scroll_extents(tree, f_pos);
+    s_ord = build_stacking_order(f_scr);
+    lt = LayoutTree(
+      frags: f_scr,
+      dom_to_frag: tree.dom_to_box,
+      stacking_order: s_ord,
+      vp_w: env.vp_w,
+      vp_h: env.vp_h,
+    );
+    (tree, lt)
+  }
+}
+
+/// Runs layout with `scroll_y = 0.0`.
+layout_document(a: DomArena, sm: StyleMap, tm: TextMetricsProvider, env: CssEnv, workers: int) -> (
+  LayoutBoxTree,
+  LayoutTree,
+) = layout_document_at_scroll(a, sm, tm, env, 0.0, workers);
+
+// --- CSSOM Layout Measurement APIs ---
+
+/// Returns fragment associated with DOM node [dom_id] (`dummy_fragment()` if hidden / unboxed).
+layout_frag_for_dom(lt: LayoutTree, dom_id: int) -> (BoxFragment, bool) = if dom_id < 0
+  || dom_id >= lt.dom_to_frag.len { (dummy_fragment(), false) } else {
+  bid = get_int(lt.dom_to_frag, dom_id, -1);
+  if bid < 0 || bid >= lt.frags.len { (dummy_fragment(), false) } else {
+    (lt.frags[bid] else #outOfBounds -> dummy_fragment(), true)
+  }
+};
+
+/// Implements `element.getBoundingClientRect()`.
+cssom_get_bounding_client_rect(lt: LayoutTree, dom_id: int) -> LayoutRect {
+  (f, ok) = layout_frag_for_dom(lt, dom_id);
+  if !ok { rect_zero() } else { f.border_box }
+}
+
+/// Implements `element.getClientRects()`.
+cssom_get_client_rects(lt: LayoutTree, dom_id: int) -> [LayoutRect] {
+  (f, ok) = layout_frag_for_dom(lt, dom_id);
+  if !ok { [] } else if f.line_rects.len > 0 { f.line_rects } else { [f.border_box] }
+}
+
+/// Implements `offsetTop`, `offsetLeft`, `offsetWidth`, `offsetHeight`, and `offsetParent`.
+cssom_offset_metrics(a: DomArena, tree: LayoutBoxTree, lt: LayoutTree, dom_id: int) -> OffsetMetrics {
+  (f, ok) = layout_frag_for_dom(lt, dom_id);
+  if !ok { OffsetMetrics(top: 0.0, left: 0.0, width: 0.0, height: 0.0, offset_parent_dom_id: -1) } else {
+    nd = dom_get_node(a, dom_id) else #outOfBounds -> dom_dummy_node();
+    if nd.tag == "body" {
+      OffsetMetrics(
+        top: 0.0,
+        left: 0.0,
+        width: f.border_box.w,
+        height: f.border_box.h,
+        offset_parent_dom_id: -1,
+      )
+    } else {
+      anc_bid = find_positioned_ancestor_box(tree, f.box_id);
+      af = lt.frags[anc_bid] else #outOfBounds -> dummy_fragment();
+      OffsetMetrics(
+        top: f.border_box.y - (af.border_box.y + af.border.top),
+        left: f.border_box.x - (af.border_box.x + af.border.left),
+        width: f.border_box.w,
+        height: f.border_box.h,
+        offset_parent_dom_id: af.dom_id,
+      )
+    }
+  }
+}
+
+/// Implements `clientTop`, `clientLeft`, `clientWidth`, `clientHeight`.
+cssom_client_metrics(lt: LayoutTree, dom_id: int) -> ClientMetrics {
+  (f, ok) = layout_frag_for_dom(lt, dom_id);
+  if !ok { ClientMetrics(top: 0.0, left: 0.0, width: 0.0, height: 0.0) } else {
+    ClientMetrics(
+      top: f.border.top,
+      left: f.border.left,
+      width: fmax(0.0, f.border_box.w - edges_horiz(f.border)),
+      height: fmax(0.0, f.border_box.h - edges_vert(f.border)),
+    )
+  }
+}
+
+/// Implements `scrollTop`, `scrollLeft`, `scrollWidth`, `scrollHeight`.
+cssom_scroll_metrics(lt: LayoutTree, dom_id: int, scroll_x: f64, scroll_y: f64) -> ScrollMetrics {
+  (f, ok) = layout_frag_for_dom(lt, dom_id);
+  if !ok { ScrollMetrics(top: 0.0, left: 0.0, width: 0.0, height: 0.0) } else {
+    ScrollMetrics(top: scroll_y, left: scroll_x, width: f.scroll_w, height: f.scroll_h)
+  }
+}
