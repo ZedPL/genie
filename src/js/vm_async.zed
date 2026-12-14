@@ -1,0 +1,407 @@
+//! Genie JS VM Frames, Promises, Async/Await State, Exceptions & GC Integration (`PortCaps = []`).
+
+import src.core.str_ops.{get_int};
+
+import src.js.atoms_val.{JsVal, js_atom_intern};
+
+import src.js.bytecode.{JsFuncProto, dummy_func_proto};
+
+import src.js.gc.{js_gc_collect};
+
+import src.js.heap.{
+  JsHeap,
+  JsObj,
+  dummy_js_obj,
+  js_alloc_array,
+  js_alloc_env,
+  js_alloc_obj,
+  js_alloc_plain,
+  js_env_set,
+  js_get_prop_str,
+  js_set_prop_str,
+};
+
+import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, vm_alloc_regs, vm_set_reg};
+
+local empty_vals_a() -> [JsVal] = [];
+
+local empty_objs_a() -> [JsObj] = [];
+
+local empty_frames_a() -> [JsFrame] = [];
+
+local empty_pairs_a() -> [(int, int)] = [];
+
+local arg_a(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+
+local get_fn_proto(vm: JsVm, fn_id: int) -> JsFuncProto = if fn_id < 0 || fn_id >= vm.mod_code.funcs.len {
+  dummy_func_proto()
+} else { vm.mod_code.funcs[fn_id] else #outOfBounds -> dummy_func_proto() };
+
+/// Updates top call frame in [vm.frames].
+vm_set_top_frame(vm: JsVm, fr: JsFrame) -> JsVm = if vm.frames.len == 0 { vm } else {
+  top_i = vm.frames.len - 1;
+  fs1: [JsFrame] = vm.frames.set(top_i, fr) else #outOfBounds -> empty_frames_a();
+  vm with { frames = fs1 }
+};
+
+/// Sets register [r] on the top `#fkCode` frame.
+vm_write_top_reg(vm: JsVm, r: int, v: JsVal) -> JsVm = if r < 0 || vm.frames.len == 0 { vm } else {
+  top_i = vm.frames.len - 1;
+  match vm.frames[top_i] else #outOfBounds -> dummy_frame() {
+    #fkCode(
+      fn_id:,
+      pc:,
+      env_id:,
+      regs:,
+      try_stack:,
+      ret_dst:,
+      is_ctor:,
+      ctor_this:,
+      gen_oid:,
+    ) -> vm_set_top_frame(
+      vm,
+      #fkCode(
+        fn_id:,
+        pc:,
+        env_id:,
+        regs: vm_set_reg(regs, r, v),
+        try_stack:,
+        ret_dst:,
+        is_ctor:,
+        ctor_this:,
+        gen_oid:,
+      ),
+    ),
+    _ -> vm,
+  }
+};
+
+/// Sets `pc` of the top `#fkCode` frame (`next_pc = pc + 1` prior to pushing callee).
+vm_set_top_pc(vm: JsVm, next_pc: int[0..]) -> JsVm = if vm.frames.len == 0 { vm } else {
+  top_i = vm.frames.len - 1;
+  match vm.frames[top_i] else #outOfBounds -> dummy_frame() {
+    #fkCode(
+      fn_id:,
+      pc: _,
+      env_id:,
+      regs:,
+      try_stack:,
+      ret_dst:,
+      is_ctor:,
+      ctor_this:,
+      gen_oid:,
+    ) -> vm_set_top_frame(
+      vm,
+      #fkCode(fn_id:, pc: next_pc, env_id:, regs:, try_stack:, ret_dst:, is_ctor:, ctor_this:, gen_oid:),
+    ),
+    _ -> vm,
+  }
+};
+
+/// Allocates a JS `Promise` (`state`: `0`=pending, `1`=fulfilled, `2`=rejected).
+vm_alloc_promise(h: JsHeap, state: int, val: JsVal) -> (JsHeap, int[0..]) = js_alloc_obj(
+  h,
+  #okPromise(state:, val:, then_jobs: []),
+  h.obj_proto,
+);
+
+/// Settles Promise [prom_oid] (`state`: `1` fulfilled, `2` rejected) and enqueues attached microtasks.
+vm_resolve_promise(vm: JsVm, prom_oid: int, state: int, val: JsVal) -> JsVm = if prom_oid < 0
+  || prom_oid >= vm.heap.objs.len { vm } else {
+  pob = vm.heap.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
+  match pob.kind {
+    #okPromise(state: cur_s, val: _, then_jobs:) -> if cur_s != 0 { vm } else {
+      os1: [JsObj] = vm.heap.objs.set(prom_oid, pob with { kind = #okPromise(state:, val:, then_jobs: []) })
+        else #outOfBounds -> empty_objs_a();
+      vm1 = vm with { heap = vm.heap with { objs = os1 } };
+      loop i {
+        initial .v = vm1;
+        while i < then_jobs.len;
+        roid = get_int(then_jobs, i, -1);
+        cb_key = if state == 1 { "ok" } else { "err" };
+        (_, tv) = js_get_prop_str(v.heap, roid, "target");
+        tgt_id = match tv { #jsInt(v: tid) -> tid, _ -> -1 };
+        (h2, cb) = js_get_prop_str(v.heap, roid, cb_key);
+        v' = v with { heap = h2, microtasks = v.microtasks.push((cb, val, tgt_id)) };
+      }.v
+    },
+    _ -> vm,
+  }
+};
+
+/// Attaches `.then(on_ful, on_rej)` onto Promise [prom_oid] returning
+/// `(next_vm, #jsObj(id: child_prom_oid))`.
+vm_promise_then(vm: JsVm, prom_oid: int, on_ful: JsVal, on_rej: JsVal) -> (JsVm, JsVal) {
+  (h1, ch_oid) = vm_alloc_promise(vm.heap, 0, #jsUndef);
+  pob = h1.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
+  match pob.kind {
+    #okPromise(state:, val:, then_jobs:) -> if state == 0 {
+      (h2, roid) = js_alloc_plain(h1);
+      h3 = js_set_prop_str(
+        js_set_prop_str(js_set_prop_str(h2, roid, "ok", on_ful), roid, "err", on_rej),
+        roid,
+        "target",
+        #jsInt(v: ch_oid),
+      );
+      pob2 = h3.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
+      os1: [JsObj] = h3.objs.set(
+        prom_oid,
+        pob2 with { kind = #okPromise(state: 0, val:, then_jobs: then_jobs.push(roid)) },
+      )
+        else #outOfBounds -> empty_objs_a();
+      (vm with { heap = h3 with { objs = os1 } }, #jsObj(id: ch_oid))
+    } else {
+      cb = if state == 1 { on_ful } else { on_rej };
+      (vm with { heap = h1, microtasks = vm.microtasks.push((cb, val, ch_oid)) }, #jsObj(id: ch_oid))
+    },
+    _ -> (
+      vm with { heap = h1, microtasks = vm.microtasks.push((on_ful, #jsUndef, ch_oid)) },
+      #jsObj(id: ch_oid),
+    ),
+  }
+}
+
+/// Applies constructor override, async promise settlement & generator completion on a popped `#fkCode` frame.
+vm_unwrap_popped(vm0: JsVm, ret_v: JsVal, popped: JsFrame) -> (JsVm, JsVal, int) {
+  (vm1, fin_v) = match popped {
+    #fkCode(
+      fn_id: _,
+      pc: _,
+      env_id: _,
+      regs: _,
+      try_stack: _,
+      ret_dst: _,
+      is_ctor:,
+      ctor_this:,
+      gen_oid:,
+    ) -> {
+      res_v = if is_ctor { match ret_v { #jsObj(id: _) -> ret_v, _ -> ctor_this } } else { ret_v };
+      if gen_oid <= -100 {
+        ap_oid = 0 - gen_oid - 100;
+        (vm_resolve_promise(vm0, ap_oid, 1, res_v), #jsObj(id: if ap_oid < 0 { 0 } else { ap_oid }))
+      } else if gen_oid >= 0 {
+        gob = vm0.heap.objs[gen_oid] else #outOfBounds -> dummy_js_obj();
+        va = match gob.kind {
+          #okGenerator(fn_id:, env_id:, pc:, regs:, state: _) -> {
+            os1: [JsObj] = vm0.heap.objs.set(
+              gen_oid,
+              gob with { kind = #okGenerator(fn_id:, env_id:, pc:, regs:, state: 2) },
+            )
+              else #outOfBounds -> empty_objs_a();
+            vm0 with { heap = vm0.heap with { objs = os1 } }
+          },
+          _ -> vm0,
+        };
+        (h2, res_obj) = js_alloc_plain(va.heap);
+        h3 = js_set_prop_str(js_set_prop_str(h2, res_obj, "value", res_v), res_obj, "done", #jsBool(v: true));
+        (va with { heap = h3 }, #jsObj(id: res_obj))
+      } else { (vm0, res_v) }
+    },
+    _ -> (vm0, ret_v),
+  };
+  caller_rdst = match popped {
+    #fkCode(
+      fn_id: _,
+      pc: _,
+      env_id: _,
+      regs: _,
+      try_stack: _,
+      ret_dst:,
+      is_ctor: _,
+      ctor_this: _,
+      gen_oid: _,
+    ) -> ret_dst,
+    #fkArrHof(
+      op: _,
+      src_arr_oid: _,
+      items: _,
+      idx: _,
+      acc: _,
+      val_acc: _,
+      cb: _,
+      this_arg: _,
+      ret_dst:,
+      pending_phase: _,
+    ) -> ret_dst,
+  };
+  (vm1, fin_v, caller_rdst)
+}
+
+/// Unwinds `vm.frames` to nearest enclosing `catch` handler, or halts with uncaught exception [err_v].
+vm_throw_val(vm: JsVm, err_v: JsVal) -> JsVm = loop {
+  initial .v = vm;
+  initial done = false;
+  while !done;
+  if v.frames.len == 0 {
+    v' = v with { halted = true, threw = true, result = err_v };
+    done' = true;
+  } else {
+    top_i = v.frames.len - 1;
+    top_fr = v.frames[top_i] else #outOfBounds -> dummy_frame();
+    match top_fr {
+      #fkCode(
+        fn_id:,
+        pc: _,
+        env_id:,
+        regs:,
+        try_stack:,
+        ret_dst:,
+        is_ctor:,
+        ctor_this:,
+        gen_oid:,
+      ) -> if try_stack.len > 0 {
+        t_last = try_stack.len - 1;
+        (cpc, er_reg) = try_stack[t_last] else #outOfBounds -> (0, 0);
+        new_ts = try_stack.slice(0, t_last);
+        fr2 = #fkCode(
+          fn_id:,
+          pc: max(0, cpc),
+          env_id:,
+          regs: vm_set_reg(regs, er_reg, err_v),
+          try_stack: new_ts,
+          ret_dst:,
+          is_ctor:,
+          ctor_this:,
+          gen_oid:,
+        );
+        v' = vm_set_top_frame(v, fr2);
+        done' = true;
+      } else if gen_oid <= -100 {
+        ap_oid = 0 - gen_oid - 100;
+        va = vm_resolve_promise(v, ap_oid, 2, err_v);
+        vb = va with { frames = va.frames.slice(0, top_i) };
+        if vb.frames.len == 0 {
+          v' = vb with { halted = true, threw = false, result = #jsObj(id: max(0, ap_oid)) };
+          done' = true;
+        } else {
+          v' = vm_write_top_reg(vb, ret_dst, #jsObj(id: max(0, ap_oid)));
+          done' = true;
+        };
+      } else {
+        v' = v with { frames = v.frames.slice(0, top_i) };
+      },
+      _ -> {
+        v' = v with { frames = v.frames.slice(0, top_i) };
+      },
+    };
+  };
+}.v;
+
+local bind_fn_params(h0: JsHeap, env_id: int[0..], fp: JsFuncProto, this_v: JsVal, args: [JsVal]) -> JsHeap {
+  (a1, this_atom) = js_atom_intern(h0.atoms, "this");
+  h1 = js_env_set(h0 with { atoms = a1 }, env_id, this_atom, this_v, true);
+  h2 = loop i {
+    initial .h = h1;
+    while i < fp.params.len;
+    pa = get_int(fp.params, i, -1);
+    h' = if pa >= 0 { js_env_set(h, env_id, pa, arg_a(args, i), true) } else { h };
+  }.h;
+  if fp.rest_param < 0 { h2 } else {
+    rest_vals = if args.len > fp.params.len { args.slice(fp.params.len, args.len) } else { empty_vals_a() };
+    (h3, r_aid) = js_alloc_array(h2, rest_vals);
+    js_env_set(h3, env_id, fp.rest_param, #jsObj(id: r_aid), true)
+  }
+}
+
+/// Pushes a JS bytecode frame `[fn_id]` (or creates Generator / Async Promise wrapper) onto [vm.frames].
+vm_push_fn_frame(
+  vm: JsVm,
+  fn_id: int[0..],
+  closure_env: int,
+  this_v: JsVal,
+  args: [JsVal],
+  ret_dst: int,
+  is_ctor: bool,
+  ctor_this: JsVal,
+  gen_oid: int,
+) -> JsVm {
+  fp = get_fn_proto(vm, fn_id);
+  if fp.is_generator && gen_oid < 0 {
+    (h1, new_env) = js_alloc_env(vm.heap, closure_env);
+    h2 = bind_fn_params(h1, new_env, fp, this_v, args);
+    regs = vm_alloc_regs(fp.reg_count);
+    (h3, gid) = js_alloc_obj(h2, #okGenerator(fn_id:, env_id: new_env, pc: 0, regs:, state: 0), h2.obj_proto);
+    vm_write_top_reg(vm with { heap = h3 }, ret_dst, #jsObj(id: gid))
+  } else {
+    (vm1, real_rdst, real_gid) = if fp.is_async && gen_oid == -1 {
+      (h1, ap_id) = vm_alloc_promise(vm.heap, 0, #jsUndef);
+      vx = vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: ap_id));
+      (vx, ret_dst, 0 - ap_id - 100)
+    } else { (vm, ret_dst, gen_oid) };
+    (h1, frame_env) = js_alloc_env(vm1.heap, closure_env);
+    h2 = bind_fn_params(h1, frame_env, fp, this_v, args);
+    regs = vm_alloc_regs(fp.reg_count);
+    fr = #fkCode(
+      fn_id:,
+      pc: 0,
+      env_id: frame_env,
+      regs:,
+      try_stack: empty_pairs_a(),
+      ret_dst: real_rdst,
+      is_ctor:,
+      ctor_this:,
+      gen_oid: real_gid,
+    );
+    vm1 with { heap = h2, frames = vm1.frames.push(fr) }
+  }
+}
+
+/// Collects unreachable cyclic JS objects & closure environments from all live VM roots.
+vm_collect_gc(vm: JsVm, extra: [JsVal]) -> (JsVm, int) {
+  roots = loop i {
+    initial .rs = extra.push(vm.result);
+    while i < vm.frames.len;
+    rs' = match vm.frames[i] else #outOfBounds -> dummy_frame() {
+      #fkCode(
+        fn_id: _,
+        pc: _,
+        env_id: _,
+        regs:,
+        try_stack: _,
+        ret_dst: _,
+        is_ctor: _,
+        ctor_this:,
+        gen_oid: _,
+      ) -> rs.concat(regs).push(ctor_this),
+      #fkArrHof(
+        op: _,
+        src_arr_oid: _,
+        items:,
+        idx: _,
+        acc:,
+        val_acc:,
+        cb:,
+        this_arg:,
+        ret_dst: _,
+        pending_phase: _,
+      ) -> rs.concat(items).concat(acc).push(val_acc).push(cb).push(this_arg),
+    };
+  }.rs;
+  env_roots = loop i {
+    initial .es: [int] = [];
+    while i < vm.frames.len;
+    es' = match vm.frames[i] else #outOfBounds -> dummy_frame() {
+      #fkCode(
+        fn_id: _,
+        pc: _,
+        env_id:,
+        regs: _,
+        try_stack: _,
+        ret_dst: _,
+        is_ctor: _,
+        ctor_this: _,
+        gen_oid: _,
+      ) -> if env_id >= 0 { es.push(env_id) } else { es },
+      _ -> es,
+    };
+  }.es;
+  mt_roots = loop i {
+    initial .rs = roots;
+    while i < vm.microtasks.len;
+    (cb, av, tid) = vm.microtasks[i] else #outOfBounds -> (#jsUndef, #jsUndef, -1);
+    r1 = rs.push(cb).push(av);
+    rs' = if tid >= 0 { r1.push(#jsObj(id: tid)) } else { r1 };
+  }.rs;
+  (h1, reclaimed) = js_gc_collect(vm.heap, mt_roots, env_roots);
+  (vm with { heap = h1 }, reclaimed)
+}

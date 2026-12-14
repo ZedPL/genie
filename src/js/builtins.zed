@@ -1,0 +1,377 @@
+//! Genie JS Built-In Constructors, Global Objects & Stateless Native Dispatch (`PortCaps = []`).
+
+import src.core.str_ops.{get_int, str_slice_bytes};
+
+import src.js.atoms_val.{JsVal, js_atom_intern, js_same_value_zero, js_to_i32, js_to_str};
+
+import src.js.builtins_ext.{eval_math, js_call_pure_builtin_ext};
+
+import src.js.heap.{
+  JsHeap,
+  JsObj,
+  dummy_js_obj,
+  js_alloc_array,
+  js_alloc_obj,
+  js_alloc_plain,
+  js_get_prop_str,
+  js_has_prop_atom,
+  js_own_keys,
+  js_set_prop_str,
+};
+
+import src.js.json.{js_json_parse, js_json_stringify};
+
+local arg_at(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+
+local empty_vals_b() -> [JsVal] = [];
+
+local empty_objs_b() -> [JsObj] = [];
+
+local empty_strs_b() -> [Utf8String] = [];
+
+/// Registers a batch of native functions `(prop_name, tag)` onto object [oid].
+local install_methods(h0: JsHeap, oid: int[0..], prefix: Utf8String, names: [Utf8String]) -> JsHeap = loop i {
+  initial .h = h0;
+  while i < names.len;
+  nm = names[i] else #outOfBounds -> "";
+  h' = js_set_prop_str(h, oid, nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
+}.h;
+
+/// Installs a global constructor object `[name]` supporting `new`/`call` via `ctor:[name]` plus static
+/// methods.
+local install_ctor(h0: JsHeap, name: Utf8String, tag: Utf8String, statics: [Utf8String]) -> JsHeap {
+  (h1, oid) = js_alloc_obj(
+    h0,
+    #okFunction(fn_id: -1, env_id: -1, bound_this: #jsUndef, bound_args: []),
+    h0.fn_proto,
+  );
+  (h2, pid) = js_alloc_plain(h1);
+  h3 = js_set_prop_str(h2, oid, "prototype", #jsObj(id: pid));
+  h4 = js_set_prop_str(h3, oid, "__native_tag", #jsStr(v: tag));
+  h5 = js_set_prop_str(h4, oid, "name", #jsStr(v: name));
+  h6 = install_methods(h5, oid, name ++ ".", statics);
+  js_set_prop_str(h6, h6.global_obj, name, #jsObj(id: oid))
+}
+
+/// Initializes all built-in constructors and global objects (`Object`, `Array`, `Math`, `JSON`, etc.) on
+/// [h0].
+js_install_builtins(h0: JsHeap) -> JsHeap {
+  g = h0.global_obj;
+  h1 = js_set_prop_str(h0, g, "globalThis", #jsObj(id: g));
+  h2 = install_ctor(
+    h1,
+    "Object",
+    "ctor.Object",
+    [
+      "keys",
+      "values",
+      "entries",
+      "assign",
+      "fromEntries",
+      "freeze",
+      "create",
+      "getPrototypeOf",
+      "setPrototypeOf",
+      "hasOwn",
+      "is",
+    ],
+  );
+  h3 = install_ctor(h2, "Array", "ctor.Array", ["isArray", "from", "of"]);
+  h4 = install_ctor(
+    h3,
+    "Number",
+    "ctor.Number",
+    ["isFinite", "isNaN", "isInteger", "parseInt", "parseFloat"],
+  );
+  h5 = install_ctor(h4, "String", "ctor.String", ["fromCharCode", "fromCodePoint"]);
+  h6 = install_ctor(h5, "Boolean", "ctor.Boolean", []);
+  h7 = install_ctor(h6, "RegExp", "ctor.RegExp", []);
+  h8 = install_ctor(h7, "Error", "ctor.Error", []);
+  h9 = install_ctor(h8, "TypeError", "ctor.TypeError", []);
+  h10 = install_ctor(h9, "RangeError", "ctor.RangeError", []);
+  h11 = install_ctor(h10, "SyntaxError", "ctor.SyntaxError", []);
+  h12 = install_ctor(h11, "ReferenceError", "ctor.ReferenceError", []);
+  h13 = install_ctor(h12, "Map", "ctor.Map", []);
+  h14 = install_ctor(h13, "Set", "ctor.Set", []);
+  h15 = install_ctor(h14, "WeakMap", "ctor.WeakMap", []);
+  h16 = install_ctor(h15, "WeakSet", "ctor.WeakSet", []);
+  h17 = install_ctor(h16, "ArrayBuffer", "ctor.ArrayBuffer", ["isView"]);
+  h18 = install_ctor(h17, "DataView", "ctor.DataView", []);
+  h19 = install_ctor(h18, "Uint8Array", "ctor.Uint8Array", ["from", "of"]);
+  h20 = install_ctor(h19, "Int32Array", "ctor.Int32Array", ["from", "of"]);
+  h21 = install_ctor(h20, "Float64Array", "ctor.Float64Array", ["from", "of"]);
+  h22 = install_ctor(h21, "Promise", "ctor.Promise", ["resolve", "reject", "all", "race", "allSettled"]);
+  h23 = install_ctor(h22, "Proxy", "ctor.Proxy", []);
+  h24 = install_ctor(h23, "BigInt", "ctor.BigInt", []);
+  // `Symbol` & `Symbol.iterator`
+  (h25, sym_iter_id) = (h24 with { next_sym = h24.next_sym + 1 }, h24.next_sym);
+  h26 = install_ctor(h25, "Symbol", "ctor.Symbol", ["for"]);
+  (_, sym_ctor) = js_get_prop_str(h26, g, "Symbol");
+  sym_oid = match sym_ctor { #jsObj(id:) -> id, _ -> g };
+  h27 = js_set_prop_str(h26, sym_oid, "iterator", #jsSym(id: sym_iter_id, sym_desc: "Symbol.iterator"));
+  // `Math`
+  (h28, math_id) = js_alloc_plain(h27);
+  h29 = install_methods(
+    h28,
+    math_id,
+    "Math.",
+    [
+      "abs",
+      "floor",
+      "ceil",
+      "round",
+      "trunc",
+      "max",
+      "min",
+      "sqrt",
+      "pow",
+      "sin",
+      "cos",
+      "tan",
+      "log",
+      "exp",
+      "sign",
+      "clz32",
+      "imul",
+      "random",
+    ],
+  );
+  h30 = js_set_prop_str(
+    js_set_prop_str(h29, math_id, "PI", #jsNum(v: 3.141592653589793)),
+    math_id,
+    "E",
+    #jsNum(v: 2.718281828459045),
+  );
+  h31 = js_set_prop_str(h30, g, "Math", #jsObj(id: math_id));
+  // `JSON`, `Reflect`, `Date`, `console`, top-level functions & constants.
+  (h32, json_id) = js_alloc_plain(h31);
+  h33 = js_set_prop_str(
+    install_methods(h32, json_id, "JSON.", ["parse", "stringify"]),
+    g,
+    "JSON",
+    #jsObj(id: json_id),
+  );
+  (h34, ref_id) = js_alloc_plain(h33);
+  h35 = js_set_prop_str(
+    install_methods(
+      h34,
+      ref_id,
+      "Reflect.",
+      ["get", "set", "has", "ownKeys", "deleteProperty", "construct", "apply"],
+    ),
+    g,
+    "Reflect",
+    #jsObj(id: ref_id),
+  );
+  h36 = install_ctor(h35, "Date", "ctor.Date", ["now"]);
+  (h37, con_id) = js_alloc_plain(h36);
+  h38 = js_set_prop_str(
+    install_methods(h37, con_id, "console.", ["log", "warn", "error", "info", "debug"]),
+    g,
+    "console",
+    #jsObj(id: con_id),
+  );
+  h39 = install_methods(h38, g, "global.", ["isNaN", "isFinite", "parseInt", "parseFloat"]);
+  h40 = js_set_prop_str(
+    js_set_prop_str(h39, g, "NaN", #jsNum(v: 0.0 / 0.0)),
+    g,
+    "Infinity",
+    #jsNum(v: 1.0 / 0.0),
+  );
+  h41 = js_set_prop_str(h40, g, "undefined", #jsUndef);
+  (h42, con_arr) = js_alloc_array(h41, []);
+  h43 = js_set_prop_str(h42, g, "__console_logs", #jsObj(id: con_arr));
+  (h44, mod_reg) = js_alloc_plain(h43);
+  js_set_prop_str(h44, g, "__modules", #jsObj(id: mod_reg))
+}
+
+/// Dispatches pure constructors (`ctor.*`), `Object.*`, `Array.*`, `Math.*`, `JSON.*`, `Number.*`, etc.
+js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], seed: int, now_ms: f64) -> (
+  JsHeap,
+  JsVal,
+  int,
+) = if tag == "Math." || tag.slice(0, min(5, tag.byte_len)) == "Math." {
+  op = tag.slice(5, tag.byte_len);
+  (v, ns) = eval_math(op, args, seed);
+  (h, v, ns)
+} else if tag == "JSON.parse" {
+  (h1, v) = js_json_parse(h, js_to_str(arg_at(args, 0)));
+  (h1, v, seed)
+} else if tag == "JSON.stringify" {
+  (h, #jsStr(v: js_json_stringify(h, arg_at(args, 0), 0)), seed)
+} else if tag == "Date.now" || tag == "ctor.Date" { (h, #jsNum(v: now_ms), seed) } else if tag
+  == "Array.isArray" {
+  is_a = match arg_at(args, 0) {
+    #jsObj(id:) -> (h.objs[id] else #outOfBounds -> dummy_js_obj()).kind is #okArray,
+    _ -> false,
+  };
+  (h, #jsBool(v: is_a), seed)
+} else if tag == "Array.of" {
+  (h1, aid) = js_alloc_array(h, args);
+  (h1, #jsObj(id: aid), seed)
+} else if tag == "Array.from" || tag == "ctor.Array" {
+  if tag == "ctor.Array" && args.len == 1 && (arg_at(args, 0) is #jsInt || arg_at(args, 0) is #jsNum) {
+    n = max(0, js_to_i32(arg_at(args, 0)));
+    items = loop i {
+      initial .out = empty_vals_b();
+      while i < n && i < 65536;
+      out' = out.push(#jsUndef);
+    }.out;
+    (h1, aid) = js_alloc_array(h, items);
+    (h1, #jsObj(id: aid), seed)
+  } else if tag == "Array.from" {
+    a0 = arg_at(args, 0);
+    items = match a0 {
+      #jsStr(v: s) -> {
+        bs = s.bytes();
+        loop i {
+          initial .out = empty_vals_b();
+          while i < bs.len;
+          out' = out.push(#jsStr(v: str_slice_bytes(s, i, i + 1)));
+        }.out
+      },
+      #jsObj(id:) -> {
+        ob = h.objs[id] else #outOfBounds -> dummy_js_obj();
+        match ob.kind { #okSet(items: si) -> si, _ -> ob.dense }
+      },
+      _ -> empty_vals_b(),
+    };
+    (h1, aid) = js_alloc_array(h, items);
+    (h1, #jsObj(id: aid), seed)
+  } else {
+    (h1, aid) = js_alloc_array(h, args);
+    (h1, #jsObj(id: aid), seed)
+  }
+} else if tag == "ctor.Object" || tag == "Object.create" {
+  a0 = arg_at(args, 0);
+  if tag == "ctor.Object" && a0 is #jsObj { (h, a0, seed) } else {
+    proto = match a0 { #jsObj(id:) -> id, #jsNull -> -1, _ -> h.obj_proto };
+    (h1, oid) = js_alloc_obj(h, #okPlain, proto);
+    (h1, #jsObj(id: oid), seed)
+  }
+} else if tag == "Object.keys" || tag == "Object.values" || tag == "Object.entries" {
+  oid = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
+  ks = if oid >= 0 { js_own_keys(h, oid) } else { empty_strs_b() };
+  if tag == "Object.keys" {
+    vs = loop i {
+      initial .out = empty_vals_b();
+      while i < ks.len;
+      out' = out.push(#jsStr(v: ks[i] else #outOfBounds -> ""));
+    }.out;
+    (h1, aid) = js_alloc_array(h, vs);
+    (h1, #jsObj(id: aid), seed)
+  } else if tag == "Object.values" {
+    st = loop i {
+      initial .hc = h;
+      initial .out = empty_vals_b();
+      while i < ks.len;
+      (hc1, v) = js_get_prop_str(hc, oid, ks[i] else #outOfBounds -> "");
+      hc' = hc1;
+      out' = out.push(v);
+    };
+    (hf, aid) = js_alloc_array(st.hc, st.out);
+    (hf, #jsObj(id: aid), seed)
+  } else {
+    st = loop i {
+      initial .hc = h;
+      initial .out = empty_vals_b();
+      while i < ks.len;
+      k = ks[i] else #outOfBounds -> "";
+      (hc1, v) = js_get_prop_str(hc, oid, k);
+      (hc2, pair_id) = js_alloc_array(hc1, [#jsStr(v: k), v]);
+      hc' = hc2;
+      out' = out.push(#jsObj(id: pair_id));
+    };
+    (hf, aid) = js_alloc_array(st.hc, st.out);
+    (hf, #jsObj(id: aid), seed)
+  }
+} else if tag == "Object.assign" {
+  t_oid = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
+  if t_oid < 0 { (h, arg_at(args, 0), seed) } else {
+    hf = loop si {
+      initial .hc = h;
+      initial j = 1;
+      while j < args.len;
+      src_oid = match arg_at(args, j) { #jsObj(id:) -> id, _ -> -1 };
+      if src_oid >= 0 {
+        ks = js_own_keys(hc, src_oid);
+        hc' = loop k {
+          initial .h2 = hc;
+          while k < ks.len;
+          key = ks[k] else #outOfBounds -> "";
+          (h3, v) = js_get_prop_str(h2, src_oid, key);
+          h2' = js_set_prop_str(h3, t_oid, key, v);
+        }.h2;
+      };
+      j' = j + 1;
+    }.hc;
+    (hf, #jsObj(id: t_oid), seed)
+  }
+} else if tag == "Object.fromEntries" {
+  (h1, oid) = js_alloc_plain(h);
+  src_id = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
+  ob = h1.objs[src_id] else #outOfBounds -> dummy_js_obj();
+  pairs = match ob.kind { #okMap(keys:, vals: _) -> ob.kind, _ -> ob.kind };
+  h_out = match pairs {
+    #okMap(keys:, vals:) -> loop i {
+      initial .hc = h1;
+      while i < keys.len;
+      k = js_to_str(keys[i] else #outOfBounds -> #jsUndef);
+      v = vals[i] else #outOfBounds -> #jsUndef;
+      hc' = js_set_prop_str(hc, oid, k, v);
+    }.hc,
+    _ -> loop i {
+      initial .hc = h1;
+      while i < ob.dense.len;
+      p_id = match ob.dense[i] else #outOfBounds -> #jsUndef { #jsObj(id:) -> id, _ -> -1 };
+      pob = hc.objs[p_id] else #outOfBounds -> dummy_js_obj();
+      if pob.dense.len >= 2 {
+        k = js_to_str(pob.dense[0] else #outOfBounds -> #jsUndef);
+        v = pob.dense[1] else #outOfBounds -> #jsUndef;
+        hc' = js_set_prop_str(hc, oid, k, v);
+      };
+    }.hc,
+  };
+  (h_out, #jsObj(id: oid), seed)
+} else if tag == "Object.is" {
+  (h, #jsBool(v: js_same_value_zero(arg_at(args, 0), arg_at(args, 1))), seed)
+} else if tag == "Object.freeze" { (h, arg_at(args, 0), seed) } else if tag == "Object.getPrototypeOf" {
+  pid = match arg_at(args, 0) {
+    #jsObj(id:) -> (h.objs[id] else #outOfBounds -> dummy_js_obj()).proto,
+    _ -> -1,
+  };
+  (h, if pid >= 0 { #jsObj(id: pid) } else { #jsNull }, seed)
+} else if tag == "Object.setPrototypeOf" {
+  pid = match arg_at(args, 1) { #jsObj(id:) -> id, _ -> -1 };
+  match arg_at(args, 0) {
+    #jsObj(id: oid) -> if oid < h.objs.len {
+      ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+      os1: [JsObj] = h.objs.set(oid, ob with { proto = pid }) else #outOfBounds -> empty_objs_b();
+      (h with { objs = os1 }, #jsObj(id: oid), seed)
+    } else { (h, #jsObj(id: oid), seed) },
+    other -> (h, other, seed),
+  }
+} else if tag == "Object.hasOwn" {
+  oid = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
+  (a1, aid) = js_atom_intern(h.atoms, js_to_str(arg_at(args, 1)));
+  h1 = h with { atoms = a1 };
+  (h1, #jsBool(v: oid >= 0 && js_has_prop_atom(h1, oid, aid)), seed)
+} else if tag == "console.log"
+  || tag == "console.warn"
+  || tag == "console.error"
+  || tag == "console.info"
+  || tag == "console.debug" {
+  line = loop i {
+    initial .out = "";
+    while i < args.len;
+    out' = out ++ if i > 0 { " " } else { "" } ++ js_to_str(arg_at(args, i));
+  }.out;
+  (_, log_v) = js_get_prop_str(h, h.global_obj, "__console_logs");
+  lid = match log_v { #jsObj(id:) -> id, _ -> -1 };
+  if lid >= 0 && lid < h.objs.len {
+    ob = h.objs[lid] else #outOfBounds -> dummy_js_obj();
+    os1: [JsObj] = h.objs.set(lid, ob with { dense = ob.dense.push(#jsStr(v: line)) })
+      else #outOfBounds -> empty_objs_b();
+    (h with { objs = os1 }, #jsUndef, seed)
+  } else { (h, #jsUndef, seed) }
+} else { js_call_pure_builtin_ext(h, tag, args, seed) };

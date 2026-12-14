@@ -1,0 +1,293 @@
+//! Genie JS Engine Values, Atom Table, Type Coercion & Equality Semantics (ES2024+) (`PortCaps = []`).
+//!
+//! Synthesizes QuickJS-NG's compact tagged values and interned atoms with safe algebraic ADTs (`JsVal`)
+//! compiling cleanly on both Cranelift native and Wasm32 (`RC == 1` Perceus friendly).
+
+import src.core.str_ops.{b_get, is_ascii_digit_b, parse_dec_int, str_trim_ascii};
+
+/// Tagged JavaScript runtime value (zero unsafe pointer tagging; native & wasm32 safe).
+type JsVal = #jsUndef
+  | #jsNull
+  | #jsBool(v: bool)
+  | #jsInt(v: int)
+  | #jsNum(v: f64)
+  | #jsStr(v: Utf8String)
+  | #jsSym(id: int, sym_desc: Utf8String)
+  | #jsBigInt(dec: Utf8String)
+  | #jsObj(id: int[0..])
+  | #jsNativeFn(tag: Utf8String, name: Utf8String)
+  | #jsHost(kind: int, id: int);
+
+/// Interned property-name / identifier atom table (`atom_id >= 0`).
+struct JsAtomTable { names: [Utf8String], lookup: Map(Utf8String, int) }
+
+/// Initializes [JsAtomTable] pre-seeded with well-known JS builtin & protocol atoms.
+js_atoms_new() -> JsAtomTable {
+  seeds = [
+    "",
+    "prototype",
+    "constructor",
+    "__proto__",
+    "length",
+    "name",
+    "value",
+    "done",
+    "next",
+    "return",
+    "throw",
+    "then",
+    "catch",
+    "finally",
+    "toString",
+    "valueOf",
+    "message",
+    "stack",
+    "default",
+    "apply",
+    "call",
+    "bind",
+    "get",
+    "set",
+    "has",
+    "deleteProperty",
+    "ownKeys",
+    "resolve",
+    "reject",
+    "size",
+    "buffer",
+    "byteLength",
+    "byteOffset",
+    "source",
+    "flags",
+    "lastIndex",
+  ];
+  empty_s: [Utf8String] = [];
+  loop i {
+    initial .t = JsAtomTable(names: empty_s, lookup: Map());
+    while i < seeds.len;
+    s = seeds[i] else #outOfBounds -> "";
+    t' = JsAtomTable(names: t.names.push(s), lookup: t.lookup.set(s, i));
+  }.t
+}
+
+/// Interns [s] returning `(updated_table, atom_id)`.
+js_atom_intern(t: JsAtomTable, s: Utf8String) -> (JsAtomTable, int[0..]) = match t.lookup.get(s) {
+  #notFound -> {
+    id = t.names.len;
+    (JsAtomTable(names: t.names.push(s), lookup: t.lookup.set(s, id)), id)
+  },
+  id -> (t, max(0, id)),
+};
+
+/// Resolves [atom_id] back to string name.
+js_atom_name(t: JsAtomTable, atom_id: int) -> Utf8String = if atom_id < 0 || atom_id >= t.names.len {
+  ""
+} else { t.names[atom_id] else #outOfBounds -> "" };
+
+/// Implements JS `typeof x`.
+js_typeof(v: JsVal, callable_obj: bool) -> Utf8String = match v {
+  #jsUndef -> "undefined",
+  #jsNull -> "object",
+  #jsBool(v: _) -> "boolean",
+  #jsInt(v: _) -> "number",
+  #jsNum(v: _) -> "number",
+  #jsStr(v: _) -> "string",
+  #jsSym(id: _, sym_desc: _) -> "symbol",
+  #jsBigInt(dec: _) -> "bigint",
+  #jsNativeFn(tag: _, name: _) -> "function",
+  #jsObj(id: _) -> if callable_obj { "function" } else { "object" },
+  #jsHost(kind: _, id: _) -> "object",
+};
+
+/// Implements JS `ToBoolean` (§7.1.2).
+js_to_bool(v: JsVal) -> bool = match v {
+  #jsUndef -> false,
+  #jsNull -> false,
+  #jsBool(v: b) -> b,
+  #jsInt(v: n) -> n != 0,
+  #jsNum(v: x) -> x != 0.0 && x == x,
+  #jsStr(v: s) -> s != "",
+  #jsBigInt(dec: d) -> d != "0" && d != "-0",
+  #jsSym(id: _, sym_desc: _) -> true,
+  #jsObj(id: _) -> true,
+  #jsNativeFn(tag: _, name: _) -> true,
+  #jsHost(kind: _, id: _) -> true,
+};
+
+/// Parses trimmed numeric decimal string into float (`0.0/0.0` on NaN).
+local str_to_f64_basic(raw: Utf8String) -> f64 {
+  s = str_trim_ascii(raw);
+  if s == "" { 0.0 } else if s == "Infinity" || s == "+Infinity" { 1.0 / 0.0 } else if s == "-Infinity" {
+    -1.0 / 0.0
+  } else {
+    iv = parse_dec_int(s);
+    match iv { #invalidInt -> parse_decimal_float(s), n -> f64(n) }
+  }
+}
+
+local parse_decimal_float(s: Utf8String) -> f64 {
+  bs = s.bytes();
+  neg = bs.len > 0 && b_get(bs, 0) == 45;
+  i0 = if neg || bs.len > 0 && b_get(bs, 0) == 43 { 1 } else { 0 };
+  if i0 >= bs.len { 0.0 / 0.0 } else {
+    st = loop {
+      initial .i = i0;
+      initial .acc = 0.0;
+      initial .digits = 0;
+      initial .bad = false;
+      while i < bs.len && b_get(bs, i) != 46 && !bad;
+      b = b_get(bs, i);
+      if is_ascii_digit_b(b) {
+        acc' = acc * 10.0 + f64(b - 48);
+        digits' = digits + 1;
+        i' = i + 1;
+      } else {
+        bad' = true;
+      };
+    };
+    if st.bad { 0.0 / 0.0 } else if st.i >= bs.len {
+      if st.digits == 0 { 0.0 / 0.0 } else if neg { 0.0 - st.acc } else { st.acc }
+    } else {
+      fr = loop {
+        initial k = st.i + 1;
+        initial .acc = st.acc;
+        initial scale = 0.1;
+        initial .digits = st.digits;
+        initial .bad = false;
+        while k < bs.len && !bad;
+        b = b_get(bs, k);
+        if is_ascii_digit_b(b) {
+          acc' = acc + f64(b - 48) * scale;
+          scale' = scale * 0.1;
+          digits' = digits + 1;
+          k' = k + 1;
+        } else {
+          bad' = true;
+        };
+      };
+      if fr.bad || fr.digits == 0 { 0.0 / 0.0 } else if neg { 0.0 - fr.acc } else { fr.acc }
+    }
+  }
+}
+
+/// Implements JS `ToNumber` (§7.1.4).
+js_to_number(v: JsVal) -> f64 = match v {
+  #jsUndef -> 0.0 / 0.0,
+  #jsNull -> 0.0,
+  #jsBool(v: b) -> if b { 1.0 } else { 0.0 },
+  #jsInt(v: n) -> f64(n),
+  #jsNum(v: x) -> x,
+  #jsStr(v: s) -> str_to_f64_basic(s),
+  _ -> 0.0 / 0.0,
+};
+
+/// Implements JS `ToInt32` (§7.1.6).
+js_to_i32(v: JsVal) -> int = match v {
+  #jsInt(v: n) -> n,
+  #jsBool(v: b) -> if b { 1 } else { 0 },
+  #jsNum(v: x) -> int(x) else #notFinite -> 0,
+  #jsStr(v: s) -> int(str_to_f64_basic(s)) else #notFinite -> 0,
+  _ -> 0,
+};
+
+/// Converts [v] into a compact numeric [JsVal] (`#jsInt` when exact integer, else `#jsNum`).
+js_num_val(x: f64) -> JsVal = if x != x || x == 1.0 / 0.0 || x == -1.0 / 0.0 { #jsNum(v: x) } else {
+  iv = int(x) else #notFinite -> 0;
+  if f64(iv) == x && !(x == 0.0 && 1.0 / x < 0.0) { #jsInt(v: iv) } else { #jsNum(v: x) }
+};
+
+/// Implements primitive JS `ToString` (§7.1.17).
+js_to_str(v: JsVal) -> Utf8String = match v {
+  #jsUndef -> "undefined",
+  #jsNull -> "null",
+  #jsBool(v: b) -> if b { "true" } else { "false" },
+  #jsInt(v: n) -> int_to_dec(n),
+  #jsNum(v: x) -> if x != x { "NaN" } else if x == 1.0 / 0.0 { "Infinity" } else if x == -1.0 / 0.0 {
+    "-Infinity"
+  } else if x == 0.0 { "0" } else {
+    iv = int(x) else #notFinite -> 0;
+    if f64(iv) == x { int_to_dec(iv) } else { Utf8String(x) }
+  },
+  #jsStr(v: s) -> s,
+  #jsSym(id: _, sym_desc:) -> "Symbol(" ++ sym_desc ++ ")",
+  #jsBigInt(dec: d) -> d,
+  #jsNativeFn(tag: _, name:) -> "function " ++ name ++ "() { [native code] }",
+  #jsObj(id: _) -> "[object Object]",
+  #jsHost(kind: _, id: _) -> "[object HostObject]",
+};
+
+/// Implements ECMAScript Strict Equality `===` (`IsStrictlyEqual` §7.2.16).
+js_strict_eq(a: JsVal, b: JsVal) -> bool = match a {
+  #jsUndef -> b is #jsUndef,
+  #jsNull -> b is #jsNull,
+  #jsBool(v: x) -> match b { #jsBool(v: y) -> x == y, _ -> false },
+  #jsInt(v: x) -> match b { #jsInt(v: y) -> x == y, #jsNum(v: y) -> f64(x) == y, _ -> false },
+  #jsNum(v: x) -> match b { #jsNum(v: y) -> x == y, #jsInt(v: y) -> x == f64(y), _ -> false },
+  #jsStr(v: x) -> match b { #jsStr(v: y) -> x == y, _ -> false },
+  #jsSym(id: x, sym_desc: _) -> match b { #jsSym(id: y, sym_desc: _) -> x == y, _ -> false },
+  #jsBigInt(dec: x) -> match b { #jsBigInt(dec: y) -> x == y, _ -> false },
+  #jsObj(id: x) -> match b { #jsObj(id: y) -> x == y, _ -> false },
+  #jsNativeFn(tag: tx, name: _) -> match b { #jsNativeFn(tag: ty, name: _) -> tx == ty, _ -> false },
+  #jsHost(kind: kx, id: ix) -> match b { #jsHost(kind: ky, id: iy) -> kx == ky && ix == iy, _ -> false },
+};
+
+/// Implements ECMAScript `SameValueZero` (used by `Map`/`Set`/`Array.includes`).
+js_same_value_zero(a: JsVal, b: JsVal) -> bool {
+  na = match a { #jsNum(v: x) -> x != x, _ -> false };
+  nb = match b { #jsNum(v: y) -> y != y, _ -> false };
+  if na && nb { true } else { js_strict_eq(a, b) }
+}
+
+/// Implements ECMAScript Abstract Equality `==` (§7.2.15).
+js_loose_eq(a: JsVal, b: JsVal) -> bool = if js_strict_eq(a, b) { true } else if a is #jsNull && b is #jsUndef
+  || a is #jsUndef && b is #jsNull { true } else {
+  na = match a {
+    #jsInt(v: _) -> true,
+    #jsNum(v: _) -> true,
+    #jsBool(v: _) -> true,
+    #jsStr(v: _) -> true,
+    _ -> false,
+  };
+  nb = match b {
+    #jsInt(v: _) -> true,
+    #jsNum(v: _) -> true,
+    #jsBool(v: _) -> true,
+    #jsStr(v: _) -> true,
+    _ -> false,
+  };
+  if na && nb { js_to_number(a) == js_to_number(b) } else { false }
+};
+
+local add_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
+  ba = a.bytes();
+  bb = b.bytes();
+  st = loop k {
+    initial i = ba.len - 1;
+    initial j = bb.len - 1;
+    initial carry = 0;
+    initial .rev = "";
+    while (i >= 0 || j >= 0 || carry > 0) && k < 256;
+    da = if i >= 0 { max(0, b_get(ba, i) - 48) } else { 0 };
+    db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
+    s = da + db + carry;
+    dig = int_to_dec(s mod 10);
+    rev' = dig ++ rev;
+    carry' = s div 10;
+    i' = i - 1;
+    j' = j - 1;
+  };
+  if st.rev == "" { "0" } else { st.rev }
+}
+
+/// Adds two decimal BigInt strings preserving arbitrary integer precision.
+js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
+  sa = str_trim_ascii(a);
+  sb = str_trim_ascii(b);
+  na = sa.slice(0, min(1, sa.byte_len)) == "-";
+  nb = sb.slice(0, min(1, sb.byte_len)) == "-";
+  if !na && !nb { add_u_dec(sa, sb) } else {
+    ia = parse_dec_int(sa) else #invalidInt -> 0;
+    ib = parse_dec_int(sb) else #invalidInt -> 0;
+    int_to_dec(ia + ib)
+  }
+}

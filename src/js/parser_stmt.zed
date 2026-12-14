@@ -1,0 +1,433 @@
+//! Genie ES2024+ Statement, Control-Flow, Declaration, Class & ES Module Parser (`PortCaps = []`).
+
+import src.js.ast.{
+  JsAstArena,
+  JsExpr,
+  JsImportSpec,
+  JsPat,
+  JsStmt,
+  JsSwitchCase,
+  JsVarDeclarator,
+  ast_add_expr,
+  ast_add_stmt,
+  ast_get_expr,
+  ast_set_expr,
+  js_ast_new,
+};
+
+import src.js.lexer.{JsTok, js_tokenize};
+
+import src.js.parser_expr.{
+  parse_assign_expr,
+  parse_binding_pat,
+  parse_class_body,
+  parse_expr,
+  parse_param_list,
+};
+
+import src.js.parser_pat.{
+  JsParser,
+  expr_to_pat,
+  p_bump,
+  p_eat_kw,
+  p_eat_prop_name,
+  p_eat_pun,
+  p_eat_semi,
+  p_is_kw,
+  p_is_pun,
+  p_peek,
+  p_step_list,
+};
+
+local empty_int_s() -> [int] = [];
+
+/// Allocates a statement node on [p.ast].
+local p_alloc_stmt(p: JsParser, s: JsStmt) -> (JsParser, int[0..]) {
+  (a1, id) = ast_add_stmt(p.ast, s);
+  (p with { ast = a1 }, id)
+}
+
+/// Parses `{ stmt* }` returning `(next_p, stmt_ids)`.
+local parse_block_stmts(p0: JsParser) -> (JsParser, [int]) {
+  p1 = p_eat_pun(p0, "{")[0];
+  st = loop {
+    initial .p = p1;
+    initial .out = empty_int_s();
+    initial done = false;
+    while p.pos < p.toks.len && !done;
+    if p_is_pun(p, "}") || p_peek(p) is #tkEof {
+      p' = p_eat_pun(p, "}")[0];
+      done' = true;
+    } else {
+      (p2, sid) = parse_stmt(p);
+      out' = out.push(sid);
+      p' = if p2.pos <= p.pos { p_bump(p2) } else { p2 };
+    };
+  };
+  (st.p, st.out)
+}
+
+/// Parses comma-separated variable declarators `a = 1, { b } = obj`.
+local parse_var_decls(p0: JsParser, stop_on_in_of: bool) -> (JsParser, [JsVarDeclarator]) {
+  st = loop {
+    initial .p = p0;
+    initial .ds: [JsVarDeclarator] = [];
+    initial done = false;
+    while p.pos < p.toks.len && !done;
+    (p1, pat) = parse_binding_pat(p);
+    (p2, init_e) = if p_is_pun(p1, "=") { parse_assign_expr(p_bump(p1)) } else { (p1, -1) };
+    ds' = ds.push(JsVarDeclarator(pat:, init_expr: init_e));
+    if stop_on_in_of && (p_is_kw(p2, "in") || p_is_kw(p2, "of")) {
+      p' = p2;
+      done' = true;
+    } else if p_is_pun(p2, ",") {
+      p' = p_bump(p2);
+    } else {
+      p' = p2;
+      done' = true;
+    };
+  };
+  (st.p, st.ds)
+}
+
+/// Parses `for (...) body` covering both C-style `for (;;)` and `for..in` / `for..of`.
+local parse_for_stmt(p0: JsParser) -> (JsParser, int[0..]) {
+  p1 = p_eat_pun(p_bump(p0), "(")[0];
+  vkind = match p_peek(p1) {
+    #tkKw(v:) -> if v == "let" || v == "const" || v == "var" { v } else { "" },
+    _ -> "",
+  };
+  if vkind != "" {
+    (p2, ds) = parse_var_decls(p_bump(p1), true);
+    if p_is_kw(p2, "in") || p_is_kw(p2, "of") {
+      is_of = p_is_kw(p2, "of");
+      (p3, rhs) = parse_expr(p_bump(p2));
+      p4 = p_eat_pun(p3, ")")[0];
+      (p5, body) = parse_stmt(p4);
+      lpat = (ds[0] else #outOfBounds -> JsVarDeclarator(pat: #patIdent(name: "_"), init_expr: -1)).pat;
+      p_alloc_stmt(p5, #stForIn(is_of:, kind: vkind, lhs_pat: lpat, rhs:, body:))
+    } else {
+      p2s = p_eat_semi(p2);
+      (p3, init_id) = p_alloc_stmt(p2s, #stVar(kind: vkind, decls: ds));
+      (p4, test_e) = if p_is_pun(p3, ";") { (p3, -1) } else { parse_expr(p3) };
+      p4s = p_eat_semi(p4);
+      (p5, upd_e) = if p_is_pun(p4s, ")") { (p4s, -1) } else { parse_expr(p4s) };
+      p6 = p_eat_pun(p5, ")")[0];
+      (p7, body) = parse_stmt(p6);
+      p_alloc_stmt(p7, #stFor(init_stmt: init_id, test_expr: test_e, update_expr: upd_e, body:))
+    }
+  } else {
+    (p2, init_e) = if p_is_pun(p1, ";") { (p1, -1) } else { parse_expr(p1) };
+    if init_e >= 0 && (p_is_kw(p2, "in") || p_is_kw(p2, "of")) {
+      is_of = p_is_kw(p2, "of");
+      (p3, rhs) = parse_expr(p_bump(p2));
+      p4 = p_eat_pun(p3, ")")[0];
+      (p5, body) = parse_stmt(p4);
+      lpat = expr_to_pat(p5.ast, init_e, 0);
+      p_alloc_stmt(p5, #stForIn(is_of:, kind: "", lhs_pat: lpat, rhs:, body:))
+    } else {
+      (p2a, init_sid) = if init_e >= 0 { p_alloc_stmt(p_eat_semi(p2), #stExpr(expr: init_e)) } else {
+        (p_eat_semi(p2), -1)
+      };
+      (p3, test_e) = if p_is_pun(p2a, ";") { (p2a, -1) } else { parse_expr(p2a) };
+      p3s = p_eat_semi(p3);
+      (p4, upd_e) = if p_is_pun(p3s, ")") { (p3s, -1) } else { parse_expr(p3s) };
+      p5 = p_eat_pun(p4, ")")[0];
+      (p6, body) = parse_stmt(p5);
+      p_alloc_stmt(p6, #stFor(init_stmt: init_sid, test_expr: test_e, update_expr: upd_e, body:))
+    }
+  }
+}
+
+/// Parses `switch (disc) { case x: ... default: ... }`.
+local parse_switch_stmt(p0: JsParser) -> (JsParser, int[0..]) {
+  p1 = p_eat_pun(p_bump(p0), "(")[0];
+  (p2, disc) = parse_expr(p1);
+  p3 = p_eat_pun(p_eat_pun(p2, ")")[0], "{")[0];
+  st = loop {
+    initial .p = p3;
+    initial .cases: [JsSwitchCase] = [];
+    initial done = false;
+    while p.pos < p.toks.len && !done;
+    if p_is_pun(p, "}") || p_peek(p) is #tkEof {
+      p' = p_eat_pun(p, "}")[0];
+      done' = true;
+    } else if p_is_kw(p, "case") || p_is_kw(p, "default") {
+      is_def = p_is_kw(p, "default");
+      (pa, te) = if is_def { (p_bump(p), -1) } else { parse_expr(p_bump(p)) };
+      pb = p_eat_pun(pa, ":")[0];
+      arm_st = loop {
+        initial .q = pb;
+        initial .bs = empty_int_s();
+        initial adone = false;
+        while q.pos < q.toks.len && !adone;
+        if p_is_pun(q, "}") || p_is_kw(q, "case") || p_is_kw(q, "default") || p_peek(q) is #tkEof {
+          adone' = true;
+        } else {
+          (q1, sid) = parse_stmt(q);
+          bs' = bs.push(sid);
+          q' = if q1.pos <= q.pos { p_bump(q1) } else { q1 };
+        };
+      };
+      cases' = cases.push(JsSwitchCase(test_expr: te, body_stmts: arm_st.bs));
+      p' = arm_st.q;
+    } else {
+      p' = p_bump(p);
+    };
+  };
+  p_alloc_stmt(st.p, #stSwitch(disc:, cases: st.cases))
+}
+
+/// Parses `try { ... } catch (e) { ... } finally { ... }`.
+local parse_try_stmt(p0: JsParser) -> (JsParser, int[0..]) {
+  (p1, b_stmts) = parse_block_stmts(p_bump(p0));
+  (p2, b_sid) = p_alloc_stmt(p1, #stBlock(stmts: b_stmts));
+  (p3, has_c) = p_eat_kw(p2, "catch");
+  (p4, cparam, c_sid) = if !has_c { (p3, "", -1) } else {
+    (pa, cp) = if p_is_pun(p3, "(") {
+      q1 = p_bump(p3);
+      nm = match p_peek(q1) { #tkIdent(v:) -> v, _ -> "" };
+      (p_eat_pun(p_bump(q1), ")")[0], nm)
+    } else { (p3, "") };
+    (pb, c_stmts) = parse_block_stmts(pa);
+    (pc, cs) = p_alloc_stmt(pb, #stBlock(stmts: c_stmts));
+    (pc, cp, cs)
+  };
+  (p5, has_f) = p_eat_kw(p4, "finally");
+  (p6, f_sid) = if !has_f { (p5, -1) } else {
+    (pa, f_stmts) = parse_block_stmts(p5);
+    p_alloc_stmt(pa, #stBlock(stmts: f_stmts))
+  };
+  p_alloc_stmt(p6, #stTry(block: b_sid, catch_param: cparam, catch_body: c_sid, finally_body: f_sid))
+}
+
+/// Parses `import ... from "src";`.
+local parse_import_stmt(p0: JsParser) -> (JsParser, int[0..]) {
+  p1 = p_bump(p0);
+  match p_peek(p1) {
+    #tkStr(v:) -> p_alloc_stmt(p_eat_semi(p_bump(p1)), #stImport(specs: [], source: v)),
+    _ -> {
+      st = loop {
+        initial .p = p1;
+        initial .specs: [JsImportSpec] = [];
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        (p_nxt, next_specs, ok) = if p_is_pun(p, "{") {
+          st_n = loop {
+            initial .q = p_bump(p);
+            initial .ns: [JsImportSpec] = [];
+            initial ndone = false;
+            while q.pos < q.toks.len && !ndone;
+            if p_is_pun(q, "}") || p_peek(q) is #tkEof {
+              q' = p_bump(q);
+              ndone' = true;
+            } else {
+              (q1, imp_n, _) = p_eat_prop_name(q);
+              (q2, has_as) = p_eat_kw(q1, "as");
+              (q3, loc_n) = if has_as {
+                (qb, ln, _) = p_eat_prop_name(q2);
+                (qb, ln)
+              } else { (q2, imp_n) };
+              ns' = ns.push(#impNamed(imported: imp_n, local_name: loc_n));
+              (q4, cont) = p_step_list(q3, "}");
+              q' = q4;
+              ndone' = !cont;
+            };
+          };
+          (st_n.q, specs.concat(st_n.ns), true)
+        } else if p_is_pun(p, "*") {
+          pa = p_eat_kw(p_bump(p), "as")[0];
+          (pb, ns_name, _) = p_eat_prop_name(pa);
+          (pb, specs.push(#impNamespace(local_name: ns_name)), true)
+        } else {
+          match p_peek(p) {
+            #tkIdent(v:) -> (p_bump(p), specs.push(#impDefault(local_name: v)), true),
+            _ -> (p, specs, false),
+          }
+        };
+        specs' = next_specs;
+        if ok && p_is_pun(p_nxt, ",") {
+          p' = p_bump(p_nxt);
+        } else {
+          p' = p_nxt;
+          done' = true;
+        };
+      };
+      p_from = p_eat_kw(st.p, "from")[0];
+      src_s = match p_peek(p_from) { #tkStr(v:) -> v, _ -> "" };
+      p_end = p_eat_semi(if p_peek(p_from) is #tkStr { p_bump(p_from) } else { p_from });
+      p_alloc_stmt(p_end, #stImport(specs: st.specs, source: src_s))
+    },
+  }
+}
+
+/// Parses `export ...` declaration or named re-export.
+local parse_export_stmt(p0: JsParser) -> (JsParser, int[0..]) {
+  p1 = p_bump(p0);
+  if p_is_kw(p1, "default") {
+    p2 = p_bump(p1);
+    if p_is_kw(p2, "function") || p_is_kw(p2, "class") {
+      (p3, sid) = parse_stmt(p2);
+      p_alloc_stmt(p3, #stExport(is_default: true, stmt_id: sid, expr_id: -1, names: []))
+    } else {
+      (p3, eid) = parse_assign_expr(p2);
+      p_alloc_stmt(p_eat_semi(p3), #stExport(is_default: true, stmt_id: -1, expr_id: eid, names: []))
+    }
+  } else if p_is_pun(p1, "{") {
+    st = loop {
+      initial .q = p_bump(p1);
+      initial .nms: [(Utf8String, Utf8String)] = [];
+      initial done = false;
+      while q.pos < q.toks.len && !done;
+      if p_is_pun(q, "}") || p_peek(q) is #tkEof {
+        q' = p_bump(q);
+        done' = true;
+      } else {
+        (q1, loc_n, _) = p_eat_prop_name(q);
+        (q2, has_as) = p_eat_kw(q1, "as");
+        (q3, exp_n) = if has_as {
+          (qb, en, _) = p_eat_prop_name(q2);
+          (qb, en)
+        } else { (q2, loc_n) };
+        nms' = nms.push((loc_n, exp_n));
+        (q4, cont) = p_step_list(q3, "}");
+        q' = q4;
+        done' = !cont;
+      };
+    };
+    p_alloc_stmt(p_eat_semi(st.q), #stExport(is_default: false, stmt_id: -1, expr_id: -1, names: st.nms))
+  } else {
+    (p2, sid) = parse_stmt(p1);
+    p_alloc_stmt(p2, #stExport(is_default: false, stmt_id: sid, expr_id: -1, names: []))
+  }
+}
+
+/// Parses a single JS statement or declaration returning `(next_p, stmt_id)`.
+parse_stmt(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
+  p_alloc_stmt(p_bump(p), #stEmpty)
+} else if p_is_pun(p, ";") { p_alloc_stmt(p_bump(p), #stEmpty) } else if p_is_pun(p, "{") {
+  (p1, ss) = parse_block_stmts(p with { depth = p.depth + 1 });
+  p_alloc_stmt(p1 with { depth = p.depth }, #stBlock(stmts: ss))
+} else {
+  match p_peek(p) {
+    #tkKw(v:) -> if v == "let" || v == "const" || v == "var" {
+      (p1, ds) = parse_var_decls(p_bump(p), false);
+      p_alloc_stmt(p_eat_semi(p1), #stVar(kind: v, decls: ds))
+    } else if v == "if" {
+      p1 = p_eat_pun(p_bump(p), "(")[0];
+      (p2, ce) = parse_expr(p1);
+      p3 = p_eat_pun(p2, ")")[0];
+      (p4, cons) = parse_stmt(p3);
+      (p5, has_e) = p_eat_kw(p4, "else");
+      (p6, alt) = if has_e { parse_stmt(p5) } else { (p5, -1) };
+      p_alloc_stmt(p6, #stIf(cond_expr: ce, cons:, alt:))
+    } else if v == "while" {
+      p1 = p_eat_pun(p_bump(p), "(")[0];
+      (p2, ce) = parse_expr(p1);
+      p3 = p_eat_pun(p2, ")")[0];
+      (p4, body) = parse_stmt(p3);
+      p_alloc_stmt(p4, #stWhile(cond_expr: ce, body:))
+    } else if v == "do" {
+      (p1, body) = parse_stmt(p_bump(p));
+      p2 = p_eat_pun(p_eat_kw(p1, "while")[0], "(")[0];
+      (p3, ce) = parse_expr(p2);
+      p4 = p_eat_semi(p_eat_pun(p3, ")")[0]);
+      p_alloc_stmt(p4, #stDoWhile(body:, cond_expr: ce))
+    } else if v == "for" { parse_for_stmt(p) } else if v == "switch" { parse_switch_stmt(p) } else if v
+      == "return" {
+      p1 = p_bump(p);
+      if p_is_pun(p1, ";") || p_is_pun(p1, "}") || p_peek(p1) is #tkEof {
+        p_alloc_stmt(p_eat_semi(p1), #stReturn(arg: -1))
+      } else {
+        (p2, e) = parse_expr(p1);
+        p_alloc_stmt(p_eat_semi(p2), #stReturn(arg: e))
+      }
+    } else if v == "throw" {
+      (p1, e) = parse_expr(p_bump(p));
+      p_alloc_stmt(p_eat_semi(p1), #stThrow(arg: e))
+    } else if v == "try" { parse_try_stmt(p) } else if v == "break" {
+      p_alloc_stmt(p_eat_semi(p_bump(p)), #stBreak)
+    } else if v == "continue" { p_alloc_stmt(p_eat_semi(p_bump(p)), #stContinue) } else if v == "function"
+      || v == "async" && p_is_kw(p_bump(p), "function") {
+      is_async = v == "async";
+      pf = if is_async { p_bump(p_bump(p)) } else { p_bump(p) };
+      (p1, is_gen) = p_eat_pun(pf, "*");
+      (p2, fn_name) = match p_peek(p1) { #tkIdent(v: nm) -> (p_bump(p1), nm), _ -> (p1, "") };
+      (p3, params, rest_param) = parse_param_list(p2);
+      (p4, body_stmts) = parse_block_stmts(p3);
+      p_alloc_stmt(p4, #stFnDecl(name: fn_name, params:, rest_param:, body_stmts:, is_async:, is_gen:))
+    } else if v == "class" {
+      p1 = p_bump(p);
+      (p2, cname) = match p_peek(p1) { #tkIdent(v: nm) -> (p_bump(p1), nm), _ -> (p1, "") };
+      (p3, super_expr, ctor_fn, methods) = parse_class_body(p2, cname);
+      p_alloc_stmt(p3, #stClassDecl(name: cname, super_expr:, ctor_fn:, methods:))
+    } else if v == "import" { parse_import_stmt(p) } else if v == "export" { parse_export_stmt(p) } else {
+      (p1, e) = parse_expr(p);
+      p_alloc_stmt(p_eat_semi(p1), #stExpr(expr: e))
+    },
+    _ -> {
+      (p1, e) = parse_expr(p);
+      p_alloc_stmt(p_eat_semi(p1), #stExpr(expr: e))
+    },
+  }
+};
+
+/// Parses a deferred list of token ranges `(fn_expr_id, tok_lo, tok_hi)` onto `#exFn` AST nodes.
+local resolve_pending_bodies(ast0: JsAstArena, toks: [JsTok]) -> JsAstArena = loop idx {
+  initial .ast = ast0;
+  while idx < ast.pending_bodies.len && idx < 4096;
+  (fn_id, lo, hi) = ast.pending_bodies[idx] else #outOfBounds -> (-1, 0, 0);
+  if fn_id >= 0 && lo >= 0 && hi >= lo && hi <= toks.len {
+    sub_toks = toks.slice(lo, hi).push(#tkEof);
+    sub_st = loop {
+      initial .p = JsParser(toks: sub_toks, pos: 0, depth: 0, ast:);
+      initial .stmts = empty_int_s();
+      while !(p_peek(p) is #tkEof);
+      (p1, sid) = parse_stmt(p);
+      stmts' = stmts.push(sid);
+      p' = if p1.pos <= p.pos { p_bump(p1) } else { p1 };
+    };
+    old_ex = ast_get_expr(sub_st.p.ast, fn_id);
+    ast' = match old_ex {
+      #exFn(
+        name:,
+        params:,
+        rest_param:,
+        body_stmts: _,
+        expr_body:,
+        is_async:,
+        is_gen:,
+        is_arrow:,
+      ) -> ast_set_expr(
+        sub_st.p.ast,
+        fn_id,
+        #exFn(
+          name:,
+          params:,
+          rest_param:,
+          body_stmts: sub_st.stmts,
+          expr_body:,
+          is_async:,
+          is_gen:,
+          is_arrow:,
+        ),
+      ),
+      _ -> sub_st.p.ast,
+    };
+  };
+}.ast;
+
+/// Tokenizes and parses full JS program/module [src] into [JsAstArena].
+js_parse_program(src: Utf8String) -> JsAstArena {
+  toks = js_tokenize(src);
+  st = loop {
+    initial .p = JsParser(toks:, pos: 0, depth: 0, ast: js_ast_new());
+    initial .top = empty_int_s();
+    while !(p_peek(p) is #tkEof);
+    (p1, sid) = parse_stmt(p);
+    top' = top.push(sid);
+    p' = if p1.pos <= p.pos { p_bump(p1) } else { p1 };
+  };
+  ast1 = st.p.ast with { top_stmts = st.top };
+  resolve_pending_bodies(ast1, toks)
+}

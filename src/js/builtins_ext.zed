@@ -1,0 +1,321 @@
+//! Genie JS Extended Math Approximations & Built-In Constructor Dispatch (`PortCaps = []`).
+
+import src.core.str_ops.{parse_dec_int, str_trim_ascii};
+
+import src.js.atoms_val.{
+  JsVal,
+  js_num_val,
+  js_same_value_zero,
+  js_to_bool,
+  js_to_i32,
+  js_to_number,
+  js_to_str,
+};
+
+import src.js.heap.{
+  JsHeap,
+  JsObj,
+  dummy_js_obj,
+  js_alloc_obj,
+  js_alloc_plain,
+  js_get_prop_str,
+  js_set_prop_str,
+};
+
+local arg_ext(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+
+local approx_exp(x: f64) -> f64 = if x != x { x } else if x > 709.0 { 1.0 / 0.0 } else if x < -709.0 {
+  0.0
+} else {
+  loop i {
+    initial .sum = 1.0;
+    initial .term = 1.0;
+    while i < 24;
+    term' = term * x / f64(i + 1);
+    sum' = sum + term';
+  }.sum
+};
+
+local approx_ln(x0: f64) -> f64 = if x0 != x0 || x0 < 0.0 { 0.0 / 0.0 } else if x0 == 0.0 {
+  -1.0 / 0.0
+} else {
+  sc = loop {
+    initial .v = x0;
+    initial .k = 0;
+    while v > 1.4 && k < 1024;
+    v' = v * 0.5;
+    k' = k + 1;
+  };
+  sc2 = loop {
+    initial .v = sc.v;
+    initial .k = sc.k;
+    while v < 0.6 && k > -1024;
+    v' = v * 2.0;
+    k' = k - 1;
+  };
+  y = (sc2.v - 1.0) / (sc2.v + 1.0);
+  y2 = y * y;
+  s = loop i {
+    initial .acc = 0.0;
+    initial .p = y;
+    while i < 16;
+    acc' = acc + p / f64(2 * i + 1);
+    p' = p * y2;
+  }.acc;
+  2.0 * s + f64(sc2.k) * 0.6931471805599453
+};
+
+local approx_sin(x0: f64) -> f64 {
+  two_pi = 6.283185307179586;
+  x = x0 - floor_f64(x0 / two_pi) * two_pi;
+  x2 = x * x;
+  loop i {
+    initial .sum = 0.0;
+    initial .term = x;
+    while i < 11;
+    sum' = sum + term;
+    d = f64((2 * i + 2) * (2 * i + 3));
+    term' = 0.0 - term * x2 / d;
+  }.sum
+}
+
+/// Evaluates `Math.*` pure builtins cleanly without closures/VM re-entry.
+eval_math(name: Utf8String, args: [JsVal], seed: int) -> (JsVal, int) = if name == "random" {
+  nxt = bitAnd(seed * 1664525 + 1013904223, 2147483647);
+  (#jsNum(v: f64(nxt) / 2147483648.0), nxt)
+} else if name == "abs" { (#jsNum(v: fabs(js_to_number(arg_ext(args, 0)))), seed) } else if name == "floor" {
+  (#jsNum(v: floor_f64(js_to_number(arg_ext(args, 0)))), seed)
+} else if name == "ceil" { (#jsNum(v: ceil_f64(js_to_number(arg_ext(args, 0)))), seed) } else if name
+  == "trunc" { (#jsNum(v: trunc_f64(js_to_number(arg_ext(args, 0)))), seed) } else if name == "round" {
+  x = js_to_number(arg_ext(args, 0));
+  (#jsNum(v: floor_f64(x + 0.5)), seed)
+} else if name == "sqrt" { (#jsNum(v: sqrt(js_to_number(arg_ext(args, 0)))), seed) } else if name == "sign" {
+  (#jsNum(v: sign(js_to_number(arg_ext(args, 0)))), seed)
+} else if name == "pow" {
+  a = js_to_number(arg_ext(args, 0));
+  b = js_to_number(arg_ext(args, 1));
+  res = if b == 0.0 { 1.0 } else if a == 0.0 { 0.0 } else if a < 0.0 {
+    ib = int(b) else #notFinite -> 0;
+    if f64(ib) == b && ib mod 2 != 0 { 0.0 - approx_exp(b * approx_ln(0.0 - a)) } else {
+      approx_exp(b * approx_ln(fabs(a)))
+    }
+  } else { approx_exp(b * approx_ln(a)) };
+  (#jsNum(v: res), seed)
+} else if name == "exp" { (#jsNum(v: approx_exp(js_to_number(arg_ext(args, 0)))), seed) } else if name
+  == "log" { (#jsNum(v: approx_ln(js_to_number(arg_ext(args, 0)))), seed) } else if name == "sin" {
+  (#jsNum(v: approx_sin(js_to_number(arg_ext(args, 0)))), seed)
+} else if name == "cos" {
+  (#jsNum(v: approx_sin(js_to_number(arg_ext(args, 0)) + 1.5707963267948966)), seed)
+} else if name == "tan" {
+  x = js_to_number(arg_ext(args, 0));
+  c = approx_sin(x + 1.5707963267948966);
+  (#jsNum(v: approx_sin(x) / c), seed)
+} else if name == "max" || name == "min" {
+  if args.len == 0 { (#jsNum(v: if name == "max" { -1.0 / 0.0 } else { 1.0 / 0.0 }), seed) } else {
+    best = loop i {
+      initial .acc = js_to_number(arg_ext(args, 0));
+      while i < args.len;
+      v = js_to_number(arg_ext(args, i));
+      acc' = if name == "max" { if v > acc { v } else { acc } } else if v < acc { v } else { acc };
+    }.acc;
+    (#jsNum(v: best), seed)
+  }
+} else if name == "imul" {
+  a = js_to_i32(arg_ext(args, 0));
+  b = js_to_i32(arg_ext(args, 1));
+  (#jsInt(v: a * b), seed)
+} else { (#jsInt(v: 0), seed) };
+
+/// Dispatches primitives, `Error`, `RegExp`, collections, `ArrayBuffer`/`TypedArray`, `BigInt`, `Symbol`.
+js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -> (
+  JsHeap,
+  JsVal,
+  int,
+) = if tag == "ctor.Number" || tag == "global.parseFloat" || tag == "Number.parseFloat" {
+  (h, js_num_val(js_to_number(arg_ext(args, 0))), seed)
+} else if tag == "ctor.Boolean" { (h, #jsBool(v: js_to_bool(arg_ext(args, 0))), seed) } else if tag
+  == "ctor.String" { (h, #jsStr(v: js_to_str(arg_ext(args, 0))), seed) } else if tag == "String.fromCharCode"
+  || tag == "String.fromCodePoint" {
+  bs = loop i {
+    initial .acc = Bytes();
+    while i < args.len;
+    code = bitAnd(js_to_i32(arg_ext(args, i)), 255);
+    acc' = acc ++ Bytes(code);
+  }.acc;
+  (h, #jsStr(v: str_from_bytes(bs) else #badEncoding -> ""), seed)
+} else if tag == "global.isNaN" || tag == "Number.isNaN" {
+  x = js_to_number(arg_ext(args, 0));
+  (h, #jsBool(v: x != x), seed)
+} else if tag == "global.isFinite" || tag == "Number.isFinite" {
+  x = js_to_number(arg_ext(args, 0));
+  (h, #jsBool(v: x == x && x != 1.0 / 0.0 && x != -1.0 / 0.0), seed)
+} else if tag == "Number.isInteger" {
+  x = js_to_number(arg_ext(args, 0));
+  iv = int(x) else #notFinite -> 0;
+  (h, #jsBool(v: x == x && x != 1.0 / 0.0 && x != -1.0 / 0.0 && f64(iv) == x), seed)
+} else if tag == "global.parseInt" || tag == "Number.parseInt" {
+  s = str_trim_ascii(js_to_str(arg_ext(args, 0)));
+  v = parse_dec_int(s) else #invalidInt -> 0;
+  (h, #jsInt(v:), seed)
+} else if tag == "ctor.BigInt" {
+  (h, #jsBigInt(dec: str_trim_ascii(js_to_str(arg_ext(args, 0)))), seed)
+} else if tag == "ctor.Symbol" {
+  nid = h.next_sym;
+  (h with { next_sym = nid + 1 }, #jsSym(id: nid, sym_desc: js_to_str(arg_ext(args, 0))), seed)
+} else if tag == "Symbol.for" {
+  skey = js_to_str(arg_ext(args, 0));
+  (h1, reg_v) = js_get_prop_str(h, h.global_obj, "__sym_reg");
+  (h2, reg_id) = match reg_v {
+    #jsObj(id:) -> (h1, id),
+    _ -> {
+      (ha, rid) = js_alloc_plain(h1);
+      (js_set_prop_str(ha, ha.global_obj, "__sym_reg", #jsObj(id: rid)), rid)
+    },
+  };
+  (h3, cur_v) = js_get_prop_str(h2, reg_id, skey);
+  if cur_v is #jsSym { (h3, cur_v, seed) } else {
+    nid = h3.next_sym;
+    sv: JsVal = #jsSym(id: nid, sym_desc: skey);
+    h4 = js_set_prop_str(h3 with { next_sym = nid + 1 }, reg_id, skey, sv);
+    (h4, sv, seed)
+  }
+} else if tag == "ctor.RegExp" {
+  (h1, rid) = js_alloc_obj(
+    h,
+    #okRegExp(pat: js_to_str(arg_ext(args, 0)), flags: js_to_str(arg_ext(args, 1)), last_idx: 0),
+    h.obj_proto,
+  );
+  (h1, #jsObj(id: rid), seed)
+} else if tag == "ctor.Error"
+  || tag == "ctor.TypeError"
+  || tag == "ctor.RangeError"
+  || tag == "ctor.SyntaxError"
+  || tag == "ctor.ReferenceError" {
+  en = tag.slice(5, tag.byte_len);
+  msg = if args.len > 0 { js_to_str(arg_ext(args, 0)) } else { "" };
+  (h1, eid) = js_alloc_obj(h, #okError(err_name: en, err_msg: msg), h.obj_proto);
+  h2 = js_set_prop_str(js_set_prop_str(h1, eid, "name", #jsStr(v: en)), eid, "message", #jsStr(v: msg));
+  (h2, #jsObj(id: eid), seed)
+} else if tag == "ctor.Map" || tag == "ctor.Set" || tag == "ctor.WeakMap" || tag == "ctor.WeakSet" {
+  a0 = arg_ext(args, 0);
+  kind = if tag == "ctor.Map" {
+    empty_vals_k: [JsVal] = [];
+    empty_vals_v: [JsVal] = [];
+    (ks, vs) = match a0 {
+      #jsObj(id: sid) -> {
+        sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+        st_m = loop i {
+          initial .ak = empty_vals_k;
+          initial .av = empty_vals_v;
+          while i < sob.dense.len;
+          ent_id = match sob.dense[i] else #outOfBounds -> #jsUndef { #jsObj(id: k) -> k, _ -> -1 };
+          eob = h.objs[ent_id] else #outOfBounds -> dummy_js_obj();
+          if eob.dense.len >= 2 {
+            ak' = ak.push(eob.dense[0] else #outOfBounds -> #jsUndef);
+            av' = av.push(eob.dense[1] else #outOfBounds -> #jsUndef);
+          };
+        };
+        (st_m.ak, st_m.av)
+      },
+      _ -> (empty_vals_k, empty_vals_v),
+    };
+    #okMap(keys: ks, vals: vs)
+  } else if tag == "ctor.Set" {
+    empty_set_v: [JsVal] = [];
+    its = match a0 {
+      #jsObj(id: sid) -> {
+        sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+        loop i {
+          initial .acc = empty_set_v;
+          while i < sob.dense.len;
+          el = sob.dense[i] else #outOfBounds -> #jsUndef;
+          seen = loop j {
+            initial .hit = false;
+            while j < acc.len && !hit;
+            if js_same_value_zero(acc[j] else #outOfBounds -> #jsUndef, el) {
+              hit' = true;
+            };
+          }.hit;
+          if !seen {
+            acc' = acc.push(el);
+          };
+        }.acc
+      },
+      _ -> empty_set_v,
+    };
+    #okSet(items: its)
+  } else if tag == "ctor.WeakMap" { #okWeakMap(entries: []) } else { #okWeakSet(ids: []) };
+  (h1, cid) = js_alloc_obj(h, kind, h.obj_proto);
+  (h1, #jsObj(id: cid), seed)
+} else if tag == "ctor.ArrayBuffer" {
+  blen = max(0, js_to_i32(arg_ext(args, 0)));
+  bs = loop i {
+    initial .out: [int] = [];
+    while i < blen && i < 262144;
+    out' = out.push(0);
+  }.out;
+  (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
+  (h1, #jsObj(id: bid), seed)
+} else if tag == "ctor.DataView" {
+  a0 = arg_ext(args, 0);
+  buf_id = match a0 { #jsObj(id:) -> id, _ -> -1 };
+  bo = max(0, js_to_i32(arg_ext(args, 1)));
+  bl = if buf_id >= 0 {
+    ob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+    match ob.kind { #okArrayBuf(bytes:) -> max(0, bytes.len - bo), _ -> 0 }
+  } else { 0 };
+  (h1, vid) = js_alloc_obj(h, #okTypedArray(elem_kind: 0, buf_id:, byte_off: bo, ta_len: bl), h.obj_proto);
+  (h1, #jsObj(id: vid), seed)
+} else if tag == "ctor.Uint8Array" || tag == "ctor.Int32Array" || tag == "ctor.Float64Array" {
+  ek = if tag == "ctor.Uint8Array" { 1 } else if tag == "ctor.Int32Array" { 2 } else { 3 };
+  bpe = if ek == 1 { 1 } else if ek == 2 { 4 } else { 8 };
+  a0 = arg_ext(args, 0);
+  match a0 {
+    #jsObj(id: src_id) -> {
+      sob = h.objs[src_id] else #outOfBounds -> dummy_js_obj();
+      match sob.kind {
+        #okArrayBuf(bytes:) -> {
+          (h1, tid) = js_alloc_obj(
+            h,
+            #okTypedArray(elem_kind: ek, buf_id: src_id, byte_off: 0, ta_len: bytes.len / bpe),
+            h.obj_proto,
+          );
+          (h1, #jsObj(id: tid), seed)
+        },
+        _ -> {
+          tlen = sob.dense.len;
+          bs = loop i {
+            initial .out: [int] = [];
+            while i < tlen * bpe;
+            out' = out.push(0);
+          }.out;
+          (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
+          (h2, tid) = js_alloc_obj(
+            h1,
+            #okTypedArray(elem_kind: ek, buf_id: bid, byte_off: 0, ta_len: tlen),
+            h1.obj_proto,
+          );
+          (h2, #jsObj(id: tid), seed)
+        },
+      }
+    },
+    _ -> {
+      tlen = max(0, js_to_i32(a0));
+      bs = loop i {
+        initial .out: [int] = [];
+        while i < tlen * bpe && i < 262144;
+        out' = out.push(0);
+      }.out;
+      (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
+      (h2, tid) = js_alloc_obj(
+        h1,
+        #okTypedArray(elem_kind: ek, buf_id: bid, byte_off: 0, ta_len: tlen),
+        h1.obj_proto,
+      );
+      (h2, #jsObj(id: tid), seed)
+    },
+  }
+} else if tag == "ctor.Proxy" {
+  (h1, pid) = js_alloc_obj(h, #okProxy(target: arg_ext(args, 0), handler: arg_ext(args, 1)), h.obj_proto);
+  (h1, #jsObj(id: pid), seed)
+} else { (h, #jsUndef, seed) };

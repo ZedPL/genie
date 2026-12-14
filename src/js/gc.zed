@@ -1,0 +1,144 @@
+//! Deterministic Tri-Color Mark-Sweep Cycle Collector for Genie JS Arenas (`PortCaps = []`).
+//!
+//! Resolves JS reference cycles (`obj.self = obj`, circular closures `fn -> env -> fn`) cleanly inside flat
+//! Perceus `RC=1` object/env arrays without host leaks (`free_objs`, `live_objs == 4` baseline).
+
+import src.core.str_ops.{get_bool, get_int, set_bool};
+
+import src.js.atoms_val.{JsVal};
+
+import src.js.heap.{JsEnvFrame, JsHeap, JsObj, ObjKind, dummy_js_obj};
+
+local empty_ints() -> [int] = [];
+
+local empty_objs() -> [JsObj] = [];
+
+local push_val_ref(v: JsVal, obj_stack: [int]) -> [int] = match v {
+  #jsObj(id:) -> obj_stack.push(id),
+  _ -> obj_stack,
+};
+
+local push_vals_refs(vs: [JsVal], obj_stack: [int]) -> [int] = loop i {
+  initial .s = obj_stack;
+  while i < vs.len;
+  s' = push_val_ref(vs[i] else #outOfBounds -> #jsUndef, s);
+}.s;
+
+/// Runs iterative tri-color mark-sweep cycle collection from permanent runtime roots (`0..=3`) plus
+/// [extra_roots].
+js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHeap, int) {
+  n_obj = h.objs.len;
+  n_env = h.envs.len;
+  init_mo = loop i {
+    initial .m: [bool] = [];
+    while i < n_obj;
+    m' = m.push(false);
+  }.m;
+  init_me = loop i {
+    initial .m: [bool] = [];
+    while i < n_env;
+    m' = m.push(false);
+  }.m;
+  init_s = push_vals_refs(extra_roots, [h.obj_proto, h.arr_proto, h.fn_proto, h.global_obj]);
+  // 1. Mark reachable objects and lexical closure environments transitively.
+  marked = loop {
+    initial obj_q = init_s;
+    initial env_q = extra_env_roots;
+    initial .mo = init_mo;
+    initial .me = init_me;
+    initial guard = 0;
+    while (obj_q.len > 0 || env_q.len > 0) && guard <= (n_obj + n_env) * 8 + 64;
+    if obj_q.len > 0 {
+      (rest_o, oid) = match obj_q.pop() { #empty -> (empty_ints(), -1), p -> p };
+      if oid >= 0 && oid < n_obj && !get_bool(mo, oid, false) {
+        ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+        if ob.alive {
+          mo' = set_bool(mo, oid, true);
+          oq1 = push_vals_refs(ob.dense, push_vals_refs(ob.slots, rest_o));
+          oq2 = if ob.proto >= 0 { oq1.push(ob.proto) } else { oq1 };
+          (oq3, eq1) = match ob.kind {
+            #okFunction(fn_id: _, env_id:, bound_this:, bound_args:) -> {
+              o_nxt = push_vals_refs(bound_args, push_val_ref(bound_this, oq2));
+              e_nxt = if env_id >= 0 { env_q.push(env_id) } else { env_q };
+              (o_nxt, e_nxt)
+            },
+            #okGenerator(fn_id: _, env_id:, pc: _, regs:, state: _) -> {
+              o_nxt = push_vals_refs(regs, oq2);
+              e_nxt = if env_id >= 0 { env_q.push(env_id) } else { env_q };
+              (o_nxt, e_nxt)
+            },
+            #okPromise(state: _, val:, then_jobs:) -> (push_val_ref(val, oq2).concat(then_jobs), env_q),
+            #okMap(keys:, vals:) -> (push_vals_refs(vals, push_vals_refs(keys, oq2)), env_q),
+            #okSet(items:) -> (push_vals_refs(items, oq2), env_q),
+            #okTypedArray(elem_kind: _, buf_id:, byte_off: _, ta_len: _) -> (
+              if buf_id >= 0 { oq2.push(buf_id) } else { oq2 },
+              env_q,
+            ),
+            #okProxy(target:, handler:) -> (push_val_ref(handler, push_val_ref(target, oq2)), env_q),
+            _ -> (oq2, env_q),
+          };
+          obj_q' = oq3;
+          env_q' = eq1;
+        } else {
+          obj_q' = rest_o;
+        };
+      } else {
+        obj_q' = rest_o;
+      };
+    } else {
+      (rest_e, eid) = match env_q.pop() { #empty -> (empty_ints(), -1), p -> p };
+      if eid >= 0 && eid < n_env && !get_bool(me, eid, false) {
+        fr = h.envs[eid] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+        if fr.alive {
+          me' = set_bool(me, eid, true);
+          eq1 = if fr.parent >= 0 { rest_e.push(fr.parent) } else { rest_e };
+          env_q' = eq1;
+          obj_q' = push_vals_refs(fr.bindings.values(), obj_q);
+        } else {
+          env_q' = rest_e;
+        };
+      } else {
+        env_q' = rest_e;
+      };
+    };
+    guard' = guard + 1;
+  };
+  // 2. Sweep unreachable objects & break cyclic references in place.
+  swept_o = loop i {
+    initial .objs = h.objs;
+    initial .free = h.free_objs;
+    initial .reclaimed = 0;
+    initial .live: int[0..] = 0;
+    while i < n_obj;
+    ob = objs[i] else #outOfBounds -> dummy_js_obj();
+    if ob.alive && !get_bool(marked.mo, i, false) {
+      cleared = ob with { alive = false, slots = [], dense = [], kind = #okPlain, proto = -1 };
+      objs1: [JsObj] = objs.set(i, cleared) else #outOfBounds -> empty_objs();
+      objs' = objs1;
+      free' = free.push(i);
+      reclaimed' = reclaimed + 1;
+    } else if ob.alive {
+      live' = live + 1;
+    };
+  };
+  swept_e = loop i {
+    initial .envs = h.envs;
+    initial .free = h.free_envs;
+    while i < n_env;
+    fr = envs[i] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+    if fr.alive && !get_bool(marked.me, i, false) {
+      es1: [JsEnvFrame] = envs.set(i, fr with { alive = false, bindings = Map(), parent = -1 })
+        else #outOfBounds -> [];
+      envs' = es1;
+      free' = free.push(i);
+    };
+  };
+  next_h = h with {
+    objs = swept_o.objs,
+    free_objs = swept_o.free,
+    envs = swept_e.envs,
+    free_envs = swept_e.free,
+    live_objs = swept_o.live,
+  };
+  (next_h, swept_o.reclaimed)
+}

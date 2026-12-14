@@ -1,0 +1,150 @@
+//! Genie ES2024+ Abstract Syntax Tree (Expressions, Destructuring Patterns, Statements, Classes, ESM)
+//! (`PortCaps = []`).
+
+import src.core.str_ops.{get_int};
+
+/// Destructuring binding target pattern (`x`, `{ a, b: y = 1 }`, `[p, ...rest]`).
+type JsPat = #patIdent(name: Utf8String)
+  | #patAssign(pat: JsPat, default_idx: int[0..])
+  | #patObj(fields: [(Utf8String, JsPat)])
+  | #patArr(elems: [JsPat], rest_name: Utf8String);
+
+/// Object literal property entry (`{ a: 1, [k]: 2, ...rest, foo() {} }`).
+type JsPropDef = #propKv(key: Utf8String, val: int[0..])
+  | #propComputed(key_expr: int[0..], val: int[0..])
+  | #propSpread(expr: int[0..]);
+
+/// Class method / constructor / static field definition (`method(x) {}`).
+struct JsMethodDef { name: Utf8String, is_static: bool, fn_expr: int[0..] }
+
+/// Optional expression index (`-1` = none, `>= 0` = index into `JsAstArena.exprs`). Using flat index arena
+/// avoids deeply recursive AST allocations in Zed.
+type JsExpr = #exUndef
+  | #exNull
+  | #exBool(v: bool)
+  | #exNum(v: f64, is_int: bool)
+  | #exBigInt(dec: Utf8String)
+  | #exStr(v: Utf8String)
+  | #exRegex(pat: Utf8String, flags: Utf8String)
+  | #exThis
+  | #exSuper
+  | #exIdent(name: Utf8String)
+  | #exArray(elems: [int])
+  | #exSpread(arg: int[0..])
+  | #exObject(props: [JsPropDef])
+  | #exMember(obj: int[0..], prop: Utf8String, optional: bool)
+  | #exIndex(obj: int[0..], key: int[0..], optional: bool)
+  | #exUnary(op: Utf8String, arg: int[0..])
+  | #exUpdate(op: Utf8String, prefix: bool, arg: int[0..])
+  | #exBinary(op: Utf8String, left: int[0..], right: int[0..])
+  | #exAssign(op: Utf8String, lhs_pat: JsPat, lhs_expr: int, rhs: int[0..])
+  | #exCond(cond_expr: int[0..], cons: int[0..], alt: int[0..])
+  | #exCall(callee: int[0..], args: [int], optional: bool)
+  | #exNew(callee: int[0..], args: [int])
+  | #exFn(
+    name: Utf8String,
+    params: [JsPat],
+    rest_param: Utf8String,
+    body_stmts: [int],
+    expr_body: int,
+    is_async: bool,
+    is_gen: bool,
+    is_arrow: bool,
+  )
+  | #exAwait(arg: int[0..])
+  | #exYield(arg: int)
+  | #exTemplate(quasis: [Utf8String], exprs: [int])
+  | #exClass(name: Utf8String, super_expr: int, ctor_fn: int, methods: [JsMethodDef])
+  | #exSeq(exprs: [int]);
+
+/// Single variable declarator (`pat = init_expr`).
+struct JsVarDeclarator { pat: JsPat, init_expr: int }
+
+/// Switch `case` arm (`test_expr = -1` for `default`).
+struct JsSwitchCase { test_expr: int, body_stmts: [int] }
+
+/// Import specifier (`import { a as b } from "..."`, `import * as ns from "..."`, `import def`).
+type JsImportSpec = #impDefault(local_name: Utf8String)
+  | #impNamed(imported: Utf8String, local_name: Utf8String)
+  | #impNamespace(local_name: Utf8String);
+
+/// Statement / Declaration AST node stored flat in `JsAstArena.stmts`.
+type JsStmt = #stEmpty
+  | #stExpr(expr: int[0..])
+  | #stVar(kind: Utf8String, decls: [JsVarDeclarator])
+  | #stBlock(stmts: [int])
+  | #stIf(cond_expr: int[0..], cons: int[0..], alt: int)
+  | #stWhile(cond_expr: int[0..], body: int[0..])
+  | #stDoWhile(body: int[0..], cond_expr: int[0..])
+  | #stFor(init_stmt: int, test_expr: int, update_expr: int, body: int[0..])
+  | #stForIn(is_of: bool, kind: Utf8String, lhs_pat: JsPat, rhs: int[0..], body: int[0..])
+  | #stSwitch(disc: int[0..], cases: [JsSwitchCase])
+  | #stReturn(arg: int)
+  | #stThrow(arg: int[0..])
+  | #stTry(block: int[0..], catch_param: Utf8String, catch_body: int, finally_body: int)
+  | #stBreak
+  | #stContinue
+  | #stFnDecl(
+    name: Utf8String,
+    params: [JsPat],
+    rest_param: Utf8String,
+    body_stmts: [int],
+    is_async: bool,
+    is_gen: bool,
+  )
+  | #stClassDecl(name: Utf8String, super_expr: int, ctor_fn: int, methods: [JsMethodDef])
+  | #stImport(specs: [JsImportSpec], source: Utf8String)
+  | #stExport(is_default: bool, stmt_id: int, expr_id: int, names: [(Utf8String, Utf8String)]);
+
+/// Flat AST arena holding expressions, statements, and top-level program statement IDs.
+struct JsAstArena { exprs: [JsExpr], stmts: [JsStmt], top_stmts: [int], pending_bodies: [(int, int, int)] }
+
+/// Initializes an empty [JsAstArena].
+js_ast_new() -> JsAstArena = JsAstArena(exprs: [], stmts: [], top_stmts: [], pending_bodies: []);
+
+/// Allocates expression node [e], returning `(arena, expr_id)`.
+ast_add_expr(a: JsAstArena, e: JsExpr) -> (JsAstArena, int[0..]) {
+  id = a.exprs.len;
+  (a with { exprs = a.exprs.push(e) }, id)
+}
+
+/// Allocates statement node [s], returning `(arena, stmt_id)`.
+ast_add_stmt(a: JsAstArena, s: JsStmt) -> (JsAstArena, int[0..]) {
+  id = a.stmts.len;
+  (a with { stmts = a.stmts.push(s) }, id)
+}
+
+/// Registers a deferred `{ tok_lo .. tok_hi }` function/method body attached to `fn_expr_id`.
+ast_add_pending_body(
+  a: JsAstArena,
+  fn_expr_id: int[0..],
+  tok_lo: int[0..],
+  tok_hi: int[0..],
+) -> JsAstArena = a with { pending_bodies = a.pending_bodies.push((fn_expr_id, tok_lo, tok_hi)) };
+
+local empty_exprs() -> [JsExpr] = [];
+
+/// Overwrites expression node [id] in [a] (used when attaching resolved deferred function bodies).
+ast_set_expr(a: JsAstArena, id: int, e: JsExpr) -> JsAstArena = if id < 0 || id >= a.exprs.len { a } else {
+  e1: [JsExpr] = a.exprs.set(id, e) else #outOfBounds -> empty_exprs();
+  a with { exprs = e1 }
+};
+
+/// Safely reads expression node [id].
+ast_get_expr(a: JsAstArena, id: int) -> JsExpr = if id < 0 || id >= a.exprs.len { #exUndef } else {
+  a.exprs[id] else #outOfBounds -> #exUndef
+};
+
+/// Safely reads statement node [id].
+ast_get_stmt(a: JsAstArena, id: int) -> JsStmt = if id < 0 || id >= a.stmts.len { #stEmpty } else {
+  a.stmts[id] else #outOfBounds -> #stEmpty
+};
+
+/// Returns `true` when any AST index in [eids] references an `#exSpread` node.
+ast_exprs_have_spread(ast: JsAstArena, eids: [int]) -> bool = loop i {
+  initial .hit = false;
+  while i < eids.len && !hit;
+  if ast_get_expr(ast, get_int(eids, i, -1)) is #exSpread {
+    hit' = true;
+  };
+}.hit;

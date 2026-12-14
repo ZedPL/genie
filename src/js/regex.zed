@@ -1,0 +1,207 @@
+//! Genie Pure-Zed ES2024 Continuation-Based Backtracking RegExp Engine (`PortCaps = []`).
+
+import src.core.str_ops.{ascii_lower_b, b_get, b_str, get_int, str_contains};
+
+import src.js.regex_compile.{RxNode, RxProg, is_rx_word_b, rx_compile, rx_get, rx_match_short};
+
+/// Continuation frame for exact cross-group/cross-quantifier backtracking.
+type RxWork = #wNode(nid: int)
+  | #wCapStart(cid: int)
+  | #wCapEnd(cid: int)
+  | #wRep(sub: int, min_c: int, max_c: int, lazy: bool, last_pos: int);
+
+local fold_lo(b: int) -> int = if b >= 65 && b <= 90 { b + 32 } else { b };
+
+local rx_char_matches(prog: RxProg, nd: RxNode, b: int[0..=255]) -> bool = match nd {
+  #rxLit(ch:) -> if prog.ignore_case { ascii_lower_b(b) == fold_lo(ch) } else { b == ch },
+  #rxDot -> prog.dot_all || b != 10 && b != 13,
+  #rxShort(kind:) -> rx_match_short(kind, b),
+  #rxClass(neg:, ranges:, shorts:) -> {
+    hit_r = loop i {
+      initial .ok = false;
+      while i < ranges.len && !ok;
+      (lo, hi) = ranges[i] else #outOfBounds -> (1, 0);
+      if prog.ignore_case {
+        lb = ascii_lower_b(b);
+        ok' = lb >= fold_lo(lo) && lb <= fold_lo(hi);
+      } else {
+        ok' = b >= lo && b <= hi;
+      };
+    }.ok;
+    hit_s = if hit_r { true } else {
+      loop i {
+        initial .ok = false;
+        while i < shorts.len && !ok;
+        ok' = rx_match_short(get_int(shorts, i, 0), b);
+      }.ok
+    };
+    if neg { !hit_s } else { hit_s }
+  },
+  _ -> false,
+};
+
+local set_cap_slot(caps: [(int, int)], cid: int, lo: int, hi: int) -> [(int, int)] = if cid < 0
+  || cid >= caps.len { caps } else { caps.set(cid, (lo, hi)) else #outOfBounds -> [] };
+
+local prepend_nodes(ns: [int], rest: [RxWork]) -> [RxWork] = loop i {
+  initial .out: [RxWork] = [];
+  while i < ns.len;
+  out' = out.push(#wNode(nid: get_int(ns, i, -1)));
+}.out.concat(rest);
+
+/// Evaluates continuation worklist [work] starting at [pos] in [bs] (single self-recursive engine).
+local rx_run(
+  prog: RxProg,
+  bs: Bytes,
+  pos: int,
+  work: [RxWork],
+  cstarts: [int],
+  caps: [(int, int)],
+  depth: int,
+) -> (bool, int, [(int, int)]) = if depth > 192 { (false, pos, caps) } else if work.len == 0 {
+  (true, pos, caps)
+} else {
+  top = work[0] else #outOfBounds -> #wNode(nid: -1);
+  rest = work.slice(1, work.len);
+  n = bs.len;
+  match top {
+    #wCapStart(cid:) -> {
+      cs1 = if cid >= 0 && cid < cstarts.len { cstarts.set(cid, pos) else #outOfBounds -> cstarts } else {
+        cstarts
+      };
+      rx_run(prog, bs, pos, rest, cs1, caps, depth + 1)
+    },
+    #wCapEnd(cid:) -> {
+      st_p = get_int(cstarts, cid, pos);
+      rx_run(prog, bs, pos, rest, cstarts, set_cap_slot(caps, cid, st_p, pos), depth + 1)
+    },
+    #wRep(sub:, min_c:, max_c:, lazy:, last_pos:) -> {
+      if min_c > 0 {
+        w2 = [#wNode(nid: sub), #wRep(sub:, min_c: min_c - 1, max_c: max_c - 1, lazy:, last_pos: pos)].concat(
+          rest,
+        );
+        rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1)
+      } else if max_c <= 0 || pos == last_pos { rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1) } else {
+        step_w = [#wNode(nid: sub), #wRep(sub:, min_c: 0, max_c: max_c - 1, lazy:, last_pos: pos)].concat(
+          rest,
+        );
+        if lazy {
+          (ok1, p1, c1) = rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1);
+          if ok1 { (true, p1, c1) } else { rx_run(prog, bs, pos, step_w, cstarts, caps, depth + 1) }
+        } else {
+          (ok1, p1, c1) = rx_run(prog, bs, pos, step_w, cstarts, caps, depth + 1);
+          if ok1 { (true, p1, c1) } else { rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1) }
+        }
+      }
+    },
+    #wNode(nid:) -> {
+      nd = rx_get(prog.nodes, nid);
+      match nd {
+        #rxEmpty -> rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1),
+        #rxBol -> if pos == 0 || prog.multiline && pos > 0 && b_get(bs, pos - 1) == 10 {
+          rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxEol -> if pos == n || prog.multiline && pos < n && b_get(bs, pos) == 10 {
+          rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxShort(kind:) -> if kind == 7 || kind == 8 {
+          prev_w = pos > 0 && is_rx_word_b(b_get(bs, pos - 1));
+          cur_w = pos < n && is_rx_word_b(b_get(bs, pos));
+          is_b = prev_w != cur_w;
+          if if kind == 7 { is_b } else { !is_b } {
+            rx_run(prog, bs, pos, rest, cstarts, caps, depth + 1)
+          } else { (false, pos, caps) }
+        } else if pos < n && rx_match_short(kind, b_get(bs, pos)) {
+          rx_run(prog, bs, pos + 1, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxLit(ch: _) -> if pos < n && rx_char_matches(prog, nd, b_get(bs, pos)) {
+          rx_run(prog, bs, pos + 1, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxDot -> if pos < n && rx_char_matches(prog, #rxDot, b_get(bs, pos)) {
+          rx_run(prog, bs, pos + 1, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxClass(neg: _, ranges: _, shorts: _) -> if pos < n && rx_char_matches(prog, nd, b_get(bs, pos)) {
+          rx_run(prog, bs, pos + 1, rest, cstarts, caps, depth + 1)
+        } else { (false, pos, caps) },
+        #rxGroup(cap_id:, inner:) -> {
+          w2 = [#wCapStart(cid: cap_id), #wNode(nid: inner), #wCapEnd(cid: cap_id)].concat(rest);
+          rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1)
+        },
+        #rxSeq(items:) -> rx_run(prog, bs, pos, prepend_nodes(items, rest), cstarts, caps, depth + 1),
+        #rxRep(sub:, min_c:, max_c:, lazy:) -> rx_run(
+          prog,
+          bs,
+          pos,
+          [#wRep(sub:, min_c:, max_c:, lazy:, last_pos: -1)].concat(rest),
+          cstarts,
+          caps,
+          depth + 1,
+        ),
+        #rxAlt(branches:) -> {
+          r = loop i {
+            initial .ok = false;
+            initial .ep = pos;
+            initial .cs = caps;
+            while i < branches.len && !ok;
+            w2 = [#wNode(nid: get_int(branches, i, -1))].concat(rest);
+            (mok, mep, mcs) = rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1);
+            if mok {
+              ok' = true;
+              ep' = mep;
+              cs' = mcs;
+            };
+          };
+          (r.ok, r.ep, r.cs)
+        },
+      }
+    },
+  }
+};
+
+/// Searches [input] starting at [start_pos] for [pat]/[flags]; returns `(matched, start, end, captures)`.
+js_regex_exec(pat: Utf8String, flags: Utf8String, input: Utf8String, start_pos: int[0..]) -> (
+  bool,
+  int,
+  int,
+  [Utf8String],
+) {
+  prog = rx_compile(pat, flags);
+  bs = input.bytes();
+  sticky = str_contains(flags, "y");
+  init_caps = loop i {
+    initial .cs: [(int, int)] = [];
+    while i <= prog.num_caps;
+    cs' = cs.push((-1, -1));
+  }.cs;
+  init_starts = loop i {
+    initial .ss: [int] = [];
+    while i <= prog.num_caps;
+    ss' = ss.push(-1);
+  }.ss;
+  max_s = if sticky { start_pos } else { bs.len };
+  hit = loop {
+    initial .p = start_pos;
+    initial .ok = false;
+    initial .ms = 0;
+    initial .me = 0;
+    initial .mc = init_caps;
+    while p <= max_s && !ok;
+    (mok, ep, cs_out) = rx_run(prog, bs, p, [#wNode(nid: prog.root)], init_starts, init_caps, 0);
+    if mok {
+      ok' = true;
+      ms' = p;
+      me' = ep;
+      mc' = set_cap_slot(cs_out, 0, p, ep);
+    };
+    p' = p + 1;
+  };
+  if !hit.ok { (false, -1, -1, []) } else {
+    texts = loop i {
+      initial .out: [Utf8String] = [];
+      while i < hit.mc.len;
+      (lo, hi) = hit.mc[i] else #outOfBounds -> (-1, -1);
+      out' = out.push(if lo >= 0 && hi >= lo && hi <= bs.len { b_str(bs, lo, hi) } else { "" });
+    }.out;
+    (true, hit.ms, hit.me, texts)
+  }
+}

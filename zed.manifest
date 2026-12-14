@@ -7,4 +7,4 @@ version = "0.1.0";
 compiler = "0.1.0";
 cprefix = "genie";
 options = "deterministic";
-grants = "src.cli.main: stdio, fs, clock, port(MainArgs); src.wasm.entry: stdio, fs, port(MainArgs);";
+grants = "src.cli.main: stdio, fs, clock, port(MainArgs); src.wasm.entry: stdio, fs, port(MainArgs); benchmarks.js_pe_bench: clock;";

@@ -1,0 +1,201 @@
+//! Genie JS VM Top-Level Driver: Microtask Drain, Cyclic GC, Script/Module Eval (`PortCaps = []`).
+
+import src.js.ast.{JsAstArena};
+
+import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atom_name};
+
+import src.js.bytecode.{JsFuncProto, JsModuleCode, JsOp, dummy_func_proto};
+
+import src.js.compiler.{js_compile_module};
+
+import src.js.heap.{IcSlot, ic_slot_empty, js_alloc_plain, js_get_prop_str, js_set_prop_str};
+
+import src.js.parser_stmt.{js_parse_program};
+
+import src.js.vm_async.{vm_collect_gc, vm_push_fn_frame, vm_resolve_promise};
+
+import src.js.vm_calls.{vm_call_value};
+
+import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, js_vm_new};
+
+import src.js.vm_step.{vm_step_one};
+
+local empty_frames_m() -> [JsFrame] = [];
+
+/// Drains active call frames and pending Promise microtask reactions up to [step_budget] steps.
+js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
+  initial .vm = vm0;
+  initial done = false;
+  while step_i < step_budget && !done;
+  if !vm.halted && vm.frames.len > 0 {
+    v1 = vm_step_one(vm);
+    if v1.allocs_since_gc >= 512 {
+      (v2, _) = vm_collect_gc(v1, []);
+      vm' = v2 with { allocs_since_gc = 0 };
+    } else {
+      vm' = v1;
+    };
+  } else if !vm.threw && vm.microtasks.len > 0 {
+    (cb, arg_v, tgt_oid) = vm.microtasks[0] else #outOfBounds -> (#jsUndef, #jsUndef, -1);
+    rest_mt = vm.microtasks.slice(1, vm.microtasks.len);
+    vm_d = vm with { microtasks = rest_mt, halted = false };
+    if cb is #jsUndef {
+      vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 1, arg_v) } else { vm_d };
+    } else {
+      vm_c = vm_call_value(vm_d, cb, #jsUndef, [arg_v], -1, false);
+      vm' = if tgt_oid >= 0 && vm_c.frames.len > 0 {
+        top_i = vm_c.frames.len - 1;
+        match vm_c.frames[top_i] else #outOfBounds -> dummy_frame() {
+          #fkCode(
+            fn_id:,
+            pc:,
+            env_id:,
+            regs:,
+            try_stack:,
+            ret_dst:,
+            is_ctor:,
+            ctor_this:,
+            gen_oid: old_g,
+          ) -> if old_g == -1 {
+            fs1: [JsFrame] = vm_c.frames.set(
+              top_i,
+              #fkCode(
+                fn_id:,
+                pc:,
+                env_id:,
+                regs:,
+                try_stack:,
+                ret_dst:,
+                is_ctor:,
+                ctor_this:,
+                gen_oid: 0 - tgt_oid - 100,
+              ),
+            )
+              else #outOfBounds -> empty_frames_m();
+            vm_c with { frames = fs1 }
+          } else { vm_c },
+          _ -> vm_c,
+        }
+      } else { vm_c };
+    };
+  } else {
+    done' = true;
+  };
+}.vm;
+
+local map_atom_id(map_tbl: [int], aid: int) -> int = if aid < 0 || aid >= map_tbl.len { aid } else {
+  map_tbl[aid] else #outOfBounds -> aid
+};
+
+local map_atom_nn(map_tbl: [int], aid: int[0..]) -> int[0..] {
+  m = map_atom_id(map_tbl, aid);
+  if m < 0 { 0 } else { m }
+}
+
+local remap_op_atoms(map_tbl: [int], fn_off: int[0..], op: JsOp) -> JsOp = match op {
+  #opGetLocal(dst:, atom:) -> #opGetLocal(dst:, atom: map_atom_nn(map_tbl, atom)),
+  #opSetLocal(src:, atom:, create:) -> #opSetLocal(src:, atom: map_atom_nn(map_tbl, atom), create:),
+  #opGetGlobal(dst:, atom:) -> #opGetGlobal(dst:, atom: map_atom_nn(map_tbl, atom)),
+  #opSetGlobal(src:, atom:) -> #opSetGlobal(src:, atom: map_atom_nn(map_tbl, atom)),
+  #opGetProp(dst:, obj:, atom:, ic_idx:) -> #opGetProp(dst:, obj:, atom: map_atom_nn(map_tbl, atom), ic_idx:),
+  #opSetProp(obj:, atom:, val:) -> #opSetProp(obj:, atom: map_atom_nn(map_tbl, atom), val:),
+  #opNewFn(dst:, fn_id:) -> #opNewFn(dst:, fn_id: fn_id + fn_off),
+  other -> other,
+};
+
+local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModuleCode) -> (
+  JsAtomTable,
+  JsModuleCode,
+) {
+  st = loop i {
+    initial .tbl = base;
+    initial .map_ids: [int] = [];
+    while i < code.atoms.names.len;
+    nm = js_atom_name(code.atoms, i);
+    (t1, new_id) = js_atom_intern(tbl, nm);
+    tbl' = t1;
+    map_ids' = map_ids.push(new_id);
+  };
+  new_funcs = loop fi {
+    initial .out: [JsFuncProto] = [];
+    while fi < code.funcs.len;
+    fp = code.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    ps1 = loop pi {
+      initial .ps: [int] = [];
+      while pi < fp.params.len;
+      ps' = ps.push(map_atom_id(st.map_ids, fp.params[pi] else #outOfBounds -> -1));
+    }.ps;
+    c1 = loop ci {
+      initial .cs: [JsOp] = [];
+      while ci < fp.code.len;
+      cs' = cs.push(remap_op_atoms(st.map_ids, fn_off, fp.code[ci] else #outOfBounds -> #opPopTry));
+    }.cs;
+    rp = if fp.rest_param < 0 { -1 } else { map_atom_id(st.map_ids, fp.rest_param) };
+    out' = out.push(fp with { id = fp.id + fn_off, params = ps1, rest_param = rp, code = c1 });
+  }.out;
+  (st.tbl, code with { funcs = new_funcs, main_fn = code.main_fn + fn_off, atoms = st.tbl })
+}
+
+/// Executes pre-compiled [code] inside an existing persistent [vm0] (retaining globals, functions & heap).
+js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
+  fn_off = vm0.mod_code.funcs.len;
+  (merged_atoms, shifted) = remap_module_into_atoms(vm0.heap.atoms, fn_off, raw_code);
+  code = shifted with { funcs = vm0.mod_code.funcs.concat(shifted.funcs) };
+  new_ics = loop fi {
+    initial .out: [[IcSlot]] = [];
+    while fi < shifted.funcs.len;
+    fp = shifted.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    row = loop k {
+      initial .cs: [IcSlot] = [];
+      while k < max(1, fp.ic_count);
+      cs' = cs.push(ic_slot_empty());
+    }.cs;
+    out' = out.push(row);
+  }.out;
+  vm1 = vm0 with {
+    mod_code = code,
+    ics = vm0.ics.concat(new_ics),
+    frames = [],
+    halted = false,
+    threw = false,
+    result = #jsUndef,
+    heap = vm0.heap with { atoms = merged_atoms },
+  };
+  vm2 = vm_push_fn_frame(vm1, code.main_fn, -1, #jsObj(id: vm1.heap.global_obj), [], -1, false, #jsUndef, -1);
+  vm3 = js_vm_run_until_idle(vm2, 200000);
+  (vm3, vm3.result)
+}
+
+/// Evaluates an ES Module [src] and registers its exported bindings under `__modules[mod_spec]`.
+js_vm_eval_module(vm0: JsVm, mod_spec: Utf8String, src: Utf8String) -> JsVm {
+  ast = js_parse_program(src);
+  code = js_compile_module(ast);
+  vm1 = js_vm_exec_in(vm0, code)[0];
+  vm2 = vm1 with { heap = vm1.heap, mod_code = vm1.mod_code with { exports = code.exports } };
+  (h1, mod_obj) = js_alloc_plain(vm2.heap);
+  (_, def_v) = js_get_prop_str(h1, h1.global_obj, "__default_export");
+  h2 = js_set_prop_str(h1, mod_obj, "default", def_v);
+  h3 = loop i {
+    initial .h = h2;
+    while i < code.exports.len;
+    (en, _) = code.exports[i] else #outOfBounds -> ("", 0);
+    if en != "default" {
+      (h_a, ev) = js_get_prop_str(h, h.global_obj, en);
+      h' = js_set_prop_str(h_a, mod_obj, en, ev);
+    };
+  }.h;
+  (_, mods_v) = js_get_prop_str(h3, h3.global_obj, "__modules");
+  m_oid = match mods_v { #jsObj(id:) -> id, _ -> h3.global_obj };
+  h4 = js_set_prop_str(h3, m_oid, mod_spec, #jsObj(id: mod_obj));
+  vm2 with { heap = h4 }
+}
+
+/// Parses, compiles, and runs [src] in a fresh [JsVm] returning `(final_vm, result)`.
+js_eval(src: Utf8String) -> (JsVm, JsVal) {
+  ast: JsAstArena = js_parse_program(src);
+  code = js_compile_module(ast);
+  vm0 = js_vm_new(code);
+  vm1 = vm_push_fn_frame(vm0, code.main_fn, -1, #jsObj(id: vm0.heap.global_obj), [], -1, false, #jsUndef, -1);
+  vm2 = js_vm_run_until_idle(vm1, 200000);
+  (vm2, vm2.result)
+}

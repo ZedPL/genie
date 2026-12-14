@@ -1,0 +1,102 @@
+//! Genie JS Compact Register Bytecode ISA (Hermes + QuickJS-NG + V8 Shape/IC synthesis) (`PortCaps = []`).
+
+import src.js.atoms_val.{JsAtomTable, JsVal};
+
+/// Compact 3-operand register bytecode instructions (`dst, a, b`) with inline-cache slots.
+type JsOp = #opLoadUndef(dst: int[0..])
+  | #opLoadNull(dst: int[0..])
+  | #opLoadBool(dst: int[0..], v: bool)
+  | #opLoadInt(dst: int[0..], v: int)
+  | #opLoadConst(dst: int[0..], idx: int[0..])
+  | #opMov(dst: int[0..], src: int[0..])
+  | #opGetLocal(dst: int[0..], atom: int[0..])
+  | #opSetLocal(src: int[0..], atom: int[0..], create: bool)
+  | #opGetGlobal(dst: int[0..], atom: int[0..])
+  | #opSetGlobal(src: int[0..], atom: int[0..])
+  | #opGetProp(dst: int[0..], obj: int[0..], atom: int[0..], ic_idx: int[0..])
+  | #opSetProp(obj: int[0..], atom: int[0..], val: int[0..])
+  | #opGetElem(dst: int[0..], obj: int[0..], key: int[0..])
+  | #opSetElem(obj: int[0..], key: int[0..], val: int[0..])
+  | #opNewObj(dst: int[0..])
+  | #opNewArr(dst: int[0..], reg0: int[0..], count: int[0..])
+  | #opNewFn(dst: int[0..], fn_id: int[0..])
+  | #opNewRegExp(dst: int[0..], pat: Utf8String, flags: Utf8String)
+  | #opSetProto(obj: int[0..], proto_reg: int[0..])
+  | #opAdd(dst: int[0..], a: int[0..], b: int[0..])
+  | #opSub(dst: int[0..], a: int[0..], b: int[0..])
+  | #opMul(dst: int[0..], a: int[0..], b: int[0..])
+  | #opDiv(dst: int[0..], a: int[0..], b: int[0..])
+  | #opMod(dst: int[0..], a: int[0..], b: int[0..])
+  | #opPow(dst: int[0..], a: int[0..], b: int[0..])
+  | #opNeg(dst: int[0..], src: int[0..])
+  | #opNot(dst: int[0..], src: int[0..])
+  | #opBitNot(dst: int[0..], src: int[0..])
+  | #opBitAnd(dst: int[0..], a: int[0..], b: int[0..])
+  | #opBitOr(dst: int[0..], a: int[0..], b: int[0..])
+  | #opBitXor(dst: int[0..], a: int[0..], b: int[0..])
+  | #opShl(dst: int[0..], a: int[0..], b: int[0..])
+  | #opShr(dst: int[0..], a: int[0..], b: int[0..])
+  | #opUShr(dst: int[0..], a: int[0..], b: int[0..])
+  | #opTypeof(dst: int[0..], src: int[0..])
+  | #opDeleteProp(dst: int[0..], obj: int[0..], key_reg: int[0..])
+  | #opEq(dst: int[0..], a: int[0..], b: int[0..])
+  | #opNEq(dst: int[0..], a: int[0..], b: int[0..])
+  | #opStrictEq(dst: int[0..], a: int[0..], b: int[0..])
+  | #opStrictNEq(dst: int[0..], a: int[0..], b: int[0..])
+  | #opLt(dst: int[0..], a: int[0..], b: int[0..])
+  | #opLE(dst: int[0..], a: int[0..], b: int[0..])
+  | #opGt(dst: int[0..], a: int[0..], b: int[0..])
+  | #opGE(dst: int[0..], a: int[0..], b: int[0..])
+  | #opIn(dst: int[0..], a: int[0..], b: int[0..])
+  | #opInstanceof(dst: int[0..], a: int[0..], b: int[0..])
+  | #opJump(target: int[0..])
+  | #opJumpFalse(cond: int[0..], target: int[0..])
+  | #opJumpTrue(cond: int[0..], target: int[0..])
+  | #opJumpNullish(cond: int[0..], target: int[0..])
+  | #opCall(dst: int[0..], fn_reg: int[0..], this_reg: int[0..], arg0: int[0..], argc: int[0..])
+  | #opNew(dst: int[0..], ctor_reg: int[0..], arg0: int[0..], argc: int[0..])
+  | #opRet(src: int[0..])
+  | #opThrow(src: int[0..])
+  | #opPushTry(catch_pc: int[0..], err_reg: int[0..])
+  | #opPopTry
+  | #opYield(dst: int[0..], src: int[0..])
+  | #opAwait(dst: int[0..], src: int[0..])
+  | #opForInKeys(dst_arr: int[0..], obj: int[0..])
+  | #opIterValues(dst_arr: int[0..], obj: int[0..])
+  | #opSpreadPush(arr_reg: int[0..], src_iter: int[0..]);
+
+/// Compiled register bytecode function prototype.
+struct JsFuncProto {
+  id: int[0..],
+  name: Utf8String,
+  params: [int],
+  rest_param: int,
+  is_async: bool,
+  is_generator: bool,
+  code: [JsOp],
+  consts: [JsVal],
+  ic_count: int[0..],
+  reg_count: int[0..],
+}
+
+/// Complete compiled JS module bundle (ES Module / Script).
+struct JsModuleCode {
+  funcs: [JsFuncProto],
+  main_fn: int[0..],
+  atoms: JsAtomTable,
+  exports: [(Utf8String, int)],
+}
+
+/// Sentinel empty function prototype.
+dummy_func_proto() -> JsFuncProto = JsFuncProto(
+  id: 0,
+  name: "<empty>",
+  params: [],
+  rest_param: -1,
+  is_async: false,
+  is_generator: false,
+  code: [],
+  consts: [],
+  ic_count: 0,
+  reg_count: 1,
+);

@@ -1,0 +1,287 @@
+//! JS Parser state, Pratt operator precedence tables, and Destructuring Pattern converter (`PortCaps = []`).
+
+import src.js.ast.{JsAstArena, JsExpr, JsPat, JsPropDef, ast_add_expr, ast_add_pending_body, ast_get_expr};
+
+import src.js.lexer.{JsTok};
+
+/// Parser state passing token stream, cursor index, and AST arena cleanly (`depth` guards recursion).
+struct JsParser { toks: [JsTok], pos: int[0..], ast: JsAstArena, depth: int[0..] }
+
+/// Sentinel dummy property definition.
+dummy_prop_def() -> JsPropDef = #propKv(key: "", val: 0);
+
+/// Returns current lookahead [JsTok] at `p.pos` (or `#tkEof`).
+p_peek(p: JsParser) -> JsTok = if p.pos >= p.toks.len { #tkEof } else {
+  p.toks[p.pos] else #outOfBounds -> #tkEof
+};
+
+/// Returns lookahead [JsTok] at `p.pos + off`.
+p_peek_at(p: JsParser, off: int) -> JsTok {
+  idx = p.pos + off;
+  if idx < 0 || idx >= p.toks.len { #tkEof } else { p.toks[idx] else #outOfBounds -> #tkEof }
+}
+
+/// Advances parser cursor by 1 token.
+p_bump(p: JsParser) -> JsParser = p with { pos = min(p.toks.len, p.pos + 1) };
+
+/// Checks if current token is punctuation [op].
+p_is_pun(p: JsParser, op: Utf8String) -> bool = match p_peek(p) { #tkPun(op: s) -> s == op, _ -> false };
+
+/// Checks if current token is keyword [kw].
+p_is_kw(p: JsParser, kw: Utf8String) -> bool = match p_peek(p) { #tkKw(v: s) -> s == kw, _ -> false };
+
+/// Consumes punctuation [op] if present (`(next_p, matched)`).
+p_eat_pun(p: JsParser, op: Utf8String) -> (JsParser, bool) = if p_is_pun(p, op) { (p_bump(p), true) } else {
+  (p, false)
+};
+
+/// Consumes optional `;` terminator (or ASI implicitly when at `}`, EOF, or newline heuristic).
+p_eat_semi(p: JsParser) -> JsParser = if p_is_pun(p, ";") { p_bump(p) } else { p };
+
+/// Consumes keyword [kw] if present (`(next_p, matched)`).
+p_eat_kw(p: JsParser, kw: Utf8String) -> (JsParser, bool) = if p_is_kw(p, kw) { (p_bump(p), true) } else {
+  (p, false)
+};
+
+/// Extracts identifier/keyword name at `p.pos` if valid property name (`foo`, `default`, `class`).
+p_eat_prop_name(p: JsParser) -> (JsParser, Utf8String, bool) = match p_peek(p) {
+  #tkIdent(v:) -> (p_bump(p), v, true),
+  #tkKw(v:) -> (p_bump(p), v, true),
+  #tkStr(v:) -> (p_bump(p), v, true),
+  #tkNum(v:, is_int:) -> {
+    iv = int(v) else #notFinite -> 0;
+    s = if is_int || f64(iv) == v { int_to_dec(iv) } else { Utf8String(v) };
+    (p_bump(p), s, true)
+  },
+  _ -> (p, "", false),
+};
+
+/// Returns left binding power of infix token [tk] (`0` if not an infix operator).
+js_infix_bp(tk: JsTok) -> int = match tk {
+  #tkKw(v:) -> if v == "in" || v == "instanceof" { 9 } else { 0 },
+  #tkPun(op:) -> if op == "="
+    || op == "+="
+    || op == "-="
+    || op == "*="
+    || op == "/="
+    || op == "%="
+    || op == "**="
+    || op == "<<="
+    || op == ">>="
+    || op == ">>>="
+    || op == "&&="
+    || op == "||="
+    || op == "??=" { 2 } else if op == "?" { 3 } else if op == "??" { 4 } else if op == "||" { 4 } else if op
+    == "&&" { 5 } else if op == "|" { 6 } else if op == "^" { 7 } else if op == "&" { 8 } else if op == "=="
+    || op == "!="
+    || op == "==="
+    || op == "!==" { 8 } else if op == "<" || op == "<=" || op == ">" || op == ">=" { 9 } else if op == "<<"
+    || op == ">>"
+    || op == ">>>" { 10 } else if op == "+" || op == "-" { 11 } else if op == "*" || op == "/" || op == "%" {
+    12
+  } else if op == "**" { 13 } else { 0 },
+  _ -> 0,
+};
+
+/// Checks if token is an assignment operator (`=`, `+=`, `??=`, ...).
+js_is_assign_op(op: Utf8String) -> bool = op == "="
+  || op == "+="
+  || op == "-="
+  || op == "*="
+  || op == "/="
+  || op == "%="
+  || op == "**="
+  || op == "<<="
+  || op == ">>="
+  || op == ">>>="
+  || op == "&&="
+  || op == "||="
+  || op == "??=";
+
+/// Converts a parsed LHS expression (e.g., `{ a, b = 1 }` or `[x, ...r]`) into destructuring [JsPat].
+expr_to_pat(ast: JsAstArena, expr_id: int, depth: int) -> JsPat = if depth > 12 {
+  #patIdent(name: "_")
+} else {
+  match ast_get_expr(ast, expr_id) {
+    #exIdent(name:) -> #patIdent(name:),
+    #exAssign(op: _, lhs_pat:, lhs_expr: _, rhs:) -> #patAssign(pat: lhs_pat, default_idx: max(0, rhs)),
+    #exArray(elems:) -> {
+      st = loop i {
+        initial .ps: [JsPat] = [];
+        initial .rest = "";
+        while i < elems.len;
+        eid = elems[i] else #outOfBounds -> 0;
+        ex = ast_get_expr(ast, eid);
+        if ex is #exSpread {
+          match ex {
+            #exSpread(arg:) -> {
+              arg_ex = ast_get_expr(ast, arg);
+              if arg_ex is #exIdent {
+                rest' = match arg_ex { #exIdent(name:) -> name };
+              };
+            },
+          };
+        } else {
+          ps' = ps.push(expr_to_pat(ast, eid, depth + 1));
+        };
+      };
+      #patArr(elems: st.ps, rest_name: st.rest)
+    },
+    #exObject(props:) -> {
+      fs = loop i {
+        initial .out: [(Utf8String, JsPat)] = [];
+        while i < props.len;
+        pr = props[i] else #outOfBounds -> dummy_prop_def();
+        if pr is #propKv {
+          out' = match pr { #propKv(key:, val:) -> out.push((key, expr_to_pat(ast, val, depth + 1))) };
+        };
+      }.out;
+      #patObj(fields: fs)
+    },
+    _ -> #patIdent(name: "_"),
+  }
+};
+
+/// Looks ahead from `(` at `p.pos` to determine whether this is `(params) => ...` arrow syntax.
+looks_like_arrow_params(p: JsParser) -> bool = if !p_is_pun(p, "(") { false } else {
+  end_i = loop {
+    initial i = p.pos + 1;
+    initial depth = 1;
+    initial .hit = -1;
+    while i < p.toks.len && depth > 0 && hit < 0;
+    tk = p.toks[i] else #outOfBounds -> #tkEof;
+    if tk is #tkEof {
+      depth' = 0;
+    } else if tk is #tkPun {
+      op = match tk { #tkPun(op:) -> op };
+      if op == "(" {
+        depth' = depth + 1;
+      } else if op == ")" {
+        if depth == 1 {
+          hit' = i;
+        };
+        depth' = depth - 1;
+      };
+    };
+    i' = i + 1;
+  }.hit;
+  if end_i < 0 { false } else {
+    nxt = if end_i + 1 < p.toks.len { p.toks[end_i + 1] else #outOfBounds -> #tkEof } else { #tkEof };
+    match nxt { #tkPun(op:) -> op == "=>", _ -> false }
+  }
+};
+
+/// Allocates expression node directly on [JsParser] returning `(next_parser, expr_id)`.
+p_alloc_expr(p: JsParser, e: JsExpr) -> (JsParser, int[0..]) {
+  (a1, id) = ast_add_expr(p.ast, e);
+  (p with { ast = a1 }, id)
+}
+
+local clamp_nonneg(x: int) -> int[0..] = if x < 0 { 0 } else { x };
+
+/// Consumes `{ ... }` block without parsing statements yet, returning `(next_p, tok_lo, tok_hi)`.
+p_skip_brace_span(p0: JsParser) -> (JsParser, int[0..], int[0..]) {
+  p1 = p_eat_pun(p0, "{")[0];
+  lo = p1.pos;
+  end_i = loop {
+    initial i = lo;
+    initial depth = 1;
+    initial .hit = p1.toks.len;
+    while i < p1.toks.len && depth > 0;
+    tk = p1.toks[i] else #outOfBounds -> #tkEof;
+    if tk is #tkEof {
+      hit' = i;
+      depth' = 0;
+    } else if tk is #tkPun {
+      op = match tk { #tkPun(op:) -> op };
+      if op == "{" {
+        depth' = depth + 1;
+      } else if op == "}" {
+        if depth == 1 {
+          hit' = i;
+        };
+        depth' = depth - 1;
+      };
+    };
+    i' = i + 1;
+  }.hit;
+  next_pos = clamp_nonneg(min(p1.toks.len, end_i + 1));
+  hi_clamped = clamp_nonneg(min(p1.toks.len, end_i));
+  (p1 with { pos = next_pos }, lo, hi_clamped)
+}
+
+/// Registers deferred function body span `(tok_lo, tok_hi)` onto [fn_expr_id].
+p_defer_body(p: JsParser, fn_expr_id: int[0..], tok_lo: int[0..], tok_hi: int[0..]) -> JsParser = p with {
+  ast = ast_add_pending_body(p.ast, fn_expr_id, tok_lo, tok_hi),
+};
+
+/// Advances comma-separated construct (`true` = continue after `,`, `false` = consumed [close_op]).
+p_step_list(p: JsParser, close_op: Utf8String) -> (JsParser, bool) {
+  (p1, had_c) = p_eat_pun(p, ",");
+  if !had_c { (p_eat_pun(p1, close_op)[0], false) } else if p_is_pun(p1, close_op) {
+    (p_bump(p1), false)
+  } else { (p1, true) }
+}
+
+/// Builds an `#exFn` AST node cleanly with empty deferred `body_stmts`.
+p_mk_fn_expr(
+  name: Utf8String,
+  params: [JsPat],
+  rest_param: Utf8String,
+  expr_body: int,
+  is_async: bool,
+  is_gen: bool,
+  is_arrow: bool,
+) -> JsExpr {
+  es: [int] = [];
+  #exFn(name:, params:, rest_param:, body_stmts: es, expr_body:, is_async:, is_gen:, is_arrow:)
+}
+
+/// Eats an optional identifier token returning `(next_p, name_or_empty)`.
+p_opt_ident(p: JsParser) -> (JsParser, Utf8String) = match p_peek(p) {
+  #tkIdent(v:) -> (p_bump(p), v),
+  _ -> (p, ""),
+};
+
+/// Reads the string representation of a token if `#tkPun` or `#tkKw`, falling back to [def_op].
+p_tok_op_str(tk: JsTok, def_op: Utf8String) -> Utf8String = match tk {
+  #tkPun(op:) -> op,
+  #tkKw(v:) -> v,
+  _ -> def_op,
+};
+
+p_is_prefix_unary(p: JsParser) -> bool = match p_peek(p) {
+  #tkPun(op:) -> op == "!" || op == "~" || op == "+" || op == "-",
+  #tkKw(v:) -> v == "typeof" || v == "void" || v == "delete",
+  _ -> false,
+};
+
+p_is_inc_op(p: JsParser) -> bool = p_is_pun(p, "++") || p_is_pun(p, "--");
+
+p_is_yield_end(p: JsParser) -> bool = p_is_pun(p, ";")
+  || p_is_pun(p, "}")
+  || p_is_pun(p, ")")
+  || p_is_pun(p, ",");
+
+/// Allocates deferred `#exFn` node and registers token span on [p.ast].
+p_alloc_deferred_fn(
+  p: JsParser,
+  name: Utf8String,
+  params: [JsPat],
+  rest_param: Utf8String,
+  is_async: bool,
+  is_gen: bool,
+  is_arrow: bool,
+) -> (JsParser, int[0..]) {
+  (p1, blo, bhi) = p_skip_brace_span(p);
+  (p2, fn_id) = p_alloc_expr(p1, p_mk_fn_expr(name, params, rest_param, -1, is_async, is_gen, is_arrow));
+  (p_defer_body(p2, fn_id, blo, bhi), fn_id)
+}
+
+/// Eats an array/binding-list rest element (`...ident]`) returning `(next_p, rest_name)`.
+p_eat_rest_close(p: JsParser, close_pun: Utf8String) -> (JsParser, Utf8String) {
+  (p1, rn) = p_opt_ident(p_bump(p));
+  (p_eat_pun(p1, close_pun)[0], rn)
+}
+
+p_empty_ints() -> [int] = [];

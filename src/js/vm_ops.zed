@@ -1,0 +1,461 @@
+//! Genie JS VM Core Operations: Stack Frames, Arithmetic, Equality, Property/Element Access & Iterators
+//! (`PortCaps = []`).
+
+import src.core.str_ops.{get_bool, get_int, parse_dec_int, set_int, str_slice_bytes};
+
+import src.js.atoms_val.{
+  JsVal,
+  js_atom_intern,
+  js_atom_name,
+  js_bigint_add_dec,
+  js_loose_eq,
+  js_num_val,
+  js_strict_eq,
+  js_to_bool,
+  js_to_i32,
+  js_to_number,
+  js_to_str,
+  js_typeof,
+};
+
+import src.js.builtins.{js_install_builtins};
+
+import src.js.builtins_methods.{js_lookup_intrinsic_prop};
+
+import src.js.bytecode.{JsModuleCode, dummy_func_proto};
+
+import src.js.heap.{
+  IcSlot,
+  JsHeap,
+  JsObj,
+  dummy_js_obj,
+  ic_slot_empty,
+  js_alloc_array,
+  js_get_prop_ic,
+  js_get_prop_str,
+  js_has_prop_atom,
+  js_heap_new,
+  js_own_keys,
+  js_set_prop_atom,
+  js_set_prop_str,
+};
+
+/// Active VM execution frame (either bytecode execution or iterative Array HOF continuation).
+type JsFrame = #fkCode(
+  fn_id: int[0..],
+  pc: int[0..],
+  env_id: int,
+  regs: [JsVal],
+  try_stack: [(int, int)],
+  ret_dst: int,
+  is_ctor: bool,
+  ctor_this: JsVal,
+  gen_oid: int,
+)
+  | #fkArrHof(
+    op: Utf8String,
+    src_arr_oid: int[0..],
+    items: [JsVal],
+    idx: int[0..],
+    acc: [JsVal],
+    val_acc: JsVal,
+    cb: JsVal,
+    this_arg: JsVal,
+    ret_dst: int,
+    pending_phase: int,
+  );
+
+/// Top-level Genie JS Virtual Machine state.
+struct JsVm {
+  heap: JsHeap,
+  mod_code: JsModuleCode,
+  ics: [[IcSlot]],
+  frames: [JsFrame],
+  microtasks: [(JsVal, JsVal, int)],
+  rng_seed: int,
+  now_ms: f64,
+  allocs_since_gc: int[0..],
+  halted: bool,
+  threw: bool,
+  result: JsVal,
+}
+
+local empty_vals_v() -> [JsVal] = [];
+
+local empty_objs_v() -> [JsObj] = [];
+
+local empty_ics_v() -> [IcSlot] = [];
+
+/// Sentinel dummy bytecode call frame for safe bounds-checked stack reads.
+dummy_frame() -> JsFrame = #fkCode(
+  fn_id: 0,
+  pc: 0,
+  env_id: -1,
+  regs: [],
+  try_stack: [],
+  ret_dst: -1,
+  is_ctor: false,
+  ctor_this: #jsUndef,
+  gen_oid: -1,
+);
+
+/// Allocates zero-initialized `#jsUndef` register vector of length `max(1, n)`.
+vm_alloc_regs(n: int) -> [JsVal] = loop i {
+  initial .out = empty_vals_v();
+  while i < max(1, n);
+  out' = out.push(#jsUndef);
+}.out;
+
+/// Reads virtual register [r] from [regs].
+vm_get_reg(regs: [JsVal], r: int) -> JsVal = if r < 0 || r >= regs.len { #jsUndef } else {
+  regs[r] else #outOfBounds -> #jsUndef
+};
+
+/// Writes [v] into virtual register [r] of [regs] (`RC == 1` in-place).
+vm_set_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= regs.len { regs } else {
+  regs.set(r, v) else #outOfBounds -> empty_vals_v()
+};
+
+/// Initializes a fresh [JsVm] pre-loaded with built-in globals and pre-sized monomorphic IC tables.
+js_vm_new(code: JsModuleCode) -> JsVm {
+  h0 = js_heap_new();
+  // Seed heap atom table from compiled module atoms so atom IDs stay 1:1 with compiled bytecode!
+  h_seeded = h0 with { atoms = code.atoms };
+  h1 = js_install_builtins(h_seeded);
+  ics = loop fi {
+    initial .out: [[IcSlot]] = [];
+    while fi < code.funcs.len;
+    fp = code.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    row = loop k {
+      initial .cs = empty_ics_v();
+      while k < max(1, fp.ic_count);
+      cs' = cs.push(ic_slot_empty());
+    }.cs;
+    out' = out.push(row);
+  }.out;
+  JsVm(
+    heap: h1,
+    mod_code: code,
+    ics:,
+    frames: [],
+    microtasks: [],
+    rng_seed: 123456789,
+    now_ms: 1700000000000.0,
+    allocs_since_gc: 0,
+    halted: false,
+    threw: false,
+    result: #jsUndef,
+  )
+}
+
+local fmod_ieee(a: f64, b: f64) -> f64 = if b == 0.0 || a != a || b != b { 0.0 / 0.0 } else {
+  q = trunc_f64(a / b);
+  a - q * b
+};
+
+/// Evaluates ES2024+ binary arithmetic, bitwise, relational, and `in`/`instanceof` operators.
+vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind == 1 {
+  // `+`: string concatenation if either side is string, numeric addition otherwise.
+  if a is #jsStr || b is #jsStr { #jsStr(v: js_to_str(a) ++ js_to_str(b)) } else {
+    match a {
+      #jsInt(v: ia) -> match b {
+        #jsInt(v: ib) -> #jsInt(v: ia + ib),
+        _ -> js_num_val(f64(ia) + js_to_number(b)),
+      },
+      #jsBigInt(dec: da) -> match b {
+        #jsBigInt(dec: db) -> #jsBigInt(dec: js_bigint_add_dec(da, db)),
+        _ -> js_num_val(js_to_number(a) + js_to_number(b)),
+      },
+      _ -> js_num_val(js_to_number(a) + js_to_number(b)),
+    }
+  }
+} else if op_kind == 2 {
+  match a {
+    #jsInt(v: ia) -> match b {
+      #jsInt(v: ib) -> #jsInt(v: ia - ib),
+      _ -> js_num_val(f64(ia) - js_to_number(b)),
+    },
+    _ -> js_num_val(js_to_number(a) - js_to_number(b)),
+  }
+} else if op_kind == 3 {
+  match a {
+    #jsInt(v: ia) -> match b {
+      #jsInt(v: ib) -> #jsInt(v: ia * ib),
+      _ -> js_num_val(f64(ia) * js_to_number(b)),
+    },
+    _ -> js_num_val(js_to_number(a) * js_to_number(b)),
+  }
+} else if op_kind == 4 { js_num_val(js_to_number(a) / js_to_number(b)) } else if op_kind == 5 {
+  match a {
+    #jsInt(v: ia) -> match b {
+      #jsInt(v: ib) -> if ib != 0 { #jsInt(v: ia mod ib else #divByZero -> 0) } else { #jsNum(v: 0.0 / 0.0) },
+      _ -> js_num_val(fmod_ieee(f64(ia), js_to_number(b))),
+    },
+    _ -> js_num_val(fmod_ieee(js_to_number(a), js_to_number(b))),
+  }
+} else if op_kind == 6 {
+  js_num_val(
+    match a {
+      #jsInt(v: ia) -> match b {
+        #jsInt(v: ib) -> if ib >= 0 && ib <= 30 { f64(pow_int(ia, ib)) } else { 0.0 },
+        _ -> 0.0,
+      },
+      _ -> 0.0,
+    },
+  )
+} else if op_kind == 7 { #jsInt(v: bitAnd(js_to_i32(a), js_to_i32(b))) } else if op_kind == 8 {
+  #jsInt(v: bitOr(js_to_i32(a), js_to_i32(b)))
+} else if op_kind == 9 { #jsInt(v: bitXor(js_to_i32(a), js_to_i32(b))) } else if op_kind == 10 {
+  #jsInt(v: shl(js_to_i32(a), bitAnd(js_to_i32(b), 31)))
+} else if op_kind == 11 { #jsInt(v: shr(js_to_i32(a), bitAnd(js_to_i32(b), 31))) } else if op_kind == 12 {
+  ua = bitAnd(js_to_i32(a), 4294967295);
+  #jsInt(v: shr(ua, bitAnd(js_to_i32(b), 31)))
+} else if op_kind == 13 { #jsBool(v: js_loose_eq(a, b)) } else if op_kind == 14 {
+  #jsBool(v: !js_loose_eq(a, b))
+} else if op_kind == 15 { #jsBool(v: js_strict_eq(a, b)) } else if op_kind == 16 {
+  #jsBool(v: !js_strict_eq(a, b))
+} else if op_kind == 17 {
+  res = if a is #jsStr && b is #jsStr { js_to_str(a) < js_to_str(b) } else {
+    js_to_number(a) < js_to_number(b)
+  };
+  #jsBool(v: res)
+} else if op_kind == 18 {
+  res = if a is #jsStr && b is #jsStr { js_to_str(a) <= js_to_str(b) } else {
+    js_to_number(a) <= js_to_number(b)
+  };
+  #jsBool(v: res)
+} else if op_kind == 19 {
+  res = if a is #jsStr && b is #jsStr { js_to_str(a) > js_to_str(b) } else {
+    js_to_number(a) > js_to_number(b)
+  };
+  #jsBool(v: res)
+} else if op_kind == 20 {
+  res = if a is #jsStr && b is #jsStr { js_to_str(a) >= js_to_str(b) } else {
+    js_to_number(a) >= js_to_number(b)
+  };
+  #jsBool(v: res)
+} else if op_kind == 21 {
+  // `prop in obj`
+  hit = match b {
+    #jsObj(id: oid) -> {
+      (_, aid) = js_atom_intern(h.atoms, js_to_str(a));
+      js_has_prop_atom(h, oid, aid)
+    },
+    _ -> false,
+  };
+  #jsBool(v: hit)
+} else {
+  // `obj instanceof Ctor`
+  target_proto = match b {
+    #jsObj(id: cid) -> {
+      (_, aid) = js_atom_intern(h.atoms, "prototype");
+      (pv, _) = js_get_prop_ic(h, cid, aid, ic_slot_empty());
+      match pv { #jsObj(id: pid) -> pid, _ -> -1 }
+    },
+    _ -> -1,
+  };
+  hit = if target_proto < 0 { false } else {
+    match a {
+      #jsObj(id: oid) -> loop {
+        initial cur = (h.objs[oid] else #outOfBounds -> dummy_js_obj()).proto;
+        initial .found = false;
+        initial guard = 0;
+        while cur >= 0 && cur < h.objs.len && !found && guard <= h.objs.len;
+        if cur == target_proto {
+          found' = true;
+        } else {
+          cur' = (h.objs[cur] else #outOfBounds -> dummy_js_obj()).proto;
+        };
+        guard' = guard + 1;
+      }.found,
+      _ -> false,
+    }
+  };
+  #jsBool(v: hit)
+};
+
+/// Fast inline-cached property load with intrinsic fallback on String/Array/Map/Set/Error/RegExp/TypedArray.
+vm_prop_get(vm: JsVm, recv: JsVal, prop_atom: int[0..], fn_id: int[0..], ic_idx: int[0..]) -> (JsVm, JsVal) {
+  pname = js_atom_name(vm.heap.atoms, prop_atom);
+  match recv {
+    #jsObj(id: oid) -> {
+      ic_row = vm.ics[fn_id] else #outOfBounds -> empty_ics_v();
+      ic0 = ic_row[ic_idx] else #outOfBounds -> ic_slot_empty();
+      (v, ic1) = js_get_prop_ic(vm.heap, oid, prop_atom, ic0);
+      row1: [IcSlot] = if ic_idx < ic_row.len {
+        ic_row.set(ic_idx, ic1) else #outOfBounds -> empty_ics_v()
+      } else { ic_row };
+      ics1: [[IcSlot]] = if fn_id < vm.ics.len { vm.ics.set(fn_id, row1) else #outOfBounds -> [] } else {
+        vm.ics
+      };
+      vm1 = vm with { ics = ics1 };
+      if !(v is #jsUndef) { (vm1, v) } else {
+        (iv, _) = js_lookup_intrinsic_prop(vm1.heap, recv, pname);
+        (vm1, iv)
+      }
+    },
+    _ -> {
+      (iv, _) = js_lookup_intrinsic_prop(vm.heap, recv, pname);
+      (vm, iv)
+    },
+  }
+}
+
+/// Property store `recv[prop_atom] = val` updating object shape and `slots` vector.
+vm_prop_set(h: JsHeap, recv: JsVal, prop_atom: int[0..], val: JsVal) -> JsHeap = match recv {
+  #jsObj(id: oid) -> js_set_prop_atom(h, oid, prop_atom, val),
+  _ -> h,
+};
+
+/// Dynamic bracket element read `recv[key]` (`Array`, `TypedArray`, `String`, `PlainObject`).
+vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv {
+  #jsStr(v: s) -> {
+    idx = js_to_i32(key);
+    if idx >= 0 && idx < s.byte_len && js_to_str(key) == int_to_dec(idx) {
+      (h, #jsStr(v: str_slice_bytes(s, idx, idx + 1)))
+    } else {
+      (v, _) = js_lookup_intrinsic_prop(h, recv, js_to_str(key));
+      (h, v)
+    }
+  },
+  #jsObj(id: oid) -> {
+    ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+    match key {
+      #jsInt(v: idx) -> if ob.kind is #okArray {
+        (
+          h,
+          if idx >= 0 && idx < ob.dense.len { ob.dense[idx] else #outOfBounds -> #jsUndef } else { #jsUndef },
+        )
+      } else if ob.kind is #okTypedArray {
+        match ob.kind {
+          #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> if idx >= 0 && idx < ta_len {
+            bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+            match bob.kind {
+              #okArrayBuf(bytes:) -> (h, #jsInt(v: get_int(bytes, byte_off + idx, 0))),
+              _ -> (h, #jsUndef),
+            }
+          } else { (h, #jsUndef) },
+          _ -> (h, #jsUndef),
+        }
+      } else {
+        (a1, aid) = js_atom_intern(h.atoms, int_to_dec(idx));
+        h1 = h with { atoms = a1 };
+        (v, _) = js_get_prop_ic(h1, oid, aid, ic_slot_empty());
+        (h1, v)
+      },
+      _ -> {
+        ks = js_to_str(key);
+        arr_i = parse_dec_int(ks) else #invalidInt -> -1;
+        if ob.kind is #okArray && arr_i >= 0 && ks == int_to_dec(arr_i) {
+          (h, if arr_i < ob.dense.len { ob.dense[arr_i] else #outOfBounds -> #jsUndef } else { #jsUndef })
+        } else {
+          (a1, aid) = js_atom_intern(h.atoms, ks);
+          h1 = h with { atoms = a1 };
+          (v, _) = js_get_prop_ic(h1, oid, aid, ic_slot_empty());
+          if !(v is #jsUndef) { (h1, v) } else {
+            (iv, _) = js_lookup_intrinsic_prop(h1, recv, ks);
+            (h1, iv)
+          }
+        }
+      },
+    }
+  },
+  _ -> (h, #jsUndef),
+};
+
+/// Dynamic bracket element write `recv[key] = val`.
+vm_elem_set(h: JsHeap, recv: JsVal, key: JsVal, val: JsVal) -> JsHeap = match recv {
+  #jsObj(id: oid) -> {
+    ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+    match ob.kind {
+      #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> {
+        idx = js_to_i32(key);
+        if idx >= 0 && idx < ta_len && buf_id >= 0 && buf_id < h.objs.len {
+          bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+          match bob.kind {
+            #okArrayBuf(bytes:) -> {
+              bpos = byte_off + idx;
+              if bpos >= 0 && bpos < bytes.len {
+                b1 = set_int(bytes, bpos, bitAnd(js_to_i32(val), 255));
+                os1: [JsObj] = h.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: b1) })
+                  else #outOfBounds -> empty_objs_v();
+                h with { objs = os1 }
+              } else { h }
+            },
+            _ -> h,
+          }
+        } else { h }
+      },
+      _ -> {
+        (a1, aid) = js_atom_intern(h.atoms, js_to_str(key));
+        js_set_prop_atom(h with { atoms = a1 }, oid, aid, val)
+      },
+    }
+  },
+  _ -> h,
+};
+
+/// Collects keys for `for (k in obj)` (`[key_strs...]`) or iterable values for `for (v of x)`.
+vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
+  vals = match obj_v {
+    #jsStr(v: s) -> {
+      bs = s.bytes();
+      loop i {
+        initial .out = empty_vals_v();
+        while i < bs.len;
+        out' = out.push(
+          if is_values { #jsStr(v: str_slice_bytes(s, i, i + 1)) } else { #jsStr(v: int_to_dec(i)) },
+        );
+      }.out
+    },
+    #jsObj(id: oid) -> {
+      ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+      if is_values {
+        match ob.kind { #okSet(items:) -> items, #okMap(keys: _, vals:) -> vals, _ -> ob.dense }
+      } else {
+        ks = js_own_keys(h, oid);
+        loop i {
+          initial .out = empty_vals_v();
+          while i < ks.len;
+          out' = out.push(#jsStr(v: ks[i] else #outOfBounds -> ""));
+        }.out
+      }
+    },
+    _ -> [],
+  };
+  (h1, aid) = js_alloc_array(h, vals);
+  (h1, #jsObj(id: aid))
+}
+
+/// Spreads iterable values into Array or own enumerable properties into Plain Object (`{ ...a }` / `[...a]`).
+vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
+  #jsObj(id: tid) -> if tid < h.objs.len {
+    tob = h.objs[tid] else #outOfBounds -> dummy_js_obj();
+    if tob.kind is #okArray {
+      (h1, iv) = vm_collect_iter(h, src, true);
+      src_elems = match iv {
+        #jsObj(id: aid) -> (h1.objs[aid] else #outOfBounds -> dummy_js_obj()).dense,
+        _ -> empty_vals_v(),
+      };
+      tob1 = h1.objs[tid] else #outOfBounds -> dummy_js_obj();
+      os1: [JsObj] = h1.objs.set(tid, tob1 with { dense = tob1.dense.concat(src_elems) })
+        else #outOfBounds -> empty_objs_v();
+      h1 with { objs = os1 }
+    } else {
+      match src {
+        #jsObj(id: sid) -> {
+          ks = js_own_keys(h, sid);
+          loop i {
+            initial .hc = h;
+            while i < ks.len;
+            k = ks[i] else #outOfBounds -> "";
+            (hc1, v) = js_get_prop_str(hc, sid, k);
+            hc' = js_set_prop_str(hc1, tid, k, v);
+          }.hc
+        },
+        _ -> h,
+      }
+    }
+  } else { h },
+  _ -> h,
+};

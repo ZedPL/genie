@@ -16,7 +16,13 @@
 | `ZED-006` | Type-Checker / Control Flow | Moderate | Empty list literal `[]` in error fallback (`xs.pop() else #empty -> ([], d)`) types as `[never]` (`E_NOT_CALLABLE` on `.push`), and empty `{}` loop-arm emits `E_DEAD_EFFECTLESS_BLOCK` | Use typed empty-array helper or `match`, and `if` guard instead of empty `{}` arm |
 | `ZED-007` | Type-Checker / Equality | Moderate | Structural `==` fails on `[Struct]` (`E_NON_FINITE_OP`), requiring manual elementwise equality loops | Write explicit comparator functions per struct slice |
 | `ZED-008` | Stdlib / Test Runner | Minor | `Utf8String.bytes()` is a method while `.byte_len` is a facet; `zedc test` runs `test { ... }` / `prop_*` only (ignores `test_*` functions unless invoked from `main`) | Put assertions inside `prop_*` or `test { ... }` / `main` driver |
-| `ZED-009` | Refinement Checker | Minor | Negated conjunction `!(cp >= 0xD800 && cp <= 0xDFFF)` fails refinement narrowing for `from_codepoint(cp)`, whereas complement `if a || b { ... } else { from_codepoint(cp) }` succeeds | Phrase excluded-interval guards as early `if excluded { fallback } else { use(x) }` |
+| `ZED-009` | Refinement Checker | Minor | Negated conjunction `!(cp >= 0xD800 && cp <= 0xDFFF)` fails refinement narrowing for `from_codepoint(cp)`, whereas complement `if a \|\| b { ... } else { from_codepoint(cp) }` succeeds | Phrase excluded-interval guards as early `if excluded { fallback } else { use(x) }` |
+| `ZED-010` | Lexer / Parser | Minor | Tuple `.0` indexing (`p.0`) is rejected (`p[0]` required); `emit`, `float`, `int`, `test`, `desc` collide with reserved keywords/record fields; `${...}` triggers string interpolation inside plain JS test literals | Use `[0]` tuple indexing, `emit_op` / `desc_v` identifiers, and `"$" ++ "{...}"` |
+| `ZED-011` | ZIR Elaboration / Stdlib | Major | `Utf8String.contains("...")` passes AST checking alone, then fails cross-module ZIR elaboration with `unresolved binding SymId(0)` | Use pure indexing `str_contains` in `src.core.str_ops` |
+| `ZED-012` | Type-Checker / ADT Errors | Major | Discarding an ADT sum value via `_ = adt_val` or `(x, _) = call()` causes `zed-check` to flag every variant of that ADT as `E_UNHANDLED_FAILURE` | Use `res = call()[0]` tuple indexing and avoid `_ = adt_val` |
+| `ZED-013` | Loops / Flow Inference | Moderate | `loop` `initial var = x` stays private unless dot-prefixed (`initial .var = x`); `match` arms must agree between Form 0 (`()`) and Form 1 (value); `int(x)` yields `#notFinite` | Always use `.field` for exported loop accumulators and explicit typed helpers for `[]` |
+| `ZED-014` | Staging / Partial Eval | Major | `mix(fn, const_arg)` is registered in `prelude_corpus.rs` & typechecks cleanly, yet `kernel_bridge_step.rs::emit_kprelude` lacks a `"mix"` arm (`UnsupportedExpr: unsupported prelude function`) | Invoke specialized kernels directly on `S0` constants + emit fused `JsSpecPlan` traces |
+| `ZED-015` | Parser / Codegen & JIT RC | Major | Chaining `arr[i] else #outOfBounds -> #variant is #otherVariant` parses/lowers into a runtime leaked/mis-tagged atom (`atom:545(int:3,int:0)`) & causes `JIT evaluation leaked heap objects` | Bind `x = arr[i] else #outOfBounds -> fallback;` in a local first, then match explicitly |
 
 *(Additional entries will be appended continuously throughout Milestones M1–M7 as concrete compiler/PE/Wasm/stdlib friction is hit.)*
 
@@ -157,3 +163,95 @@
   ```
 - **Workaround:** Put the invalid intervals in an early-return disjunction branch and call the refined primitive in the `else` branch.
 - **Recommendation for `zedc`:** Propagate De Morgan complements (`!(A && B)` -> `!A || !B`) into affine interval refinement narrowing on `then` branches.
+
+---
+
+### `ZED-010`: Reserved Identifiers/Field Names & Tuple Indexing Asymmetry (`p[0]` vs `p.0`)
+- **Area:** Lexer / Parser (`zed-syntax`)
+- **Severity:** Minor
+- **Observed:** Several common system identifiers cannot be used as bindings or record/variant field names in `.zed` source: `emit` is a reserved keyword; `float`/`int`/`test`/`desc` conflict in struct/variant field positions; tuple projection requires array-like syntax `pair[0]` rather than `pair.0`.
+- **Minimal Reproducer:**
+  ```zed
+  struct Item { desc: Utf8String, test: int } // syntax/unexpected token
+  fst(p: (int, int)) -> int = p.0;            // expects `[0]`
+  ```
+- **Workaround:** Name fields `desc_v` / `test_id` and helper functions `emit_op`; always index tuples as `p[0]` / `p[1]`.
+- **Recommendation for `zedc`:** Allow contextual keywords (`desc`, `test`, `emit`) in record/variant field labels and clarify `.0` vs `[0]` in diagnostics.
+
+---
+
+### `ZED-011`: `Utf8String.contains` Passes AST Typecheck Yet Fails Cross-Module ZIR Elaboration
+- **Area:** ZIR Lowering & Prelude (`zed-check::elab`, `zed/prelude/text.zed`)
+- **Severity:** Major
+- **Observed:** Calling `s.contains("abc")` on `Utf8String` typechecks locally in single-file checks, but once the module is imported and lowered into Kernel/ZIR by downstream callers (such as `tests/*.zed`), compilation aborts with:
+  ```text
+  staging error: ZIR elaboration failed: unresolved binding SymId(0)
+  ```
+  (Note: `Map.contains(k)` elaborates without issue; only `Utf8String.contains` triggers `SymId(0)`.)
+- **Minimal Reproducer:**
+  ```zed
+  has_foo(s: Utf8String) -> bool = s.contains("foo");
+  ```
+- **Workaround:** Implement and call pure slice-based `str_contains(haystack, needle)` in `src.core.str_ops`.
+- **Recommendation for `zedc`:** Wire `Utf8String.contains` properly in `kernel_bridge` / `prelude` ZIR lowering and add a cross-module regression test in `zed-stage`.
+
+---
+
+### `ZED-012`: Discarding ADT Sum Values (`_ = val` / `(x, _) = call()`) Emits Spurious `E_UNHANDLED_FAILURE`
+- **Area:** Type-Checker / Failure-Tag Flow (`zed-check`)
+- **Severity:** Major
+- **Observed:** Any ADT sum type returned from a function (e.g., `type JsVal = #jsUndef | #jsInt(v: int) | ...` or `type JsFrame = #fkCode(...) | ...`) is treated as an active failure-atom carrier if discarded via `_ = adt_val` or `(vm1, _) = js_eval(...)`. The enclosing function fails with `error[E_UNHANDLED_FAILURE]: unhandled failure #jsUndef | ...` even when the variant tags are ordinary data constructors rather than error atoms.
+- **Minimal Reproducer:**
+  ```zed
+  type Boxed = #vNone | #vInt(x: int);
+  pair() -> (int, Boxed) = (42, #vInt(x: 1));
+  use_it() -> int = { (n, _) = pair(); n }; // E_UNHANDLED_FAILURE: #vNone | #vInt
+  ```
+- **Workaround:** Replace tuple wildcard destructuring on ADT tails with `n = pair()[0]`, avoid `_ = adt_val` (use unused function parameter prefix `_x` instead), and bind values explicitly in typed locals when needed.
+- **Recommendation for `zedc`:** Distinguish non-failure ADT data variants from failure-atom tags during wildcard pattern elaboration (`Pat::Wild`), rather than treating discarded ADT variants as propagated error exits.
+
+---
+
+### `ZED-013`: Loop Accumulator Visibility (`.field`), Match Form Parity, and Empty List `[]` Narrowing
+- **Area:** Syntax / Type-Checker (`zed-check`)
+- **Severity:** Moderate
+- **Observed:** (1) Inside `st = loop i { initial x = 0; ... }`, `st.x` fails unless `initial` uses a leading dot (`initial .x = 0;`). (2) `match x { #a -> { st' = 1; }, _ -> () }` fails with mixed Form 0/Form 1 match arm shapes. (3) Bare `[]` in `else` fallback arms (`arr.set(i, v) else #outOfBounds -> []`) synthesizes `[never]`, triggering `E_NOT_CALLABLE` downstream unless explicitly typed. (4) Domain PE proves `a mod max(1, n)` cannot divide by zero and upgrades `else #divByZero` to `W_UNREACHABLE_HANDLER` (warning becomes error under `--deny-warnings`).
+- **Workaround:** Always expose loop accumulators via `.field`, extract typed helper constructors like `local empty_T() -> [T] = [];`, use `t1: [T] = arr.set(...) else #outOfBounds -> []`, and omit redundant `else #divByZero` handlers whenever the divisor has domain `[1..]`.
+- **Recommendation for `zedc`:** Allow `[T]` contextual element-type propagation into `else` handlers and provide clearer diagnostics distinguishing loop-private bindings vs exported `.field` record state.
+
+---
+
+### `ZED-014`: Explicit `mix(fn, static_arg)` Typechecks in `zed-check` Yet Fails ZIR Elaboration
+- **Area:** Staging & Futamura Partial Evaluation (`zed-check/src/prelude_corpus.rs` vs `zed-check/src/elab/kernel_bridge_step.rs:386`)
+- **Severity:** Major (blocks explicit surface-Zed Futamura projections via `mix`)
+- **Observed:** Although `zed-stage` implements full ZIR partial evaluation (`mix_function`, `mix_module`, `mix_staged_unit`, `RtJitEngine`, `BtaSeeds`, Jones's Trick) and `zed-check/src/prelude_corpus.rs` (`lines 65, 132–140`) declares and refines `mix(fn, static_arg)` in AST typechecking, the Kernel-to-ZIR bridge `emit_kprelude` (`crates/zed-check/src/elab/kernel_bridge_step.rs:386–406`) has **no `"mix"` match arm**! Calling `mix(interp, const_prog)` in any standalone `.zed` file that reaches ZIR lowering aborts with:
+  ```text
+  Error: staging error: ZIR elaboration failed: unsupported R1 expression `unsupported prelude function` at Span { ... }
+  ```
+  (Even `zed/corpus/10-regex-matcher/main.zed` hits `E_CAP_UNGRANTED` in standalone checks and in `r7_stage_suite.rs` is tested via hand-built ZIR `build_hhmm_regex_zir` rather than lowered surface `mix(...)`!)
+- **Minimal Reproducer:**
+  ```zed
+  interp(op: int, x: int) -> int = if op == 0 { x + 1 } else { x * 2 };
+  spec_inc = mix(interp, 0);
+  main() -> int = spec_inc(41);
+  ```
+- **Workaround:** Invoke pure specialized kernels (`js_vm_run_fast`) directly with zero-arg constant AST/proto builders (`hot_loop_proto_const()`) so static constant propagation/inlining applies at `S0`, alongside a pure-Zed Futamura-1 bytecode superinstruction & IC-slot specializer (`js_specialize_proto` -> `JsSpecPlan`).
+- **Recommendation for `zedc`:** Lower `KCallKind::Prelude { name: "mix", ... }` in `kernel_bridge_step.rs::emit_kprelude` to a `zed-stage` specialization intrinsic / `SpecArg` request so source-level `mix(vm_dispatch, constant_bytecode)` works end-to-end across native and Wasm builds.
+
+---
+
+### `ZED-015`: Precedence/Lowering Bug When Chaining `else #atom -> ...` Directly Into `is #Variant`
+- **Area:** Parser / Lowering / Perceus RC (`zed-syntax`, `zed-check`, JIT Runtime)
+- **Severity:** Major
+- **Observed:** Evaluating `if plan.ops[i] else #outOfBounds -> #spNop is #spMulAddAcc { ... }` inside a `loop` compiles without warning under `--deny-warnings`, yet at runtime either evaluates to a leaked/mis-tagged atom (`atom:545(int:3,int:0)`) or causes `zedc test` to fail with `Error: JIT evaluation leaked heap objects`. Separating the indexed fallback into a bound local `sop = plan.ops[i] else #outOfBounds -> #spNop;` followed by explicit `match sop { ... }` passes both native ELF (`0` exit code) and `zedc test` (`6 passed, 0 failed`, zero leaked objects).
+- **Minimal Reproducer:**
+  ```zed
+  type Op = #a(x: int, y: int) | #b;
+  has_b(ops: [Op]) -> bool = loop i {
+    initial .hit = false;
+    while i < ops.len && !hit;
+    if ops[i] else #outOfBounds -> #b is #b { hit' = true; };
+  }.hit;
+  ```
+- **Workaround:** Always bind `x = arr[i] else ...;` into a local variable first and inspect variants with `match x { ... }` rather than chaining `else ... is #Variant` inline.
+- **Recommendation for `zedc`:** Verify precedence between postfix `else` failure-handling clauses and `is #Variant` pattern checks in `zed-syntax`, and ensure error/variant lowering cannot retain un-dropped RC words on non-matching paths.
