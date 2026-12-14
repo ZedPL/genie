@@ -324,7 +324,9 @@ local handle_dom_set_node(
     w2 = if nd.tag == "style" { win_mark_sheet_dirty(w1) } else { win_mark_dom_dirty(w1) };
     wres(w2, #jsBool(v: true))
   } else if prop == "innerHTML" {
-    a1 = dom_distribute_slots(dom_set_inner_html(w0.arena, nid, sv), max(0, nid));
+    cur_nd = dom_get_node(w0.arena, nid) else #outOfBounds -> dom_dummy_node();
+    dist_id = if cur_nd.kind is #shadowRoot && cur_nd.parent >= 0 { cur_nd.parent } else { max(0, nid) };
+    a1 = dom_distribute_slots(dom_set_inner_html(w0.arena, nid, sv), dist_id);
     w1 = if str_contains(str_to_ascii_lower(sv), "<style") {
       win_mark_sheet_dirty(w0 with { arena = a1 })
     } else { win_mark_dom_dirty(w0 with { arena = a1 }) };
