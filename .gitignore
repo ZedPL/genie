@@ -1,0 +1,10 @@
+.tools/
+.zed-cache/
+build/
+target/
+node_modules/
+head-view/dist/
+*.wasm
+*.profraw
+*.profdata
+tmp/

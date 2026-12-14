@@ -1,0 +1,174 @@
+//! Milestone 1 conformance tests: WHATWG URL, Origin/SOP, RFC 6265 CookieJar, Storage partitioning,
+//! SessionHistory, and CSP Level 3.
+
+import src.core.str_ops.{str_contains};
+
+import src.net.cookies.{
+  cookie_jar_get_document_cookie,
+  cookie_jar_get_http_header,
+  cookie_jar_new,
+  cookie_jar_set_document,
+  cookie_jar_set_http,
+};
+
+import src.net.csp.{csp_allows_eval, csp_allows_inline, csp_allows_url, csp_parse};
+
+import src.net.history.{
+  NavOutcome,
+  history_current,
+  history_go,
+  history_len,
+  history_navigate,
+  history_new,
+  history_push_state,
+  history_replace_state,
+};
+
+import src.net.storage.{
+  storage_area_get,
+  storage_area_len,
+  storage_area_remove,
+  storage_area_set,
+  storage_pool_get_area,
+  storage_pool_new,
+  storage_pool_put_area,
+};
+
+import src.net.url.{
+  Url,
+  origin_same,
+  origin_same_site,
+  origin_to_str,
+  pct_decode,
+  pct_encode,
+  search_params_parse,
+  search_params_serialize,
+  url_href,
+  url_is_secure_context,
+  url_origin,
+  url_parse,
+};
+
+local dummy_url() -> Url = Url(
+  has_authority: false,
+  scheme: "",
+  username: "",
+  password: "",
+  host: "",
+  port: -1,
+  pathname: "/",
+  search: "",
+  hash: "",
+);
+
+prop_whatwg_url_and_origin() -> bool {
+  base = url_parse("https://app.example.com:443/dir/sub/page.html?k=1", #none) else #badUrl -> dummy_url();
+  rel = url_parse("../v2/items?q=hello%20world#sec", base) else #badUrl -> dummy_url();
+  sub = url_parse("https://api.example.com/data", #none) else #badUrl -> dummy_url();
+  other = url_parse("https://evil.test/steal", #none) else #badUrl -> dummy_url();
+  o_base = url_origin(base);
+  o_rel = url_origin(rel);
+  o_sub = url_origin(sub);
+  o_other = url_origin(other);
+  ps = search_params_parse("a=1&b=hello+world");
+  enc = pct_encode("hi there!", false);
+  dec = pct_decode("hello+world%21", true);
+  url_href(base) == "https://app.example.com/dir/sub/page.html?k=1"
+    && url_href(rel) == "https://app.example.com/dir/v2/items?q=hello%20world#sec"
+    && origin_to_str(o_base) == "https://app.example.com"
+    && origin_same(o_base, o_rel)
+    && !origin_same(o_base, o_sub)
+    && origin_same_site(o_base, o_sub)
+    && !origin_same_site(o_base, o_other)
+    && url_is_secure_context(base)
+    && search_params_serialize(ps) == "a=1&b=hello+world"
+    && enc == "hi%20there%21"
+    && dec == "hello world!"
+}
+
+prop_rfc6265_cookie_jar() -> bool = cookie_code() == 0;
+
+local cookie_code() -> int {
+  https_u = url_parse("https://app.example.com/app/dashboard", #none) else #badUrl -> dummy_url();
+  http_u = url_parse("http://app.example.com/app/dashboard", #none) else #badUrl -> dummy_url();
+  api_u = url_parse("https://api.example.com/app/me", #none) else #badUrl -> dummy_url();
+  cross_u = url_parse("https://attacker.test/csrf", #none) else #badUrl -> dummy_url();
+  j0 = cookie_jar_new();
+  j1 = cookie_jar_set_http(
+    j0,
+    "sid=secret123; Domain=example.com; Path=/app; HttpOnly; Secure; SameSite=Lax; Max-Age=3600",
+    https_u,
+    1000,
+  );
+  j2 = cookie_jar_set_http(j1, "prefs=dark; Path=/app", https_u, 1000);
+  doc_c1 = cookie_jar_get_document_cookie(j2, https_u, 1005);
+  j3 = cookie_jar_set_document(j2, "sid=hacked; Domain=example.com; Path=/app", https_u, 1006);
+  j4 = cookie_jar_set_document(j3, "theme=light; Path=/app", https_u, 1007);
+  hdr_same = cookie_jar_get_http_header(j4, api_u, url_origin(https_u), false, 1010);
+  hdr_http = cookie_jar_get_http_header(j4, http_u, url_origin(http_u), true, 1010);
+  hdr_cross_sub = cookie_jar_get_http_header(j4, api_u, url_origin(cross_u), false, 1010);
+  hdr_cross_nav = cookie_jar_get_http_header(j4, api_u, url_origin(cross_u), true, 1010);
+  j5 = cookie_jar_set_http(j4, "prefs=gone; Path=/app; Max-Age=0", https_u, 1020);
+  doc_after = cookie_jar_get_document_cookie(j5, https_u, 1021);
+  if str_contains(doc_c1, "sid=") { 10 } else if !str_contains(doc_c1, "prefs=dark") {
+    11
+  } else if !str_contains(hdr_same, "sid=secret123") { 12 } else if str_contains(hdr_http, "sid=") {
+    13
+  } else if str_contains(hdr_cross_sub, "sid=") { 14 } else if !str_contains(hdr_cross_nav, "sid=secret123") {
+    15
+  } else if !str_contains(doc_after, "theme=light") { 16 } else if str_contains(doc_after, "prefs=") {
+    17
+  } else { 0 }
+}
+
+local nav_tag(o: NavOutcome) -> int = match o {
+  #none -> 0,
+  #navigate(_) -> 1,
+  #securityError(_) -> 2,
+  #popState(_) -> 3,
+  #hashChange(_) -> 4,
+};
+
+prop_storage_history_and_csp() -> bool = shc_code() == 0;
+
+local shc_code() -> int {
+  p0 = storage_pool_new();
+  a1 = storage_area_set(
+    storage_area_set(storage_pool_get_area(p0, "https://a.test", false), "tok", "v1"),
+    "k2",
+    "v2",
+  );
+  a2 = storage_area_remove(a1, "k2");
+  p1 = storage_pool_put_area(p0, "https://a.test", false, a2);
+  read_a = storage_area_get(storage_pool_get_area(p1, "https://a.test", false), "tok") else #none -> "";
+  read_b = storage_area_get(storage_pool_get_area(p1, "https://b.test", false), "tok") else #none -> "none";
+  u0 = url_parse("https://app.test/home", #none) else #badUrl -> dummy_url();
+  h0 = history_new(u0);
+  (h1, o1) = history_push_state(h0, "{\"p\":2}", "P2", "/items?x=1");
+  (h2, o2) = history_push_state(h1, "{\"p\":3}", "P3", "https://evil.test/x");
+  (h3, o3) = history_go(h2, -1);
+  (h4, o4) = history_navigate(h3, "#sec", false);
+  (h5, o5) = history_replace_state(h4, "{\"p\":9}", "R", "/replaced");
+  _ = nav_tag(o5);
+  doc_u = history_current(h5).url;
+  pol = csp_parse(
+    "default-src 'self'; script-src https://cdn.test 'nonce-abc' 'unsafe-inline'; connect-src https://api.test",
+  );
+  cdn_u = url_parse("https://cdn.test/app.js", #none) else #badUrl -> dummy_url();
+  bad_u = url_parse("https://evil.test/xss.js", #none) else #badUrl -> dummy_url();
+  if storage_area_len(a2) != 1 { 20 } else if read_a != "v1" { 21 } else if read_b != "none" {
+    22
+  } else if history_len(h5) != 2 { 23 } else if nav_tag(o1) != 0 { 24 } else if nav_tag(o2) != 2 {
+    25
+  } else if nav_tag(o3) != 3 { 26 } else if nav_tag(o4) != 4 { 27 } else if url_href(doc_u)
+    != "https://app.test/replaced" { 28 } else if !csp_allows_url(pol, "script-src", cdn_u, u0) {
+    29
+  } else if csp_allows_url(pol, "script-src", bad_u, u0) { 30 } else if !csp_allows_inline(
+    pol,
+    "script-src",
+    "abc",
+    "",
+  ) { 31 } else if csp_allows_eval(pol) { 32 } else { 0 }
+}
+
+main() -> int = cookie_code() * 100 + shc_code();

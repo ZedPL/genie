@@ -1,0 +1,229 @@
+//! Milestone 1 conformance tests: HTML5 tokenizer/tree builder, DOM mutations, Shadow DOM, Custom Elements,
+//! MutationObserver, Range, TreeWalker, Forms, DOMParser, XMLSerializer.
+
+import src.core.str_ops.{get_int, str_contains};
+
+import src.dom.arena.{
+  dom_children,
+  dom_create_element,
+  dom_create_text,
+  dom_dummy_node,
+  dom_get_attr,
+  dom_get_node,
+  dom_new,
+  dom_set_attr,
+};
+
+import src.dom.arena_ops.{
+  dom_append_child,
+  dom_clone_node,
+  dom_descendants_preorder,
+  dom_get_element_by_id,
+  dom_get_elements_by_tag,
+  dom_text_content,
+};
+
+import src.dom.forms.{
+  form_check_validity,
+  form_collect_data,
+  form_is_valid,
+  form_set_control_checked,
+  form_set_control_value,
+  form_set_custom_validity,
+};
+
+import src.dom.html5_parse.{dom_insert_adjacent_html, dom_parse_html, dom_set_inner_html, dom_set_outer_html};
+
+import src.dom.range.{
+  mutation_deliver,
+  mutation_observe,
+  mutation_registry_new,
+  mutation_take_records,
+  range_delete_contents,
+  range_insert_node,
+  range_new,
+  range_set_end,
+  range_set_start,
+  tree_walker_new,
+  tree_walker_next_node,
+  tree_walker_prev_node,
+};
+
+import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_outer_html};
+
+import src.dom.shadow.{
+  ce_define,
+  ce_enqueue_attr_changed,
+  ce_enqueue_connected,
+  ce_is_valid_name,
+  ce_registry_new,
+  dom_attach_shadow,
+  dom_distribute_slots,
+  dom_flattened_children,
+  dom_get_shadow_root,
+  dom_slot_assigned_nodes,
+};
+
+import src.dom.xml.{dom_parser_parse_from_string, xml_serialize_to_string};
+
+prop_html5_adoption_agency() -> bool {
+  a = dom_parse_html("<!DOCTYPE html><html><body><p id=p1><b>1<i>2</b>3</i></p></body></html>");
+  pid = dom_get_element_by_id(a, a.document_id, "p1") else #notFound -> -1;
+  out = dom_serialize_inner_html(a, pid);
+  a.quirks is #noQuirks && out == "<b>1<i>2</i></b><i>3</i>"
+}
+
+prop_html5_foster_parenting_and_tables() -> bool = foster_code() == 0;
+
+local foster_code() -> int {
+  a = dom_parse_html("<div id=wrap><table><div>foster</div><tr><td>cell</td></tr></table></div>");
+  wid = dom_get_element_by_id(a, a.document_id, "wrap") else #notFound -> -1;
+  kids = dom_children(a, wid);
+  first_n = dom_get_node(a, get_int(kids, 0, -1)) else #outOfBounds -> dom_dummy_node();
+  second_n = dom_get_node(a, get_int(kids, 1, -1)) else #outOfBounds -> dom_dummy_node();
+  tds = dom_get_elements_by_tag(a, wid, "td");
+  if !(a.quirks is #quirks) { 10 } else if kids.len != 2 { 11 } else if first_n.tag != "div" {
+    12
+  } else if dom_text_content(a, first_n.id) != "foster" { 13 } else if second_n.tag != "table" {
+    14
+  } else if tds.len != 1 { 15 } else if dom_text_content(a, get_int(tds, 0, -1)) != "cell" { 16 } else { 0 }
+}
+
+prop_html5_template_and_svg_foreign() -> bool {
+  a = dom_parse_html(
+    "<!DOCTYPE html><body><template id=t><span class=in>ok</span></template><svg viewBox=\"0 0 10 10\"><foreignObject><b>hi</b></foreignObject></svg></body>",
+  );
+  tid = dom_get_element_by_id(a, a.document_id, "t") else #notFound -> -1;
+  tn = dom_get_node(a, tid) else #outOfBounds -> dom_dummy_node();
+  svgs = dom_get_elements_by_tag(a, a.document_id, "svg");
+  svg_id = get_int(svgs, 0, -1);
+  vb = dom_get_attr(a, svg_id, "viewBox") else #notFound -> "";
+  fos = dom_get_elements_by_tag(a, svg_id, "foreignObject");
+  bs = dom_get_elements_by_tag(a, svg_id, "b");
+  bn = dom_get_node(a, get_int(bs, 0, -1)) else #outOfBounds -> dom_dummy_node();
+  dom_children(a, tid).len == 0
+    && tn.template_content >= 0
+    && dom_children(a, tn.template_content).len == 1
+    && dom_serialize_inner_html(a, tn.template_content) == "<span class=\"in\">ok</span>"
+    && vb == "0 0 10 10"
+    && fos.len == 1
+    && bn.ns is #html
+    && dom_text_content(a, bn.id) == "hi"
+}
+
+prop_dom_fragment_inner_outer_adjacent_clone() -> bool = frag_code() == 0;
+
+local frag_code() -> int {
+  a0 = dom_parse_html("<!DOCTYPE html><body><div id=box><p id=p>old</p></div></body>");
+  bid = dom_get_element_by_id(a0, a0.document_id, "box") else #notFound -> -1;
+  a1 = dom_set_inner_html(a0, bid, "<span id=s>A</span><em id=e>B</em>");
+  a2 = dom_insert_adjacent_html(a1, bid, "beforeend", "<i id=i>C</i>");
+  eid = dom_get_element_by_id(a2, a2.document_id, "e") else #notFound -> -1;
+  a3 = dom_set_outer_html(a2, eid, "<u>B2</u>");
+  (a4, dup_id) = dom_clone_node(a3, bid, true) else #outOfBounds -> (a3, -1);
+  if dom_serialize_inner_html(a1, bid) != "<span id=\"s\">A</span><em id=\"e\">B</em>" {
+    20
+  } else if dom_serialize_inner_html(a2, bid)
+    != "<span id=\"s\">A</span><em id=\"e\">B</em><i id=\"i\">C</i>" { 21 } else if eid < 0 {
+    22
+  } else if dom_serialize_inner_html(a3, bid) != "<span id=\"s\">A</span><u>B2</u><i id=\"i\">C</i>" {
+    23
+  } else if dup_id < 0 { 24 } else if dom_serialize_outer_html(a4, dup_id)
+    != dom_serialize_outer_html(a3, bid) { 25 } else { 0 }
+}
+
+prop_shadow_slot_and_custom_elements() -> bool {
+  a0 = dom_parse_html(
+    "<!DOCTYPE html><body><my-card id=c><span slot=hdr>Title</span><p>Body</p></my-card></body>",
+  );
+  cid = dom_get_element_by_id(a0, a0.document_id, "c") else #notFound -> -1;
+  (a1, srid) = dom_attach_shadow(a0, cid, #closed)
+    else #alreadyAttached -> (a0, -1)
+    else #outOfBounds -> (a0, -1);
+  vis_none = dom_get_shadow_root(a1, cid, false) else #none -> -1;
+  vis_int = dom_get_shadow_root(a1, cid, true) else #none -> -1;
+  a2 = dom_set_inner_html(a1, srid, "<header><slot name=hdr></slot></header><main><slot></slot></main>");
+  a3 = dom_distribute_slots(a2, cid);
+  slots = dom_get_elements_by_tag(a3, srid, "slot");
+  hdr_assigned = dom_slot_assigned_nodes(a3, get_int(slots, 0, -1), false);
+  def_assigned = dom_slot_assigned_nodes(a3, get_int(slots, 1, -1), false);
+  flat = dom_flattened_children(a3, cid);
+  r0 = ce_registry_new();
+  bad_ce = ce_define(r0, "badname", ["title"], 1) is #invalidName;
+  r1 = ce_define(r0, "my-card", ["title", "mode"], 7) else #invalidName -> r0 else #duplicateName -> r0;
+  r2 = ce_enqueue_attr_changed(ce_enqueue_connected(r1, cid, "my-card"), cid, "my-card", "title", "", "hi");
+  vis_none < 0
+    && vis_int == srid
+    && hdr_assigned.len == 1
+    && def_assigned.len == 1
+    && dom_text_content(a3, get_int(hdr_assigned, 0, -1)) == "Title"
+    && flat.len == 2
+    && bad_ce
+    && ce_is_valid_name("my-card")
+    && r2.reactions.len == 2
+}
+
+prop_mutation_observer_range_tree_walker() -> bool = mut_code() == 0;
+
+local mut_code() -> int {
+  a0 = dom_parse_html("<!DOCTYPE html><body><div id=root><a>1</a><b>2</b><c>3</c></div></body>");
+  rid = dom_get_element_by_id(a0, a0.document_id, "root") else #notFound -> -1;
+  reg0 = mutation_observe(mutation_registry_new(), 1, rid, true, true, false, true, true, false);
+  a1 = dom_set_attr(a0, rid, "data-x", "42");
+  (a2, xid) = dom_create_element(a1, "span");
+  a3 = dom_append_child(a2, rid, xid);
+  (a4, reg1) = mutation_deliver(a3, reg0);
+  (recs, reg2) = mutation_take_records(reg1, 1);
+  r = range_set_end(range_set_start(range_new(rid), rid, 1), rid, 2);
+  (a5, _) = range_delete_contents(a4, r);
+  (a6, ntid) = dom_create_text(a5, "Z");
+  a7 = range_insert_node(a6, range_set_start(range_new(rid), rid, 1), ntid);
+  tw0 = tree_walker_new(a7.document_id, 1);
+  (tw1, n1) = tree_walker_next_node(a7, tw0) else #none -> (tw0, -1);
+  (tw2, n2) = tree_walker_next_node(a7, tw1) else #none -> (tw1, -1);
+  (_, p1) = tree_walker_prev_node(a7, tw2) else #none -> (tw2, -1);
+  if recs.len < 2 { 30 } else if dom_children(a5, rid).len != 3 { 31 } else if dom_text_content(a7, rid)
+    != "1Z3" { 32 } else if n1 < 0 { 33 } else if n2 <= n1 { 34 } else if p1 != n1 {
+    35
+  } else if reg2.observers.len != 1 { 36 } else { 0 }
+}
+
+prop_forms_and_xml_domparser() -> bool = form_code() == 0;
+
+local form_code() -> int {
+  a0 = dom_parse_html(
+    "<!DOCTYPE html><body><form id=f><input id=em name=email type=email required value=\"bad\"><input id=pw name=pass minlength=4 value=\"12\"><input id=cb name=agree type=checkbox></form></body>",
+  );
+  fid = dom_get_element_by_id(a0, a0.document_id, "f") else #notFound -> -1;
+  em = dom_get_element_by_id(a0, fid, "em") else #notFound -> -1;
+  pw = dom_get_element_by_id(a0, fid, "pw") else #notFound -> -1;
+  cb = dom_get_element_by_id(a0, fid, "cb") else #notFound -> -1;
+  bad_em = form_check_validity(a0, em).type_mismatch;
+  bad_pw = form_check_validity(a0, pw).too_short;
+  inv_form = !form_is_valid(a0, fid);
+  a1 = form_set_control_checked(
+    form_set_control_value(form_set_control_value(a0, em, "a@b.co"), pw, "abcd"),
+    cb,
+    true,
+  );
+  ok_form = form_is_valid(a1, fid);
+  a2 = form_set_custom_validity(a1, em, "taken");
+  cust_bad = form_check_validity(a2, em).custom_error;
+  fdata = form_collect_data(a1, fid);
+  xdoc = dom_parser_parse_from_string("<svg width=\"8\"><rect/></svg>", "image/svg+xml");
+  xbad = dom_parser_parse_from_string("<a><b></a>", "text/xml");
+  xser = xml_serialize_to_string(xdoc, xdoc.document_id);
+  if !bad_em { 40 } else if !bad_pw { 41 } else if !inv_form { 42 } else if !ok_form {
+    43
+  } else if !cust_bad { 44 } else if fdata.len != 3 { 45 } else if !str_contains(
+    xser,
+    "xmlns=\"http://www.w3.org/2000/svg\"",
+  ) { 46 } else if !str_contains(xser, "<rect/>") { 47 } else if dom_get_elements_by_tag(
+    xbad,
+    xbad.document_id,
+    "parsererror",
+  ).len
+    != 1 { 48 } else { 0 }
+}
+
+main() -> int = foster_code() * 1000000 + frag_code() * 10000 + mut_code() * 100 + form_code();

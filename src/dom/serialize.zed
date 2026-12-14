@@ -1,0 +1,154 @@
+//! Iterative HTML & XML DOM serializer (`innerHTML`, `outerHTML`, `XMLSerializer`) (`PortCaps = []`).
+//!
+//! Uses an explicit work-stack instead of recursion so deep trees never blow the call stack, and supports
+//! both HTML5 void elements (`<br>`, `<img>`, `<input>`, ...) and strict XML self-closing tags.
+
+import src.core.str_ops.{join_strs, str_replace_all};
+
+import src.dom.arena.{
+  DomArena,
+  DomAttr,
+  DomNamespace,
+  DomNode,
+  dom_children,
+  dom_dummy_node,
+  dom_get_node,
+  dom_valid_id,
+};
+
+/// Typed empty `[(bool, int, DomNamespace)]` helper for iterative serializer stacks.
+local empty_frames() -> [(bool, int, DomNamespace)] = [];
+
+local same_ns(a: DomNamespace, b: DomNamespace) -> bool = match a {
+  #html -> b is #html,
+  #svg -> b is #svg,
+  #mathml -> b is #mathml,
+};
+
+/// Escapes HTML/XML text or attribute values safely.
+dom_escape_text(s: Utf8String, attr_mode: bool, xml_mode: bool) -> Utf8String {
+  s1 = str_replace_all(str_replace_all(s, "&", "&amp;"), "<", "&lt;");
+  s2 = str_replace_all(s1, ">", "&gt;");
+  if !attr_mode { s2 } else {
+    s3 = str_replace_all(s2, "\"", "&quot;");
+    if xml_mode { str_replace_all(s3, "'", "&apos;") } else { s3 }
+  }
+}
+
+/// Returns `true` when HTML element [tag] is a void element (`area`, `br`, `img`, `input`, ...).
+dom_is_void_tag(tag: Utf8String) -> bool = tag == "area"
+  || tag == "base"
+  || tag == "br"
+  || tag == "col"
+  || tag == "embed"
+  || tag == "hr"
+  || tag == "img"
+  || tag == "input"
+  || tag == "link"
+  || tag == "meta"
+  || tag == "source"
+  || tag == "track"
+  || tag == "wbr";
+
+/// Formats opening tag string `<tag attr="...">` (or `<tag attr="..."/>` when [self_close]).
+local fmt_open_tag(node: DomNode, parent_ns: DomNamespace, xml_mode: bool, self_close: bool) -> Utf8String {
+  attrs_s = loop i {
+    initial .out: [Utf8String] = [];
+    while i < node.attrs.len;
+    at = node.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+    out' = out.push(" " ++ at.name ++ "=\"" ++ dom_escape_text(at.value, true, xml_mode) ++ "\"");
+  }.out;
+  needs_xmlns = xml_mode
+    && (node.ns is #svg || node.ns is #mathml)
+    && !same_ns(node.ns, parent_ns)
+    && !has_xmlns_attr(node.attrs);
+  ns_str = if !needs_xmlns { "" } else if node.ns is #svg { " xmlns=\"http://www.w3.org/2000/svg\"" } else {
+    " xmlns=\"http://www.w3.org/1998/Math/MathML\""
+  };
+  suffix = if self_close { "/>" } else { ">" };
+  "<" ++ node.tag ++ ns_str ++ join_strs(attrs_s, "") ++ suffix
+}
+
+local has_xmlns_attr(attrs: [DomAttr]) -> bool = loop i {
+  initial .hit = false;
+  while i < attrs.len && !hit;
+  if (attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "")).name == "xmlns" {
+    hit' = true;
+  };
+}.hit;
+
+/// Pushes [kids] in reverse order onto serializer stack [s0].
+local push_children_rev(s0: [(bool, int, DomNamespace)], kids: [int], parent_ns: DomNamespace) -> [(
+  bool,
+  int,
+  DomNamespace,
+)] = loop {
+  initial j = kids.len - 1;
+  initial .s: [(bool, int, DomNamespace)] = s0;
+  while j >= 0;
+  s' = s.push((false, kids[j] else #outOfBounds -> -1, parent_ns));
+  j' = j - 1;
+}.s;
+
+/// Serializes [root_id] iteratively in HTML or XML mode (`include_root` optional).
+local serialize_dom_iter(
+  a: DomArena,
+  root_id: int,
+  include_root: bool,
+  xml_mode: bool,
+) -> Utf8String = if !dom_valid_id(a, root_id) { "" } else {
+  root_n = dom_get_node(a, root_id) else #outOfBounds -> dom_dummy_node();
+  init_stack: [(bool, int, DomNamespace)] = if include_root { [(false, root_id, #html)] } else {
+    push_children_rev([], dom_children(a, root_id), root_n.ns)
+  };
+  parts = loop {
+    initial stack = init_stack;
+    initial .out: [Utf8String] = [];
+    initial guard = 0;
+    while stack.len > 0 && guard <= a.nodes.len * 4;
+    (rest_s, frame) = match stack.pop() { #empty -> (empty_frames(), (false, -1, #html)), p -> p };
+    (is_close, nid, parent_ns) = frame;
+    n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    if is_close {
+      out' = out.push("</" ++ n.tag ++ ">");
+      stack' = rest_s;
+    } else {
+      match n.kind {
+        #text -> {
+          out' = out.push(dom_escape_text(n.text, false, xml_mode));
+          stack' = rest_s;
+        },
+        #comment -> {
+          out' = out.push("<!--" ++ n.text ++ "-->");
+          stack' = rest_s;
+        },
+        #docType -> {
+          out' = out.push("<!DOCTYPE " ++ n.tag ++ ">");
+          stack' = rest_s;
+        },
+        #element -> {
+          kids = dom_children(a, nid);
+          self_close = if xml_mode { kids.len == 0 } else { n.ns is #html && dom_is_void_tag(n.tag) };
+          out' = out.push(fmt_open_tag(n, parent_ns, xml_mode, self_close));
+          stack' = if self_close { rest_s } else {
+            push_children_rev(rest_s.push((true, nid, n.ns)), kids, n.ns)
+          };
+        },
+        _ -> {
+          stack' = push_children_rev(rest_s, dom_children(a, nid), #html);
+        },
+      };
+    };
+    guard' = guard + 1;
+  }.out;
+  join_strs(parts, "")
+};
+
+/// Serializes node [nid] and its subtree into HTML (`outerHTML`).
+dom_serialize_outer_html(a: DomArena, nid: int) -> Utf8String = serialize_dom_iter(a, nid, true, false);
+
+/// Serializes children of [nid] into HTML (`innerHTML`).
+dom_serialize_inner_html(a: DomArena, nid: int) -> Utf8String = serialize_dom_iter(a, nid, false, false);
+
+/// Implements `XMLSerializer.prototype.serializeToString(root)`.
+dom_serialize_xml(a: DomArena, nid: int) -> Utf8String = serialize_dom_iter(a, nid, true, true);

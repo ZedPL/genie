@@ -1,0 +1,486 @@
+//! WHATWG HTML5 Tree Builder insertion-mode state machine (`PortCaps = []`).
+//!
+//! Dispatches HTML5 tokens across `#initial`..`#afterAfterBody`, `#inTable`..`#inCell`, `#inSelect`,
+//! `#inTemplate`, and foreign SVG/MathML content. Entry functions live in `src.dom.html5_parse`.
+
+import src.dom.arena.{
+  DomAttr,
+  DomNamespace,
+  dom_create_comment,
+  dom_create_doctype,
+  dom_dummy_node,
+  dom_get_node,
+};
+
+import src.dom.arena_ops.{dom_append_child};
+
+import src.dom.html5_afe.{tb_reconstruct_afe, tb_run_adoption_agency};
+
+import src.dom.html5_foreign.{doctype_quirks_mode, is_formatting_tag};
+
+import src.dom.html5_tok.{HtmlToken};
+
+import src.dom.html5_tree_helpers.{
+  close_p_if_in_button_scope,
+  insert_comment_on,
+  is_all_html_ws,
+  is_heading_tag,
+  reset_insertion_mode,
+  step_foreign_token,
+  step_in_select,
+  tb_merge_html_attrs,
+  tb_pop_until_cell,
+  tb_pop_until_table_ctx,
+};
+
+import src.dom.html5_tree_state.{
+  TreeBuilder,
+  tb_clear_afe_to_marker,
+  tb_close_implied,
+  tb_close_in_body_generic,
+  tb_current_id,
+  tb_has_in_scope,
+  tb_in_foreign_content,
+  tb_insert_element,
+  tb_insert_node,
+  tb_insert_text,
+  tb_pop_one,
+  tb_pop_until_html,
+  tb_push_afe,
+  tb_stack_has_html,
+};
+
+import src.dom.serialize.{dom_is_void_tag};
+
+local is_head_pass_tag(name: Utf8String) -> bool = name == "base"
+  || name == "basefont"
+  || name == "bgsound"
+  || name == "link"
+  || name == "meta"
+  || name == "noframes"
+  || name == "script"
+  || name == "style"
+  || name == "template"
+  || name == "title";
+
+local is_block_p_closing_tag(name: Utf8String) -> bool = name == "address"
+  || name == "article"
+  || name == "aside"
+  || name == "blockquote"
+  || name == "center"
+  || name == "details"
+  || name == "dialog"
+  || name == "dir"
+  || name == "div"
+  || name == "dl"
+  || name == "fieldset"
+  || name == "figcaption"
+  || name == "figure"
+  || name == "footer"
+  || name == "header"
+  || name == "hgroup"
+  || name == "main"
+  || name == "menu"
+  || name == "nav"
+  || name == "ol"
+  || name == "p"
+  || name == "search"
+  || name == "section"
+  || name == "summary"
+  || name == "ul";
+
+/// Handles `#inHead` insertion mode tokens.
+local step_in_head(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
+  #chars(text:) -> if is_all_html_ws(text) { tb_insert_text(tb, text) } else {
+    step_after_head(tb_pop_one(tb) with { mode = #afterHead }, tok)
+  },
+  #comment(data:) -> {
+    (a1, cid) = dom_create_comment(tb.arena, data);
+    tb_insert_node(tb with { arena = a1 }, cid)
+  },
+  #startTag(name:, self_closing: _, attrs:) -> if name == "html" {
+    step_in_body_start(tb, name, false, attrs)
+  } else if name == "base" || name == "basefont" || name == "bgsound" || name == "link" || name == "meta" {
+    (t1, _) = tb_insert_element(tb, #html, name, attrs, false);
+    t1
+  } else if name == "title"
+    || name == "noscript"
+    || name == "noframes"
+    || name == "style"
+    || name == "script" {
+    (t1, _) = tb_insert_element(tb, #html, name, attrs, true);
+    t1
+  } else if name == "template" {
+    (t1, _) = tb_insert_element(tb, #html, "template", attrs, true);
+    t1 with {
+      afe = t1.afe.push(#marker),
+      frameset_ok = false,
+      mode = #inTemplate,
+      template_modes = t1.template_modes.push(#inTemplate),
+    }
+  } else if name == "head" { tb } else { step_after_head(tb_pop_one(tb) with { mode = #afterHead }, tok) },
+  #endTag(name:) -> if name == "head" { tb_pop_one(tb) with { mode = #afterHead } } else if name
+    == "template" {
+    if !tb_stack_has_html(tb, "template") { tb } else {
+      t1 = tb_pop_until_html(tb_close_implied(tb, ""), "template");
+      t2 = tb_clear_afe_to_marker(t1);
+      tmods = if t2.template_modes.len > 0 { t2.template_modes.slice(0, t2.template_modes.len - 1) } else {
+        []
+      };
+      reset_insertion_mode(t2 with { template_modes = tmods })
+    }
+  } else if name == "body" || name == "html" || name == "br" {
+    step_after_head(tb_pop_one(tb) with { mode = #afterHead }, tok)
+  } else { tb },
+  #eof -> step_after_head(tb_pop_one(tb) with { mode = #afterHead }, tok),
+  #doctype(name: _, public_id: _, system_id: _, force_quirks: _) -> tb,
+};
+
+/// Handles `#afterHead` insertion mode tokens.
+local step_after_head(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
+  #chars(text:) -> if is_all_html_ws(text) { tb_insert_text(tb, text) } else {
+    (t1, _) = tb_insert_element(tb, #html, "body", [], true);
+    step_in_body(t1 with { mode = #inBody }, tok)
+  },
+  #comment(data:) -> {
+    (a1, cid) = dom_create_comment(tb.arena, data);
+    tb_insert_node(tb with { arena = a1 }, cid)
+  },
+  #startTag(name:, self_closing: _, attrs:) -> if name == "html" {
+    step_in_body_start(tb, name, false, attrs)
+  } else if name == "body" {
+    (t1, _) = tb_insert_element(tb, #html, "body", attrs, true);
+    t1 with { frameset_ok = false, mode = #inBody }
+  } else if is_head_pass_tag(name) {
+    step_in_head(tb with { open_elems = tb.open_elems.push(tb.head_id) }, tok)
+  } else {
+    (t1, _) = tb_insert_element(tb, #html, "body", [], true);
+    step_in_body(t1 with { mode = #inBody }, tok)
+  },
+  #endTag(name:) -> if name == "template" { step_in_head(tb, tok) } else if name == "body"
+    || name == "html"
+    || name == "br" {
+    (t1, _) = tb_insert_element(tb, #html, "body", [], true);
+    step_in_body(t1 with { mode = #inBody }, tok)
+  } else { tb },
+  #eof -> {
+    (t1, _) = tb_insert_element(tb, #html, "body", [], true);
+    t1 with { mode = #inBody }
+  },
+  #doctype(name: _, public_id: _, system_id: _, force_quirks: _) -> tb,
+};
+
+/// Handles `#inBody` start-tag tokens.
+local step_in_body_start(
+  tb: TreeBuilder,
+  name: Utf8String,
+  self_closing: bool,
+  attrs: [DomAttr],
+) -> TreeBuilder = if name == "html" { tb_merge_html_attrs(tb, attrs) } else if name == "body" {
+  tb
+} else if is_head_pass_tag(name) {
+  step_in_head(tb, #startTag(name:, self_closing:, attrs:))
+} else if is_block_p_closing_tag(name) {
+  (t2, _) = tb_insert_element(close_p_if_in_button_scope(tb), #html, name, attrs, true);
+  t2
+} else if is_heading_tag(name) {
+  t1 = close_p_if_in_button_scope(tb);
+  cn = dom_get_node(t1.arena, tb_current_id(t1)) else #outOfBounds -> dom_dummy_node();
+  t2 = if cn.ns is #html && is_heading_tag(cn.tag) { tb_pop_one(t1) } else { t1 };
+  (t3, _) = tb_insert_element(t2, #html, name, attrs, true);
+  t3
+} else if name == "li" || name == "dd" || name == "dt" {
+  t1 = close_p_if_in_button_scope(tb);
+  t2 = if name == "li" && tb_has_in_scope(t1, "li", 2) {
+    tb_pop_until_html(tb_close_implied(t1, "li"), "li")
+  } else { t1 };
+  (t3, _) = tb_insert_element(t2, #html, name, attrs, true);
+  t3
+} else if name == "form" {
+  if tb.form_id >= 0 && !tb_stack_has_html(tb, "template") { tb } else {
+    t1 = close_p_if_in_button_scope(tb);
+    (t2, fid) = tb_insert_element(t1, #html, "form", attrs, true);
+    if !tb_stack_has_html(t2, "template") { t2 with { form_id = fid } } else { t2 }
+  }
+} else if name == "table" {
+  t1 = if !(tb.arena.quirks is #quirks) { close_p_if_in_button_scope(tb) } else { tb };
+  (t2, _) = tb_insert_element(t1, #html, "table", attrs, true);
+  t2 with { frameset_ok = false, mode = #inTable }
+} else { step_in_body_start_inline(tb, name, self_closing, attrs) };
+
+local step_in_body_start_inline(
+  tb: TreeBuilder,
+  name: Utf8String,
+  self_closing: bool,
+  attrs: [DomAttr],
+) -> TreeBuilder = if dom_is_void_tag(name) {
+  (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, false);
+  t2 with { frameset_ok = false }
+} else if is_formatting_tag(name) {
+  (t2, eid) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, true);
+  tb_push_afe(t2, eid, name, attrs)
+} else if name == "svg" || name == "math" {
+  ns: DomNamespace = if name == "svg" { #svg } else { #mathml };
+  (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), ns, name, attrs, !self_closing);
+  t2
+} else if name == "select" {
+  (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, "select", attrs, true);
+  t2 with { mode = #inSelect, frameset_ok = false }
+} else if name == "option" || name == "optgroup" {
+  cn = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+  t1 = if cn.ns is #html && cn.tag == "option" { tb_pop_one(tb) } else { tb };
+  (t3, _) = tb_insert_element(tb_reconstruct_afe(t1), #html, name, attrs, true);
+  t3
+} else if name == "textarea" {
+  (t1, _) = tb_insert_element(tb, #html, "textarea", attrs, true);
+  t1 with { frameset_ok = false }
+} else if name == "button" {
+  t1 = if tb_has_in_scope(tb, "button", 0) { tb_pop_until_html(tb_close_implied(tb, ""), "button") } else {
+    tb
+  };
+  (t3, _) = tb_insert_element(tb_reconstruct_afe(t1), #html, "button", attrs, true);
+  t3 with { frameset_ok = false }
+} else {
+  (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, true);
+  t2
+};
+
+/// Handles `#inBody` end-tag tokens.
+local step_in_body_end(tb: TreeBuilder, name: Utf8String) -> TreeBuilder = if name == "template" {
+  step_in_head(tb, #endTag(name:))
+} else if name == "body" {
+  if !tb_has_in_scope(tb, "body", 0) { tb } else { tb with { mode = #afterBody } }
+} else if name == "html" {
+  if !tb_has_in_scope(tb, "body", 0) { tb } else { tb with { mode = #afterAfterBody } }
+} else if name == "p" {
+  t1 = if !tb_has_in_scope(tb, "p", 1) {
+    (t0, _) = tb_insert_element(tb, #html, "p", [], true);
+    t0
+  } else { tb };
+  tb_pop_until_html(tb_close_implied(t1, "p"), "p")
+} else if name == "form" {
+  if !tb_stack_has_html(tb, "template") {
+    fid = tb.form_id;
+    t1 = tb with { form_id = -1 };
+    if fid < 0 || !tb_has_in_scope(t1, "form", 0) { t1 } else {
+      tb_pop_until_html(tb_close_implied(t1, ""), "form")
+    }
+  } else if !tb_has_in_scope(tb, "form", 0) { tb } else {
+    tb_pop_until_html(tb_close_implied(tb, ""), "form")
+  }
+} else if is_formatting_tag(name) { tb_run_adoption_agency(tb, name) } else if is_heading_tag(name) {
+  if tb_has_in_scope(tb, name, 0) { tb_pop_until_html(tb_close_implied(tb, ""), name) } else { tb }
+} else if name == "br" {
+  (t1, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, "br", [], false);
+  t1
+} else if tb_has_in_scope(tb, name, 0) { tb_pop_until_html(tb_close_implied(tb, name), name) } else {
+  tb_close_in_body_generic(tb, name)
+};
+
+/// Handles `#inBody` insertion mode tokens.
+local step_in_body(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
+  #chars(text:) -> tb_insert_text(tb_reconstruct_afe(tb), text),
+  #comment(data:) -> {
+    (a1, cid) = dom_create_comment(tb.arena, data);
+    tb_insert_node(tb with { arena = a1 }, cid)
+  },
+  #startTag(name:, self_closing:, attrs:) -> step_in_body_start(tb, name, self_closing, attrs),
+  #endTag(name:) -> step_in_body_end(tb, name),
+  #doctype(name: _, public_id: _, system_id: _, force_quirks: _) -> tb,
+  #eof -> tb,
+};
+
+/// Handles table-related insertion modes (`#inTable`, `#inTableBody`, `#inRow`, `#inCell`, `#inCaption`).
+local step_table_mode(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
+  #chars(text:) -> if tb.mode is #inCell || tb.mode is #inCaption {
+    step_in_body(tb, tok)
+  } else if is_all_html_ws(text) { tb_insert_text(tb, text) } else {
+    step_in_body(tb with { foster_parenting = true }, tok) with { foster_parenting = tb.foster_parenting }
+  },
+  #comment(data:) -> {
+    (a1, cid) = dom_create_comment(tb.arena, data);
+    tb_insert_node(tb with { arena = a1 }, cid)
+  },
+  #startTag(name:, self_closing: _, attrs:) -> if name == "caption" {
+    (t1, _) = tb_insert_element(tb_pop_until_table_ctx(tb), #html, "caption", attrs, true);
+    t1 with { afe = t1.afe.push(#marker), mode = #inCaption }
+  } else if name == "tbody" || name == "thead" || name == "tfoot" {
+    (t1, _) = tb_insert_element(tb_pop_until_table_ctx(tb), #html, name, attrs, true);
+    t1 with { mode = #inTableBody }
+  } else if name == "tr" {
+    t0 = if tb.mode is #inTable {
+      (tb_t, _) = tb_insert_element(tb, #html, "tbody", [], true);
+      tb_t with { mode = #inTableBody }
+    } else if tb.mode is #inRow { tb_pop_until_html(tb, "tr") with { mode = #inTableBody } } else { tb };
+    (t1, _) = tb_insert_element(t0, #html, "tr", attrs, true);
+    t1 with { mode = #inRow }
+  } else if name == "td" || name == "th" {
+    t0 = if tb.mode is #inRow { tb } else {
+      t_pre = if tb.mode is #inCell { tb_pop_until_cell(tb) } else { tb };
+      step_table_mode(t_pre, #startTag(name: "tr", self_closing: false, attrs: []))
+    };
+    (t1, _) = tb_insert_element(t0, #html, name, attrs, true);
+    t1 with { afe = t1.afe.push(#marker), mode = #inCell }
+  } else if name == "table" { step_table_mode(tb, #endTag(name: "table")) } else if tb.mode is #inCell
+    || tb.mode is #inCaption { step_in_body(tb, tok) } else if name == "style"
+    || name == "script"
+    || name == "template" { step_in_head(tb, tok) } else {
+    step_in_body(tb with { foster_parenting = true }, tok) with { foster_parenting = false }
+  },
+  #endTag(name:) -> if name == "table" {
+    if !tb_has_in_scope(tb, "table", 3) { tb } else { reset_insertion_mode(tb_pop_until_html(tb, "table")) }
+  } else if name == "td" || name == "th" {
+    if !tb_has_in_scope(tb, name, 3) { tb } else {
+      tb_clear_afe_to_marker(tb_pop_until_html(tb_close_implied(tb, ""), name)) with { mode = #inRow }
+    }
+  } else if name == "tr" {
+    if !tb_has_in_scope(tb, "tr", 3) { tb } else { tb_pop_until_html(tb, "tr") with { mode = #inTableBody } }
+  } else if name == "tbody" || name == "thead" || name == "tfoot" {
+    if !tb_has_in_scope(tb, name, 3) { tb } else { tb_pop_until_html(tb, name) with { mode = #inTable } }
+  } else if name == "caption" {
+    if !tb_has_in_scope(tb, "caption", 3) { tb } else {
+      tb_clear_afe_to_marker(tb_pop_until_html(tb_close_implied(tb, ""), "caption")) with { mode = #inTable }
+    }
+  } else if tb.mode is #inCell || tb.mode is #inCaption { step_in_body(tb, tok) } else if name == "body"
+    || name == "col"
+    || name == "colgroup"
+    || name == "html" { tb } else {
+    step_in_body(tb with { foster_parenting = true }, tok) with { foster_parenting = tb.foster_parenting }
+  },
+  #doctype(name: _, public_id: _, system_id: _, force_quirks: _) -> tb,
+  #eof -> tb,
+};
+
+local step_preamble_mode(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tb.mode {
+  #initial -> match tok {
+    #chars(text:) -> if is_all_html_ws(text) { tb } else {
+      a_q = tb.arena with { quirks = #quirks };
+      tb_step_html_token(tb with { arena = a_q, mode = #beforeHtml }, tok)
+    },
+    #comment(data:) -> insert_comment_on(tb, tb.arena.document_id, data),
+    #doctype(name:, public_id:, system_id:, force_quirks:) -> {
+      (a1, did) = dom_create_doctype(tb.arena, name, public_id, system_id);
+      a2 = dom_append_child(a1, a1.document_id, did);
+      qm = doctype_quirks_mode(name, public_id, force_quirks);
+      tb with { arena = a2 with { quirks = qm }, mode = #beforeHtml }
+    },
+    _ -> {
+      a_q = tb.arena with { quirks = #quirks };
+      tb_step_html_token(tb with { arena = a_q, mode = #beforeHtml }, tok)
+    },
+  },
+  #beforeHtml -> match tok {
+    #chars(text:) -> if is_all_html_ws(text) { tb } else {
+      (t1, _) = tb_insert_element(tb, #html, "html", [], true);
+      tb_step_html_token(t1 with { mode = #beforeHead }, tok)
+    },
+    #comment(data:) -> insert_comment_on(tb, tb.arena.document_id, data),
+    #startTag(name:, self_closing: _, attrs:) -> if name == "html" {
+      (t1, _) = tb_insert_element(tb, #html, "html", attrs, true);
+      t1 with { mode = #beforeHead }
+    } else {
+      (t1, _) = tb_insert_element(tb, #html, "html", [], true);
+      tb_step_html_token(t1 with { mode = #beforeHead }, tok)
+    },
+    #doctype(name: _, public_id: _, system_id: _, force_quirks: _) -> tb,
+    _ -> {
+      (t1, _) = tb_insert_element(tb, #html, "html", [], true);
+      tb_step_html_token(t1 with { mode = #beforeHead }, tok)
+    },
+  },
+  _ -> match tok {
+    #chars(text:) -> if is_all_html_ws(text) { tb } else {
+      (t1, hid) = tb_insert_element(tb, #html, "head", [], true);
+      step_in_head(t1 with { head_id = hid, mode = #inHead }, tok)
+    },
+    #comment(data:) -> {
+      (a1, cid) = dom_create_comment(tb.arena, data);
+      tb_insert_node(tb with { arena = a1 }, cid)
+    },
+    #startTag(name:, self_closing: _, attrs:) -> if name == "html" {
+      step_in_body_start(tb, name, false, attrs)
+    } else if name == "head" {
+      (t1, hid) = tb_insert_element(tb, #html, "head", attrs, true);
+      t1 with { head_id = hid, mode = #inHead }
+    } else {
+      (t1, hid) = tb_insert_element(tb, #html, "head", [], true);
+      step_in_head(t1 with { head_id = hid, mode = #inHead }, tok)
+    },
+    _ -> {
+      (t1, hid) = tb_insert_element(tb, #html, "head", [], true);
+      step_in_head(t1 with { head_id = hid, mode = #inHead }, tok)
+    },
+  },
+};
+
+local step_in_template(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
+  #endTag(name:) -> if name == "template" { step_in_head(tb, tok) } else { tb },
+  #startTag(name:, self_closing: _, attrs: _) -> if name == "caption"
+    || name == "tbody"
+    || name == "thead"
+    || name == "tfoot" {
+    tmods = if tb.template_modes.len > 0 {
+      tb.template_modes.slice(0, tb.template_modes.len - 1).push(#inTable)
+    } else { [#inTable] };
+    step_table_mode(tb with { mode = #inTable, template_modes = tmods }, tok)
+  } else if name == "tr" {
+    tmods = if tb.template_modes.len > 0 {
+      tb.template_modes.slice(0, tb.template_modes.len - 1).push(#inTableBody)
+    } else { [#inTableBody] };
+    step_table_mode(tb with { mode = #inTableBody, template_modes = tmods }, tok)
+  } else if name == "td" || name == "th" {
+    tmods = if tb.template_modes.len > 0 {
+      tb.template_modes.slice(0, tb.template_modes.len - 1).push(#inRow)
+    } else { [#inRow] };
+    step_table_mode(tb with { mode = #inRow, template_modes = tmods }, tok)
+  } else { step_in_body(tb, tok) },
+  _ -> step_in_body(tb, tok),
+};
+
+/// Dispatches one [HtmlToken] according to current HTML insertion mode without foreign check.
+local tb_step_html_token(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tb.mode {
+  #initial -> step_preamble_mode(tb, tok),
+  #beforeHtml -> step_preamble_mode(tb, tok),
+  #beforeHead -> step_preamble_mode(tb, tok),
+  #inHead -> step_in_head(tb, tok),
+  #afterHead -> step_after_head(tb, tok),
+  #inBody -> step_in_body(tb, tok),
+  #inTable -> step_table_mode(tb, tok),
+  #inCaption -> step_table_mode(tb, tok),
+  #inTableBody -> step_table_mode(tb, tok),
+  #inRow -> step_table_mode(tb, tok),
+  #inCell -> step_table_mode(tb, tok),
+  #inSelect -> step_in_select(tb, tok),
+  #inTemplate -> step_in_template(tb, tok),
+  #afterBody -> match tok {
+    #chars(text:) -> if is_all_html_ws(text) { step_in_body(tb, tok) } else {
+      step_in_body(tb with { mode = #inBody }, tok)
+    },
+    #endTag(name:) -> if name == "html" { tb with { mode = #afterAfterBody } } else {
+      step_in_body(tb with { mode = #inBody }, tok)
+    },
+    #eof -> tb,
+    _ -> step_in_body(tb with { mode = #inBody }, tok),
+  },
+  #afterAfterBody -> match tok {
+    #chars(text:) -> if is_all_html_ws(text) { step_in_body(tb, tok) } else {
+      step_in_body(tb with { mode = #inBody }, tok)
+    },
+    #comment(data:) -> insert_comment_on(tb, tb.arena.document_id, data),
+    _ -> tb,
+  },
+};
+
+/// Dispatches one [HtmlToken] using HTML5 foreign-content rules and insertion-mode state transitions.
+tb_step_token(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder {
+  in_foreign = match tok {
+    #startTag(name:, self_closing: _, attrs: _) -> tb_in_foreign_content(tb, name, true),
+    #endTag(name:) -> tb_in_foreign_content(tb, name, false),
+    #chars(text: _) -> tb_in_foreign_content(tb, "", false),
+    _ -> false,
+  };
+  if !in_foreign { tb_step_html_token(tb, tok) } else {
+    (t1, reprocess) = step_foreign_token(tb, tok);
+    if reprocess { tb_step_html_token(t1, tok) } else { t1 }
+  }
+}

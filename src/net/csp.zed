@@ -1,0 +1,155 @@
+//! Content Security Policy (CSP Level 3) directive parser and enforcement (`PortCaps = []`).
+//!
+//! Enforces `default-src`, `script-src`, `style-src`, `connect-src`, `frame-ancestors`, `'none'`, `'self'`,
+//! `'unsafe-inline'`, `'unsafe-eval'`, `'nonce-...'`, `'sha256-...'`, scheme sources, and wildcard hosts.
+
+import src.core.str_ops.{
+  split_ascii_ws,
+  str_ends_with,
+  str_eq_ascii_ci,
+  str_slice_bytes,
+  str_starts_with,
+  str_starts_with_ci,
+  str_to_ascii_lower,
+  str_trim_ascii,
+};
+
+import src.net.url.{Url, origin_same, url_origin, url_parse};
+
+/// Parsed CSP policy mapping lowercase directive names (`script-src`, `default-src`, ...) to source lists.
+struct CspPolicy { directives: Map(Utf8String, [Utf8String]), active: bool }
+
+/// Creates a permissive empty (inactive) [CspPolicy].
+csp_none() -> CspPolicy = CspPolicy(directives: Map(), active: false);
+
+/// Parses a `Content-Security-Policy` header string into a [CspPolicy].
+csp_parse(header: Utf8String) -> CspPolicy {
+  trimmed = str_trim_ascii(header);
+  if trimmed == "" { csp_none() } else {
+    parts = trimmed.split(";");
+    dirs = loop i {
+      initial .m: Map(Utf8String, [Utf8String]) = Map();
+      while i < parts.len;
+      seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+      if seg != "" {
+        toks = split_ascii_ws(seg);
+        if toks.len > 0 {
+          name = str_to_ascii_lower(toks[0] else #outOfBounds -> "");
+          if !m.contains(name) {
+            srcs = loop {
+              initial k = 1;
+              initial .out: [Utf8String] = [];
+              while k < toks.len;
+              out' = out.push(toks[k] else #outOfBounds -> "");
+              k' = k + 1;
+            }.out;
+            m' = m.set(name, srcs);
+          };
+        };
+      };
+    }.m;
+    CspPolicy(directives: dirs, active: dirs.len > 0)
+  }
+}
+
+/// Resolves the effective source list for [directive] falling back to `default-src`.
+local effective_sources(pol: CspPolicy, directive: Utf8String) -> [Utf8String]
+  | #unconstrained = match pol.directives.get(directive) {
+  #notFound -> match pol.directives.get("default-src") { #notFound -> #unconstrained, xs -> xs },
+  xs -> xs,
+};
+
+/// Checks if [cand_url] matches a single CSP source expression [src_expr] relative to [doc_url].
+local source_matches_url(src_expr: Utf8String, cand_url: Url, doc_url: Url) -> bool {
+  e = str_trim_ascii(src_expr);
+  if str_eq_ascii_ci(e, "'none'") { false } else if e == "*" {
+    cand_url.scheme == "http"
+      || cand_url.scheme == "https"
+      || cand_url.scheme == "ws"
+      || cand_url.scheme == "wss"
+  } else if str_eq_ascii_ci(e, "'self'") {
+    origin_same(url_origin(cand_url), url_origin(doc_url))
+  } else if str_ends_with(e, ":") {
+    sch = str_to_ascii_lower(str_slice_bytes(e, 0, e.byte_len - 1));
+    cand_url.scheme == sch
+  } else if str_starts_with(e, "*.") {
+    suffix = str_to_ascii_lower(str_slice_bytes(e, 1, e.byte_len));
+    str_ends_with(str_to_ascii_lower(cand_url.host), suffix)
+  } else if str_starts_with_ci(e, "http://") || str_starts_with_ci(e, "https://") {
+    match url_parse(e, #none) {
+      #badUrl -> false,
+      su -> su.scheme == cand_url.scheme && su.host == cand_url.host,
+    }
+  } else { str_eq_ascii_ci(e, cand_url.host) }
+}
+
+/// Returns `true` when [pol] permits fetching/loading [target_url] under [directive].
+csp_allows_url(
+  pol: CspPolicy,
+  directive: Utf8String,
+  target_url: Url,
+  doc_url: Url,
+) -> bool = if !pol.active { true } else {
+  match effective_sources(pol, directive) {
+    #unconstrained -> true,
+    srcs -> loop i {
+      initial .ok = false;
+      while i < srcs.len && !ok;
+      s = srcs[i] else #outOfBounds -> "";
+      if str_eq_ascii_ci(s, "'none'") {
+        ok' = false;
+      } else if source_matches_url(s, target_url, doc_url) {
+        ok' = true;
+      };
+    }.ok,
+  }
+};
+
+/// Returns `true` when [pol] permits inline `<script>` / `<style>` with optional [nonce] and [sha256_b64].
+csp_allows_inline(
+  pol: CspPolicy,
+  directive: Utf8String,
+  nonce: Utf8String,
+  sha256_b64: Utf8String,
+) -> bool = if !pol.active { true } else {
+  match effective_sources(pol, directive) {
+    #unconstrained -> true,
+    srcs -> {
+      has_none = loop i {
+        initial .found = false;
+        while i < srcs.len && !found;
+        if str_eq_ascii_ci(srcs[i] else #outOfBounds -> "", "'none'") {
+          found' = true;
+        };
+      }.found;
+      if has_none { false } else {
+        loop i {
+          initial .ok = false;
+          while i < srcs.len && !ok;
+          s = srcs[i] else #outOfBounds -> "";
+          if str_eq_ascii_ci(s, "'unsafe-inline'") {
+            ok' = true;
+          } else if nonce != "" && s == "'nonce-" ++ nonce ++ "'" {
+            ok' = true;
+          } else if sha256_b64 != "" && s == "'sha256-" ++ sha256_b64 ++ "'" {
+            ok' = true;
+          };
+        }.ok
+      }
+    },
+  }
+};
+
+/// Returns `true` when [pol] permits `eval()` / `new Function()` (`'unsafe-eval'`).
+csp_allows_eval(pol: CspPolicy) -> bool = if !pol.active { true } else {
+  match effective_sources(pol, "script-src") {
+    #unconstrained -> true,
+    srcs -> loop i {
+      initial .ok = false;
+      while i < srcs.len && !ok;
+      if str_eq_ascii_ci(srcs[i] else #outOfBounds -> "", "'unsafe-eval'") {
+        ok' = true;
+      };
+    }.ok,
+  }
+};

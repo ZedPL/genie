@@ -1,0 +1,10 @@
+// Package manifest for Genie — Pure-Zed Parallel Browser + JS Engine + Agent Runtime.
+// Pure core subsystems (src.core.*, src.dom.*, src.css.*, src.layout.*, src.net.*,
+// src.js.*, src.webapi.*, src.agent.*, src.protocol.*) carry zero ambient capabilities
+// (PortCaps = []). Only thin CLI / Wasm outer entrypoints hold explicit capability grants.
+
+version = "0.1.0";
+compiler = "0.1.0";
+cprefix = "genie";
+options = "deterministic";
+grants = "src.cli.main: stdio, fs, clock, port(MainArgs); src.wasm.entry: stdio, fs, port(MainArgs);";

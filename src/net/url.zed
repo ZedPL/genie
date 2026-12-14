@@ -1,0 +1,419 @@
+//! WHATWG URL parser, serializer, relative resolver, URLSearchParams, Origin & Same-Origin Policy
+//! (`PortCaps = []`).
+
+import libzed.text.text.{ascii_hex_val};
+
+import src.core.str_ops.{
+  b_get,
+  b_str,
+  is_ascii_alnum_b,
+  is_ascii_digit_b,
+  join_strs,
+  parse_dec_int,
+  str_contains,
+  str_eq_ascii_ci,
+  str_index_of_from,
+  str_last_index_of,
+  str_slice_bytes,
+  str_starts_with,
+  str_to_ascii_lower,
+  str_trim_ascii,
+};
+
+/// Parsed URL origin: tuple `(scheme, host, port)` or `#opaque` (`data:`, `about:`, `blob:`).
+type UrlOrigin = #tuple(scheme: Utf8String, host: Utf8String, port: int) | #opaque;
+
+/// Structured WHATWG URL components.
+struct Url {
+  scheme: Utf8String,
+  username: Utf8String,
+  password: Utf8String,
+  host: Utf8String,
+  port: int,
+  pathname: Utf8String,
+  search: Utf8String,
+  hash: Utf8String,
+  has_authority: bool,
+}
+
+/// Returns the default port for special schemes (`80`/`443`), or `-1` when none.
+url_default_port(scheme: Utf8String) -> int {
+  s = str_to_ascii_lower(scheme);
+  if s == "http" || s == "ws" { 80 } else if s == "https" || s == "wss" { 443 } else if s == "ftp" {
+    21
+  } else { -1 }
+}
+
+/// Returns `true` for special schemes (`http`, `https`, `ws`, `wss`, `ftp`, `file`).
+url_is_special_scheme(scheme: Utf8String) -> bool = scheme == "http"
+  || scheme == "https"
+  || scheme == "ws"
+  || scheme == "wss"
+  || scheme == "ftp"
+  || scheme == "file";
+
+/// Returns `true` when byte [b] is valid inside a scheme after the first character.
+local is_scheme_char(b: int[0..=255]) -> bool = is_ascii_alnum_b(b) || b is int[43, 45, 46];
+
+/// Scans leading `scheme:` prefix; returns `(lower_scheme, rest_start_byte)` or `#noScheme`.
+local split_scheme(raw: Utf8String) -> (Utf8String, int) | #noScheme {
+  bs = raw.bytes();
+  if bs.len == 0 || !is_ascii_alnum_b(b_get(bs, 0)) || is_ascii_digit_b(b_get(bs, 0)) { #noScheme } else {
+    st = loop {
+      initial i = 1;
+      initial .colon = -1;
+      initial .bad = false;
+      while i < bs.len && colon < 0 && !bad;
+      b = b_get(bs, i);
+      if b == 58 {
+        colon' = i;
+      } else if is_scheme_char(b) {
+        i' = i + 1;
+      } else {
+        bad' = true;
+      }
+    };
+    if st.colon > 0 && !st.bad { (str_to_ascii_lower(b_str(bs, 0, st.colon)), st.colon + 1) } else {
+      #noScheme
+    }
+  }
+}
+
+/// Normalizes `.` and `..` path segments according to WHATWG URL path rules.
+url_normalize_path(raw_path: Utf8String) -> Utf8String = if raw_path == "" { "/" } else {
+  leading_slash = str_starts_with(raw_path, "/");
+  segs = raw_path.split("/");
+  stack = loop i {
+    initial .acc: [Utf8String] = [];
+    while i < segs.len;
+    seg = segs[i] else #outOfBounds -> "";
+    if !(seg == "." || seg == "" && i == 0 && leading_slash) {
+      if seg == ".." {
+        if acc.len > 0 {
+          popped = acc.pop() else #empty -> (acc, "");
+          acc' = popped[0];
+        };
+      } else {
+        acc' = acc.push(seg);
+      };
+    };
+  }.acc;
+  joined = join_strs(stack, "/");
+  if leading_slash { "/" ++ joined } else { joined }
+};
+
+/// Parses authority `[user[:pass]@]host[:port]` into `(username, password, host, port)` or `#badUrl`.
+local parse_authority(auth: Utf8String, scheme: Utf8String) -> (Utf8String, Utf8String, Utf8String, int)
+  | #badUrl {
+  at_pos = match str_last_index_of(auth, "@") { #notFound -> -1, k -> k };
+  creds = if at_pos >= 0 { str_slice_bytes(auth, 0, at_pos) } else { "" };
+  hostport = if at_pos >= 0 { str_slice_bytes(auth, at_pos + 1, auth.byte_len) } else { auth };
+  (user, pass) = if creds == "" { ("", "") } else {
+    match str_index_of_from(creds, ":", 0) {
+      #notFound -> (creds, ""),
+      cp -> (str_slice_bytes(creds, 0, cp), str_slice_bytes(creds, cp + 1, creds.byte_len)),
+    }
+  };
+  if hostport == "" && scheme != "file" { #badUrl } else if str_starts_with(hostport, "[") {
+    match str_index_of_from(hostport, "]", 0) {
+      #notFound -> #badUrl,
+      rb -> {
+        h = str_to_ascii_lower(str_slice_bytes(hostport, 0, rb + 1));
+        tail = str_slice_bytes(hostport, rb + 1, hostport.byte_len);
+        if tail == "" { (user, pass, h, -1) } else if str_starts_with(tail, ":") {
+          ps = str_slice_bytes(tail, 1, tail.byte_len);
+          p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> -2 };
+          if p == -2 || p > 65535 || p < -1 { #badUrl } else {
+            def = url_default_port(scheme);
+            (user, pass, h, if p == def { -1 } else { p })
+          }
+        } else { #badUrl }
+      },
+    }
+  } else {
+    match str_last_index_of(hostport, ":") {
+      #notFound -> (user, pass, str_to_ascii_lower(hostport), -1),
+      cp -> {
+        h = str_to_ascii_lower(str_slice_bytes(hostport, 0, cp));
+        ps = str_slice_bytes(hostport, cp + 1, hostport.byte_len);
+        p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> -2 };
+        if h == "" && scheme != "file" { #badUrl } else if p == -2 || p > 65535 || p < -1 { #badUrl } else {
+          def = url_default_port(scheme);
+          (user, pass, h, if p == def { -1 } else { p })
+        }
+      },
+    }
+  }
+}
+
+/// Splits path/query/hash tail starting after authority (or opaque path start).
+local split_pqh(rest: Utf8String) -> (Utf8String, Utf8String, Utf8String) {
+  h_pos = match str_index_of_from(rest, "#", 0) { #notFound -> rest.byte_len, k -> k };
+  before_h = str_slice_bytes(rest, 0, h_pos);
+  hash = if h_pos < rest.byte_len { str_slice_bytes(rest, h_pos, rest.byte_len) } else { "" };
+  q_pos = match str_index_of_from(before_h, "?", 0) { #notFound -> before_h.byte_len, k -> k };
+  path = str_slice_bytes(before_h, 0, q_pos);
+  search = if q_pos < before_h.byte_len { str_slice_bytes(before_h, q_pos, before_h.byte_len) } else { "" };
+  (path, if search == "?" { "" } else { search }, if hash == "#" { "" } else { hash })
+}
+
+/// Splits `after_slashes` into `(authority, pqh_tail)`.
+local split_auth_and_tail(after_slashes: Utf8String) -> (Utf8String, Utf8String) {
+  bs = after_slashes.bytes();
+  cut = loop {
+    initial .p = 0;
+    while p < bs.len && !(b_get(bs, p) is int[35, 47, 63]);
+    p' = p + 1;
+  }.p;
+  (str_slice_bytes(after_slashes, 0, cut), str_slice_bytes(after_slashes, cut, bs.len))
+}
+
+/// Parses an absolute URL (without base), returning `Url` or `#badUrl`.
+url_parse_abs(raw: Utf8String) -> Url | #badUrl {
+  trimmed = str_trim_ascii(raw);
+  match split_scheme(trimmed) {
+    #noScheme -> #badUrl,
+    pair -> {
+      (scheme, rest_idx) = pair;
+      rest = str_slice_bytes(trimmed, rest_idx, trimmed.byte_len);
+      if str_starts_with(rest, "//") {
+        after = str_slice_bytes(rest, 2, rest.byte_len);
+        (auth, pqh) = split_auth_and_tail(after);
+        match parse_authority(auth, scheme) {
+          #badUrl -> #badUrl,
+          ap -> {
+            (user, pass, host, port) = ap;
+            (raw_p, search, hash) = split_pqh(pqh);
+            pathname = url_normalize_path(if raw_p == "" { "/" } else { raw_p });
+            Url(
+              scheme:,
+              username: user,
+              password: pass,
+              host:,
+              port:,
+              pathname:,
+              search:,
+              hash:,
+              has_authority: true,
+            )
+          },
+        }
+      } else {
+        (raw_p, search, hash) = split_pqh(rest);
+        Url(
+          scheme:,
+          username: "",
+          password: "",
+          host: "",
+          port: -1,
+          pathname: raw_p,
+          search:,
+          hash:,
+          has_authority: false,
+        )
+      }
+    },
+  }
+}
+
+/// Resolves relative directory path against [base_path] (`"/a/b/c"` + `"d"` -> `"/a/b/d"`).
+local merge_relative_path(base_path: Utf8String, rel_path: Utf8String) -> Utf8String = if str_starts_with(
+  rel_path,
+  "/",
+) { url_normalize_path(rel_path) } else {
+  dir = match str_last_index_of(base_path, "/") {
+    #notFound -> "/",
+    slash -> str_slice_bytes(base_path, 0, slash + 1),
+  };
+  url_normalize_path(dir ++ rel_path)
+};
+
+/// Parses [raw] URL optionally resolved against [base], or returns `#badUrl`.
+url_parse(raw: Utf8String, base: Url | #none) -> Url | #badUrl {
+  t = str_trim_ascii(raw);
+  match split_scheme(t) {
+    #noScheme -> match base {
+      #none -> #badUrl,
+      b -> if t == "" { b } else if str_starts_with(t, "//") {
+        url_parse_abs(b.scheme ++ ":" ++ t)
+      } else if str_starts_with(t, "#") {
+        b with { hash = if t == "#" { "" } else { t } }
+      } else if str_starts_with(t, "?") {
+        (_, search, hash) = split_pqh(t);
+        b with { search = search, hash = hash }
+      } else {
+        (rel_p, search, hash) = split_pqh(t);
+        pathname = merge_relative_path(b.pathname, rel_p);
+        b with { pathname = pathname, search = search, hash = hash }
+      },
+    },
+    _ -> url_parse_abs(t),
+  }
+}
+
+/// Returns effective numeric port for [u] (`port` if explicit, else `url_default_port`).
+url_effective_port(u: Url) -> int = if u.port >= 0 { u.port } else { url_default_port(u.scheme) };
+
+/// Returns formatted `host[:port]` authority string without credentials.
+url_host_port(u: Url) -> Utf8String = if u.port >= 0 { u.host ++ ":" ++ int_to_dec(u.port) } else { u.host };
+
+/// Serializes [u] to canonical WHATWG `href` string.
+url_href(u: Url) -> Utf8String {
+  auth = if !u.has_authority { "" } else {
+    creds = if u.username != "" || u.password != "" {
+      u.username ++ if u.password != "" { ":" ++ u.password } else { "" } ++ "@"
+    } else { "" };
+    "//" ++ creds ++ url_host_port(u)
+  };
+  u.scheme ++ ":" ++ auth ++ u.pathname ++ u.search ++ u.hash
+}
+
+/// Computes the WHATWG Origin of [u].
+url_origin(u: Url) -> UrlOrigin = if u.scheme == "http"
+  || u.scheme == "https"
+  || u.scheme == "ws"
+  || u.scheme == "wss"
+  || u.scheme == "ftp" { #tuple(scheme: u.scheme, host: u.host, port: url_effective_port(u)) } else {
+  #opaque
+};
+
+/// Serializes [o] into JS `origin` string (`"scheme://host[:port]"` or `"null"`).
+origin_to_str(o: UrlOrigin) -> Utf8String = match o {
+  #opaque -> "null",
+  #tuple(scheme:, host:, port:) -> {
+    def = url_default_port(scheme);
+    if port >= 0 && port != def { scheme ++ "://" ++ host ++ ":" ++ int_to_dec(port) } else {
+      scheme ++ "://" ++ host
+    }
+  },
+};
+
+/// Returns `true` iff [a] and [b] are non-opaque and tuple-equal (Same-Origin Policy).
+origin_same(a: UrlOrigin, b: UrlOrigin) -> bool = match a {
+  #opaque -> false,
+  #tuple(scheme: sa, host: ha, port: pa) -> match b {
+    #opaque -> false,
+    #tuple(scheme: sb, host: hb, port: pb) -> sa == sb && ha == hb && pa == pb,
+  },
+};
+
+/// Extracts the registrable eTLD+1 domain heuristic (last two dot labels, or full host for localhost/IP).
+url_registrable_domain(host: Utf8String) -> Utf8String {
+  h = str_to_ascii_lower(host);
+  if h == "localhost" || !str_contains(h, ".") { h } else {
+    segs = h.split(".");
+    if segs.len <= 2 { h } else {
+      p1 = segs[segs.len - 2] else #outOfBounds -> "";
+      p2 = segs[segs.len - 1] else #outOfBounds -> "";
+      p1 ++ "." ++ p2
+    }
+  }
+}
+
+/// Returns `true` when [a] and [b] share scheme and registrable site (Schemeful Same-Site).
+origin_same_site(a: UrlOrigin, b: UrlOrigin) -> bool = match a {
+  #opaque -> false,
+  #tuple(scheme: sa, host: ha, port: _) -> match b {
+    #opaque -> false,
+    #tuple(scheme: sb, host: hb, port: _) -> sa == sb
+      && url_registrable_domain(ha) == url_registrable_domain(hb),
+  },
+};
+
+/// Formats lowercase `%XX` percent escape for byte [b].
+local pct_escape_byte(b: int[0..=255]) -> Utf8String {
+  hi = shr(b, 4);
+  lo = bitAnd(b, 15);
+  h = if hi < 10 then from_codepoint(48 + hi) else from_codepoint(55 + hi);
+  l = if lo < 10 then from_codepoint(48 + lo) else from_codepoint(55 + lo);
+  "%" ++ h ++ l
+}
+
+/// Percent-encodes [s] for `encodeURIComponent` / `URLSearchParams` (unreserved ASCII kept literal).
+pct_encode(s: Utf8String, space_as_plus: bool) -> Utf8String {
+  bs = s.bytes();
+  parts = loop i {
+    initial .out: [Utf8String] = [];
+    while i < bs.len;
+    b = b_get(bs, i);
+    is_unreserved = is_ascii_alnum_b(b) || b is int[45, 46, 95, 126];
+    tok = if space_as_plus && b == 32 { "+" } else if is_unreserved { from_codepoint(b) } else {
+      pct_escape_byte(b)
+    };
+    out' = out.push(tok);
+  }.out;
+  join_strs(parts, "")
+}
+
+/// Percent-decodes [s] (treating `+` as space when [plus_as_space] is true).
+pct_decode(s: Utf8String, plus_as_space: bool) -> Utf8String {
+  bs = s.bytes();
+  out_bs = loop {
+    initial i = 0;
+    initial .acc = Bytes();
+    while i < bs.len;
+    b = b_get(bs, i);
+    if plus_as_space && b == 43 {
+      acc' = acc ++ Bytes(32);
+      i' = i + 1;
+    } else if b == 37 && i + 2 < bs.len {
+      d1 = ascii_hex_val(b_get(bs, i + 1)) else #invalidHex -> -1;
+      d2 = ascii_hex_val(b_get(bs, i + 2)) else #invalidHex -> -1;
+      if d1 >= 0 && d2 >= 0 {
+        acc' = acc ++ Bytes(bitAnd(d1 * 16 + d2, 255));
+        i' = i + 3;
+      } else {
+        acc' = acc ++ Bytes(b);
+        i' = i + 1;
+      }
+    } else {
+      acc' = acc ++ Bytes(b);
+      i' = i + 1;
+    }
+  }.acc;
+  str_from_bytes(out_bs) else #badEncoding -> s
+}
+
+/// Single `(name, value)` entry inside `URLSearchParams`.
+struct SearchParam { name: Utf8String, value: Utf8String }
+
+/// Parses `"?a=1&b=two%20words"` into ordered `SearchParam` entries.
+search_params_parse(query: Utf8String) -> [SearchParam] {
+  q = if str_starts_with(query, "?") { str_slice_bytes(query, 1, query.byte_len) } else { query };
+  if q == "" { [] } else {
+    parts = q.split("&");
+    loop i {
+      initial .out: [SearchParam] = [];
+      while i < parts.len;
+      p = parts[i] else #outOfBounds -> "";
+      if p != "" {
+        entry = match str_index_of_from(p, "=", 0) {
+          #notFound -> SearchParam(name: pct_decode(p, true), value: ""),
+          eq -> SearchParam(
+            name: pct_decode(str_slice_bytes(p, 0, eq), true),
+            value: pct_decode(str_slice_bytes(p, eq + 1, p.byte_len), true),
+          ),
+        };
+        out' = out.push(entry);
+      };
+    }.out
+  }
+}
+
+/// Serializes [params] into `application/x-www-form-urlencoded` string (without leading `?`).
+search_params_serialize(params: [SearchParam]) -> Utf8String {
+  parts = loop i {
+    initial .out: [Utf8String] = [];
+    while i < params.len;
+    p = params[i] else #outOfBounds -> SearchParam(name: "", value: "");
+    out' = out.push(pct_encode(p.name, true) ++ "=" ++ pct_encode(p.value, true));
+  }.out;
+  join_strs(parts, "&")
+}
+
+/// Returns `true` when [scheme] is a potentially trustworthy scheme or localhost host.
+url_is_secure_context(u: Url) -> bool = str_eq_ascii_ci(u.scheme, "https")
+  || str_eq_ascii_ci(u.scheme, "wss")
+  || str_eq_ascii_ci(u.host, "localhost")
+  || u.host == "127.0.0.1"
+  || u.host == "[::1]";

@@ -1,0 +1,365 @@
+//! Shared `RC=1` flat-arena helpers and fast ASCII/UTF-8 byte string operations for Genie (`PortCaps = []`).
+//!
+//! Avoids UTF-8 codepoint re-walking by slicing directly over `Utf8String.bytes` and keeps all array updates
+//! uniquely owned (`bounds check` before `.set(...) else #outOfBounds -> []`) for `$O(1)` Perceus reuse.
+
+import libzed.text.text.{ascii_hex_val, join_str};
+
+/// Reads `xs[idx]` or returns [fallback] when out of bounds.
+get_int(xs: [int], idx: int, fallback: int) -> int = xs[idx] else #outOfBounds -> fallback;
+
+/// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
+set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
+  xs.set(idx, val) else #outOfBounds -> []
+} else { xs };
+
+/// Reads `xs[idx]` or returns [fallback] when out of bounds.
+get_str(xs: [Utf8String], idx: int, fallback: Utf8String) -> Utf8String = xs[idx]
+  else #outOfBounds -> fallback;
+
+/// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
+set_str(xs: [Utf8String], idx: int, val: Utf8String) -> [Utf8String] = if idx >= 0 && idx < xs.len {
+  xs.set(idx, val) else #outOfBounds -> []
+} else { xs };
+
+/// Reads `xs[idx]` or returns [fallback] when out of bounds.
+get_bool(xs: [bool], idx: int, fallback: bool) -> bool = xs[idx] else #outOfBounds -> fallback;
+
+/// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
+set_bool(xs: [bool], idx: int, val: bool) -> [bool] = if idx >= 0 && idx < xs.len {
+  xs.set(idx, val) else #outOfBounds -> []
+} else { xs };
+
+/// Allocates `[int]` of length `max(0, n)` filled with [val].
+fill_ints(n: int, val: int) -> [int] = loop i {
+  initial .out: [int] = [];
+  while i < n;
+  out' = out.push(val);
+}.out;
+
+/// Allocates `[Utf8String]` of length `max(0, n)` filled with [val].
+fill_strs(n: int, val: Utf8String) -> [Utf8String] = loop i {
+  initial .out: [Utf8String] = [];
+  while i < n;
+  out' = out.push(val);
+}.out;
+
+/// Allocates `[bool]` of length `max(0, n)` filled with [val].
+fill_bools(n: int, val: bool) -> [bool] = loop i {
+  initial .out: [bool] = [];
+  while i < n;
+  out' = out.push(val);
+}.out;
+
+/// Reads raw byte at [pos] in [bs], returning `0` when out of bounds.
+b_get(bs: Bytes, pos: int) -> int[0..=255] = bs.get(pos) else #outOfBounds -> 0;
+
+/// Decodes UTF-8 byte slice `bs[lo..hi]` into a `Utf8String`, returning `""` when empty or invalid.
+b_str(bs: Bytes, lo: int, hi: int) -> Utf8String {
+  clamped_lo = max(0, lo);
+  clamped_hi = min(bs.len, hi);
+  if clamped_lo >= clamped_hi { "" } else {
+    str_from_bytes(bs.slice(clamped_lo, clamped_hi)) else #badEncoding -> ""
+  }
+}
+
+/// Slices [s] by UTF-8 byte bounds `[lo, hi)`.
+str_slice_bytes(s: Utf8String, lo: int, hi: int) -> Utf8String = b_str(s.bytes(), lo, hi);
+
+/// Returns `true` when [b] is HTML/WHATWG ASCII whitespace (`TAB`, `LF`, `FF`, `CR`, `SPACE`).
+is_ascii_ws(b: int[0..=255]) -> bool = b is int[9..=10, 12..=13, 32];
+
+/// Returns `true` when [b] is an ASCII decimal digit (`0`..`9`).
+is_ascii_digit_b(b: int[0..=255]) -> bool = b is int[48..=57];
+
+/// Returns `true` when [b] is an ASCII hex digit (`0-9`, `A-F`, `a-f`).
+is_ascii_hex_b(b: int[0..=255]) -> bool = b is int[48..=57, 65..=70, 97..=102];
+
+/// Returns `true` when [b] is an ASCII letter (`A-Z` or `a-z`).
+is_ascii_alpha_b(b: int[0..=255]) -> bool = b is int[65..=90, 97..=122];
+
+/// Returns `true` when [b] is ASCII alphanumeric (`A-Z`, `a-z`, `0-9`).
+is_ascii_alnum_b(b: int[0..=255]) -> bool = b is int[48..=57, 65..=90, 97..=122];
+
+/// Folds ASCII uppercase byte `A`..`Z` to lowercase `a`..`z`.
+ascii_lower_b(b: int[0..=255]) -> int[0..=255] = if b is int[65..=90] { bitAnd(b + 32, 255) } else { b };
+
+/// Folds ASCII lowercase byte `a`..`z` to uppercase `A`..`Z`.
+ascii_upper_b(b: int[0..=255]) -> int[0..=255] = if b is int[97..=122] { bitAnd(b - 32, 255) } else { b };
+
+/// Converts all ASCII uppercase bytes in [s] to lowercase (`O(N)`).
+str_to_ascii_lower(s: Utf8String) -> Utf8String {
+  bs = s.bytes();
+  out = loop i {
+    initial .acc = Bytes();
+    while i < bs.len;
+    b = ascii_lower_b(b_get(bs, i));
+    acc' = acc ++ Bytes(b);
+  }.acc;
+  str_from_bytes(out) else #badEncoding -> s
+}
+
+/// Converts all ASCII lowercase bytes in [s] to uppercase (`O(N)`).
+str_to_ascii_upper(s: Utf8String) -> Utf8String {
+  bs = s.bytes();
+  out = loop i {
+    initial .acc = Bytes();
+    while i < bs.len;
+    b = ascii_upper_b(b_get(bs, i));
+    acc' = acc ++ Bytes(b);
+  }.acc;
+  str_from_bytes(out) else #badEncoding -> s
+}
+
+/// Compares [a] and [b] ASCII case-insensitively in `O(N)` with zero allocation.
+str_eq_ascii_ci(a: Utf8String, b: Utf8String) -> bool {
+  ba = a.bytes();
+  bb = b.bytes();
+  if ba.len != bb.len { false } else {
+    loop i {
+      initial .ok = true;
+      while i < ba.len && ok;
+      ok' = ascii_lower_b(b_get(ba, i)) == ascii_lower_b(b_get(bb, i));
+    }.ok
+  }
+}
+
+/// Returns `true` when [s] starts with [prefix].
+str_starts_with(s: Utf8String, prefix: Utf8String) -> bool {
+  bs = s.bytes();
+  bp = prefix.bytes();
+  if bp.len > bs.len { false } else {
+    loop i {
+      initial .ok = true;
+      while i < bp.len && ok;
+      ok' = b_get(bs, i) == b_get(bp, i);
+    }.ok
+  }
+}
+
+/// Returns `true` when [s] starts with [prefix] ignoring ASCII case.
+str_starts_with_ci(s: Utf8String, prefix: Utf8String) -> bool {
+  bs = s.bytes();
+  bp = prefix.bytes();
+  if bp.len > bs.len { false } else {
+    loop i {
+      initial .ok = true;
+      while i < bp.len && ok;
+      ok' = ascii_lower_b(b_get(bs, i)) == ascii_lower_b(b_get(bp, i));
+    }.ok
+  }
+}
+
+/// Returns `true` when [s] ends with [suffix].
+str_ends_with(s: Utf8String, suffix: Utf8String) -> bool {
+  bs = s.bytes();
+  bx = suffix.bytes();
+  if bx.len > bs.len { false } else {
+    off = bs.len - bx.len;
+    loop i {
+      initial .ok = true;
+      while i < bx.len && ok;
+      ok' = b_get(bs, off + i) == b_get(bx, i);
+    }.ok
+  }
+}
+
+/// Returns the first byte offset `>= from_i` matching byte [target] in [bs], or `-1` if absent.
+bytes_find_byte(bs: Bytes, target: int, from_i: int) -> int {
+  st = loop {
+    initial i = max(0, from_i);
+    initial .hit = -1;
+    while i < bs.len && hit < 0;
+    if b_get(bs, i) == target {
+      hit' = i;
+    } else {
+      i' = i + 1;
+    };
+  };
+  st.hit
+}
+
+/// Returns the first byte offset `>= from_byte` where [needle] occurs in [hay], or `#notFound`.
+str_index_of_from(hay: Utf8String, needle: Utf8String, from_byte: int) -> int[0..] | #notFound {
+  bh = hay.bytes();
+  bn = needle.bytes();
+  start = max(0, from_byte);
+  if bn.len == 0 { if start <= bh.len { start } else { #notFound } } else if start + bn.len > bh.len {
+    #notFound
+  } else {
+    limit = bh.len - bn.len;
+    st = loop {
+      initial i = start;
+      initial .found = false;
+      initial .hit = 0;
+      while i <= limit && !found;
+      matched = loop j {
+        initial .m = true;
+        while j < bn.len && m;
+        m' = b_get(bh, i + j) == b_get(bn, j);
+      }.m;
+      if matched {
+        found' = true;
+        hit' = i;
+      } else {
+        i' = i + 1;
+      }
+    };
+    if st.found { max(0, st.hit) } else { #notFound }
+  }
+}
+
+/// Returns the last byte offset where [needle] occurs in [hay], or `#notFound`.
+str_last_index_of(hay: Utf8String, needle: Utf8String) -> int[0..] | #notFound {
+  bh = hay.bytes();
+  bn = needle.bytes();
+  if bn.len == 0 { bh.len } else if bn.len > bh.len { #notFound } else {
+    st = loop {
+      initial i = bh.len - bn.len;
+      initial .found = false;
+      initial .hit = 0;
+      while i >= 0 && !found;
+      matched = loop j {
+        initial .m = true;
+        while j < bn.len && m;
+        m' = b_get(bh, i + j) == b_get(bn, j);
+      }.m;
+      if matched {
+        found' = true;
+        hit' = i;
+      } else {
+        i' = i - 1;
+      }
+    };
+    if st.found { max(0, st.hit) } else { #notFound }
+  }
+}
+
+/// Returns `true` when [hay] contains [needle].
+str_contains(hay: Utf8String, needle: Utf8String) -> bool = match str_index_of_from(hay, needle, 0) {
+  #notFound -> false,
+  _ -> true,
+};
+
+/// Trims leading and trailing WHATWG ASCII whitespace from [s].
+str_trim_ascii(s: Utf8String) -> Utf8String {
+  bs = s.bytes();
+  lo = loop {
+    initial .p = 0;
+    while p < bs.len && is_ascii_ws(b_get(bs, p));
+    p' = p + 1;
+  }.p;
+  hi = loop {
+    initial .p = bs.len;
+    while p > lo && is_ascii_ws(b_get(bs, p - 1));
+    p' = p - 1;
+  }.p;
+  b_str(bs, lo, hi)
+}
+
+/// Replaces every non-overlapping occurrence of [pat] in [s] with [rep].
+str_replace_all(s: Utf8String, pat: Utf8String, rep: Utf8String) -> Utf8String = if pat.byte_len == 0 {
+  s
+} else {
+  bs = s.bytes();
+  plen = pat.byte_len;
+  parts = loop {
+    initial pos = 0;
+    initial .out: [Utf8String] = [];
+    while pos <= bs.len;
+    match str_index_of_from(s, pat, pos) {
+      #notFound -> {
+        out' = out.push(b_str(bs, pos, bs.len));
+        pos' = bs.len + 1;
+      },
+      hit -> {
+        out' = out.push(b_str(bs, pos, hit)).push(rep);
+        pos' = hit + plen;
+      },
+    };
+  }.out;
+  join_str(parts, "")
+};
+
+/// Splits [s] on runs of ASCII whitespace into non-empty tokens (`DOMTokenList` / `classList`).
+split_ascii_ws(s: Utf8String) -> [Utf8String] {
+  bs = s.bytes();
+  loop {
+    initial p = 0;
+    initial .out: [Utf8String] = [];
+    while p < bs.len;
+    p1 = loop {
+      initial .k = p;
+      while k < bs.len && is_ascii_ws(b_get(bs, k));
+      k' = k + 1;
+    }.k;
+    if p1 >= bs.len {
+      p' = p1;
+    } else {
+      p2 = loop {
+        initial .k = p1;
+        while k < bs.len && !is_ascii_ws(b_get(bs, k));
+        k' = k + 1;
+      }.k;
+      out' = out.push(b_str(bs, p1, p2));
+      p' = p2;
+    }
+  }.out
+}
+
+/// Collapses runs of ASCII whitespace to a single ASCII space and trims leading/trailing whitespace.
+collapse_ascii_ws(s: Utf8String) -> Utf8String = join_str(split_ascii_ws(s), " ");
+
+/// Parses an optional signed base-10 integer string, returning `#invalidInt` on invalid input.
+parse_dec_int(s: Utf8String) -> int | #invalidInt {
+  t = str_trim_ascii(s);
+  bs = t.bytes();
+  if bs.len == 0 { #invalidInt } else {
+    b0 = b_get(bs, 0);
+    neg = b0 == 45;
+    start = if neg || b0 == 43 { 1 } else { 0 };
+    if start >= bs.len { #invalidInt } else {
+      st = loop {
+        initial i = start;
+        initial .val = 0;
+        initial .ok = true;
+        while i < bs.len && ok;
+        b = b_get(bs, i);
+        if is_ascii_digit_b(b) {
+          val' = val * 10 + (b - 48);
+          i' = i + 1;
+        } else {
+          ok' = false;
+        }
+      };
+      if !st.ok { #invalidInt } else if neg { -st.val } else { st.val }
+    }
+  }
+}
+
+/// Parses an unsigned hexadecimal integer string, returning `#invalidInt` on invalid input.
+parse_hex_int(s: Utf8String) -> int[0..] | #invalidInt {
+  t = str_trim_ascii(s);
+  bs = t.bytes();
+  if bs.len == 0 { #invalidInt } else {
+    st = loop {
+      initial i = 0;
+      initial .val = 0;
+      initial .ok = true;
+      while i < bs.len && ok;
+      match ascii_hex_val(b_get(bs, i)) {
+        #invalidHex -> {
+          ok' = false;
+        },
+        d -> {
+          val' = val * 16 + d;
+          i' = i + 1;
+        },
+      };
+    };
+    if st.ok { max(0, st.val) } else { #invalidInt }
+  }
+}
+
+/// Joins [parts] separated by [sep] in balanced `$O(N)` tree order.
+join_strs(parts: [Utf8String], sep: Utf8String) -> Utf8String = join_str(parts, sep);

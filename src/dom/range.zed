@@ -1,0 +1,326 @@
+//! DOM `Range`, `TreeWalker`, and `MutationObserver` subscription & delivery (`PortCaps = []`).
+
+import src.core.str_ops.{get_int, str_slice_bytes};
+
+import src.dom.arena.{
+  DomArena,
+  MutationKind,
+  MutationRecord,
+  dom_children,
+  dom_dummy_node,
+  dom_get_node,
+  dom_is_ancestor_or_self,
+  dom_put_node,
+};
+
+import src.dom.arena_ops.{dom_append_child, dom_descendants_preorder, dom_insert_before, dom_remove_child};
+
+/// Live DOM `Range` (`startContainer`, `startOffset`, `endContainer`, `endOffset`).
+struct DomRange { start_node: int, start_offset: int[0..], end_node: int, end_offset: int[0..] }
+
+/// Creates a collapsed [DomRange] at `(node_id, 0)`.
+range_new(node_id: int) -> DomRange = DomRange(
+  start_node: node_id,
+  start_offset: 0,
+  end_node: node_id,
+  end_offset: 0,
+);
+
+/// Returns `true` when [r] starts and ends at the exact same boundary point.
+range_collapsed(r: DomRange) -> bool = r.start_node == r.end_node && r.start_offset == r.end_offset;
+
+/// Sets the start boundary of [r].
+range_set_start(r: DomRange, nid: int, offset: int) -> DomRange = r with {
+  start_node = nid,
+  start_offset = max(0, offset),
+};
+
+/// Sets the end boundary of [r].
+range_set_end(r: DomRange, nid: int, offset: int) -> DomRange = r with {
+  end_node = nid,
+  end_offset = max(0, offset),
+};
+
+/// Collapses [r] to its start (`to_start == true`) or end (`false`).
+range_collapse(r: DomRange, to_start: bool) -> DomRange = if to_start {
+  r with { end_node = r.start_node, end_offset = r.start_offset }
+} else { r with { start_node = r.end_node, start_offset = r.end_offset } };
+
+/// Deletes contents of a single-node text/element [DomRange] (`Range.deleteContents`).
+range_delete_contents(a: DomArena, r: DomRange) -> (DomArena, DomRange) = if range_collapsed(r) {
+  (a, r)
+} else if r.start_node == r.end_node {
+  match dom_get_node(a, r.start_node) {
+    #outOfBounds -> (a, r),
+    node -> if node.kind is #text {
+      lo = min(r.start_offset, node.text.byte_len);
+      hi = min(max(lo, r.end_offset), node.text.byte_len);
+      next_txt = str_slice_bytes(node.text, 0, lo) ++ str_slice_bytes(node.text, hi, node.text.byte_len);
+      (dom_put_node(a, r.start_node, node with { text = next_txt }), range_collapse(r, true))
+    } else {
+      kids = dom_children(a, r.start_node);
+      lo = min(r.start_offset, kids.len);
+      hi = min(max(lo, r.end_offset), kids.len);
+      a1 = loop {
+        initial i = lo;
+        initial .cur = a;
+        while i < hi;
+        cur' = dom_remove_child(cur, r.start_node, get_int(kids, i, -1));
+        i' = i + 1;
+      }.cur;
+      (a1, range_collapse(r, true))
+    },
+  }
+} else { (a, range_collapse(r, true)) };
+
+/// Inserts [new_node_id] at the start boundary of [r] (`Range.insertNode`).
+range_insert_node(a: DomArena, r: DomRange, new_node_id: int) -> DomArena = match dom_get_node(
+  a,
+  r.start_node,
+) {
+  #outOfBounds -> a,
+  node -> if node.kind is #text && node.parent >= 0 {
+    dom_insert_before(a, node.parent, new_node_id, r.start_node)
+  } else {
+    kids = dom_children(a, r.start_node);
+    ref_id = if r.start_offset < kids.len { get_int(kids, r.start_offset, -1) } else { -1 };
+    dom_insert_before(a, r.start_node, new_node_id, ref_id)
+  },
+};
+
+// --- TreeWalker (`SHOW_ALL = 0xFFFFFFFF`, `SHOW_ELEMENT = 1`, `SHOW_TEXT = 4`) ---
+
+/// DOM `TreeWalker` over [DomArena].
+struct TreeWalker { root_id: int, what_to_show: int, current_id: int }
+
+/// Creates a [TreeWalker] rooted at [root_id] with `whatToShow` bitmask.
+tree_walker_new(root_id: int, what_to_show: int) -> TreeWalker = TreeWalker(
+  root_id:,
+  what_to_show:,
+  current_id: root_id,
+);
+
+/// Returns `true` when [nid] passes `what_to_show` bitmask (`1=Element`, `4=Text`, `128=Comment`).
+local walker_matches(a: DomArena, nid: int, mask: int) -> bool = match dom_get_node(a, nid) {
+  #outOfBounds -> false,
+  n -> {
+    bit = match n.kind {
+      #element -> 1,
+      #text -> 4,
+      #comment -> 128,
+      #document -> 256,
+      #docType -> 512,
+      #docFragment -> 1024,
+      #shadowRoot -> 1024,
+    };
+    bitAnd(mask, bit) != 0
+  },
+};
+
+/// Advances [tw] to the next matching node in pre-order (`TreeWalker.nextNode`), or `#none`.
+tree_walker_next_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #none {
+  all = dom_descendants_preorder(a, tw.root_id, true);
+  cur_pos = loop {
+    initial i = 0;
+    initial .hit = -1;
+    while i < all.len && hit < 0;
+    if get_int(all, i, -1) == tw.current_id {
+      hit' = i;
+    } else {
+      i' = i + 1;
+    }
+  }.hit;
+  if cur_pos < 0 { #none } else {
+    nxt = loop {
+      initial i = cur_pos + 1;
+      initial .hit = -1;
+      while i < all.len && hit < 0;
+      cand = get_int(all, i, -1);
+      if walker_matches(a, cand, tw.what_to_show) {
+        hit' = cand;
+      } else {
+        i' = i + 1;
+      }
+    }.hit;
+    if nxt >= 0 { (tw with { current_id = nxt }, max(0, nxt)) } else { #none }
+  }
+}
+
+/// Moves [tw] to the previous matching node in pre-order (`TreeWalker.previousNode`), or `#none`.
+tree_walker_prev_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #none {
+  all = dom_descendants_preorder(a, tw.root_id, true);
+  cur_pos = loop {
+    initial i = 0;
+    initial .hit = -1;
+    while i < all.len && hit < 0;
+    if get_int(all, i, -1) == tw.current_id {
+      hit' = i;
+    } else {
+      i' = i + 1;
+    }
+  }.hit;
+  if cur_pos <= 0 { #none } else {
+    prv = loop {
+      initial i = cur_pos - 1;
+      initial .hit = -1;
+      while i >= 0 && hit < 0;
+      cand = get_int(all, i, -1);
+      if walker_matches(a, cand, tw.what_to_show) {
+        hit' = cand;
+      } else {
+        i' = i - 1;
+      }
+    }.hit;
+    if prv >= 0 { (tw with { current_id = prv }, max(0, prv)) } else { #none }
+  }
+}
+
+// --- MutationObserver Subscription & Microtask Delivery ---
+
+/// Options and queued record queue for one `MutationObserver`.
+struct MutationObserverEntry {
+  id: int[0..],
+  target_id: int,
+  child_list: bool,
+  attributes: bool,
+  character_data: bool,
+  subtree: bool,
+  attribute_old_value: bool,
+  char_old_value: bool,
+  pending: [MutationRecord],
+}
+
+/// Registry of active `MutationObserver` instances.
+struct MutationRegistry { observers: [MutationObserverEntry], next_id: int[0..] }
+
+/// Creates an empty [MutationRegistry].
+mutation_registry_new() -> MutationRegistry = MutationRegistry(observers: [], next_id: 1);
+
+/// Registers/updates an observer on [target_id] (`MutationObserver.observe`).
+mutation_observe(
+  reg: MutationRegistry,
+  obs_id: int[0..],
+  target_id: int,
+  child_list: bool,
+  attributes: bool,
+  character_data: bool,
+  subtree: bool,
+  attribute_old_value: bool,
+  char_old_value: bool,
+) -> MutationRegistry {
+  entry = MutationObserverEntry(
+    id: obs_id,
+    target_id:,
+    child_list:,
+    attributes:,
+    character_data:,
+    subtree:,
+    attribute_old_value:,
+    char_old_value:,
+    pending: [],
+  );
+  idx = loop {
+    initial i = 0;
+    initial .hit = -1;
+    while i < reg.observers.len && hit < 0;
+    if (reg.observers[i] else #outOfBounds -> entry).id == obs_id {
+      hit' = i;
+    } else {
+      i' = i + 1;
+    }
+  }.hit;
+  if idx >= 0 && idx < reg.observers.len {
+    next_obs = reg.observers.set(idx, entry) else #outOfBounds -> [];
+    reg with { observers = next_obs }
+  } else { reg with { observers = reg.observers.push(entry), next_id = max(reg.next_id, obs_id + 1) } }
+}
+
+/// Checks if observer [obs] should receive [rec] under [a].
+local observer_matches_record(a: DomArena, obs: MutationObserverEntry, rec: MutationRecord) -> bool {
+  kind_ok = match rec.kind {
+    #childList -> obs.child_list,
+    #attributes -> obs.attributes,
+    #characterData -> obs.character_data,
+  };
+  if !kind_ok { false } else if rec.target_id == obs.target_id { true } else if obs.subtree {
+    dom_is_ancestor_or_self(a, obs.target_id, rec.target_id)
+  } else { false }
+}
+
+/// Delivers buffered `a.mutations` into matching observers and returns `(cleared_arena, updated_registry)`.
+mutation_deliver(a: DomArena, reg: MutationRegistry) -> (DomArena, MutationRegistry) {
+  if a.mutations.len == 0 { (a, reg) } else {
+    next_obs = loop i {
+      initial .out: [MutationObserverEntry] = [];
+      while i < reg.observers.len;
+      obs = reg.observers[i]
+        else #outOfBounds -> MutationObserverEntry(
+          id: 0,
+          target_id: -1,
+          child_list: false,
+          attributes: false,
+          character_data: false,
+          subtree: false,
+          attribute_old_value: false,
+          char_old_value: false,
+          pending: [],
+        );
+      matched = loop j {
+        initial .p: [MutationRecord] = obs.pending;
+        while j < a.mutations.len;
+        rec = a.mutations[j]
+          else #outOfBounds -> MutationRecord(
+            kind: #childList,
+            target_id: -1,
+            added_ids: [],
+            removed_ids: [],
+            prev_sibling_id: -1,
+            next_sibling_id: -1,
+            attr_name: "",
+            old_value: "",
+          );
+        if observer_matches_record(a, obs, rec) {
+          keep_old = match rec.kind {
+            #attributes -> obs.attribute_old_value,
+            #characterData -> obs.char_old_value,
+            #childList -> false,
+          };
+          p' = p.push(if keep_old { rec } else { rec with { old_value = "" } });
+        };
+      }.p;
+      out' = out.push(obs with { pending = matched });
+    }.out;
+    (a with { mutations = [] }, reg with { observers = next_obs })
+  }
+}
+
+/// Takes and clears pending records for observer [obs_id] (`MutationObserver.takeRecords`).
+mutation_take_records(reg: MutationRegistry, obs_id: int[0..]) -> ([MutationRecord], MutationRegistry) {
+  st = loop i {
+    initial .out: [MutationObserverEntry] = [];
+    initial .taken: [MutationRecord] = [];
+    while i < reg.observers.len;
+    obs = reg.observers[i]
+      else #outOfBounds -> MutationObserverEntry(
+        id: 0,
+        target_id: -1,
+        child_list: false,
+        attributes: false,
+        character_data: false,
+        subtree: false,
+        attribute_old_value: false,
+        char_old_value: false,
+        pending: [],
+      );
+    if obs.id == obs_id {
+      taken' = obs.pending;
+      out' = out.push(obs with { pending = [] });
+    } else {
+      out' = out.push(obs);
+    };
+  };
+  (st.taken, reg with { observers = st.out })
+}
+
+/// Suppresses unused import warning on `dom_append_child`/`dom_dummy_node` if needed by callers.
+range_append_helper(a: DomArena, pid: int, cid: int) -> DomArena = dom_append_child(a, pid, cid);
