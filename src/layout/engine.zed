@@ -2,17 +2,11 @@
 //! Contexts, Scroll Extents & CSSOM Measurement APIs (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.css.calc_media.{css_len_to_px};
-
 import src.css.restyle.{StyleMap};
-
 import src.css.values.{ComputedStyle, CssEnv};
-
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
-
 import src.layout.box_tree.{LayoutBox, LayoutBoxTree, build_layout_box_tree, dummy_layout_box};
-
 import src.layout.geom.{
   BoxFragment,
   LayoutRect,
@@ -24,9 +18,7 @@ import src.layout.geom.{
   fmax,
   rect_zero,
 };
-
 import src.layout.layout_flow.{layout_box_rec, put_frag, shift_box_subtree};
-
 import src.layout.text_metrics.{TextMetricsProvider};
 
 /// CSSOM `offsetTop`, `offsetLeft`, `offsetWidth`, `offsetHeight`, and `offsetParent` DOM node ID.

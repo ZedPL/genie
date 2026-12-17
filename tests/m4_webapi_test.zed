@@ -2,25 +2,15 @@
 //! WebSockets, EventSource, Observers, Timers, Cookies/Storage, and WebCrypto.
 
 import libzed.codec.base.{hex_encode_u8};
-
 import src.dom.arena_ops.{dom_get_element_by_id};
-
 import src.js.atoms_val.{js_to_str};
-
 import src.net.cookies.{cookie_jar_get_http_header, cookie_jar_set_http};
-
 import src.net.fetch.{FetchResponse, headers_append, headers_new, net_register_mock, net_take_pending};
-
 import src.net.realtime.{ws_take_outbox};
-
 import src.net.url.{url_origin};
-
 import src.webapi.crypto.{sha256_bytes};
-
 import src.webapi.sha512.{sha512_bytes};
-
 import src.webapi.window.{browser_window_new, win_eval_js};
-
 import src.webapi.window_lifecycle.{
   win_deliver_fetch_response,
   win_deliver_ws_event,
@@ -29,7 +19,6 @@ import src.webapi.window_lifecycle.{
   win_load_html,
   win_tick,
 };
-
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout};
 
 local eval_w(w: BrowserWindow, src: Utf8String) -> BrowserWindow = win_eval_js(w, src)[0];

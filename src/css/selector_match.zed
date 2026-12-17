@@ -13,9 +13,7 @@ import src.core.str_ops.{
   str_starts_with,
   str_to_ascii_lower,
 };
-
 import src.css.bloom.{AncestorBloom, bloom_may_contain_all};
-
 import src.css.selectors_ir.{
   AttrOp,
   Combinator,
@@ -26,7 +24,6 @@ import src.css.selectors_ir.{
   css_nth_matches,
   spec_zero,
 };
-
 import src.dom.arena.{
   DomArena,
   dom_attr_id,
@@ -37,9 +34,7 @@ import src.dom.arena.{
   dom_get_node,
   dom_has_attr,
 };
-
 import src.dom.arena_ops.{dom_descendants_preorder};
-
 import src.dom.forms.{form_check_validity, form_control_checked};
 
 /// Dynamic UI interaction state passed during selector matching & hover/focus resolution.

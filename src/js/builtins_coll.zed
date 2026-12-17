@@ -2,9 +2,7 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{concat_ints, get_int};
-
 import src.js.atoms_val.{JsVal, js_concat_vals, js_same_value_zero, js_to_i32, js_to_str};
-
 import src.js.heap.{JsHeap, JsObj, dummy_js_obj, js_alloc_array};
 
 local arg_c(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;

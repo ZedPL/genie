@@ -4,9 +4,7 @@
 //! Perceus `RC=1` object/env arrays without host leaks (`free_objs`, `live_objs == 4` baseline).
 
 import src.core.str_ops.{concat_ints, get_bool, get_int, set_bool};
-
 import src.js.atoms_val.{JsVal};
-
 import src.js.heap.{JsEnvFrame, JsHeap, JsObj, ObjKind, dummy_js_obj};
 
 local empty_ints() -> [int] = [];

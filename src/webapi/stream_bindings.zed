@@ -1,9 +1,7 @@
 //! WHATWG Streams, TextEncoder/TextDecoder, Blob & File JS Bindings (`PortCaps = []`).
 
 import src.core.str_ops.{concat_ints};
-
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_str};
-
 import src.js.heap.{
   dummy_js_obj,
   js_alloc_array,
@@ -12,9 +10,7 @@ import src.js.heap.{
   js_get_prop_str,
   js_set_prop_str,
 };
-
 import src.js.vm_async.{vm_alloc_promise};
-
 import src.net.streams.{
   blob_slice,
   blob_text,
@@ -36,13 +32,9 @@ import src.net.streams.{
   ws_new,
   ws_write,
 };
-
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
-
 import src.webapi.env_bindings.{alloc_u8_array_val, js_val_to_bytes};
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 local settled_p(w: BrowserWindow, state: int, val: JsVal) -> WinJsRes {

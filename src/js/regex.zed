@@ -1,7 +1,6 @@
 //! Genie Pure-Zed ES2024 Continuation-Based Backtracking RegExp Engine (`PortCaps = []`).
 
 import src.core.str_ops.{ascii_lower_b, b_get, b_str, get_int, str_contains};
-
 import src.js.regex_compile.{RxNode, RxProg, is_rx_word_b, rx_compile, rx_get, rx_match_short};
 
 /// Continuation frame for exact cross-group/cross-quantifier backtracking.

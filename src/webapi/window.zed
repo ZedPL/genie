@@ -2,45 +2,25 @@
 //! Microtasks/MutationObserver/Timers/rAF Pump & Host Delivery Bridges (`PortCaps = []`).
 
 import src.core.str_ops.{str_eq_ascii_ci};
-
 import src.dom.arena.{dom_dummy_node, dom_get_attr, dom_get_node};
-
 import src.dom.forms.{form_control_checked, form_set_control_checked};
-
 import src.dom.range.{MutationObserverEntry, mutation_deliver, mutation_take_records};
-
 import src.js.atoms_val.{JsVal, js_to_str};
-
 import src.js.compiler.{js_compile_module};
-
 import src.js.heap.{dummy_js_obj, js_get_prop_str};
-
 import src.js.json.{js_json_parse};
-
 import src.js.parser_stmt.{js_parse_program};
-
 import src.js.vm.{js_vm_exec_in, js_vm_resume_host, js_vm_run_until_idle};
-
 import src.js.vm_calls.{vm_call_value};
-
 import src.js.vm_ops.{js_host_req_none};
-
 import src.net.event_loop.{loop_take_microtask, perf_now};
-
 import src.net.history.{history_current};
-
 import src.net.url.{url_href};
-
 import src.webapi.dom_bindings.{dispatch_dom_host};
-
 import src.webapi.dom_props.{dispatch_dom_prop_host};
-
 import src.webapi.dom_proxies.{wrap_dom_node};
-
 import src.webapi.env.{console_push};
-
 import src.webapi.env_bindings.{dispatch_env_host};
-
 import src.webapi.events.{
   EventListenerRec,
   evt_alloc,
@@ -50,20 +30,15 @@ import src.webapi.events.{
   evt_matching_listeners,
   evt_put,
 };
-
 import src.webapi.globals_init.{install_browser_globals};
-
 import src.webapi.net_bindings.{dispatch_net_host};
-
 import src.webapi.obs_evt_bindings.{
   dispatch_evt_non_reentrant,
   dispatch_obs_host,
   mut_records_to_js,
   wrap_event_proxy,
 };
-
 import src.webapi.stream_bindings.{dispatch_stream_host};
-
 import src.webapi.window_state.{
   BrowserWindow,
   WinJsRes,

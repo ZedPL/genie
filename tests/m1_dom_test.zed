@@ -2,7 +2,6 @@
 //! MutationObserver, Range, TreeWalker, Forms, DOMParser, XMLSerializer.
 
 import src.core.str_ops.{get_int, str_contains};
-
 import src.dom.arena.{
   dom_children,
   dom_create_element,
@@ -13,7 +12,6 @@ import src.dom.arena.{
   dom_new,
   dom_set_attr,
 };
-
 import src.dom.arena_ops.{
   dom_append_child,
   dom_clone_node,
@@ -22,7 +20,6 @@ import src.dom.arena_ops.{
   dom_get_elements_by_tag,
   dom_text_content,
 };
-
 import src.dom.forms.{
   form_check_validity,
   form_collect_data,
@@ -31,9 +28,7 @@ import src.dom.forms.{
   form_set_control_value,
   form_set_custom_validity,
 };
-
 import src.dom.html5_parse.{dom_insert_adjacent_html, dom_parse_html, dom_set_inner_html, dom_set_outer_html};
-
 import src.dom.range.{
   mutation_deliver,
   mutation_observe,
@@ -48,9 +43,7 @@ import src.dom.range.{
   tree_walker_next_node,
   tree_walker_prev_node,
 };
-
 import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_outer_html};
-
 import src.dom.shadow.{
   ce_define,
   ce_enqueue_attr_changed,
@@ -63,7 +56,6 @@ import src.dom.shadow.{
   dom_get_shadow_root,
   dom_slot_assigned_nodes,
 };
-
 import src.dom.xml.{dom_parser_parse_from_string, xml_serialize_to_string};
 
 prop_html5_adoption_agency() -> bool {
@@ -138,8 +130,7 @@ prop_shadow_slot_and_custom_elements() -> bool {
   );
   cid = dom_get_element_by_id(a0, a0.document_id, "c") else #notFound -> -1;
   (a1, srid) = dom_attach_shadow(a0, cid, #closed)
-    else #alreadyAttached -> (a0, -1)
-    else #outOfBounds -> (a0, -1);
+    else #alreadyAttached -> (a0, -1), #outOfBounds -> (a0, -1);
   vis_none = dom_get_shadow_root(a1, cid, false) else #none -> -1;
   vis_int = dom_get_shadow_root(a1, cid, true) else #none -> -1;
   a2 = dom_set_inner_html(a1, srid, "<header><slot name=hdr></slot></header><main><slot></slot></main>");
@@ -150,7 +141,7 @@ prop_shadow_slot_and_custom_elements() -> bool {
   flat = dom_flattened_children(a3, cid);
   r0 = ce_registry_new();
   bad_ce = ce_define(r0, "badname", ["title"], 1) is #invalidName;
-  r1 = ce_define(r0, "my-card", ["title", "mode"], 7) else #invalidName -> r0 else #duplicateName -> r0;
+  r1 = ce_define(r0, "my-card", ["title", "mode"], 7) else #invalidName -> r0, #duplicateName -> r0;
   r2 = ce_enqueue_attr_changed(ce_enqueue_connected(r1, cid, "my-card"), cid, "my-card", "title", "", "hi");
   vis_none < 0
     && vis_int == srid

@@ -2,19 +2,12 @@
 //! (`-i`, `-c`, `-u`, `-s`, `-d`, `--delta`, `--json`) & E2E Automation.
 
 import src.core.str_ops.{str_contains};
-
 import src.agent.ax_tree.{ax_tree_build};
-
 import src.agent.commands.{AgentSession, agent_cmd_snapshot, agent_exec, agent_session_new};
-
 import src.agent.refs.{refs_resolve};
-
 import src.agent.snapshot.{SnapshotOptions, snapshot_default_opts};
-
 import src.webapi.window.{win_eval_js};
-
 import src.webapi.window_lifecycle.{win_load_html};
-
 import src.webapi.window_state.{win_ensure_layout};
 
 local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String {

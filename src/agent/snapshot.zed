@@ -2,25 +2,15 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{b_get, b_str, f64_to_str, join_strs, parse_dec_int};
-
 import src.css.bloom.{bloom_new};
-
 import src.css.selector_match.{sel_list_matches, ui_state_empty};
-
 import src.css.selectors.{sel_parse_tokens};
-
 import src.css.selectors_ir.{sel_pool_new};
-
 import src.css.tok.{css_tokenize};
-
 import src.dom.arena.{dom_dummy_node, dom_get_node};
-
 import src.dom.arena_ops.{dom_descendants_preorder};
-
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout};
-
 import src.agent.ax_tree.{AxNode, AxTree, ax_dummy_node, ax_tree_build};
-
 import src.agent.refs.{RefRegistry, refs_sync};
 
 /// Options controlling accessibility snapshot compaction and formatting (`agent-browser` CLI parity).

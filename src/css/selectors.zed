@@ -1,7 +1,6 @@
 //! Stylo Selectors Level 4 Parser & Ancestor-Hash Extractor (`PortCaps = []`).
 
 import src.core.str_ops.{f64_to_int_trunc, str_eq_ascii_ci, str_to_ascii_lower};
-
 import src.css.selectors_ir.{
   AttrOp,
   Combinator,
@@ -17,7 +16,6 @@ import src.css.selectors_ir.{
   spec_max,
   spec_zero,
 };
-
 import src.css.tok.{CssToken, css_tokenize};
 
 local empty_ints() -> [int] = [];

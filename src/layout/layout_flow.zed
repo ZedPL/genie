@@ -2,19 +2,12 @@
 //! (`PortCaps = []`).
 
 import libzed.sys.parallel.{ChunkSpan, partition_chunks};
-
 import src.core.str_ops.{concat_ints, get_int};
-
 import src.css.calc_media.{css_len_to_px};
-
 import src.css.values.{CssEnv};
-
 import src.dom.arena.{DomArena};
-
 import src.layout.box_tree.{BoxKind, LayoutBox, LayoutBoxTree, box_is_inline_level, dummy_layout_box};
-
 import src.layout.flex.{flex_solve_container};
-
 import src.layout.geom.{
   BoxFragment,
   EdgeSizes,
@@ -34,9 +27,7 @@ import src.layout.geom.{
   resolve_padding,
   style_creates_stacking_context,
 };
-
 import src.layout.grid.{grid_solve_container};
-
 import src.layout.ifc.{
   FloatBox,
   float_band_at,
@@ -45,9 +36,7 @@ import src.layout.ifc.{
   ifc_collect_pieces,
   ifc_layout_lines,
 };
-
 import src.layout.table.{table_collect_cell_ids, table_solve_container};
-
 import src.layout.text_metrics.{TextMetricsProvider, text_measure_run};
 
 local empty_frags() -> [BoxFragment] = [];

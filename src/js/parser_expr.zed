@@ -4,7 +4,6 @@
 //! resolves them after expression parsing with zero mutual-module cycle.
 
 import src.js.ast.{JsMethodDef, JsPat, JsPropDef};
-
 import src.js.parser_pat.{
   JsParser,
   expr_to_pat,

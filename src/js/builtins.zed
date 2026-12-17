@@ -1,11 +1,8 @@
 //! Genie JS Built-In Constructors, Global Objects & Stateless Native Dispatch (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, str_slice_bytes};
-
 import src.js.atoms_val.{JsVal, js_atom_intern, js_same_value_zero, js_to_i32, js_to_str};
-
 import src.js.builtins_ext.{eval_math, js_call_pure_builtin_ext};
-
 import src.js.heap.{
   JsHeap,
   JsObj,
@@ -18,7 +15,6 @@ import src.js.heap.{
   js_own_keys,
   js_set_prop_str,
 };
-
 import src.js.json.{js_json_parse, js_json_stringify};
 
 local arg_at(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;

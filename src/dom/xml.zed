@@ -2,7 +2,6 @@
 //! XMLSerializer (`serializeToString`) (`PortCaps = []`).
 
 import src.core.str_ops.{b_get, b_str, bytes_find_byte, is_ascii_ws, parse_dec_int, parse_hex_int};
-
 import src.dom.arena.{
   DomArena,
   DomAttr,
@@ -15,11 +14,8 @@ import src.dom.arena.{
   dom_new,
   dom_put_node,
 };
-
 import src.dom.arena_ops.{dom_append_child};
-
 import src.dom.html5_parse.{dom_parse_html};
-
 import src.dom.serialize.{dom_serialize_xml};
 
 /// Typed empty `[int]` helper for XML stack pops.

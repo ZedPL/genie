@@ -2,7 +2,6 @@
 //! detection (`PortCaps = []`).
 
 import src.core.str_ops.{str_starts_with_ci, str_to_ascii_lower};
-
 import src.dom.arena.{DomAttr, DomNamespace, QuirksMode};
 
 /// Adjusts lowercased SVG element tag names to canonical camelCase SVG names (WHATWG §13.2.6.1).

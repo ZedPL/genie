@@ -2,15 +2,10 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, str_trim_ascii};
-
 import src.dom.arena.{DomAttr, dom_create_comment, dom_dummy_node, dom_get_node, dom_put_node};
-
 import src.dom.arena_ops.{dom_append_child};
-
 import src.dom.html5_foreign.{is_foreign_breakout_tag};
-
 import src.dom.html5_tok.{HtmlToken};
-
 import src.dom.html5_tree_state.{
   InsertionMode,
   TreeBuilder,

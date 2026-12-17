@@ -1,7 +1,6 @@
 //! Fetch FormData (`FormData`, urlencoded & multipart serialization) & AbortSignal (`PortCaps = []`).
 
 import src.core.str_ops.{join_strs};
-
 import src.net.url.{pct_encode};
 
 /// DOM `AbortSignal` record (`AbortController.signal`, `AbortSignal.abort()`, `AbortSignal.timeout()`).

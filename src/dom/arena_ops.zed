@@ -3,7 +3,6 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{concat_ints, join_strs, str_eq_ascii_ci};
-
 import src.dom.arena.{
   DomArena,
   DomAttr,

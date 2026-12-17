@@ -4,7 +4,6 @@
 //! mutation. Cycle collection lives in `src.js.gc`.
 
 import src.core.str_ops.{f64_to_int_trunc, get_int, parse_dec_int, set_int};
-
 import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atom_name, js_atoms_new};
 
 /// Hidden-class shape mapping property `atom_id` -> dense property vector `slot_idx`.

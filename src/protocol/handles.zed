@@ -2,7 +2,6 @@
 //! Sanitizers, and Outbound [PatchOp] JSON Serializer (`PortCaps = []`).
 
 import src.agent.snapshot.{snapshot_json_esc};
-
 import src.core.str_ops.{
   b_get,
   f64_to_str,
@@ -13,7 +12,6 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.dom.arena.{DomArena, dom_get_node};
 
 /// Fail-closed bidirectional mapping between captive DOM node IDs and opaque host integer handles (`>= 1`).

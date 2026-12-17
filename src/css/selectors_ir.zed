@@ -10,7 +10,6 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.css.tok.{CssToken};
 
 /// Specificity tuple `(id_count, class_attr_pseudo_count, type_count)`.

@@ -9,17 +9,11 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.css.restyle.{cssom_get_computed_style};
-
 import src.dom.arena.{DomArena, DomAttr, DomNamespace, dom_dummy_node, dom_get_node};
-
 import src.dom.arena_ops.{dom_descendants_preorder, dom_get_elements_by_tag, dom_text_content};
-
 import src.dom.forms.{form_control_checked, form_control_value};
-
 import src.dom.shadow.{dom_flattened_children};
-
 import src.protocol.handles.{
   OpaqueHandleTable,
   PatchOp,
@@ -28,7 +22,6 @@ import src.protocol.handles.{
   handle_assign,
   handle_lookup_nid,
 };
-
 import src.webapi.window_state.{BrowserWindow};
 
 struct DomNodeMirror {

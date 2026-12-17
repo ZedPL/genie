@@ -6,7 +6,6 @@
 //! 3. Futamura-1 fused superinstruction trace `js_run_spec_plan(hot_loop_spec_plan(), ...)`
 
 import src.js.atoms_val.{JsVal, js_to_i32};
-
 import src.js.pe_specialize.{
   hot_loop_proto_const,
   hot_loop_spec_plan,

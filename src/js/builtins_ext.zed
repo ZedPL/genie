@@ -1,7 +1,6 @@
 //! Genie JS Extended Math Approximations & Built-In Constructor Dispatch (`PortCaps = []`).
 
 import src.core.str_ops.{f64_to_int_trunc, parse_dec_int, str_trim_ascii};
-
 import src.js.atoms_val.{
   JsVal,
   js_num_val,
@@ -11,7 +10,6 @@ import src.js.atoms_val.{
   js_to_number,
   js_to_str,
 };
-
 import src.js.heap.{
   JsHeap,
   JsObj,

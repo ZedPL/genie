@@ -4,9 +4,7 @@
 //! - `RuleTree`: Deduplicates matched CSS rule chains across DOM siblings for fast cascade sharing.
 
 import src.core.str_ops.{get_int, set_int, split_ascii_ws};
-
 import src.css.selectors_ir.{Specificity, bloom_key_hash, spec_zero};
-
 import src.dom.arena.{DomArena, dom_attr_id, dom_get_attr, dom_get_node};
 
 /// Counting Bloom filter (`128` 32-bit saturating counters) tracking ancestor tag/id/class keys.

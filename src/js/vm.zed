@@ -1,25 +1,15 @@
 //! Genie JS VM Top-Level Driver: Microtask Drain, Cyclic GC, Script/Module Eval (`PortCaps = []`).
 
 import src.core.str_ops.{parse_dec_int};
-
 import src.js.ast.{JsAstArena};
-
 import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atom_name};
-
 import src.js.bytecode.{JsFuncProto, JsModuleCode, JsOp, dummy_func_proto};
-
 import src.js.compiler.{js_compile_module};
-
 import src.js.heap.{IcSlot, ic_slot_empty, js_alloc_plain, js_get_prop_str, js_set_prop_str};
-
 import src.js.parser_stmt.{js_parse_program};
-
 import src.js.vm_async.{vm_collect_gc, vm_push_fn_frame, vm_resolve_promise, vm_throw_val, vm_write_top_reg};
-
 import src.js.vm_calls.{vm_advance_hof, vm_call_value};
-
 import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, js_host_req_none, js_vm_new};
-
 import src.js.vm_step.{vm_step_one};
 
 local empty_frames_m() -> [JsFrame] = [];

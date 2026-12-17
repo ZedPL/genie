@@ -2,17 +2,11 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{str_starts_with, str_to_ascii_lower, str_trim_ascii};
-
 import src.css.bloom.{AncestorBloom, MatchedRuleKey, RuleTree, rule_tree_insert_path};
-
 import src.css.parse.{CssDecl, CssRule, CssStylesheet, css_parse_inline_style, stylesheet_layer_rank};
-
 import src.css.props_apply.{css_apply_property};
-
 import src.css.selector_match.{UiInteractionState, complex_sel_matches};
-
 import src.css.selectors_ir.{ComplexSel, Specificity, spec_cmp, spec_zero};
-
 import src.css.values.{
   ComputedStyle,
   CssEnv,
@@ -22,7 +16,6 @@ import src.css.values.{
   computed_style_inherit,
   computed_style_initial,
 };
-
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_attr, dom_get_node};
 
 /// Flattened declaration with full cascade sort key.

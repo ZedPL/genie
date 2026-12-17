@@ -2,7 +2,6 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.dom.arena.{
   DomArena,
   DomAttr,
@@ -14,9 +13,7 @@ import src.dom.arena.{
   dom_get_node,
   dom_put_node,
 };
-
 import src.dom.arena_ops.{dom_append_child, dom_insert_before};
-
 import src.dom.html5_foreign.{
   adjust_foreign_attrs,
   is_html_ip,

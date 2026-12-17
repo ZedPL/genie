@@ -2,9 +2,7 @@
 //! and `FormData` submission serialization (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, parse_dec_int, str_contains, str_eq_ascii_ci, str_trim_ascii};
-
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr, dom_put_node};
-
 import src.dom.arena_ops.{dom_descendants_preorder, dom_text_content};
 
 /// HTML5 Constraint Validation `ValidityState` flags.

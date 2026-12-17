@@ -1,9 +1,7 @@
 //! Genie JS AST -> Register Bytecode Compiler (Expressions, Patterns, Closures, Classes) (`PortCaps = []`).
 
 import src.core.str_ops.{f64_to_int_trunc, get_int};
-
 import src.js.ast.{JsAstArena, JsMethodDef, JsPat, JsPropDef, ast_exprs_have_spread, ast_get_expr};
-
 import src.js.compiler_ctx.{
   JsCompMod,
   JsFnCtx,

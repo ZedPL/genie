@@ -2,13 +2,9 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.css.calc_media.{css_len_to_px};
-
 import src.css.values.{ComputedStyle};
-
 import src.layout.box_tree.{LayoutBox, LayoutBoxTree, dummy_layout_box};
-
 import src.layout.geom.{LayoutRect, fclamp, fmax, fmin, rect_zero};
 
 /// Flex item descriptor computed prior to line resolution.

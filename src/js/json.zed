@@ -1,9 +1,7 @@
 //! Genie Pure-Zed JSON.parse & JSON.stringify (`PortCaps = []`).
 
 import src.core.str_ops.{b_get, b_str, is_ascii_digit_b, is_ascii_ws};
-
 import src.js.atoms_val.{JsVal, js_to_str};
-
 import src.js.heap.{
   JsHeap,
   dummy_js_obj,

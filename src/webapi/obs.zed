@@ -1,9 +1,7 @@
 //! `ResizeObserver`, `IntersectionObserver` & `MutationObserver` JS Callback Registries (`PortCaps = []`).
 
 import src.js.atoms_val.{JsVal};
-
 import src.layout.engine.{cssom_get_bounding_client_rect};
-
 import src.layout.geom.{LayoutRect, LayoutTree};
 
 /// Tracked `(obs_id, dom_nid)` pair inside `ResizeObserver` along with last delivered size.

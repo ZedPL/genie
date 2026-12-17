@@ -13,7 +13,6 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.net.url.{Url, origin_same, url_origin, url_parse};
 
 /// Parsed CSP policy mapping lowercase directive names (`script-src`, `default-src`, ...) to source lists.

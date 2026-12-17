@@ -5,13 +5,9 @@
 //! around mixed block/inline siblings, and table wrapper fixups.
 
 import src.core.str_ops.{get_int, set_int, str_trim_ascii};
-
 import src.css.restyle.{StyleMap, style_map_get};
-
 import src.css.values.{ComputedStyle, computed_style_initial};
-
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
-
 import src.dom.shadow.{dom_flattened_children};
 
 /// Physical layout formatting box kind.

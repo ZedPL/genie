@@ -2,9 +2,7 @@
 //! (`PortCaps = [stdio, fs, clock, port(MainArgs)]`).
 
 import src.agent.commands.{agent_exec};
-
 import src.webapi.window_lifecycle.{win_load_html};
-
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 
 main(m: MainArgs) -> int {

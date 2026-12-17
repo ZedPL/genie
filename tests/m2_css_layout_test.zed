@@ -1,7 +1,6 @@
 //! Milestone 2 conformance tests: Stylo Parallel CSS Engine & Quantum/Servo Parallel Layout Engine.
 
 import src.core.str_ops.{get_int};
-
 import src.css.bloom.{
   bloom_new,
   bloom_pop_element,
@@ -9,11 +8,8 @@ import src.css.bloom.{
   bloom_element_hashes,
   bloom_may_contain_all,
 };
-
 import src.css.parse.{css_origin_author, css_parse_stylesheet, stylesheet_new};
-
 import src.css.props_apply.{css_sample_keyframes};
-
 import src.css.restyle.{
   css_extract_document_stylesheet,
   cssom_get_computed_style,
@@ -22,21 +18,13 @@ import src.css.restyle.{
   restyle_incremental,
   style_map_get,
 };
-
 import src.css.selector_match.{sel_list_matches, ui_state_empty};
-
 import src.css.selectors.{sel_parse};
-
 import src.css.selectors_ir.{sel_pool_new};
-
 import src.css.values.{CssEnv, css_env_default, computed_style_initial};
-
 import src.dom.arena.{dom_set_attr};
-
 import src.dom.arena_ops.{dom_get_element_by_id, dom_get_elements_by_class, dom_get_elements_by_tag};
-
 import src.dom.html5_parse.{dom_parse_html};
-
 import src.layout.engine.{
   cssom_client_metrics,
   cssom_get_bounding_client_rect,
@@ -46,7 +34,6 @@ import src.layout.engine.{
   layout_document,
   layout_document_at_scroll,
 };
-
 import src.layout.text_metrics.{text_measure_cache_key, text_metrics_builtin, text_metrics_with_host_cache};
 
 local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;

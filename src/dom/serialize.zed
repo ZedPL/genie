@@ -4,7 +4,6 @@
 //! both HTML5 void elements (`<br>`, `<img>`, `<input>`, ...) and strict XML self-closing tags.
 
 import src.core.str_ops.{join_strs, str_replace_all};
-
 import src.dom.arena.{
   DomArena,
   DomAttr,

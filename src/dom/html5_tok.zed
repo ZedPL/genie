@@ -21,7 +21,6 @@ import src.core.str_ops.{
   str_starts_with_ci,
   str_to_ascii_lower,
 };
-
 import src.dom.arena.{DomAttr};
 
 /// HTML5 tokenizer raw-text switching mode requested by tree builder.

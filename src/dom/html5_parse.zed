@@ -2,7 +2,6 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.dom.arena.{
   DomArena,
   DomNamespace,
@@ -12,13 +11,9 @@ import src.dom.arena.{
   dom_get_node,
   dom_new,
 };
-
 import src.dom.arena_ops.{dom_append_child, dom_insert_before, dom_remove_child};
-
 import src.dom.html5_tok.{html5_tokenize};
-
 import src.dom.html5_tree.{tb_step_token};
-
 import src.dom.html5_tree_state.{InsertionMode, tb_new};
 
 /// Parses a complete HTML5 document string into a [DomArena].

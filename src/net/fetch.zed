@@ -13,9 +13,7 @@ import src.core.str_ops.{
   str_to_ascii_upper,
   str_trim_ascii,
 };
-
 import src.net.csp.{CspPolicy, csp_allows_url};
-
 import src.net.url.{Url, UrlOrigin, origin_same, origin_to_str, url_href, url_origin, url_parse};
 
 /// Fetch Headers guard level (§2.2.5).

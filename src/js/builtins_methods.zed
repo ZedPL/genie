@@ -10,7 +10,6 @@ import src.core.str_ops.{
   str_to_ascii_upper,
   str_trim_ascii,
 };
-
 import src.js.atoms_val.{
   JsVal,
   js_atom_intern,
@@ -21,7 +20,6 @@ import src.js.atoms_val.{
   js_to_number,
   js_to_str,
 };
-
 import src.js.heap.{
   JsHeap,
   JsObj,
@@ -31,9 +29,7 @@ import src.js.heap.{
   js_has_prop_atom,
   js_set_prop_str,
 };
-
 import src.js.builtins_coll.{js_call_collection_method, js_call_ta_byte, js_sort_vals_lex};
-
 import src.js.regex.{js_regex_exec};
 
 local arg_m(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;

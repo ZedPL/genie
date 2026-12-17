@@ -1,13 +1,9 @@
 //! CSS Property & Shorthand Application + `@keyframes` Interpolation (`PortCaps = []`).
 
 import src.core.str_ops.{split_ascii_ws, str_to_ascii_lower, str_trim_ascii};
-
 import src.css.calc_media.{css_len_to_px, css_parse_grid_placement, css_parse_len};
-
 import src.css.parse.{CssDecl, CssKeyframes, CssStylesheet, KeyframeStop};
-
 import src.css.tok.{css_tokenize};
-
 import src.css.values.{ComputedStyle, CssEnv, CssLen, css_parse_int_or, css_resolve_var};
 
 local max_f(a: f64, b: f64) -> f64 = if a >= b { a } else { b };

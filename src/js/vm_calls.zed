@@ -1,13 +1,9 @@
 //! Genie JS VM Calls, Bound/Native/Promise/Generator/Array-HOF Dispatch (`PortCaps = []`).
 
 import src.core.str_ops.{parse_dec_int};
-
 import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals, js_to_bool, js_to_str};
-
 import src.js.builtins.{js_call_pure_builtin};
-
 import src.js.builtins_methods.{js_call_instance_method};
-
 import src.js.heap.{
   dummy_js_obj,
   js_alloc_array,
@@ -17,7 +13,6 @@ import src.js.heap.{
   js_get_prop_str,
   js_set_prop_str,
 };
-
 import src.js.vm_async.{
   vm_alloc_promise,
   vm_promise_then,
@@ -28,7 +23,6 @@ import src.js.vm_async.{
   vm_unwrap_popped,
   vm_write_top_reg,
 };
-
 import src.js.vm_ops.{JsFrame, JsHostReq, JsVm, vm_set_reg};
 
 local empty_vals_c2() -> [JsVal] = [];

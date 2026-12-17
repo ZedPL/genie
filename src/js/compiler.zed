@@ -1,11 +1,8 @@
 //! Genie JS Module Compiler Driver: Functions, Pending Body Drainer & ESM Entry (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.js.ast.{JsAstArena, JsExpr, JsPat, JsStmt, JsVarDeclarator, ast_get_expr, ast_get_stmt};
-
 import src.js.bytecode.{JsFuncProto, JsModuleCode, JsOp};
-
 import src.js.compiler_ctx.{
   JsCompMod,
   JsModPair,
@@ -17,9 +14,7 @@ import src.js.compiler_ctx.{
   js_comp_mod_new,
   js_fn_ctx_new,
 };
-
 import src.js.compiler_expr.{compile_expr, compile_pat_assign};
-
 import src.js.compiler_stmt.{compile_stmt_list};
 
 local empty_ints_cm() -> [int] = [];

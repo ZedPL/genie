@@ -2,9 +2,7 @@
 //! Metrics, & HTML Forms) (`PortCaps = []`).
 
 import src.core.str_ops.{str_contains, str_to_ascii_lower, str_to_ascii_upper};
-
 import src.css.restyle.{cssom_get_computed_style};
-
 import src.dom.arena.{
   DomArena,
   dom_attr_id,
@@ -19,9 +17,7 @@ import src.dom.arena.{
   dom_remove_attr,
   dom_set_attr,
 };
-
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_set_text_content, dom_text_content};
-
 import src.dom.forms.{
   form_check_validity,
   form_control_checked,
@@ -30,17 +26,11 @@ import src.dom.forms.{
   form_set_control_value,
   form_set_custom_validity,
 };
-
 import src.dom.html5_parse.{dom_set_inner_html, dom_set_outer_html};
-
 import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_outer_html};
-
 import src.dom.shadow.{dom_distribute_slots, dom_get_shadow_root};
-
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_str};
-
 import src.js.heap.{js_alloc_array, js_alloc_plain, js_get_prop_str, js_set_prop_str};
-
 import src.layout.engine.{
   cssom_client_metrics,
   cssom_get_bounding_client_rect,
@@ -48,11 +38,8 @@ import src.layout.engine.{
   cssom_offset_metrics,
   cssom_scroll_metrics,
 };
-
 import src.layout.geom.{LayoutRect};
-
 import src.net.cookies.{cookie_jar_get_document_cookie, cookie_jar_set_document};
-
 import src.webapi.dom_proxies.{
   alloc_proxy_obj,
   camel_to_kebab,
@@ -63,9 +50,7 @@ import src.webapi.dom_proxies.{
   wrap_dom_node,
   wrap_style_decl,
 };
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.window_state.{
   BrowserWindow,
   WinJsRes,

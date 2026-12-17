@@ -2,7 +2,6 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_bool, get_int, parse_dec_int, set_int, str_slice_bytes};
-
 import src.js.atoms_val.{
   JsVal,
   js_atom_intern,
@@ -18,13 +17,9 @@ import src.js.atoms_val.{
   js_to_str,
   js_typeof,
 };
-
 import src.js.builtins.{js_install_builtins};
-
 import src.js.builtins_methods.{js_lookup_intrinsic_prop};
-
 import src.js.bytecode.{JsModuleCode, dummy_func_proto};
-
 import src.js.heap.{
   IcSlot,
   JsHeap,

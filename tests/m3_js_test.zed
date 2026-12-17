@@ -1,15 +1,10 @@
 //! Milestone 3 conformance tests: Pure-Zed ES2024+ JS Engine + Cyclic GC + Futamura PE.
 
 import src.js.atoms_val.{JsVal, js_to_i32, js_to_str};
-
 import src.js.bytecode.{JsOp};
-
 import src.js.compiler.{js_compile_module};
-
 import src.js.heap.{js_get_prop_str};
-
 import src.js.parser_stmt.{js_parse_program};
-
 import src.js.pe_specialize.{
   hot_loop_proto_const,
   hot_loop_spec_plan,
@@ -18,11 +13,8 @@ import src.js.pe_specialize.{
   run_hot_loop_pe,
   run_hot_loop_spec_plan,
 };
-
 import src.js.vm.{js_eval, js_vm_eval_module, js_vm_exec_in};
-
 import src.js.vm_async.{vm_collect_gc};
-
 import src.js.vm_ops.{js_vm_new};
 
 local eval_int(src: Utf8String) -> int {

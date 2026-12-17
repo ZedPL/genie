@@ -1,7 +1,6 @@
 //! Core `BrowserWindow` State Container & Lazy Restyle/Layout Synchronization (`PortCaps = []`).
 
 import src.css.parse.{CssStylesheet, stylesheet_new};
-
 import src.css.restyle.{
   StyleMap,
   css_extract_document_stylesheet,
@@ -9,51 +8,28 @@ import src.css.restyle.{
   restyle_incremental,
   style_map_new,
 };
-
 import src.css.selector_match.{UiInteractionState, ui_state_empty};
-
 import src.dom.arena.{DomArena, dom_child_elements, dom_new};
-
 import src.dom.range.{MutationRegistry, mutation_registry_new};
-
 import src.js.atoms_val.{JsVal, js_atoms_new};
-
 import src.js.bytecode.{JsModuleCode};
-
 import src.js.heap.{dummy_js_obj, js_alloc_plain, js_get_prop_str, js_set_prop_str};
-
 import src.js.vm_ops.{JsVm, js_vm_new};
-
 import src.layout.box_tree.{LayoutBoxTree};
-
 import src.layout.engine.{layout_document_at_scroll};
-
 import src.layout.geom.{LayoutTree};
-
 import src.layout.text_metrics.{TextMetricsProvider, text_metrics_builtin};
-
 import src.net.cookies.{CookieJar, cookie_jar_new};
-
 import src.net.csp.{CspPolicy, csp_none};
-
 import src.net.event_loop.{EventLoop, event_loop_new};
-
 import src.net.fetch.{FetchRequest, FetchResponse, HttpHeaders, NetBridge, net_bridge_new};
-
 import src.net.formdata.{AbortSignal, FormDataStore};
-
 import src.net.history.{SessionHistory, history_new};
-
 import src.net.realtime.{EventSourceState, WsPool, ws_pool_new};
-
 import src.net.storage.{StoragePool, storage_pool_new};
-
 import src.net.streams.{StreamPool, stream_pool_new};
-
 import src.net.url.{Url, url_parse_abs};
-
 import src.webapi.crypto.{CryptoKeyStore, CryptoRng, crypto_key_store_new, crypto_rng_new};
-
 import src.webapi.env.{
   ConsoleBuffer,
   NavigatorInfo,
@@ -63,9 +39,7 @@ import src.webapi.env.{
   screen_default,
   screen_to_css_env,
 };
-
 import src.webapi.events.{EventRegistry, event_registry_new};
-
 import src.webapi.obs.{ObserverPool, observer_pool_new};
 
 /// Unified state of an isolated Genie captive browser window (`PortCaps = []`).

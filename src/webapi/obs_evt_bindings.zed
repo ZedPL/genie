@@ -2,17 +2,11 @@
 //! (`PortCaps = []`).
 
 import src.dom.arena.{MutationRecord};
-
 import src.dom.range.{MutationObserverEntry, mutation_observe, mutation_take_records};
-
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_number, js_to_str};
-
 import src.js.heap.{JsHeap, js_alloc_array, js_alloc_plain, js_get_prop_str};
-
 import src.webapi.dom_props.{wrap_dom_list, wrap_win_node};
-
 import src.webapi.dom_proxies.{alloc_proxy_obj, alloc_tagged_methods_obj, wrap_dom_node};
-
 import src.webapi.events.{
   evt_add_listener,
   evt_alloc,
@@ -21,9 +15,7 @@ import src.webapi.events.{
   evt_put,
   evt_remove_listener,
 };
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.obs.{
   intersect_obs_new,
   intersect_obs_observe,
@@ -33,7 +25,6 @@ import src.webapi.obs.{
   resize_obs_observe,
   resize_obs_unobserve,
 };
-
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 /// Converts an array of DOM [MutationRecord] structs into a JS `Array` of MutationRecord objects.

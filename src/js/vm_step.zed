@@ -1,7 +1,6 @@
 //! Genie JS VM Single-Opcode Executor (Register Bytecode + ICs + Proxy + Yield/Await) (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.js.atoms_val.{
   JsVal,
   js_atom_intern,
@@ -13,9 +12,7 @@ import src.js.atoms_val.{
   js_to_str,
   js_typeof,
 };
-
 import src.js.bytecode.{JsFuncProto, JsOp, dummy_func_proto};
-
 import src.js.heap.{
   JsObj,
   dummy_js_obj,
@@ -25,11 +22,8 @@ import src.js.heap.{
   js_get_prop_str,
   js_set_prop_str,
 };
-
 import src.js.vm_async.{vm_promise_then, vm_set_top_frame, vm_set_top_pc, vm_throw_val};
-
 import src.js.vm_calls.{vm_advance_hof, vm_call_value, vm_finish_return};
-
 import src.js.vm_ops.{
   JsFrame,
   JsVm,
@@ -42,7 +36,6 @@ import src.js.vm_ops.{
   vm_set_reg,
   vm_spread_into,
 };
-
 import src.js.vm_vars.{
   js_get_global_atom,
   js_prop_set_global,

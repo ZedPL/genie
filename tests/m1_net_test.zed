@@ -2,7 +2,6 @@
 //! SessionHistory, and CSP Level 3.
 
 import src.core.str_ops.{str_contains};
-
 import src.net.cookies.{
   cookie_jar_get_document_cookie,
   cookie_jar_get_http_header,
@@ -10,9 +9,7 @@ import src.net.cookies.{
   cookie_jar_set_document,
   cookie_jar_set_http,
 };
-
 import src.net.csp.{csp_allows_eval, csp_allows_inline, csp_allows_url, csp_parse};
-
 import src.net.history.{
   NavOutcome,
   history_current,
@@ -23,7 +20,6 @@ import src.net.history.{
   history_push_state,
   history_replace_state,
 };
-
 import src.net.storage.{
   storage_area_get,
   storage_area_len,
@@ -33,7 +29,6 @@ import src.net.storage.{
   storage_pool_new,
   storage_pool_put_area,
 };
-
 import src.net.url.{
   Url,
   origin_same,

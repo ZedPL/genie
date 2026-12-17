@@ -1,13 +1,9 @@
 //! Inline Formatting Context (IFC) Line Breaking & Float Shelf Placement (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.css.values.{ComputedStyle};
-
 import src.layout.box_tree.{BoxKind, LayoutBox, LayoutBoxTree, box_is_inline_level, dummy_layout_box};
-
 import src.layout.geom.{BoxFragment, LayoutRect, edges_zero, fmax, fmin, rect_zero};
-
 import src.layout.text_metrics.{TextMetricsProvider, text_measure_run, text_split_tokens};
 
 /// Active floated element occupying part of the current BFC band.

@@ -2,29 +2,17 @@
 //! (`win_tick`), Fetch/WebSocket/SSE Host Delivery Bridges (`PortCaps = []`).
 
 import src.core.str_ops.{str_eq_ascii_ci, str_trim_ascii};
-
 import src.dom.arena.{dom_get_attr};
-
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
-
 import src.dom.html5_parse.{dom_parse_html};
-
 import src.dom.shadow.{dom_distribute_slots};
-
 import src.js.atoms_val.{JsVal};
-
 import src.js.heap.{js_alloc_array, js_alloc_plain, js_set_prop_str};
-
 import src.js.vm_async.{vm_resolve_promise};
-
 import src.layout.geom.{LayoutRect};
-
 import src.net.csp.{csp_allows_inline, csp_parse};
-
 import src.net.event_loop.{RafEntry, loop_advance_time, loop_take_due_timer, loop_take_raf_batch, perf_now};
-
 import src.net.fetch.{FetchRequest, FetchResponse, net_deliver_response};
-
 import src.net.realtime.{
   SseEvent,
   WsEvent,
@@ -36,25 +24,15 @@ import src.net.realtime.{
   ws_host_open,
   ws_take_events,
 };
-
 import src.net.url.{url_origin};
-
 import src.webapi.dom_props.{rect_to_js_obj};
-
 import src.webapi.dom_proxies.{wrap_dom_node};
-
 import src.webapi.events.{evt_alloc};
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.net_bindings.{wrap_response_obj};
-
 import src.webapi.obs.{IntersectDelivery, ResizeDelivery, intersect_obs_evaluate, resize_obs_evaluate};
-
 import src.webapi.obs_evt_bindings.{wrap_event_proxy};
-
 import src.webapi.window.{win_eval_js, win_pump, win_pump_core};
-
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_sheet_dirty};
 
 /// Dispatches a DOM or Window Event with full capture/target/bubble propagation.

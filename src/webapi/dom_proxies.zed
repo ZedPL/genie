@@ -8,13 +8,9 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.dom.arena.{dom_dummy_node, dom_get_node};
-
 import src.js.atoms_val.{JsVal};
-
 import src.js.heap.{JsHeap, js_alloc_obj, js_alloc_plain, js_set_prop_str};
-
 import src.webapi.window_state.{BrowserWindow};
 
 /// Installs table of `(method_name, native_tag)` functions onto target JS object [oid].

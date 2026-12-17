@@ -1,9 +1,7 @@
 //! `atob`/`btoa` Base64 Latin-1 Codecs & Cycle-Preserving `structuredClone` (`PortCaps = []`).
 
 import src.core.str_ops.{b_get, is_ascii_ws, join_strs};
-
 import src.js.atoms_val.{JsVal, js_atom_name};
-
 import src.js.heap.{
   JsHeap,
   JsObj,

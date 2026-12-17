@@ -1,29 +1,17 @@
 //! Fetch, Request, Response, XHR, WebSocket & EventSource JS Bindings (`PortCaps = []`).
 
 import src.js.atoms_val.{JsVal, js_to_i32, js_to_str};
-
 import src.js.heap.{js_alloc_obj, js_get_prop_str, js_set_prop_str};
-
 import src.js.json.{js_json_parse};
-
 import src.js.vm_async.{vm_alloc_promise};
-
 import src.net.fetch.{FetchRequest, FetchResponse, headers_append, headers_new, net_enqueue_fetch};
-
 import src.net.formdata.{abort_signal_new};
-
 import src.net.realtime.{sse_new, ws_close, ws_open, ws_send};
-
 import src.net.streams.{bytes_to_list};
-
 import src.net.url.{url_href, url_origin};
-
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.url_bindings.{dispatch_url_host, seed_headers_from_js, wrap_headers_obj};
-
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 local empty_resp_n() -> FetchResponse = FetchResponse(

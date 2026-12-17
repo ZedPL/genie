@@ -14,9 +14,7 @@ import src.js.ast.{
   ast_set_expr,
   js_ast_new,
 };
-
 import src.js.lexer.{JsTok, js_tokenize};
-
 import src.js.parser_expr.{
   parse_assign_expr,
   parse_binding_pat,
@@ -24,7 +22,6 @@ import src.js.parser_expr.{
   parse_expr,
   parse_param_list,
 };
-
 import src.js.parser_pat.{
   JsParser,
   expr_to_pat,

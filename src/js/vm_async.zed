@@ -1,13 +1,9 @@
 //! Genie JS VM Frames, Promises, Async/Await State, Exceptions & GC Integration (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals};
-
 import src.js.bytecode.{JsFuncProto, dummy_func_proto};
-
 import src.js.gc.{js_gc_collect};
-
 import src.js.heap.{
   JsHeap,
   JsObj,
@@ -20,7 +16,6 @@ import src.js.heap.{
   js_get_prop_str,
   js_set_prop_str,
 };
-
 import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, vm_alloc_regs, vm_set_reg};
 
 local empty_vals_a() -> [JsVal] = [];

@@ -1,7 +1,6 @@
 //! Genie JS VM Lexical Env & Proxy Property Step Helpers (`PortCaps = []`).
 
 import src.js.atoms_val.{JsVal, js_atom_name, js_to_str};
-
 import src.js.heap.{
   JsEnvFrame,
   JsHeap,
@@ -11,11 +10,8 @@ import src.js.heap.{
   js_get_prop_ic,
   js_get_prop_str,
 };
-
 import src.js.vm_async.{vm_set_top_frame, vm_set_top_pc};
-
 import src.js.vm_calls.{vm_call_value};
-
 import src.js.vm_ops.{
   JsVm,
   dummy_frame,

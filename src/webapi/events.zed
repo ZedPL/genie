@@ -2,7 +2,6 @@
 //! (`PortCaps = []`).
 
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
-
 import src.js.atoms_val.{JsVal};
 
 /// Single `addEventListener` subscription record (`target_nid == -1` denotes `window`).

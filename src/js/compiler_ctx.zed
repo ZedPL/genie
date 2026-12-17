@@ -1,7 +1,6 @@
 //! Genie JS Bytecode Compiler Context & Reusable Opcode Helpers (`PortCaps = []`).
 
 import src.js.atoms_val.{JsAtomTable, JsVal, js_atom_intern, js_atoms_new};
-
 import src.js.bytecode.{JsFuncProto, JsOp, dummy_func_proto};
 
 /// Shared module-level compilation accumulator (`funcs`, `atoms`, deferred `pending_fns`).

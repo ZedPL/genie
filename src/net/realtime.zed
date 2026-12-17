@@ -12,9 +12,7 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.net.csp.{CspPolicy, csp_allows_url};
-
 import src.net.url.{Url, url_href, url_is_secure_context, url_parse};
 
 /// Inbound/outbound event emitted for a WebSocket instance.

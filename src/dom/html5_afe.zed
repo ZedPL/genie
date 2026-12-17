@@ -1,7 +1,6 @@
 //! WHATWG HTML5 Active Formatting Elements reconstruction & Adoption Agency Algorithm (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, set_int};
-
 import src.dom.arena.{
   DomAttr,
   dom_create_element_ns,
@@ -10,11 +9,8 @@ import src.dom.arena.{
   dom_get_node,
   dom_put_node,
 };
-
 import src.dom.arena_ops.{dom_append_child};
-
 import src.dom.html5_foreign.{is_special_tag};
-
 import src.dom.html5_tree_state.{
   AfeEntry,
   TreeBuilder,

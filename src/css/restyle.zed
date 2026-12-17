@@ -2,7 +2,6 @@
 //! (`PortCaps = []`).
 
 import libzed.sys.parallel.{ChunkSpan, partition_chunks};
-
 import src.core.str_ops.{
   f64_to_str,
   get_bool,
@@ -12,21 +11,13 @@ import src.core.str_ops.{
   set_int,
   str_to_ascii_lower,
 };
-
 import src.css.bloom.{AncestorBloom, RuleTree, bloom_new, bloom_push_element, rule_tree_new};
-
 import src.css.cascade.{css_cascade_element};
-
 import src.css.parse.{CssStylesheet, css_origin_author, css_parse_stylesheet};
-
 import src.css.selector_match.{UiInteractionState};
-
 import src.css.values.{ComputedStyle, CssEnv, CssLen, computed_style_initial, css_eval_media_query};
-
 import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_node};
-
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
-
 import src.dom.shadow.{dom_flattened_children};
 
 /// Computed styles & incremental hashes indexed by `DomArena` node ID.

@@ -2,7 +2,6 @@
 //! v1 registry & lifecycle reaction queue (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, str_contains};
-
 import src.dom.arena.{
   DomArena,
   ShadowMode,
@@ -13,7 +12,6 @@ import src.dom.arena.{
   dom_get_node,
   dom_put_node,
 };
-
 import src.dom.arena_ops.{dom_descendants_preorder};
 
 /// Attaches a `ShadowRoot` (`#open` or `#closed`) to host element [host_id], returning

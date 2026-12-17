@@ -11,15 +11,10 @@ import src.dom.arena.{
   dom_dummy_node,
   dom_get_node,
 };
-
 import src.dom.arena_ops.{dom_append_child};
-
 import src.dom.html5_afe.{tb_reconstruct_afe, tb_run_adoption_agency};
-
 import src.dom.html5_foreign.{doctype_quirks_mode, is_formatting_tag};
-
 import src.dom.html5_tok.{HtmlToken};
-
 import src.dom.html5_tree_helpers.{
   close_p_if_in_button_scope,
   insert_comment_on,
@@ -32,7 +27,6 @@ import src.dom.html5_tree_helpers.{
   tb_pop_until_cell,
   tb_pop_until_table_ctx,
 };
-
 import src.dom.html5_tree_state.{
   TreeBuilder,
   tb_clear_afe_to_marker,
@@ -49,7 +43,6 @@ import src.dom.html5_tree_state.{
   tb_push_afe,
   tb_stack_has_html,
 };
-
 import src.dom.serialize.{dom_is_void_tag};
 
 local is_head_pass_tag(name: Utf8String) -> bool = name == "base"

@@ -1,9 +1,7 @@
 //! JS Parser state, Pratt operator precedence tables, and Destructuring Pattern converter (`PortCaps = []`).
 
 import src.core.str_ops.{f64_to_int_trunc, f64_to_str};
-
 import src.js.ast.{JsAstArena, JsExpr, JsPat, JsPropDef, ast_add_expr, ast_add_pending_body, ast_get_expr};
-
 import src.js.lexer.{JsTok};
 
 /// Parser state passing token stream, cursor index, and AST arena cleanly (`depth` guards recursion).

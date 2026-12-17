@@ -3,11 +3,8 @@
 //! Head-View Sanitization & Anti-Detection.
 
 import src.core.str_ops.{str_contains};
-
 import src.dom.arena_ops.{dom_get_element_by_id};
-
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
-
 import src.protocol.handles.{handle_lookup_nid};
 
 prop_m7_full_captive_dashboard_e2e() -> bool {

@@ -2,17 +2,11 @@
 //! Methods (`PortCaps = []`).
 
 import src.core.str_ops.{str_contains, str_to_ascii_lower};
-
 import src.css.bloom.{bloom_new};
-
 import src.css.selector_match.{sel_list_matches, ui_state_empty};
-
 import src.css.selectors.{sel_parse_tokens};
-
 import src.css.selectors_ir.{sel_pool_new};
-
 import src.css.tok.{css_tokenize};
-
 import src.dom.arena.{
   DomArena,
   DomNamespace,
@@ -32,7 +26,6 @@ import src.dom.arena.{
   dom_remove_attr,
   dom_set_attr,
 };
-
 import src.dom.arena_ops.{
   dom_append_child,
   dom_clone_node,
@@ -44,23 +37,14 @@ import src.dom.arena_ops.{
   dom_remove_child,
   dom_replace_child,
 };
-
 import src.dom.html5_parse.{dom_insert_adjacent_html, dom_set_inner_html};
-
 import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_xml};
-
 import src.dom.shadow.{dom_attach_shadow, dom_distribute_slots, dom_slot_assigned_nodes};
-
 import src.dom.xml.{dom_parser_parse_from_string};
-
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_str};
-
 import src.js.heap.{js_get_prop_str};
-
 import src.webapi.dom_props.{wrap_win_list, wrap_win_node};
-
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
-
 import src.webapi.window_state.{
   BrowserWindow,
   WinJsRes,

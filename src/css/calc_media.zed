@@ -2,9 +2,7 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{parse_dec_int, str_eq_ascii_ci, str_starts_with, str_to_ascii_lower, str_trim_ascii};
-
 import src.css.tok.{CssToken, css_tokenize};
-
 import src.css.values.{CssEnv, CssLen, css_parse_int_or, resolve_unit_px};
 
 /// Evaluates `calc(...)`, `min(...)`, `max(...)`, `clamp(...)` expressions over pixels & percentages.

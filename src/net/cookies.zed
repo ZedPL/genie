@@ -15,7 +15,6 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.net.url.{Url, UrlOrigin, origin_same_site, url_is_secure_context, url_origin};
 
 /// RFC 6265bis `SameSite` policy attribute.

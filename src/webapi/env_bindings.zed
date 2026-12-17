@@ -2,9 +2,7 @@
 //! structuredClone, matchMedia & WebCrypto (`PortCaps = []`).
 
 import src.core.str_ops.{join_strs};
-
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_number, js_to_str};
-
 import src.js.heap.{
   JsHeap,
   JsObj,
@@ -15,11 +13,8 @@ import src.js.heap.{
   js_get_prop_str,
   js_set_prop_str,
 };
-
 import src.js.json.{js_json_parse, js_json_stringify};
-
 import src.js.vm_async.{vm_alloc_promise};
-
 import src.net.event_loop.{
   PerfEntry,
   loop_cancel_animation_frame,
@@ -33,7 +28,6 @@ import src.net.event_loop.{
   perf_measure,
   perf_now,
 };
-
 import src.net.history.{
   NavOutcome,
   SessionHistory,
@@ -44,7 +38,6 @@ import src.net.history.{
   history_push_state,
   history_replace_state,
 };
-
 import src.net.storage.{
   storage_area_get,
   storage_area_key,
@@ -55,11 +48,8 @@ import src.net.storage.{
   storage_pool_get_area,
   storage_pool_put_area,
 };
-
 import src.net.streams.{bytes_to_list};
-
 import src.net.url.{origin_to_str, url_host_port, url_href, url_origin, url_parse_abs};
-
 import src.webapi.crypto.{
   crypto_random_bytes,
   crypto_random_uuid,
@@ -70,15 +60,10 @@ import src.webapi.crypto.{
   subtle_sign,
   subtle_verify,
 };
-
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
-
 import src.webapi.encoding.{web_atob, web_btoa, web_structured_clone};
-
 import src.webapi.env.{console_clear, console_push, web_match_media};
-
 import src.webapi.globals_init.{install_props_table};
-
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_reg_js_cb, win_read_obj_id, wres};
 
 /// Reads binary byte sequence from a `Uint8Array`, `ArrayBuffer`, `Array`, or `Utf8String`.

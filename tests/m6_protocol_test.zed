@@ -2,11 +2,8 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{str_contains};
-
 import src.dom.arena_ops.{dom_get_element_by_id};
-
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
-
 import src.protocol.handles.{
   abi_is_safe_attr,
   abi_sanitize_metric_pair,
@@ -15,9 +12,7 @@ import src.protocol.handles.{
   handle_table_new,
   patches_to_json,
 };
-
 import src.protocol.patch.{dom_mirror_new, protocol_sync_dom};
-
 import src.webapi.window_lifecycle.{win_load_html};
 
 local str_not_has(hay: Utf8String, needle: Utf8String) -> bool = !str_contains(hay, needle);

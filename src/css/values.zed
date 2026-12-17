@@ -9,9 +9,7 @@ import src.core.str_ops.{
   str_to_ascii_lower,
   str_trim_ascii,
 };
-
 import src.css.parse.{css_tokens_to_text};
-
 import src.css.tok.{CssToken, css_tokenize};
 
 /// Viewport & container environment used to resolve `vh`/`vw`/`rem`/`@media`/`@container` queries.

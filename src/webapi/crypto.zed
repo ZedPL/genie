@@ -1,9 +1,7 @@
 //! WebCrypto API: CSPRNG, `getRandomValues`, `randomUUID`, SHA-256, SHA-512, HMAC, AES-GCM (`PortCaps = []`).
 
 import src.core.str_ops.{concat_ints, join_strs};
-
 import src.webapi.aes_gcm.{aes_gcm_decrypt, aes_gcm_encrypt, gcm_ct_eq};
-
 import src.webapi.sha512.{hmac_sha512, sha512_bytes};
 
 local empty_ints_c() -> [int] = [];

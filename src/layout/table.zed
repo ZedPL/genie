@@ -1,13 +1,9 @@
 //! CSS Table Layout Solver (`table-layout: auto | fixed`, `colspan`, `rowspan`) (`PortCaps = []`).
 
 import src.core.str_ops.{concat_ints, get_bool, get_int, parse_dec_int, set_bool, str_trim_ascii};
-
 import src.css.calc_media.{css_len_to_px};
-
 import src.dom.arena.{DomArena, dom_get_attr};
-
 import src.layout.box_tree.{LayoutBox, LayoutBoxTree, dummy_layout_box};
-
 import src.layout.geom.{LayoutRect, fmax};
 
 /// Positioned cell output `(cell_box_id, cell_rect)`.

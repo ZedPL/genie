@@ -2,11 +2,8 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{f64_to_str, str_eq_ascii_ci, str_starts_with, str_to_ascii_lower, str_trim_ascii};
-
 import src.css.selectors.{sel_parse_tokens};
-
 import src.css.selectors_ir.{SelPool, css_collect_balanced, sel_pool_new};
-
 import src.css.tok.{CssToken, css_tokenize};
 
 /// Origin constant: `0 = UA`, `1 = User`, `2 = Author`.

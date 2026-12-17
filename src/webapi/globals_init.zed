@@ -2,18 +2,14 @@
 //! (`PortCaps = []`).
 
 import src.js.atoms_val.{JsVal};
-
 import src.js.heap.{JsHeap, js_alloc_array, js_alloc_obj, js_alloc_plain, js_set_prop_str};
-
 import src.webapi.dom_proxies.{
   alloc_proxy_obj,
   alloc_tagged_methods_obj,
   install_method_table,
   wrap_dom_node,
 };
-
 import src.webapi.env.{UaBrand};
-
 import src.webapi.window_state.{BrowserWindow};
 
 /// Installs table of `(key, val)` properties onto object [oid] in deterministic order.

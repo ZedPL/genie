@@ -1,7 +1,6 @@
 //! Genie JS AST -> Register Bytecode Compiler (Statements, Hoisting, Control Flow, ESM) (`PortCaps = []`).
 
 import src.core.str_ops.{get_int};
-
 import src.js.ast.{
   JsAstArena,
   JsExpr,
@@ -13,9 +12,7 @@ import src.js.ast.{
   ast_get_expr,
   ast_get_stmt,
 };
-
 import src.js.bytecode.{JsFuncProto, JsModuleCode, JsOp};
-
 import src.js.compiler_ctx.{
   JsCompMod,
   JsFnCtx,
@@ -31,7 +28,6 @@ import src.js.compiler_ctx.{
   js_fn_ctx_new,
   patch_jump,
 };
-
 import src.js.compiler_expr.{compile_class_expr, compile_expr, compile_pat_assign};
 
 local empty_ints_c() -> [int] = [];

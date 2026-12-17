@@ -1,9 +1,7 @@
 //! Monotonic Non-Recycling `@eN` Element Ref Registry with Tombstones & Fail-Closed Guards (`PortCaps = []`).
 
 import src.core.str_ops.{str_starts_with, str_trim_ascii};
-
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
-
 import src.agent.ax_tree.{AxNode, ax_dummy_node};
 
 /// Bound accessibility ref entry linking `@eN` to DOM node `(dom_id, node_gen)` and semantic identity.

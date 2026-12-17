@@ -2,29 +2,17 @@
 //! Rebasing Validation, and Fail-Closed Handle Dispatch (`PortCaps = []`).
 
 import src.agent.commands.{AgentSession, agent_exec, agent_session_new};
-
 import src.agent.refs.{refs_invalidate_all};
-
 import src.agent.snapshot.{snapshot_json_esc};
-
 import src.core.str_ops.{f64_to_int_trunc, f64_to_str, join_strs};
-
 import src.css.restyle.{cssom_get_computed_style};
-
 import src.dom.forms.{form_set_control_checked, form_set_control_value};
-
 import src.js.atoms_val.{JsVal, js_to_str};
-
 import src.js.heap.{JsHeap, dummy_js_obj, js_get_prop_str, js_heap_new};
-
 import src.js.json.{js_json_parse};
-
 import src.layout.engine.{cssom_get_bounding_client_rect, cssom_offset_metrics, cssom_scroll_metrics};
-
 import src.net.fetch.{FetchRequest, FetchResponse, HttpHeaders, headers_append, headers_new};
-
 import src.net.url.{url_href};
-
 import src.protocol.handles.{
   OpaqueHandleTable,
   PatchOp,
@@ -34,17 +22,11 @@ import src.protocol.handles.{
   handle_table_new,
   patches_to_json,
 };
-
 import src.protocol.patch.{DomMirrorState, dom_mirror_new, protocol_doc_title, protocol_sync_dom};
-
 import src.webapi.env.{ConsoleRecord};
-
 import src.webapi.events.{evt_alloc};
-
 import src.webapi.obs_evt_bindings.{wrap_event_proxy};
-
 import src.webapi.window.{browser_window_new, win_eval_js, win_pump, win_pump_core};
-
 import src.webapi.window_lifecycle.{
   win_deliver_fetch_response,
   win_deliver_ws_event,
@@ -53,7 +35,6 @@ import src.webapi.window_lifecycle.{
   win_load_html,
   win_tick,
 };
-
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_dom_dirty};
 
 /// Combined browser, `@eN` agent, opaque handle table, and incremental DOM mirror session.

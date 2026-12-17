@@ -1,7 +1,6 @@
 //! Layout Geometry Primitives, Edge Resolution, Box Sizing & Fragment Structures (`PortCaps = []`).
 
 import src.css.calc_media.{css_len_to_px};
-
 import src.css.values.{ComputedStyle, computed_style_initial};
 
 /// Axis-aligned rectangle in CSS pixels.

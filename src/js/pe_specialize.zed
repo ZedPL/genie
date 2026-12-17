@@ -5,7 +5,6 @@
 //! Evaluator at `S0`/`I1`, folding constant bytecode, `reg_count`, `consts`, and IC metadata.
 
 import src.js.atoms_val.{JsVal, js_strict_eq, js_to_bool, js_to_i32};
-
 import src.js.bytecode.{JsFuncProto, JsOp};
 
 local get_i_reg(regs: [int], r: int) -> int = regs[r] else #outOfBounds -> 0;

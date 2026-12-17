@@ -1,9 +1,7 @@
 //! URL, URLSearchParams, Headers, FormData, & AbortController/AbortSignal JS Bindings (`PortCaps = []`).
 
 import src.js.atoms_val.{JsVal, js_atom_name, js_to_number, js_to_str};
-
 import src.js.heap.{JsHeap, JsShape, dummy_js_obj, js_alloc_array, js_get_prop_str, js_set_prop_str};
-
 import src.net.fetch.{
   HttpHeaders,
   headers_append,
@@ -13,7 +11,6 @@ import src.net.fetch.{
   headers_new,
   headers_set,
 };
-
 import src.net.formdata.{
   AbortSignal,
   abort_signal_abort,
@@ -26,7 +23,6 @@ import src.net.formdata.{
   formdata_new,
   formdata_set_text,
 };
-
 import src.net.url.{
   SearchParam,
   Url,
@@ -39,9 +35,7 @@ import src.net.url.{
   url_parse,
   url_parse_abs,
 };
-
 import src.webapi.dom_proxies.{alloc_proxy_obj, alloc_tagged_methods_obj};
-
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 local empty_sps() -> [SearchParam] = [];
