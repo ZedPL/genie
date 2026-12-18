@@ -1,0 +1,217 @@
+//! M12 Sandboxed ES-Subset Bytecode ISA, Bijective `BiMap` Opcode Table & Chunk Builder (`PortCaps = []`).
+//!
+//! Defines a compact stack-machine bytecode instruction set covering primitives, arithmetic, comparisons,
+//! control flow, closures with lexical upvalues, objects, arrays, and explicit sandboxed DOM capability
+//! bridge instructions.
+
+import src.js_vm.value.{JsVal};
+
+/// Closed `#atom` opcode discriminant for the M12 sandboxed ES-subset bytecode VM.
+type JsOp = #opConst
+  | #opLoadLocal
+  | #opStoreLocal
+  | #opLoadGlobal
+  | #opStoreGlobal
+  | #opLoadUpval
+  | #opPop
+  | #opDup
+  | #opAdd
+  | #opSub
+  | #opMul
+  | #opDiv
+  | #opMod
+  | #opNeg
+  | #opNot
+  | #opEq
+  | #opNeq
+  | #opLt
+  | #opLe
+  | #opGt
+  | #opGe
+  | #opJmp
+  | #opJmpIfFalse
+  | #opJmpIfTrue
+  | #opCall
+  | #opRet
+  | #opNewObj
+  | #opGetProp
+  | #opSetProp
+  | #opNewArr
+  | #opArrPush
+  | #opArrGet
+  | #opArrSet
+  | #opArrLen
+  | #opMakeClosure
+  | #opDomQueryId
+  | #opDomQueryTag
+  | #opDomQueryClass
+  | #opDomGetText
+  | #opDomSetText
+  | #opDomClassAdd
+  | #opDomClassRemove
+  | #opDomClassContains
+  | #opDomAddListener
+  | #opDomStopProp
+  | #opDomPreventDefault;
+
+/// Bijective opcode wire table (`JS_VM_OPCODE_MAP.inv` for reverse parsing).
+JS_VM_OPCODE_MAP = {
+  #opConst <-> "const",
+  #opLoadLocal <-> "load_local",
+  #opStoreLocal <-> "store_local",
+  #opLoadGlobal <-> "load_global",
+  #opStoreGlobal <-> "store_global",
+  #opLoadUpval <-> "load_upval",
+  #opPop <-> "pop",
+  #opDup <-> "dup",
+  #opAdd <-> "add",
+  #opSub <-> "sub",
+  #opMul <-> "mul",
+  #opDiv <-> "div",
+  #opMod <-> "mod",
+  #opNeg <-> "neg",
+  #opNot <-> "not",
+  #opEq <-> "eq",
+  #opNeq <-> "neq",
+  #opLt <-> "lt",
+  #opLe <-> "le",
+  #opGt <-> "gt",
+  #opGe <-> "ge",
+  #opJmp <-> "jmp",
+  #opJmpIfFalse <-> "jmp_if_false",
+  #opJmpIfTrue <-> "jmp_if_true",
+  #opCall <-> "call",
+  #opRet <-> "ret",
+  #opNewObj <-> "new_obj",
+  #opGetProp <-> "get_prop",
+  #opSetProp <-> "set_prop",
+  #opNewArr <-> "new_arr",
+  #opArrPush <-> "arr_push",
+  #opArrGet <-> "arr_get",
+  #opArrSet <-> "arr_set",
+  #opArrLen <-> "arr_len",
+  #opMakeClosure <-> "make_closure",
+  #opDomQueryId <-> "dom_query_id",
+  #opDomQueryTag <-> "dom_query_tag",
+  #opDomQueryClass <-> "dom_query_class",
+  #opDomGetText <-> "dom_get_text",
+  #opDomSetText <-> "dom_set_text",
+  #opDomClassAdd <-> "dom_class_add",
+  #opDomClassRemove <-> "dom_class_remove",
+  #opDomClassContains <-> "dom_class_contains",
+  #opDomAddListener <-> "dom_add_listener",
+  #opDomStopProp <-> "dom_stop_prop",
+  #opDomPreventDefault <-> "dom_prevent_default",
+};
+
+/// Single bytecode instruction with optional integer operands (`a`, `b`) and string operand (`s`).
+struct JsInstr { op: JsOp, a: int, b: int, s: Utf8String }
+
+/// Compiled bytecode function prototype with constant pool and local-slot count.
+struct JsFuncProto { name: Utf8String, arity: int, n_locals: int, consts: [JsVal], code: [JsInstr] }
+
+/// Complete sandboxed bytecode program containing function prototypes and entry index.
+struct JsProgram { funcs: [JsFuncProto], entry_fn: int }
+
+/// Maps [op] to its canonical wire string via `JS_VM_OPCODE_MAP`.
+js_op_to_str(op: JsOp) -> Utf8String = JS_VM_OPCODE_MAP[op] else #notFound -> "";
+
+/// Parses a wire opcode string via `JS_VM_OPCODE_MAP.inv`, failing closed with `#unknownOp`.
+js_op_parse(raw: Utf8String) -> JsOp | #unknownOp {
+  JS_VM_OPCODE_MAP.inv[raw] else #notFound -> #unknownOp
+}
+
+/// Creates a zero-operand instruction.
+ins0(op: JsOp) -> JsInstr = JsInstr(op:, a: 0, b: 0, s: "");
+
+/// Creates a single-integer-operand instruction.
+ins1(op: JsOp, a: int) -> JsInstr = JsInstr(op:, a:, b: 0, s: "");
+
+/// Creates a two-integer-operand instruction.
+ins2(op: JsOp, a: int, b: int) -> JsInstr = JsInstr(op:, a:, b:, s: "");
+
+/// Creates a string-operand instruction.
+inss(op: JsOp, s: Utf8String) -> JsInstr = JsInstr(op:, a: 0, b: 0, s:);
+
+/// Creates a string-plus-integer operand instruction (used for closure capture lists and listeners).
+ins_as(op: JsOp, a: int, s: Utf8String) -> JsInstr = JsInstr(op:, a:, b: 0, s:);
+
+/// Creates a new empty [JsFuncProto].
+fn_proto_new(name: Utf8String, arity: int, n_locals: int) -> JsFuncProto = JsFuncProto(
+  name:,
+  arity: if arity > 0 { arity } else { 0 },
+  n_locals: if n_locals > arity { n_locals } else { arity },
+  consts: [],
+  code: [],
+);
+
+/// Appends constant [v] to [f]'s constant pool, returning updated prototype and constant index.
+fn_add_const(f: JsFuncProto, v: JsVal) -> (JsFuncProto, int) {
+  idx = f.consts.len;
+  cs = f.consts.push(v);
+  (JsFuncProto(name: f.name, arity: f.arity, n_locals: f.n_locals, consts: cs, code: f.code), idx)
+}
+
+/// Appends instruction [inst] to [f].
+fn_emit(f: JsFuncProto, inst: JsInstr) -> JsFuncProto {
+  code = f.code.push(inst);
+  JsFuncProto(name: f.name, arity: f.arity, n_locals: f.n_locals, consts: f.consts, code:)
+}
+
+/// Appends a constant [v] and emits `#opConst` for it in one step.
+fn_emit_const(f: JsFuncProto, v: JsVal) -> JsFuncProto {
+  (f1, idx) = fn_add_const(f, v);
+  fn_emit(f1, ins1(#opConst, idx))
+}
+
+/// Creates an empty [JsProgram].
+prog_new() -> JsProgram = JsProgram(funcs: [], entry_fn: 0);
+
+/// Adds function prototype [f] to [p], returning updated program and function index.
+prog_add_fn(p: JsProgram, f: JsFuncProto) -> (JsProgram, int) {
+  idx = p.funcs.len;
+  fs = p.funcs.push(f);
+  (JsProgram(funcs: fs, entry_fn: p.entry_fn), idx)
+}
+
+/// Sets the entry function index of [p].
+prog_set_entry(p: JsProgram, entry_fn: int) -> JsProgram = JsProgram(funcs: p.funcs, entry_fn:);
+
+/// Classifies [op] into a VM dispatch group (`0`=ret, `1`=arith/cmp, `2`=unary, `3`=obj/arr, `4`=dom_q,
+/// `5`=dom_m, `6`=core).
+js_op_group(op: JsOp) -> int = match op {
+  #opRet -> 0,
+  #opAdd -> 1,
+  #opSub -> 1,
+  #opMul -> 1,
+  #opDiv -> 1,
+  #opMod -> 1,
+  #opEq -> 1,
+  #opNeq -> 1,
+  #opLt -> 1,
+  #opLe -> 1,
+  #opGt -> 1,
+  #opGe -> 1,
+  #opNeg -> 2,
+  #opNot -> 2,
+  #opNewObj -> 3,
+  #opGetProp -> 3,
+  #opSetProp -> 3,
+  #opNewArr -> 3,
+  #opArrPush -> 3,
+  #opArrGet -> 3,
+  #opArrSet -> 3,
+  #opArrLen -> 3,
+  #opDomQueryId -> 4,
+  #opDomQueryTag -> 4,
+  #opDomQueryClass -> 4,
+  #opDomGetText -> 4,
+  #opDomClassContains -> 4,
+  #opDomSetText -> 5,
+  #opDomClassAdd -> 5,
+  #opDomClassRemove -> 5,
+  #opDomAddListener -> 5,
+  #opDomStopProp -> 5,
+  #opDomPreventDefault -> 5,
+  _ -> 6,
+};

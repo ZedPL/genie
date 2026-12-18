@@ -1,0 +1,304 @@
+//! M12 Sandboxed ES-Subset Bytecode VM Value Model, Heap Arena & Fail-Closed Budget (`PortCaps = []`).
+//!
+//! Stores JS values (`undefined`, `null`, `bool`, `int`/`num`, `string`, `object`, `array`, `closure`,
+//! `domNode`) in flat Perceus-friendly arrays with strict fuel and allocation budgets (`#outOfFuel` /
+//! `#outOfMemory` fail-closed) and zero ambient capabilities.
+
+/// Tagged discriminant for sandboxed ES-subset runtime values.
+type JsValTag = #vUndef | #vNull | #vBool | #vNum | #vStr | #vObj | #vArr | #vClosure | #vDomNode;
+
+/// Fail-closed VM execution status / error code.
+type VmError = #ok
+  | #outOfFuel
+  | #outOfMemory
+  | #stackOverflow
+  | #frameOverflow
+  | #typeError
+  | #invalidOpcode
+  | #invalidTarget
+  | #divByZero;
+
+/// Flat, non-recursive JS runtime value (`RC=1` friendly, zero heap boxing for primitives).
+struct JsVal { tag: JsValTag, num: int, sval: Utf8String }
+
+/// Named property binding inside a JS object, closure environment, or global scope.
+struct JsProp { key: Utf8String, val: JsVal }
+
+/// Heap-allocated JS object storing ordered own properties.
+struct JsObject { props: [JsProp] }
+
+/// Heap-allocated JS dense array.
+struct JsArray { elems: [JsVal] }
+
+/// Heap-allocated JS closure pairing a function prototype index with lexically captured upvalues.
+struct JsClosure { fn_idx: int, env: [JsProp] }
+
+/// Strict deterministic fuel, heap allocation, operand-stack, and call-frame budget.
+struct VmBudget { fuel: int, fuel_used: int, allocs: int, max_allocs: int, max_stack: int, max_frames: int }
+
+/// Flat Perceus-friendly VM heap arena for objects, arrays, and closures.
+struct JsHeap { objects: [JsObject], arrays: [JsArray], closures: [JsClosure] }
+
+/// Constructs JS `undefined`.
+js_undef() -> JsVal = JsVal(tag: #vUndef, num: 0, sval: "");
+
+/// Constructs JS `null`.
+js_null() -> JsVal = JsVal(tag: #vNull, num: 0, sval: "");
+
+/// Constructs a JS boolean value.
+js_bool(b: bool) -> JsVal = JsVal(tag: #vBool, num: if b { 1 } else { 0 }, sval: "");
+
+/// Constructs a deterministic JS integer number value.
+js_num(n: int) -> JsVal = JsVal(tag: #vNum, num: n, sval: "");
+
+/// Constructs a JS string value.
+js_str(s: Utf8String) -> JsVal = JsVal(tag: #vStr, num: 0, sval: s);
+
+/// Constructs a handle referencing an object in [JsHeap].
+js_obj_ref(id: int) -> JsVal = JsVal(tag: #vObj, num: id, sval: "");
+
+/// Constructs a handle referencing an array in [JsHeap].
+js_arr_ref(id: int) -> JsVal = JsVal(tag: #vArr, num: id, sval: "");
+
+/// Constructs a handle referencing a closure in [JsHeap].
+js_closure_ref(id: int) -> JsVal = JsVal(tag: #vClosure, num: id, sval: "");
+
+/// Constructs a sandboxed handle referencing a DOM node ID inside `DomBridge`.
+js_dom_ref(nid: int) -> JsVal = JsVal(tag: #vDomNode, num: nid, sval: "");
+
+/// Evaluates ECMAScript `ToBoolean` truthiness deterministically.
+js_is_truthy(v: JsVal) -> bool = match v.tag {
+  #vUndef -> false,
+  #vNull -> false,
+  #vBool -> v.num != 0,
+  #vNum -> v.num != 0,
+  #vStr -> v.sval != "",
+  #vObj -> true,
+  #vArr -> true,
+  #vClosure -> true,
+  #vDomNode -> v.num >= 0,
+};
+
+/// Evaluates ECMAScript strict equality (`===`).
+js_strict_eq(a: JsVal, b: JsVal) -> bool = if a.tag != b.tag { false } else {
+  match a.tag {
+    #vUndef -> true,
+    #vNull -> true,
+    #vBool -> a.num == b.num,
+    #vNum -> a.num == b.num,
+    #vStr -> a.sval == b.sval,
+    #vObj -> a.num == b.num,
+    #vArr -> a.num == b.num,
+    #vClosure -> a.num == b.num,
+    #vDomNode -> a.num == b.num,
+  }
+};
+
+/// Converts an integer deterministically to base-10 ASCII text.
+int_to_str(n: int) -> Utf8String {
+  if n == 0 {
+    return "0";
+  };
+  neg = n < 0;
+  mag = if neg { 0 - n } else { n };
+  digits = loop {
+    initial cur = mag;
+    initial .acc = "";
+    if cur <= 0 {
+      break;
+    };
+    d = cur mod 10;
+    ch = match d {
+      0 -> "0",
+      1 -> "1",
+      2 -> "2",
+      3 -> "3",
+      4 -> "4",
+      5 -> "5",
+      6 -> "6",
+      7 -> "7",
+      8 -> "8",
+      _ -> "9",
+    };
+    acc' = ch ++ acc;
+    cur' = cur / 10;
+  };
+  if neg { "-" ++ digits.acc } else { digits.acc }
+}
+
+/// Evaluates ECMAScript `ToString` deterministically.
+js_to_str(v: JsVal) -> Utf8String = match v.tag {
+  #vUndef -> "undefined",
+  #vNull -> "null",
+  #vBool -> if v.num != 0 { "true" } else { "false" },
+  #vNum -> int_to_str(v.num),
+  #vStr -> v.sval,
+  #vObj -> "[object Object]",
+  #vArr -> "[object Array]",
+  #vClosure -> "[Function]",
+  #vDomNode -> "[DomNode#" ++ int_to_str(v.num) ++ "]",
+};
+
+/// Creates a fail-closed [VmBudget] with explicit fuel, heap allocation, stack, and frame caps.
+budget_new(fuel: int, max_allocs: int, max_stack: int, max_frames: int) -> VmBudget = VmBudget(
+  fuel: if fuel > 0 { fuel } else { 0 },
+  fuel_used: 0,
+  allocs: 0,
+  max_allocs: if max_allocs > 0 { max_allocs } else { 0 },
+  max_stack: if max_stack > 0 { max_stack } else { 1 },
+  max_frames: if max_frames > 0 { max_frames } else { 1 },
+);
+
+/// Deducts [cost] units of fuel, failing closed with `#outOfFuel` when exhausted.
+budget_charge_fuel(b: VmBudget, cost: int) -> VmBudget | #outOfFuel {
+  c = if cost > 0 { cost } else { 1 };
+  if b.fuel < c { #outOfFuel } else {
+    VmBudget(
+      fuel: b.fuel - c,
+      fuel_used: b.fuel_used + c,
+      allocs: b.allocs,
+      max_allocs: b.max_allocs,
+      max_stack: b.max_stack,
+      max_frames: b.max_frames,
+    )
+  }
+}
+
+/// Charges [units] of heap allocation budget, failing closed with `#outOfMemory` when capped.
+budget_charge_alloc(b: VmBudget, units: int) -> VmBudget | #outOfMemory {
+  u = if units > 0 { units } else { 1 };
+  if b.allocs + u > b.max_allocs { #outOfMemory } else {
+    VmBudget(
+      fuel: b.fuel,
+      fuel_used: b.fuel_used,
+      allocs: b.allocs + u,
+      max_allocs: b.max_allocs,
+      max_stack: b.max_stack,
+      max_frames: b.max_frames,
+    )
+  }
+}
+
+/// Creates an empty [JsHeap].
+heap_new() -> JsHeap = JsHeap(objects: [], arrays: [], closures: []);
+
+/// Looks up property [key] in a property list, returning `undefined` when absent.
+props_get(ps: [JsProp], key: Utf8String) -> JsVal {
+  res = loop i {
+    initial found = js_undef();
+    while i < ps.len;
+    p = ps[i] else #outOfBounds -> JsProp(key: "", val: js_undef());
+    found' = if p.key == key { p.val } else { found };
+    found'
+  };
+  res
+}
+
+/// Sets or inserts property [key] = [val] in a property list while preserving `RC=1`.
+props_set(ps: [JsProp], key: Utf8String, val: JsVal) -> [JsProp] {
+  idx = loop i {
+    initial pos = -1;
+    while i < ps.len;
+    p = ps[i] else #outOfBounds -> JsProp(key: "", val: js_undef());
+    pos' = if pos < 0 && p.key == key { i } else { pos };
+    pos'
+  };
+  if idx >= 0 && idx < ps.len { ps.set(idx, JsProp(key:, val:)) else #outOfBounds -> [] } else {
+    ps.push(JsProp(key:, val:))
+  }
+}
+
+/// Allocates a new empty object on [h], returning updated heap and object ID.
+heap_alloc_obj(h: JsHeap) -> (JsHeap, int) {
+  id = h.objects.len;
+  objs = h.objects.push(JsObject(props: []));
+  (JsHeap(objects: objs, arrays: h.arrays, closures: h.closures), id)
+}
+
+/// Reads property [key] from object [oid] in [h].
+heap_obj_get(h: JsHeap, oid: int, key: Utf8String) -> JsVal {
+  if oid < 0 || oid >= h.objects.len {
+    return js_undef();
+  };
+  empty_o: JsObject = JsObject(props: []);
+  obj = h.objects[oid] else #outOfBounds -> empty_o;
+  props_get(obj.props, key)
+}
+
+/// Sets property [key] = [val] on object [oid] in [h].
+heap_obj_set(h: JsHeap, oid: int, key: Utf8String, val: JsVal) -> JsHeap {
+  if oid < 0 || oid >= h.objects.len {
+    return h;
+  };
+  empty_o: JsObject = JsObject(props: []);
+  obj = h.objects[oid] else #outOfBounds -> empty_o;
+  new_props = props_set(obj.props, key, val);
+  new_objs = h.objects.set(oid, JsObject(props: new_props)) else #outOfBounds -> [];
+  JsHeap(objects: new_objs, arrays: h.arrays, closures: h.closures)
+}
+
+/// Allocates a new array initialized with [elems] on [h].
+heap_alloc_arr(h: JsHeap, elems: [JsVal]) -> (JsHeap, int) {
+  id = h.arrays.len;
+  arrs = h.arrays.push(JsArray(elems:));
+  (JsHeap(objects: h.objects, arrays: arrs, closures: h.closures), id)
+}
+
+/// Returns the length of array [aid] in [h] (`0` if invalid).
+heap_arr_len(h: JsHeap, aid: int) -> int {
+  if aid < 0 || aid >= h.arrays.len {
+    return 0;
+  };
+  empty_a: JsArray = JsArray(elems: []);
+  arr = h.arrays[aid] else #outOfBounds -> empty_a;
+  arr.elems.len
+}
+
+/// Reads element [idx] of array [aid] (`undefined` if out of bounds).
+heap_arr_get(h: JsHeap, aid: int, idx: int) -> JsVal {
+  if aid < 0 || aid >= h.arrays.len {
+    return js_undef();
+  };
+  empty_a: JsArray = JsArray(elems: []);
+  arr = h.arrays[aid] else #outOfBounds -> empty_a;
+  arr.elems[idx] else #outOfBounds -> js_undef()
+}
+
+/// Appends [val] to array [aid] in [h].
+heap_arr_push(h: JsHeap, aid: int, val: JsVal) -> JsHeap {
+  if aid < 0 || aid >= h.arrays.len {
+    return h;
+  };
+  empty_a: JsArray = JsArray(elems: []);
+  arr = h.arrays[aid] else #outOfBounds -> empty_a;
+  new_elems = arr.elems.push(val);
+  new_arrs = h.arrays.set(aid, JsArray(elems: new_elems)) else #outOfBounds -> [];
+  JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+}
+
+/// Sets element [idx] of array [aid] to [val] (in-bounds only; fails silently if out-of-range).
+heap_arr_set(h: JsHeap, aid: int, idx: int, val: JsVal) -> JsHeap {
+  if aid < 0 || aid >= h.arrays.len {
+    return h;
+  };
+  empty_a: JsArray = JsArray(elems: []);
+  arr = h.arrays[aid] else #outOfBounds -> empty_a;
+  if idx < 0 || idx >= arr.elems.len {
+    return h;
+  };
+  new_elems = arr.elems.set(idx, val) else #outOfBounds -> [];
+  new_arrs = h.arrays.set(aid, JsArray(elems: new_elems)) else #outOfBounds -> [];
+  JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+}
+
+/// Allocates a new closure for function prototype [fn_idx] with captured [env].
+heap_alloc_closure(h: JsHeap, fn_idx: int, env: [JsProp]) -> (JsHeap, int) {
+  id = h.closures.len;
+  cls = h.closures.push(JsClosure(fn_idx:, env:));
+  (JsHeap(objects: h.objects, arrays: h.arrays, closures: cls), id)
+}
+
+/// Retrieves closure [cid] from [h], returning `#invalidTarget` when out of bounds.
+heap_get_closure(h: JsHeap, cid: int) -> JsClosure | #invalidTarget = if cid < 0 || cid >= h.closures.len {
+  #invalidTarget
+} else { h.closures[cid] else #outOfBounds -> JsClosure(fn_idx: -1, env: []) };

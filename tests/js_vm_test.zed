@@ -1,0 +1,389 @@
+//! M12 Conformance & Determinism Tests: Pure-Zed Sandboxed ES-Subset Bytecode VM & DOM Event Dispatch Bridge
+//! (`PortCaps = []`).
+
+import src.js_vm.bytecode.{
+  JS_VM_OPCODE_MAP,
+  JsFuncProto,
+  JsInstr,
+  JsProgram,
+  ins0,
+  ins1,
+  inss,
+  js_op_parse,
+  js_op_to_str,
+};
+import src.js_vm.dom_bridge.{
+  DomBridge,
+  SandboxDom,
+  dom_bridge_new,
+  dom_caps_full,
+  dom_caps_readonly,
+  sdom_add_elem,
+  sdom_get_text,
+  sdom_has_class,
+  sdom_new,
+};
+import src.js_vm.value.{
+  JsVal,
+  budget_new,
+  heap_arr_get,
+  heap_arr_len,
+  js_num,
+  js_str,
+  js_strict_eq,
+  js_to_str,
+  props_get,
+};
+import src.js_vm.vm.{vm_dispatch_event, vm_new, vm_run_entry};
+import src.js_vm.vm_ops.{VmState};
+
+/// Helper: runs [p] on a fresh sandboxed VM with [br], [fuel], and [max_allocs].
+local run_vm_prog(p: JsProgram, br: DomBridge, fuel: int, max_allocs: int) -> (VmState, JsVal) = vm_run_entry(
+  vm_new(p, br, budget_new(fuel, max_allocs, 64, 16)),
+);
+
+/// Helper: builds a 3-level DOM tree `document -> div#root.box -> section#panel -> button#btn.cta("Go")`.
+local make_sample_dom() -> (SandboxDom, int, int, int) {
+  a0 = sdom_new();
+  (a1, root_id) = sdom_add_elem(a0, a0.document_id, "div", "root", ["box"], "");
+  (a2, panel_id) = sdom_add_elem(a1, root_id, "section", "panel", ["box"], "");
+  (a3, btn_id) = sdom_add_elem(a2, panel_id, "button", "btn", ["cta"], "Go");
+  (a3, root_id, panel_id, btn_id)
+}
+
+/// (a) Verifies BiMap opcode round-trips, arithmetic, string concat, and loop control flow.
+prop_m12_opcode_bimap_arith_and_loops() -> bool {
+  bm_ok = JS_VM_OPCODE_MAP[#opDomAddListener] == "dom_add_listener"
+    && js_op_to_str(#opMakeClosure) == "make_closure"
+    && match js_op_parse("dom_query_id") { #opDomQueryId -> true, _ -> false }
+    && match js_op_parse("bogus_op") { #unknownOp -> true, _ -> false };
+  // Compute sum(1..=10) = 55 in a VM loop, then concat "sum=" ++ 55 -> "sum=55"
+  f = JsFuncProto(
+    name: "main",
+    arity: 0,
+    n_locals: 2,
+    consts: [js_num(1), js_num(0), js_num(10), js_str("sum=")],
+    code: [
+      ins1(#opConst, 0),
+      ins1(#opStoreLocal, 0),
+      ins1(#opConst, 1),
+      ins1(#opStoreLocal, 1),
+      // pc 4: while i <= 10
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 2),
+      ins0(#opLe),
+      ins1(#opJmpIfFalse, 17),
+      ins1(#opLoadLocal, 1),
+      ins1(#opLoadLocal, 0),
+      ins0(#opAdd),
+      ins1(#opStoreLocal, 1),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 0),
+      ins0(#opAdd),
+      ins1(#opStoreLocal, 0),
+      ins1(#opJmp, 4),
+      // pc 17: "sum=" + acc
+      ins1(#opConst, 3),
+      ins1(#opLoadLocal, 1),
+      ins0(#opAdd),
+      ins0(#opRet),
+    ],
+  );
+  (vm1, res) = run_vm_prog(
+    JsProgram(funcs: [f], entry_fn: 0),
+    dom_bridge_new(sdom_new(), dom_caps_readonly()),
+    500,
+    64,
+  );
+  bm_ok && vm1.status == #ok && js_strict_eq(res, js_str("sum=55")) && vm1.budget.fuel_used > 0
+}
+
+/// (b) Verifies heap objects, arrays, and lexical closures with captured upvalues.
+prop_m12_objects_arrays_and_closures() -> bool {
+  fa = JsFuncProto(
+    name: "add_k",
+    arity: 1,
+    n_locals: 1,
+    consts: [],
+    code: [ins1(#opLoadLocal, 0), inss(#opLoadUpval, "k"), ins0(#opAdd), ins0(#opRet)],
+  );
+  fm = JsFuncProto(
+    name: "main",
+    arity: 0,
+    n_locals: 4,
+    consts: [js_num(17), js_num(25)],
+    code: [
+      ins1(#opConst, 0),
+      ins1(#opStoreLocal, 0),
+      JsInstr(op: #opMakeClosure, a: 0, b: 0, s: "k"),
+      ins1(#opStoreLocal, 1),
+      ins0(#opNewObj),
+      ins1(#opStoreLocal, 2),
+      ins1(#opLoadLocal, 2),
+      ins1(#opLoadLocal, 1),
+      ins1(#opConst, 1),
+      ins1(#opCall, 1),
+      inss(#opSetProp, "v"),
+      ins0(#opPop),
+      ins0(#opNewArr),
+      ins1(#opStoreLocal, 3),
+      ins1(#opLoadLocal, 3),
+      ins1(#opLoadLocal, 2),
+      inss(#opGetProp, "v"),
+      ins0(#opArrPush),
+      ins0(#opPop),
+      ins1(#opLoadLocal, 3),
+      ins1(#opLoadLocal, 3),
+      ins0(#opArrLen),
+      ins0(#opArrPush),
+      ins0(#opPop),
+      ins1(#opLoadLocal, 3),
+      ins0(#opRet),
+    ],
+  );
+  (vm1, res) = run_vm_prog(
+    JsProgram(funcs: [fa, fm], entry_fn: 1),
+    dom_bridge_new(sdom_new(), dom_caps_readonly()),
+    500,
+    64,
+  );
+  ok_res = vm1.status == #ok && res.tag == #vArr && heap_arr_len(vm1.heap, res.num) == 2;
+  e0 = heap_arr_get(vm1.heap, res.num, 0);
+  e1 = heap_arr_get(vm1.heap, res.num, 1);
+  ok_res && js_strict_eq(e0, js_num(42)) && js_strict_eq(e1, js_num(1))
+}
+
+/// (c) Verifies sandboxed DOM query, `textContent`, `classList`, and read-only capability denial.
+prop_m12_dom_bridge_and_cap_denial() -> bool {
+  f = JsFuncProto(
+    name: "dom_mut",
+    arity: 0,
+    n_locals: 1,
+    consts: [js_str("btn"), js_str("Clicked!"), js_str("active"), js_str("cta"), js_str("box")],
+    code: [
+      ins1(#opConst, 0),
+      ins0(#opDomQueryId),
+      ins1(#opStoreLocal, 0),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 1),
+      ins0(#opDomSetText),
+      ins0(#opPop),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 2),
+      ins0(#opDomClassAdd),
+      ins0(#opPop),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 3),
+      ins0(#opDomClassRemove),
+      ins0(#opPop),
+      ins1(#opConst, 4),
+      ins0(#opDomQueryClass),
+      ins0(#opArrLen),
+      ins0(#opRet),
+    ],
+  );
+  p = JsProgram(funcs: [f], entry_fn: 0);
+  (a, _, _, btn_id) = make_sample_dom();
+  (vm_ok1, res_ok) = run_vm_prog(p, dom_bridge_new(a, dom_caps_full()), 500, 64);
+  mut_ok = vm_ok1.status == #ok
+    && js_strict_eq(res_ok, js_num(2))
+    && sdom_get_text(vm_ok1.bridge.arena, btn_id) == "Clicked!"
+    && sdom_has_class(vm_ok1.bridge.arena, btn_id, "active")
+    && !sdom_has_class(vm_ok1.bridge.arena, btn_id, "cta");
+  (a_ro, _, _, btn_ro) = make_sample_dom();
+  (vm_ro1, _) = run_vm_prog(p, dom_bridge_new(a_ro, dom_caps_readonly()), 500, 64);
+  ro_denied = vm_ro1.status == #invalidTarget && sdom_get_text(vm_ro1.bridge.arena, btn_ro) == "Go";
+  mut_ok && ro_denied
+}
+
+/// (d) Verifies W3C capture -> target -> bubble event dispatch, `stopPropagation`, `preventDefault`, and DOM
+/// mutation inside listener closures.
+prop_m12_dom_event_bubbling_and_stop_prop() -> bool {
+  fc = JsFuncProto(
+    name: "on_root_cap",
+    arity: 1,
+    n_locals: 1,
+    consts: [js_str("R1>")],
+    code: [
+      inss(#opLoadGlobal, "trace"),
+      ins1(#opConst, 0),
+      ins0(#opAdd),
+      inss(#opStoreGlobal, "trace"),
+      ins0(#opRet),
+    ],
+  );
+  fb = JsFuncProto(
+    name: "on_btn",
+    arity: 1,
+    n_locals: 1,
+    consts: [js_str("B2>"), js_str("btn"), js_str("Hit")],
+    code: [
+      inss(#opLoadGlobal, "trace"),
+      ins1(#opConst, 0),
+      ins0(#opAdd),
+      inss(#opStoreGlobal, "trace"),
+      ins1(#opLoadLocal, 0),
+      ins0(#opDomPreventDefault),
+      ins0(#opPop),
+      ins1(#opConst, 1),
+      ins0(#opDomQueryId),
+      ins1(#opConst, 2),
+      ins0(#opDomSetText),
+      ins0(#opPop),
+      ins0(#opRet),
+    ],
+  );
+  fp = JsFuncProto(
+    name: "on_panel_bub",
+    arity: 1,
+    n_locals: 1,
+    consts: [js_str("P3>")],
+    code: [
+      inss(#opLoadGlobal, "trace"),
+      ins1(#opConst, 0),
+      ins0(#opAdd),
+      inss(#opStoreGlobal, "trace"),
+      ins1(#opLoadLocal, 0),
+      ins0(#opDomStopProp),
+      ins0(#opRet),
+    ],
+  );
+  fr = JsFuncProto(
+    name: "on_root_bub",
+    arity: 1,
+    n_locals: 1,
+    consts: [js_str("R3>")],
+    code: [
+      inss(#opLoadGlobal, "trace"),
+      ins1(#opConst, 0),
+      ins0(#opAdd),
+      inss(#opStoreGlobal, "trace"),
+      ins0(#opRet),
+    ],
+  );
+  fm = JsFuncProto(
+    name: "setup",
+    arity: 0,
+    n_locals: 0,
+    consts: [js_str(""), js_str("root"), js_str("btn"), js_str("panel"), js_str("click")],
+    code: [
+      ins1(#opConst, 0),
+      inss(#opStoreGlobal, "trace"),
+      ins1(#opConst, 1),
+      ins0(#opDomQueryId),
+      ins1(#opConst, 4),
+      ins1(#opMakeClosure, 0),
+      ins1(#opDomAddListener, 1),
+      ins0(#opPop),
+      ins1(#opConst, 2),
+      ins0(#opDomQueryId),
+      ins1(#opConst, 4),
+      ins1(#opMakeClosure, 1),
+      ins1(#opDomAddListener, 0),
+      ins0(#opPop),
+      ins1(#opConst, 3),
+      ins0(#opDomQueryId),
+      ins1(#opConst, 4),
+      ins1(#opMakeClosure, 2),
+      ins1(#opDomAddListener, 0),
+      ins0(#opPop),
+      ins1(#opConst, 1),
+      ins0(#opDomQueryId),
+      ins1(#opConst, 4),
+      ins1(#opMakeClosure, 3),
+      ins1(#opDomAddListener, 0),
+      ins0(#opPop),
+      ins0(#opRet),
+    ],
+  );
+  (a, _, _, btn_id) = make_sample_dom();
+  (vm1, _) = run_vm_prog(
+    JsProgram(funcs: [fc, fb, fp, fr, fm], entry_fn: 4),
+    dom_bridge_new(a, dom_caps_full()),
+    2000,
+    128,
+  );
+  (vm2, ev_out) = vm_dispatch_event(vm1, btn_id, "click", true, true);
+  trace_val = props_get(vm2.globals, "trace");
+  vm2.status == #ok
+    && js_to_str(trace_val) == "R1>B2>P3>"
+    && ev_out.stopped
+    && ev_out.default_prevented
+    && vm2.bridge.dispatch_log.len == 3
+    && sdom_get_text(vm2.bridge.arena, btn_id) == "Hit"
+}
+
+/// (e) Verifies fail-closed `#outOfFuel` and `#outOfMemory` enforcement.
+prop_m12_fail_closed_fuel_and_memory_caps() -> bool {
+  fi = JsFuncProto(name: "inf", arity: 0, n_locals: 0, consts: [], code: [ins1(#opJmp, 0)]);
+  (vm_f1, _) = run_vm_prog(
+    JsProgram(funcs: [fi], entry_fn: 0),
+    dom_bridge_new(sdom_new(), dom_caps_readonly()),
+    25,
+    64,
+  );
+  fuel_ok = vm_f1.status == #outOfFuel && vm_f1.budget.fuel == 0 && vm_f1.budget.fuel_used == 25;
+  fm = JsFuncProto(
+    name: "oom",
+    arity: 0,
+    n_locals: 0,
+    consts: [],
+    code: [ins0(#opNewObj), ins0(#opPop), ins1(#opJmp, 0)],
+  );
+  (vm_m1, _) = run_vm_prog(
+    JsProgram(funcs: [fm], entry_fn: 0),
+    dom_bridge_new(sdom_new(), dom_caps_readonly()),
+    5000,
+    10,
+  );
+  oom_ok = vm_m1.status == #outOfMemory && vm_m1.budget.allocs == 10;
+  fuel_ok && oom_ok
+}
+
+/// Deterministic `O(N)` scaled VM workload (`1x -> 8x` scaling benchmark driver).
+run_scaled_vm_workload(iters: int) -> int {
+  f = JsFuncProto(
+    name: "bench",
+    arity: 0,
+    n_locals: 2,
+    consts: [js_num(0), js_num(iters), js_num(1)],
+    code: [
+      ins1(#opConst, 0),
+      ins1(#opStoreLocal, 0),
+      ins1(#opConst, 0),
+      ins1(#opStoreLocal, 1),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 1),
+      ins0(#opLt),
+      ins1(#opJmpIfFalse, 17),
+      ins1(#opLoadLocal, 1),
+      ins1(#opLoadLocal, 0),
+      ins0(#opAdd),
+      ins1(#opStoreLocal, 1),
+      ins1(#opLoadLocal, 0),
+      ins1(#opConst, 2),
+      ins0(#opAdd),
+      ins1(#opStoreLocal, 0),
+      ins1(#opJmp, 4),
+      ins1(#opLoadLocal, 1),
+      ins0(#opRet),
+    ],
+  );
+  (vm1, res) = run_vm_prog(
+    JsProgram(funcs: [f], entry_fn: 0),
+    dom_bridge_new(sdom_new(), dom_caps_readonly()),
+    iters * 20 + 100,
+    64,
+  );
+  if vm1.status == #ok { res.num } else { -1 }
+}
+
+main() -> int {
+  ok = prop_m12_opcode_bimap_arith_and_loops()
+    && prop_m12_objects_arrays_and_closures()
+    && prop_m12_dom_bridge_and_cap_denial()
+    && prop_m12_dom_event_bubbling_and_stop_prop()
+    && prop_m12_fail_closed_fuel_and_memory_caps()
+    && run_scaled_vm_workload(100) == 4950;
+  if ok { 0 } else { 1 }
+}
