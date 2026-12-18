@@ -25,7 +25,8 @@ main(m: MainArgs) -> int {
   } else {
     (_, resp) = bridge_handle_json(
       s0,
-      "{\"op\":\"loadHtml\",\"html\":\"<!DOCTYPE html><html><head><title>GenieWasm</title></head><body><button id='b'>Hi</button></body></html>\"}",
+      "{\"op\":\"loadHtml\",\"html\":\"<!DOCTYPE html><html><head><title>GenieW"
+        ++ "asm</title></head><body><button id='b'>Hi</button></body></html>\"}",
     );
     m.stdout <- resp ++ "\n";
     0

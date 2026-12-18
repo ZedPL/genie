@@ -450,7 +450,7 @@ win_pump(w: BrowserWindow, max_traps: int) -> BrowserWindow {
   w1
 }
 
-/// Evaluates JS [src] inside [w], executing any host traps, Promise microtasks, and DOM mutations.
+/// Evaluates JS [src] inside [w0], executing any host traps, Promise microtasks, and DOM mutations.
 win_eval_js(w0: BrowserWindow, src: Utf8String) -> (BrowserWindow, JsVal) {
   ast0 = js_parse_program(src);
   code = js_compile_module(ast0);

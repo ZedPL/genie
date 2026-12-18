@@ -31,7 +31,9 @@ prop_webapi_dom_react_style_layout() -> bool {
   html = "<style>.card{width:140px;height:50px;color:red;}</style><div id='app'></div>";
   w1 = win_load_html(w0, html, false);
   js = "const app = document.getElementById('app');"
-    ++ "const mk = (id, txt) => { const d = document.createElement('div'); d.id = id; d.classList.add('card'); d.dataset.role = 'tile'; d.style.backgroundColor = 'blue'; d.textContent = txt; return d; };"
+    ++ "const mk = (id, txt) => { const d = document.createElement('div'); d.id "
+    ++ "= id; d.classList.add('card'); d.dataset.role = 'tile'; d.style.backgrou"
+    ++ "ndColor = 'blue'; d.textContent = txt; return d; };"
     ++ "const c1 = mk('c1', 'one'); const c2 = mk('c2', 'two'); c1.expando = 77;"
     ++ "app.appendChild(c1); app.appendChild(c2);"
     ++ "const c0 = mk('c0', 'zero'); app.insertBefore(c0, c2); app.removeChild(c2);"
@@ -45,7 +47,9 @@ prop_webapi_dom_react_style_layout() -> bool {
     ++ "host.appendChild(sl);"
     ++ "const doc2 = new DOMParser().parseFromString('<p id=\"x\">hi</p>', 'text/html');"
     ++ "const xs = new XMLSerializer().serializeToString(doc2.getElementById('x'));"
-    ++ "[sameRef, document.getElementById('c1').expando, c1.classList.contains('card'), c1.dataset.role, r.width, c1.offsetWidth, cs.color, c0.closest('#app').id, app.querySelectorAll('.card').length, xs].join(':');";
+    ++ "[sameRef, document.getElementById('c1').expando, c1.classList.contains('"
+    ++ "card'), c1.dataset.role, r.width, c1.offsetWidth, cs.color, c0.closest('"
+    ++ "#app').id, app.querySelectorAll('.card').length, xs].join(':');";
   got = eval_str(w1, js);
   got == "true:77:true:tile:140:140:red:app:2:<p id=\"x\">hi</p>"
 }
@@ -99,7 +103,8 @@ prop_webapi_navigation_storage_cookies_csp() -> bool {
     cookies = cookie_jar_set_http(w0.cookies, "sid=secret99; HttpOnly; SameSite=Strict; Path=/", w0.url, 10),
   };
   js = "globalThis.navs = [];"
-    ++ "window.addEventListener('popstate', e => navs.push('pop:' + location.pathname + ':' + JSON.stringify(e.state)));"
+    ++ "window.addEventListener('popstate', e => navs.push('pop:' + location.pat"
+    ++ "hname + ':' + JSON.stringify(e.state)));"
     ++ "window.addEventListener('hashchange', e => navs.push('hash:' + e.newURL));"
     ++ "history.pushState({ p: 2 }, '', '/dash?tab=9#s2');"
     ++ "const p1 = location.pathname + location.search + location.hash;"
@@ -109,15 +114,20 @@ prop_webapi_navigation_storage_cookies_csp() -> bool {
     ++ "localStorage.setItem('tok', 'abc'); sessionStorage.setItem('s', '1');"
     ++ "document.cookie = 'theme=dark; Path=/';"
     ++ "document.cookie = 'sid=hacked; HttpOnly; Path=/';"
-    ++ "const transp = (window.top === window) && (window.self === window) && (window.frameElement === null) && (navigator.webdriver === false) && (navigator.userAgentData.brands.length >= 2);"
+    ++ "const transp = (window.top === window) && (window.self === window) && (w"
+    ++ "indow.frameElement === null) && (navigator.webdriver === false) && (navi"
+    ++ "gator.userAgentData.brands.length >= 2);"
     ++ "const fd = new FormData(); fd.append('k', 'v1'); fd.append('k', 'v2');"
     ++ "const sp = new URLSearchParams('x=1&y=2'); sp.set('y', '3');"
-    ++ "[p1, p2, navs.join(';'), localStorage.getItem('tok') + ':' + sessionStorage.getItem('s'), document.cookie, transp, fd.getAll('k').join('+'), sp.toString()].join('|');";
+    ++ "[p1, p2, navs.join(';'), localStorage.getItem('tok') + ':' + sessionStor"
+    ++ "age.getItem('s'), document.cookie, transp, fd.getAll('k').join('+'), sp."
+    ++ "toString()].join('|');";
   r = win_eval_js(w1, js);
   w2 = r[0];
   http_ck = cookie_jar_get_http_header(w2.cookies, w2.url, url_origin(w2.url), false, 10);
   js_to_str(r[1])
-    == "/dash?tab=9#s2|/login|pop:/login:null;hash:https://app.genie.test/login?a=1#sec3|abc:1|theme=dark|true|v1+v2|x=1&y=3"
+    == "/dash?tab=9#s2|/login|pop:/login:null;hash:https://app.genie.test/login?"
+      ++ "a=1#sec3|abc:1|theme=dark|true|v1+v2|x=1&y=3"
     && http_ck == "sid=secret99; theme=dark"
 }
 
@@ -157,14 +167,19 @@ prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
   nb1 = net_register_mock(w0.net, "https://api.cors.test/data", resp_cors);
   nb2 = net_register_mock(nb1, "https://evil-cors.cors.test/no", resp_blocked);
   w1 = w0 with { net = nb2 };
-  html = "<meta http-equiv='Content-Security-Policy' content=\"script-src 'nonce-ok123'; connect-src https://app.genie.test https://api.cors.test wss://ws.genie.test\">"
+  html = "<meta http-equiv='Content-Security-Policy' content=\"script-src 'nonce-o"
+    ++ "k123'; connect-src https://app.genie.test https://api.cors.test wss://ws"
+    ++ ".genie.test\">"
     ++ "<script>globalThis.cspBad = 1;</script>"
     ++ "<script nonce='ok123'>globalThis.cspOk = 1;</script>";
   w2 = win_load_html(w1, html, true);
   js = "globalThis.res = [];"
-    ++ "fetch('https://api.cors.test/data').then(r => r.json().then(j => res.push('cors=' + j.ok + ':' + (r.headers.get('x-public') || '') + ':' + (r.headers.get('x-secret') || 'none'))));"
+    ++ "fetch('https://api.cors.test/data').then(r => r.json().then(j => res.pus"
+    ++ "h('cors=' + j.ok + ':' + (r.headers.get('x-public') || '') + ':' + (r.he"
+    ++ "aders.get('x-secret') || 'none'))));"
     ++ "fetch('https://evil.nope/x').catch(e => res.push('cspBlocked'));"
-    ++ "const rh = new Request('/r', { headers: { 'Set-Cookie': 'x=1', 'X-App': 'genie' } }).headers; rh.set('Cookie', 'bad');"
+    ++ "const rh = new Request('/r', { headers: { 'Set-Cookie': 'x=1', 'X-App': "
+    ++ "'genie' } }).headers; rh.set('Cookie', 'bad');"
     ++ "res.push('hdr=' + rh.has('set-cookie') + ':' + rh.get('x-app'));"
     ++ "fetch('/async-pending').then(r => r.text()).then(t => res.push('async=' + t));"
     ++ "globalThis.ws = new WebSocket('wss://ws.genie.test/rt', 'chat');"
@@ -178,7 +193,8 @@ prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
     ++ "rd0.read().then(x => res.push('st=' + x.value));"
     ++ "const tb = new TextDecoder().decode(new TextEncoder().encode('Hi!'));"
     ++ "const cyc = { x: 1 }; cyc.self = cyc; const cl = structuredClone(cyc);"
-    ++ "res.push('code=' + tb + ':' + btoa(atob('SGVsbG8=')) + ':' + (cl !== cyc && cl.self === cl && cl.x === 1));";
+    ++ "res.push('code=' + tb + ':' + btoa(atob('SGVsbG8=')) + ':' + (cl !== cyc"
+    ++ " && cl.self === cl && cl.x === 1));";
   w3 = eval_w(w2, js);
   // Fulfill async pending fetch via host API:
   (nb3, pend) = net_take_pending(w3.net);
@@ -209,7 +225,8 @@ prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
   pend.len == 1
     && outbox.len == 2
     && summary
-      == "0:1|hdr=false:genie|cspBlocked|cors=true:ok42:none|code=Hi!:SGVsbG8=:true|st=A|async=live|wsOpen|wsMsg=pong|sse=ok"
+      == "0:1|hdr=false:genie|cspBlocked|cors=true:ok42:none|code=Hi!:SGVsbG8=:tru"
+        ++ "e|st=A|async=live|wsOpen|wsMsg=pong|sse=ok"
 }
 
 /// Tests Timers, rAF, Performance, Observers, CSPRNG/UUIDv4, NIST SHA-256/512, HMAC, and AES-GCM.
@@ -229,18 +246,23 @@ prop_webapi_timers_observers_crypto() -> bool {
     ++ "const rnd = crypto.getRandomValues(new Uint8Array(8));"
     ++ "const uid = crypto.randomUUID();"
     ++ "const enc = new TextEncoder();"
-    ++ "crypto.subtle.digest('SHA-512', enc.encode('abc')).then(h => { evs.push('sha512=' + h.length + ':' + h[0] + ':' + h[1]); });"
-    ++ "crypto.subtle.importKey('raw', enc.encode('secret'), { name: 'HMAC', hash: 'SHA-256' }, true, ['sign', 'verify']).then(k => {"
+    ++ "crypto.subtle.digest('SHA-512', enc.encode('abc')).then(h => { evs.push("
+    ++ "'sha512=' + h.length + ':' + h[0] + ':' + h[1]); });"
+    ++ "crypto.subtle.importKey('raw', enc.encode('secret'), { name: 'HMAC', has"
+    ++ "h: 'SHA-256' }, true, ['sign', 'verify']).then(k => {"
     ++ "  return crypto.subtle.sign('HMAC', k, enc.encode('msg')).then(sig => {"
-    ++ "    return crypto.subtle.verify('HMAC', k, sig, enc.encode('msg')).then(ok => evs.push('hmac=' + ok));"
+    ++ "    return crypto.subtle.verify('HMAC', k, sig, enc.encode('msg')).then("
+    ++ "ok => evs.push('hmac=' + ok));"
     ++ "  });"
     ++ "});"
     ++ "const aesKeyBytes = new Uint8Array(16); for (let i = 0; i < 16; i++) aesKeyBytes[i] = i + 1;"
     ++ "const iv = new Uint8Array(12); iv[0] = 9;"
     ++ "crypto.subtle.importKey('raw', aesKeyBytes, 'AES-GCM', true, ['encrypt', 'decrypt']).then(k => {"
     ++ "  return crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode('hello-gcm')).then(ct => {"
-    ++ "    const bad = new Uint8Array(ct.length); for (let i = 0; i < ct.length; i++) bad[i] = ct[i]; bad[0] ^= 255;"
-    ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct).then(pt => evs.push('pt=' + new TextDecoder().decode(pt)));"
+    ++ "    const bad = new Uint8Array(ct.length); for (let i = 0; i < ct.length"
+    ++ "; i++) bad[i] = ct[i]; bad[0] ^= 255;"
+    ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct).then(pt => evs"
+    ++ ".push('pt=' + new TextDecoder().decode(pt)));"
     ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, bad).catch(() => evs.push('gcmTamperBlocked'));"
     ++ "  });"
     ++ "});"

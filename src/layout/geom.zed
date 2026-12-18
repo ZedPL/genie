@@ -12,7 +12,7 @@ struct EdgeSizes { top: f64, right: f64, bottom: f64, left: f64 }
 /// Line box metrics generated during Inline Formatting Context layout.
 struct LineBoxInfo { x: f64, y: f64, w: f64, h: f64, baseline: f64 }
 
-/// Final positioned fragment produced by Quantum/Servo layout for one [LayoutBox].
+/// Final positioned fragment produced by Quantum/Servo layout for one `LayoutBox`.
 struct BoxFragment {
   box_id: int[0..],
   dom_id: int,

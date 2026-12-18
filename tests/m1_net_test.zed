@@ -147,7 +147,8 @@ local shc_code() -> int {
   _ = nav_tag(o5);
   doc_u = history_current(h5).url;
   pol = csp_parse(
-    "default-src 'self'; script-src https://cdn.test 'nonce-abc' 'unsafe-inline'; connect-src https://api.test",
+    "default-src 'self'; script-src https://cdn.test 'nonce-abc' 'unsafe-inli"
+      ++ "ne'; connect-src https://api.test",
   );
   cdn_u = url_parse("https://cdn.test/app.js", #none) else #badUrl -> dummy_url();
   bad_u = url_parse("https://evil.test/xss.js", #none) else #badUrl -> dummy_url();

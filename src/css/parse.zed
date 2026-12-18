@@ -85,7 +85,7 @@ stylesheet_layer_rank(sheet: CssStylesheet, layer_name: Utf8String) -> int = if 
 /// Renders token slice back to canonical CSS value string (stripping outer whitespace).
 css_tokens_to_text(toks: [CssToken]) -> Utf8String {
   s = loop i {
-    initial .out = "";
+    initial .out: [Utf8String] = [];
     while i < toks.len;
     piece = match toks[i] else #outOfBounds -> #eof {
       #ident(val:) -> val,
@@ -110,8 +110,8 @@ css_tokens_to_text(toks: [CssToken]) -> Utf8String {
       #rBrace -> "}",
       #eof -> "",
     };
-    out' = out ++ piece;
-  }.out;
+    out' = out.push(piece);
+  }.out.concat("");
   str_trim_ascii(s)
 }
 

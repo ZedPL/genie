@@ -243,7 +243,7 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
 /// Parses `An+B` integer/dimension/delim tokens cleanly inside `:nth-child(...)`.
 local parse_nth_from_toks(toks: [CssToken]) -> (int, int) {
   raw = loop i {
-    initial .out = "";
+    initial .out: [Utf8String] = [];
     while i < toks.len;
     piece = match toks[i] else #outOfBounds -> #eof {
       #ident(val:) -> val,
@@ -253,8 +253,8 @@ local parse_nth_from_toks(toks: [CssToken]) -> (int, int) {
       #ws -> " ",
       _ -> "",
     };
-    out' = out ++ piece;
-  }.out;
+    out' = out.push(piece);
+  }.out.concat("");
   if raw == "" { (0, 0) } else { css_parse_nth(raw) }
 }
 

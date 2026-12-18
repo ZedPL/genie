@@ -83,7 +83,9 @@ local foster_code() -> int {
 
 prop_html5_template_and_svg_foreign() -> bool {
   a = dom_parse_html(
-    "<!DOCTYPE html><body><template id=t><span class=in>ok</span></template><svg viewBox=\"0 0 10 10\"><foreignObject><b>hi</b></foreignObject></svg></body>",
+    "<!DOCTYPE html><body><template id=t><span class=in>ok</span></template><"
+      ++ "svg viewBox=\"0 0 10 10\"><foreignObject><b>hi</b></foreignObject></svg>"
+      ++ "</body>",
   );
   tid = dom_get_element_by_id(a, a.document_id, "t") else #notFound -> -1;
   tn = dom_get_node(a, tid) else #outOfBounds -> dom_dummy_node();
@@ -183,7 +185,9 @@ prop_forms_and_xml_domparser() -> bool = form_code() == 0;
 
 local form_code() -> int {
   a0 = dom_parse_html(
-    "<!DOCTYPE html><body><form id=f><input id=em name=email type=email required value=\"bad\"><input id=pw name=pass minlength=4 value=\"12\"><input id=cb name=agree type=checkbox></form></body>",
+    "<!DOCTYPE html><body><form id=f><input id=em name=email type=email requi"
+      ++ "red value=\"bad\"><input id=pw name=pass minlength=4 value=\"12\"><input"
+      ++ " id=cb name=agree type=checkbox></form></body>",
   );
   fid = dom_get_element_by_id(a0, a0.document_id, "f") else #notFound -> -1;
   em = dom_get_element_by_id(a0, fid, "em") else #notFound -> -1;

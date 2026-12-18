@@ -29,7 +29,7 @@ local xml_unescape(s: Utf8String) -> Utf8String {
   bs = s.bytes();
   loop {
     initial i = 0;
-    initial .out = "";
+    initial .out: [Utf8String] = [];
     while i < bs.len;
     if b_get(bs, i) == 38 {
       semi = bytes_find_byte(bs, 59, i + 1);
@@ -44,23 +44,23 @@ local xml_unescape(s: Utf8String) -> Utf8String {
           if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF { "" } else { from_codepoint(cp) }
         } else { "" };
         if dec != "" {
-          out' = out ++ dec;
+          out' = out.push(dec);
           i' = semi + 1;
         } else {
-          out' = out ++ "&";
+          out' = out.push("&");
           i' = i + 1;
         };
       } else {
-        out' = out ++ "&";
+        out' = out.push("&");
         i' = i + 1;
       };
     } else {
       nxt = bytes_find_byte(bs, 38, i);
       end_i = if nxt < 0 { bs.len } else { nxt };
-      out' = out ++ b_str(bs, i, end_i);
+      out' = out.push(b_str(bs, i, end_i));
       i' = end_i;
     };
-  }.out
+  }.out.concat("")
 }
 
 local xml_skip_ws(bs: Bytes, pos0: int) -> int = loop {

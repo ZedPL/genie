@@ -269,7 +269,7 @@ p_is_yield_end(p: JsParser) -> bool = p_is_pun(p, ";")
   || p_is_pun(p, ")")
   || p_is_pun(p, ",");
 
-/// Allocates deferred `#exFn` node and registers token span on [p.ast].
+/// Allocates deferred `#exFn` node and registers token span on `p.ast`.
 p_alloc_deferred_fn(
   p: JsParser,
   name: Utf8String,

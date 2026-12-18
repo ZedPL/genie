@@ -86,7 +86,7 @@ comp_reserve_fn(m: JsCompMod, name: Utf8String) -> (JsCompMod, int[0..]) {
   (m with { funcs = m.funcs.push(dummy_func_proto() with { id = fid, name = name }) }, fid)
 }
 
-/// Stores compiled [fp] into [m.funcs[fp.id]].
+/// Stores compiled [fp] into `m.funcs[fp.id]`.
 comp_commit_fn(m: JsCompMod, fp: JsFuncProto) -> JsCompMod = if fp.id < 0 || fp.id >= m.funcs.len { m } else {
   fs1: [JsFuncProto] = m.funcs.set(fp.id, fp) else #outOfBounds -> empty_funcs();
   m with { funcs = fs1 }

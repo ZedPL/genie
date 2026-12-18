@@ -215,10 +215,10 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
 } else if op == "repeat" {
   cnt = max(0, js_to_i32(arg_m(args, 0)));
   rep = loop i {
-    initial .acc = "";
+    initial .acc: [Utf8String] = [];
     while i < cnt && i < 65536;
-    acc' = acc ++ s;
-  }.acc;
+    acc' = acc.push(s);
+  }.acc.concat("");
   (h, #jsStr(v: rep))
 } else if op == "split" {
   sep = js_to_str(arg_m(args, 0));
@@ -334,12 +334,12 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       js_to_str(arg_m(args, 0))
     } else { "," };
     s = loop i {
-      initial .out = "";
+      initial .out: [Utf8String] = [];
       while i < ob.dense.len;
       el = ob.dense[i] else #outOfBounds -> #jsUndef;
       piece = if el is #jsNull || el is #jsUndef { "" } else { js_to_str(el) };
-      out' = out ++ if i > 0 { sep } else { "" } ++ piece;
-    }.out;
+      out' = out.push(piece);
+    }.out.concat(sep);
     (h, #jsStr(v: s))
   } else if op == "concat" {
     nd = loop i {

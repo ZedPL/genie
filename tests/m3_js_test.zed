@@ -29,8 +29,13 @@ local eval_str(src: Utf8String) -> Utf8String {
 
 /// Tests closures, default/rest params, destructuring, spread, optional chaining, templates, and try/catch.
 prop_js_expressions_closures_destruct() -> bool {
-  s1 = "function makeCounter(start = 10) { let n = start; return (step = 1, ...extra) => { n += step + extra.length; return n; }; } const c = makeCounter(); const a = c(2, 9, 8); const b = c(); a * 100 + b;";
-  s2 = "const [x, , y = 5, ...rest] = [1, 2, undefined, 4, 5]; const { p, q: r = 20 } = { p: 3 }; const obj = { a: { b: 7 } }; const v1 = obj?.a?.b ?? 0; const v2 = obj?.missing?.x ?? 9; let errHit = 0; try { throw 'boom'; } catch (e) { if (e === 'boom') errHit = 1; } finally { errHit += 2; } `"
+  s1 = "function makeCounter(start = 10) { let n = start; return (step = 1, ...e"
+    ++ "xtra) => { n += step + extra.length; return n; }; } const c = makeCounte"
+    ++ "r(); const a = c(2, 9, 8); const b = c(); a * 100 + b;";
+  s2 = "const [x, , y = 5, ...rest] = [1, 2, undefined, 4, 5]; const { p, q: r ="
+    ++ " 20 } = { p: 3 }; const obj = { a: { b: 7 } }; const v1 = obj?.a?.b ?? 0"
+    ++ "; const v2 = obj?.missing?.x ?? 9; let errHit = 0; try { throw 'boom'; }"
+    ++ " catch (e) { if (e === 'boom') errHit = 1; } finally { errHit += 2; } `"
     ++ "$"
     ++ "{x + y + rest.length + p + r + v1 + v2 + errHit}`;";
   v1 = eval_int(s1);
@@ -40,13 +45,24 @@ prop_js_expressions_closures_destruct() -> bool {
 
 /// Tests classes, inheritance, prototypes, `typeof`, `Proxy` get/set traps, and `Object` methods.
 prop_js_classes_inheritance_proxy() -> bool {
-  src = "class Base { constructor(x) { this.x = x; } score() { return this.x * 2; } } class Child extends Base { constructor(x, y) { super(x); this.y = y; } total() { return this.score() + this.y; } } const ch = new Child(6, 5); let reads = 0; const px = new Proxy({ a: 10 }, { get(t, k) { reads += 1; return t[k] + 1; }, set(t, k, v) { t[k] = v * 2; return true; } }); px.a = 20; (typeof Child) + ':' + (typeof ch) + ':' + ch.total() + ':' + px.a + ':' + reads + ':' + Object.keys(ch).length;";
+  src = "class Base { constructor(x) { this.x = x; } score() { return this.x * 2;"
+    ++ " } } class Child extends Base { constructor(x, y) { super(x); this.y = y"
+    ++ "; } total() { return this.score() + this.y; } } const ch = new Child(6, "
+    ++ "5); let reads = 0; const px = new Proxy({ a: 10 }, { get(t, k) { reads +"
+    ++ "= 1; return t[k] + 1; }, set(t, k, v) { t[k] = v * 2; return true; } });"
+    ++ " px.a = 20; (typeof Child) + ':' + (typeof ch) + ':' + ch.total() + ':' "
+    ++ "+ px.a + ':' + reads + ':' + Object.keys(ch).length;";
   eval_str(src) == "function:object:17:41:1:2"
 }
 
 /// Tests Promises, microtask checkpoint ordering, `async`/`await`, and `function*`/`yield` generators.
 prop_js_promises_async_generators() -> bool {
-  src = "globalThis.log = ''; Promise.resolve(3).then(v => v * 2).then(v => { globalThis.log += 'p:' + v + ';'; return v + 1; }).catch(e => -1); async function compute(x) { const a = await Promise.resolve(x); const b = await Promise.resolve(a + 4); globalThis.log += 'a:' + b + ';'; return b; } compute(10); function* seq() { yield 2; yield 5; yield 8; } let sum = 0; for (const n of seq()) { sum += n; } sum;";
+  src = "globalThis.log = ''; Promise.resolve(3).then(v => v * 2).then(v => { glo"
+    ++ "balThis.log += 'p:' + v + ';'; return v + 1; }).catch(e => -1); async fu"
+    ++ "nction compute(x) { const a = await Promise.resolve(x); const b = await "
+    ++ "Promise.resolve(a + 4); globalThis.log += 'a:' + b + ';'; return b; } co"
+    ++ "mpute(10); function* seq() { yield 2; yield 5; yield 8; } let sum = 0; f"
+    ++ "or (const n of seq()) { sum += n; } sum;";
   (vm, res_v) = js_eval(src);
   (_, lv) = js_get_prop_str(vm.heap, vm.heap.global_obj, "log");
   s = js_to_str(lv);
@@ -56,7 +72,17 @@ prop_js_promises_async_generators() -> bool {
 /// Tests ES collections (`Map`, `Set`, `WeakMap`, `WeakSet`), `Uint8Array`, `RegExp`, `JSON`, `BigInt`,
 /// `Symbol`, and `Array` HOFs.
 prop_js_collections_typed_regex_json_bigint_sym() -> bool {
-  src = "const m = new Map(); m.set('k', 42); const s = new Set([1, 2, 2, 3]); const keyObj = {}; const wm = new WeakMap(); wm.set(keyObj, 99); const ws = new WeakSet(); ws.add(keyObj); const u8 = new Uint8Array(4); u8[0] = 7; u8[3] = 9; const re = /ab(\\d+)/; const okRe = re.test('zzab123yy'); const parsed = JSON.parse('{\"n\":8,\"arr\":[3,1,2]}'); const sorted = parsed.arr.sort(); const mapped = [1, 2, 3, 4].filter(n => n % 2 === 0).map(n => n * 10).reduce((a, b) => a + b, 0); const bi = 100000000000000000000n + 23n; const sym1 = Symbol.for('tok'); const sym2 = Symbol.for('tok'); m.get('k') + ':' + s.size + ':' + wm.get(keyObj) + ':' + ws.has(keyObj) + ':' + (u8[0] + u8[3]) + ':' + okRe + ':' + JSON.stringify(sorted) + ':' + mapped + ':' + bi + ':' + (sym1 === sym2);";
+  src = "const m = new Map(); m.set('k', 42); const s = new Set([1, 2, 2, 3]); co"
+    ++ "nst keyObj = {}; const wm = new WeakMap(); wm.set(keyObj, 99); const ws "
+    ++ "= new WeakSet(); ws.add(keyObj); const u8 = new Uint8Array(4); u8[0] = 7"
+    ++ "; u8[3] = 9; const re = /ab(\\d+)/; const okRe = re.test('zzab123yy'); c"
+    ++ "onst parsed = JSON.parse('{\"n\":8,\"arr\":[3,1,2]}'); const sorted = pa"
+    ++ "rsed.arr.sort(); const mapped = [1, 2, 3, 4].filter(n => n % 2 === 0).ma"
+    ++ "p(n => n * 10).reduce((a, b) => a + b, 0); const bi = 100000000000000000"
+    ++ "000n + 23n; const sym1 = Symbol.for('tok'); const sym2 = Symbol.for('tok"
+    ++ "'); m.get('k') + ':' + s.size + ':' + wm.get(keyObj) + ':' + ws.has(keyO"
+    ++ "bj) + ':' + (u8[0] + u8[3]) + ':' + okRe + ':' + JSON.stringify(sorted) "
+    ++ "+ ':' + mapped + ':' + bi + ':' + (sym1 === sym2);";
   eval_str(src) == "42:3:99:true:16:true:[1,2,3]:60:100000000000000000023:true"
 }
 
@@ -70,7 +96,8 @@ prop_js_esm_modules_and_cyclic_gc() -> bool {
   );
   c_app = js_compile_module(
     js_parse_program(
-      "import mul, { factor } from 'mod_math'; const ans = mul(6) + factor; let a = { n: 1 }; let b = { n: 2 }; a.peer = b; b.peer = a; ans;",
+      "import mul, { factor } from 'mod_math'; const ans = mul(6) + factor; let"
+        ++ " a = { n: 1 }; let b = { n: 2 }; a.peer = b; b.peer = a; ans;",
     ),
   );
   (vm2, rv) = js_vm_exec_in(vm1, c_app);

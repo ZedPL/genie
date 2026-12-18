@@ -149,7 +149,8 @@ local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModul
   (st.tbl, code with { funcs = new_funcs, main_fn = code.main_fn + fn_off, atoms = st.tbl })
 }
 
-/// Executes pre-compiled [code] inside an existing persistent [vm0] (retaining globals, functions & heap).
+/// Executes pre-compiled [raw_code] inside an existing persistent [vm0] (retaining globals, functions &
+/// heap).
 js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
   fn_off = vm0.mod_code.funcs.len;
   (merged_atoms, shifted) = remap_module_into_atoms(vm0.heap.atoms, fn_off, raw_code);

@@ -2,14 +2,14 @@
 
 import src.core.str_ops.{b_get};
 
-/// Converts [Bytes] to a byte list (`[int]` in `0..=255`).
+/// Converts `Bytes` to a byte list (`[int]` in `0..=255`).
 bytes_to_list(bs: Bytes) -> [int] = loop i {
   initial .out: [int] = [];
   while i < bs.len;
   out' = out.push(b_get(bs, i));
 }.out;
 
-/// Converts a byte list (`[int]`) to raw [Bytes] (masking lower 8 bits).
+/// Converts a byte list (`[int]`) to raw `Bytes` (masking lower 8 bits).
 bytes_from_list(xs: [int]) -> Bytes = loop i {
   initial .acc = Bytes();
   while i < xs.len;

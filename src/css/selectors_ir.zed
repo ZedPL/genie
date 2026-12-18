@@ -75,14 +75,15 @@ css_parse_nth(raw: Utf8String) -> (int, int) {
   s0 = str_to_ascii_lower(str_trim_ascii(raw));
   of_parts = s0.split(" of ");
   of_idx = str_trim_ascii(of_parts[0] else #outOfBounds -> s0);
+  of_bs = of_idx.bytes();
   s = loop i {
-    initial .acc = "";
-    while i < of_idx.bytes().len;
-    b = b_get(of_idx.bytes(), i);
+    initial .acc: [Utf8String] = [];
+    while i < of_bs.len;
+    b = b_get(of_bs, i);
     if b != 32 && b != 9 {
-      acc' = acc ++ b_str(of_idx.bytes(), i, i + 1);
+      acc' = acc.push(b_str(of_bs, i, i + 1));
     };
-  }.acc;
+  }.acc.concat("");
   if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
     bval = parse_dec_int(s) else #invalidInt -> 0;
     (0, bval)

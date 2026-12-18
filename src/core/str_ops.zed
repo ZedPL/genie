@@ -92,28 +92,64 @@ ascii_hex_val(b: int) -> int[0..=15] | #invalidHex = if b >= 48 && b <= 57 { bit
   >= 65
   && b <= 70 { bitAnd(b - 55, 15) } else if b >= 97 && b <= 102 { bitAnd(b - 87, 15) } else { #invalidHex };
 
-/// Converts all ASCII uppercase bytes in [s] to lowercase (`O(N)`).
+/// Converts all ASCII uppercase bytes in [s] to lowercase (`O(N)`, zero-alloc fast path).
 str_to_ascii_lower(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  out = loop i {
-    initial .acc = Bytes();
-    while i < bs.len;
-    b = ascii_lower_b(b_get(bs, i));
-    acc' = acc ++ Bytes(b);
-  }.acc;
-  str_from_bytes(out) else #badEncoding -> s
+  first = loop i {
+    initial .hit = -1;
+    while i < bs.len && hit < 0;
+    b = b_get(bs, i);
+    if b >= 65 && b <= 90 {
+      hit' = i;
+    };
+  }.hit;
+  if first < 0 { s } else {
+    r = loop {
+      initial i = first;
+      initial .seg = 0;
+      initial .parts: [Utf8String] = [];
+      while i < bs.len;
+      b = b_get(bs, i);
+      if b >= 65 && b <= 90 {
+        p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+        parts' = p_base.push(from_codepoint(b + 32));
+        seg' = i + 1;
+      };
+      i' = i + 1;
+    };
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
+  }
 }
 
-/// Converts all ASCII lowercase bytes in [s] to uppercase (`O(N)`).
+/// Converts all ASCII lowercase bytes in [s] to uppercase (`O(N)`, zero-alloc fast path).
 str_to_ascii_upper(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  out = loop i {
-    initial .acc = Bytes();
-    while i < bs.len;
-    b = ascii_upper_b(b_get(bs, i));
-    acc' = acc ++ Bytes(b);
-  }.acc;
-  str_from_bytes(out) else #badEncoding -> s
+  first = loop i {
+    initial .hit = -1;
+    while i < bs.len && hit < 0;
+    b = b_get(bs, i);
+    if b >= 97 && b <= 122 {
+      hit' = i;
+    };
+  }.hit;
+  if first < 0 { s } else {
+    r = loop {
+      initial i = first;
+      initial .seg = 0;
+      initial .parts: [Utf8String] = [];
+      while i < bs.len;
+      b = b_get(bs, i);
+      if b >= 97 && b <= 122 {
+        p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+        parts' = p_base.push(from_codepoint(b - 32));
+        seg' = i + 1;
+      };
+      i' = i + 1;
+    };
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
+  }
 }
 
 /// Compares [a] and [b] ASCII case-insensitively in `O(N)` with zero allocation.
@@ -392,11 +428,12 @@ f64_to_str(x: f64) -> Utf8String = if x != x { "NaN" } else if x == 1.0 / 0.0 { 
         d' = d - 1;
       };
       raw_f = int_to_dec(st.v);
-      padded = loop {
-        initial .s = raw_f;
-        while s.byte_len < st.d;
-        s' = "0" ++ s;
-      }.s;
+      zeros = loop i {
+        initial .ps: [Utf8String] = [];
+        while i < st.d - raw_f.byte_len;
+        ps' = ps.push("0");
+      }.ps;
+      padded = zeros.push(raw_f).concat("");
       pfx ++ int_to_dec(whole) ++ "." ++ padded
     }
   }

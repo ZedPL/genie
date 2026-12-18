@@ -31,10 +31,13 @@ prop_m7_full_captive_dashboard_e2e() -> bool {
     ++ "document.cookie = 'csrf=tok42; Path=/';"
     ++ "localStorage.setItem('plan', 'pro');"
     ++ "document.getElementById('sub').addEventListener('click', () => {"
-    ++ "  fetch('https://dash.genie.test/api/session', { method: 'POST', body: document.getElementById('em').value })"
+    ++ "  fetch('https://dash.genie.test/api/session', { method: 'POST', body: d"
+    ++ "ocument.getElementById('em').value })"
     ++ "    .then((resp) => resp.json())"
     ++ "    .then((d) => {"
-    ++ "      document.getElementById('status').firstChild.nodeValue = 'ok:' + d.user + ':' + document.getElementById('tier').value + ':' + document.getElementById('tos').checked;"
+    ++ "      document.getElementById('status').firstChild.nodeValue = 'ok:' + d"
+    ++ ".user + ':' + document.getElementById('tier').value + ':' + document.get"
+    ++ "ElementById('tos').checked;"
     ++ "    });"
     ++ "});"
     ++ "</script></body></html>";
@@ -47,7 +50,10 @@ prop_m7_full_captive_dashboard_e2e() -> bool {
   (s7, r_clk) = bridge_handle_json(s6, "{\"op\":\"agentCmd\",\"cmd\":\"click @e6\"}");
   (s8, r_net) = bridge_handle_json(
     s7,
-    "{\"op\":\"networkReply\",\"reqId\":1,\"status\":200,\"statusText\":\"OK\",\"url\":\"https://dash.genie.test/api/session\",\"body\":\"{\\\"user\\\":\\\"ada\\\"}\",\"headers\":[[\"content-type\",\"application/json\"]]}",
+    "{\"op\":\"networkReply\",\"reqId\":1,\"status\":200,\"statusText\":\"OK"
+      ++ "\",\"url\":\"https://dash.genie.test/api/session\",\"body\":\"{\\\"user"
+      ++ "\\\":\\\"ada\\\"}\",\"headers\":[[\"content-type\",\"application/json\"]"
+      ++ "]}",
   );
   (s9, r_ck) = bridge_handle_json(s8, "{\"op\":\"agentCmd\",\"cmd\":\"cookies\"}");
   (s10, r_st) = bridge_handle_json(s9, "{\"op\":\"agentCmd\",\"cmd\":\"storage local\"}");
@@ -59,7 +65,8 @@ prop_m7_full_captive_dashboard_e2e() -> bool {
   );
   (s12, r_anti) = bridge_handle_json(
     s11,
-    "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top === window.self && window.frameElement === null\"}",
+    "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top "
+      ++ "=== window.self && window.frameElement === null\"}",
   );
   _ = s12;
   str_contains(r_init, "\"width\":1200")

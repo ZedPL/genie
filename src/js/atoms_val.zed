@@ -197,7 +197,7 @@ js_to_i32(v: JsVal) -> int = match v {
   _ -> 0,
 };
 
-/// Converts [v] into a compact numeric [JsVal] (`#jsInt` when exact integer, else `#jsNum`).
+/// Converts [x] into a compact numeric [JsVal] (`#jsInt` when exact integer, else `#jsNum`).
 js_num_val(x: f64) -> JsVal = if x != x || x == 1.0 / 0.0 || x == -1.0 / 0.0 { #jsNum(v: x) } else {
   iv = f64_to_int_trunc(x);
   if f64(iv) == x && !(x == 0.0 && 1.0 / x < 0.0) { #jsInt(v: iv) } else { #jsNum(v: x) }
@@ -272,18 +272,24 @@ local add_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
     initial i = ba.len - 1;
     initial j = bb.len - 1;
     initial carry = 0;
-    initial .rev = "";
+    initial .rev: [Utf8String] = [];
     while (i >= 0 || j >= 0 || carry > 0) && k < 256;
     da = if i >= 0 { max(0, b_get(ba, i) - 48) } else { 0 };
     db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
     s = da + db + carry;
     dig = int_to_dec(s mod 10);
-    rev' = dig ++ rev;
+    rev' = rev.push(dig);
     carry' = s div 10;
     i' = i - 1;
     j' = j - 1;
   };
-  if st.rev == "" { "0" } else { st.rev }
+  if st.rev.len == 0 { "0" } else {
+    loop i {
+      initial .ord: [Utf8String] = [];
+      while i < st.rev.len;
+      ord' = ord.push(st.rev[st.rev.len - 1 - i] else #outOfBounds -> "");
+    }.ord.concat("")
+  }
 }
 
 /// Adds two decimal BigInt strings preserving arbitrary integer precision.

@@ -49,21 +49,26 @@ snapshot_default_opts() -> SnapshotOptions = SnapshotOptions(
 /// Escapes quotes/newlines cleanly for JSON & quoted ARIA snapshot names.
 snapshot_json_esc(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  loop {
+  st = loop {
     initial i = 0;
-    initial start = 0;
-    initial .out = "";
+    initial .start = 0;
+    initial .parts: [Utf8String] = [];
     while i < bs.len;
     b = b_get(bs, i);
     esc = if b == 34 { "\\\"" } else if b == 92 { "\\\\" } else if b == 10 { "\\n" } else if b == 13 {
       "\\r"
     } else if b == 9 { "\\t" } else { "" };
-    n_out = if esc != "" { out ++ b_str(bs, start, i) ++ esc } else { out };
-    n_st = if esc != "" { i + 1 } else { start };
-    start' = n_st;
+    if esc != "" {
+      p1 = if i > start { parts.push(b_str(bs, start, i)) } else { parts };
+      parts' = p1.push(esc);
+      start' = i + 1;
+    };
     i' = i + 1;
-    out' = if i' == bs.len && n_st < bs.len { n_out ++ b_str(bs, n_st, bs.len) } else { n_out };
-  }.out
+  };
+  if st.parts.len == 0 { s } else {
+    fin = if st.start < bs.len { st.parts.push(b_str(bs, st.start, bs.len)) } else { st.parts };
+    fin.concat("")
+  }
 }
 
 local empty_ints_s() -> [int] = [];
@@ -94,10 +99,10 @@ local is_ref_eligible(ax: AxNode, opts: SnapshotOptions) -> bool = ax.interactiv
   || opts.include_cursor && ax.cursor_interactive;
 
 local indent_spaces(depth: int) -> Utf8String = loop i {
-  initial .s = "";
+  initial .ps: [Utf8String] = [];
   while i < depth;
-  s' = s ++ "  ";
-}.s;
+  ps' = ps.push("  ");
+}.ps.concat("");
 
 local format_ax_line(ax: AxNode, ref_str: Utf8String, depth: int) -> Utf8String {
   ind = indent_spaces(depth);

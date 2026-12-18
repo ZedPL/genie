@@ -282,7 +282,7 @@ evt_put(reg: EventRegistry, ev: EventDispatchState) -> EventRegistry {
   }
 }
 
-/// Computes sanitized `event.composedPath()` visible at [viewer_nid] (clips closed shadow internals!).
+/// Computes sanitized `event.composedPath()` visible at the current viewer (clips closed shadow internals!).
 evt_composed_path_for_viewer(a: DomArena, ev: EventDispatchState) -> [int] {
   // Never expose nodes inside closed ShadowRoots when outer non-shadow listeners inspect `composedPath()`,
   // AND never return any node ID outside the captive document tree.

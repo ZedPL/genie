@@ -24,7 +24,7 @@ local rng_step(r0: CryptoRng) -> (CryptoRng, int) {
   (CryptoRng(s: if x3 == 0 { 2463534242 } else { x3 }, w: w1), bitXor(x3, w1))
 }
 
-/// Generates [count] uniformly distributed random bytes (`0..=255`) and updates [rng].
+/// Generates [count] uniformly distributed random bytes (`0..=255`) and updates [rng0].
 crypto_random_bytes(rng0: CryptoRng, count: int[0..]) -> (CryptoRng, [int]) {
   res = loop {
     initial i = 0;

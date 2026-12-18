@@ -45,24 +45,61 @@ local dummy_flex_item() -> FlexItem = FlexItem(
 
 local empty_flex_items() -> [FlexItem] = [];
 
-/// Sorts flex items stably by CSS `order`, then document index.
-local sort_flex_items(xs: [FlexItem]) -> [FlexItem] = loop outer {
-  initial .arr = xs;
-  while outer < xs.len;
-  arr' = loop {
-    initial j = outer;
-    initial .cur = arr;
-    while j > 0 && j < cur.len;
-    a = cur[j - 1] else #outOfBounds -> dummy_flex_item();
-    b = cur[j] else #outOfBounds -> dummy_flex_item();
-    if b.order < a.order || b.order == a.order && b.dom_index < a.dom_index {
-      c1: [FlexItem] = cur.set(j - 1, b) else #outOfBounds -> empty_flex_items();
-      c2: [FlexItem] = c1.set(j, a) else #outOfBounds -> empty_flex_items();
-      cur' = c2;
+local flex_item_before(a: FlexItem, b: FlexItem) -> bool = a.order < b.order
+  || a.order == b.order && a.dom_index <= b.dom_index;
+
+/// Sorts flex items stably by CSS `order`, then document index (`O(N log N)`).
+local sort_flex_items(xs: [FlexItem]) -> [FlexItem] {
+  n = xs.len;
+  already_sorted = loop i {
+    initial .ok = true;
+    while i + 1 < n && ok;
+    a = xs[i] else #outOfBounds -> dummy_flex_item();
+    b = xs[i + 1] else #outOfBounds -> dummy_flex_item();
+    if !flex_item_before(a, b) {
+      ok' = false;
     };
-    j' = j - 1;
-  }.cur;
-}.arr;
+  }.ok;
+  if already_sorted || n <= 1 { xs } else {
+    loop {
+      initial width = 1;
+      initial .arr = xs;
+      while width < n;
+      arr' = loop {
+        initial lo = 0;
+        initial .next: [FlexItem] = [];
+        while lo < n;
+        mid = min(lo + width, n);
+        hi = min(lo + width * 2, n);
+        next' = loop {
+          initial l = lo;
+          initial r = mid;
+          initial .acc = next;
+          while l < mid || r < hi;
+          if l < mid && r < hi {
+            a = arr[l] else #outOfBounds -> dummy_flex_item();
+            b = arr[r] else #outOfBounds -> dummy_flex_item();
+            if flex_item_before(a, b) {
+              acc' = acc.push(a);
+              l' = l + 1;
+            } else {
+              acc' = acc.push(b);
+              r' = r + 1;
+            };
+          } else if l < mid {
+            acc' = acc.push(arr[l] else #outOfBounds -> dummy_flex_item());
+            l' = l + 1;
+          } else {
+            acc' = acc.push(arr[r] else #outOfBounds -> dummy_flex_item());
+            r' = r + 1;
+          };
+        }.acc;
+        lo' = hi;
+      }.next;
+      width' = width * 2;
+    }.arr
+  }
+}
 
 /// Runs CSS Flexbox §9.7 frozen-violation loop on one flex line returning updated items.
 local resolve_flex_line(line: [FlexItem], avail_main: f64, gap_main: f64) -> [FlexItem] {

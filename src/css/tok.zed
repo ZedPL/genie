@@ -67,45 +67,61 @@ local starts_number(bs: Bytes, i: int) -> bool {
 local scan_ident(bs: Bytes, pos0: int) -> (Utf8String, int) {
   st = loop {
     initial .i = pos0;
-    initial .out = "";
+    initial .seg = pos0;
+    initial .parts: [Utf8String] = [];
     initial done = false;
     while i < bs.len && !done;
     b = b_get(bs, i);
     if is_css_ident_cont(b) {
-      out' = out ++ b_str(bs, i, i + 1);
       i' = i + 1;
     } else if b == 92 && i + 1 < bs.len && b_get(bs, i + 1) != 10 {
-      out' = out ++ b_str(bs, i + 1, i + 2);
+      p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p1.push(b_str(bs, i + 1, i + 2));
       i' = i + 2;
+      seg' = i + 2;
     } else {
       done' = true;
     };
   };
-  (st.out, st.i)
+  out = if st.parts.len == 0 { b_str(bs, pos0, st.i) } else {
+    fin = if st.i > st.seg { st.parts.push(b_str(bs, st.seg, st.i)) } else { st.parts };
+    fin.concat("")
+  };
+  (out, st.i)
 }
 
 /// Scans a quoted CSS string starting at quote byte [q] (`"` or `'`).
 local scan_string(bs: Bytes, pos0: int, q: int) -> (Utf8String, int) {
   st = loop {
     initial .i = pos0 + 1;
-    initial .out = "";
+    initial .seg = pos0 + 1;
+    initial .end_i = pos0 + 1;
+    initial .parts: [Utf8String] = [];
     initial done = false;
     while i < bs.len && !done;
     b = b_get(bs, i);
     if b == q || b == 10 {
+      end_i' = i;
       if b == q {
         i' = i + 1;
       };
       done' = true;
     } else if b == 92 && i + 1 < bs.len {
-      out' = out ++ b_str(bs, i + 1, i + 2);
+      p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p1.push(b_str(bs, i + 1, i + 2));
       i' = i + 2;
+      seg' = i + 2;
+      end_i' = i + 2;
     } else {
-      out' = out ++ b_str(bs, i, i + 1);
       i' = i + 1;
+      end_i' = i + 1;
     };
   };
-  (st.out, st.i)
+  out = if st.parts.len == 0 { b_str(bs, pos0 + 1, st.end_i) } else {
+    fin = if st.end_i > st.seg { st.parts.push(b_str(bs, st.seg, st.end_i)) } else { st.parts };
+    fin.concat("")
+  };
+  (out, st.i)
 }
 
 /// Scans a CSS number (`int` or decimal) returning `(value, is_int, next_pos)`.

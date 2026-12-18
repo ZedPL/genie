@@ -41,7 +41,10 @@ local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
 prop_css_selectors_l4_and_bloom() -> bool = c1_code() == 0;
 
 local c1_code() -> int {
-  html = "<!DOCTYPE html><body><header id=top class=\"bar dark\"><nav><ul><li class=item data-kind=nav-main><a class=\"btn primary\" href=\"#\">Home</a></li><li class=item data-kind=aux disabled><span class=badge>2</span></li></ul></nav></header></body>";
+  html = "<!DOCTYPE html><body><header id=top class=\"bar dark\"><nav><ul><li clas"
+    ++ "s=item data-kind=nav-main><a class=\"btn primary\" href=\"#\">Home</a></"
+    ++ "li><li class=item data-kind=aux disabled><span class=badge>2</span></li>"
+    ++ "</ul></nav></header></body>";
   a = dom_parse_html(html);
   top_id = dom_get_element_by_id(a, a.document_id, "top") else #notFound -> -1;
   btn_id = get_int(dom_get_elements_by_class(a, a.document_id, "btn"), 0, -1);
@@ -76,7 +79,12 @@ local c1_code() -> int {
 prop_css_cascade_layers_vars_media_keyframes() -> bool = c2_code() == 0;
 
 local c2_code() -> int {
-  css = "@layer base, theme; :root { --accent: rgb(10, 20, 30); --w: 120px; } @layer theme { #box { color: blue; opacity: 0.8; width: calc(var(--w) + 20px); } } @layer base { #box { color: red !important; opacity: 0.2; } } @media (min-width: 800px) { #box { margin: 10px 20px; } } @supports (display: grid) { #box { padding: 4px; } } @keyframes fade { from { opacity: 0; left: 0px; } to { opacity: 1; left: 100px; } }";
+  css = "@layer base, theme; :root { --accent: rgb(10, 20, 30); --w: 120px; } @la"
+    ++ "yer theme { #box { color: blue; opacity: 0.8; width: calc(var(--w) + 20p"
+    ++ "x); } } @layer base { #box { color: red !important; opacity: 0.2; } } @m"
+    ++ "edia (min-width: 800px) { #box { margin: 10px 20px; } } @supports (displ"
+    ++ "ay: grid) { #box { padding: 4px; } } @keyframes fade { from { opacity: 0"
+    ++ "; left: 0px; } to { opacity: 1; left: 100px; } }";
   a = dom_parse_html(
     "<!DOCTYPE html><body><div id=box><span id=child style=\"width: var(--w)\">hi</span></div></body>",
   );
@@ -104,7 +112,10 @@ local c2_code() -> int {
 prop_stylo_parallel_rule_tree_and_dbsp_cutoff() -> bool = c3_code() == 0;
 
 local c3_code() -> int {
-  html = "<!DOCTYPE html><body><style>.row { font-size: 15px; color: navy; } .hi { background-color: yellow; }</style><ul id=list><li class=row>1</li><li class=row>2</li><li class=row>3</li></ul><div id=leaf>unchanged</div></body>";
+  html = "<!DOCTYPE html><body><style>.row { font-size: 15px; color: navy; } .hi {"
+    ++ " background-color: yellow; }</style><ul id=list><li class=row>1</li><li "
+    ++ "class=row>2</li><li class=row>3</li></ul><div id=leaf>unchanged</div></b"
+    ++ "ody>";
   a0 = dom_parse_html(html);
   sh = css_extract_document_stylesheet(a0, stylesheet_new());
   env = css_env_default();
@@ -129,7 +140,12 @@ local c3_code() -> int {
 prop_quantum_bfc_ifc_and_text_metrics() -> bool = c4_code() == 0;
 
 local c4_code() -> int {
-  html = "<!DOCTYPE html><body><style>#wrap { width: 400px; padding: 10px; box-sizing: border-box; } #b1 { width: 200px; height: 40px; margin: 20px auto; box-sizing: border-box; padding: 5px; border-width: 5px; } #b2 { height: 30px; margin-top: 30px; } #wrapText { width: 90px; }</style><div id=wrap><div id=b1></div><div id=b2></div><p id=wrapText><span id=sp>alpha beta gamma delta epsilon</span></p></div></body>";
+  html = "<!DOCTYPE html><body><style>#wrap { width: 400px; padding: 10px; box-siz"
+    ++ "ing: border-box; } #b1 { width: 200px; height: 40px; margin: 20px auto; "
+    ++ "box-sizing: border-box; padding: 5px; border-width: 5px; } #b2 { height:"
+    ++ " 30px; margin-top: 30px; } #wrapText { width: 90px; }</style><div id=wra"
+    ++ "p><div id=b1></div><div id=b2></div><p id=wrapText><span id=sp>alpha bet"
+    ++ "a gamma delta epsilon</span></p></div></body>";
   a = dom_parse_html(html);
   sh = css_extract_document_stylesheet(a, stylesheet_new());
   env = css_env_default();
@@ -162,7 +178,20 @@ local c4_code() -> int {
 prop_flex_grid_table_float_positioned() -> bool = c5_code() == 0;
 
 local c5_code() -> int {
-  html = "<!DOCTYPE html><body><style>#flex { display: flex; width: 320px; gap: 20px; } .f1 { flex-grow: 1; height: 20px; } .f2 { flex-grow: 2; height: 40px; } #grid { display: grid; width: 320px; grid-template-columns: 100px repeat(2, 1fr); column-gap: 10px; } .gs { grid-column: span 2; height: 25px; } #tbl { display: table; width: 200px; table-layout: fixed; } .tr { display: table-row; } .td { display: table-cell; height: 20px; } #relbox { position: relative; width: 200px; height: 100px; } #abs { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 20px; z-index: 99; } #stk { position: sticky; top: 12px; height: 20px; }</style><div id=flex><div id=fi1 class=f1></div><div id=fi2 class=f2></div></div><div id=grid><div id=g1 class=gs></div><div id=g2 style=\"height:25px\"></div></div><table id=tbl><tr class=tr><td id=c1 class=td>a</td><td id=c2 class=td>b</td></tr></table><div id=relbox><div id=abs></div><div id=stk></div></div></body>";
+  html = "<!DOCTYPE html><body><style>#flex { display: flex; width: 320px; gap: 20"
+    ++ "px; } .f1 { flex-grow: 1; height: 20px; } .f2 { flex-grow: 2; height: 40"
+    ++ "px; } #grid { display: grid; width: 320px; grid-template-columns: 100px "
+    ++ "repeat(2, 1fr); column-gap: 10px; } .gs { grid-column: span 2; height: 2"
+    ++ "5px; } #tbl { display: table; width: 200px; table-layout: fixed; } .tr {"
+    ++ " display: table-row; } .td { display: table-cell; height: 20px; } #relbo"
+    ++ "x { position: relative; width: 200px; height: 100px; } #abs { position: "
+    ++ "absolute; right: 10px; bottom: 10px; width: 40px; height: 20px; z-index:"
+    ++ " 99; } #stk { position: sticky; top: 12px; height: 20px; }</style><div i"
+    ++ "d=flex><div id=fi1 class=f1></div><div id=fi2 class=f2></div></div><div "
+    ++ "id=grid><div id=g1 class=gs></div><div id=g2 style=\"height:25px\"></div"
+    ++ "></div><table id=tbl><tr class=tr><td id=c1 class=td>a</td><td id=c2 cla"
+    ++ "ss=td>b</td></tr></table><div id=relbox><div id=abs></div><div id=stk></"
+    ++ "div></div></body>";
   a = dom_parse_html(html);
   sh = css_extract_document_stylesheet(a, stylesheet_new());
   env = css_env_default();

@@ -260,7 +260,7 @@ agent_cmd_set_check(
   },
 };
 
-/// Sends `keydown`/`keyup` (`Enter` also activates focused buttons/links) to [target] or current focus.
+/// Sends `keydown`/`keyup` (`Enter` also activates focused buttons/links) to [target_opt] or current focus.
 agent_cmd_press(s: AgentSession, target_opt: Utf8String, key: Utf8String) -> AgentCmdResult {
   tgt_res: int | #err(msg: Utf8String) = if target_opt == "" {
     if s.win.ui.focus_id >= 0 { s.win.ui.focus_id } else { s.win.arena.document_id }

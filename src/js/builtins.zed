@@ -358,10 +358,10 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
   || tag == "console.info"
   || tag == "console.debug" {
   line = loop i {
-    initial .out = "";
+    initial .out: [Utf8String] = [];
     while i < args.len;
-    out' = out ++ if i > 0 { " " } else { "" } ++ js_to_str(arg_at(args, i));
-  }.out;
+    out' = out.push(js_to_str(arg_at(args, i)));
+  }.out.concat(" ");
   (_, log_v) = js_get_prop_str(h, h.global_obj, "__console_logs");
   lid = match log_v { #jsObj(id:) -> id, _ -> -1 };
   if lid >= 0 && lid < h.objs.len {

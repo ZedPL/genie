@@ -32,7 +32,7 @@ local get_fn_proto(vm: JsVm, fn_id: int) -> JsFuncProto = if fn_id < 0 || fn_id 
   dummy_func_proto()
 } else { vm.mod_code.funcs[fn_id] else #outOfBounds -> dummy_func_proto() };
 
-/// Updates top call frame in [vm.frames].
+/// Updates top call frame in `vm.frames`.
 vm_set_top_frame(vm: JsVm, fr: JsFrame) -> JsVm = if vm.frames.len == 0 { vm } else {
   top_i = vm.frames.len - 1;
   fs1: [JsFrame] = vm.frames.set(top_i, fr) else #outOfBounds -> empty_frames_a();
@@ -334,7 +334,7 @@ local bind_fn_params(h0: JsHeap, env_id: int[0..], fp: JsFuncProto, this_v: JsVa
   }
 }
 
-/// Pushes a JS bytecode frame `[fn_id]` (or creates Generator / Async Promise wrapper) onto [vm.frames].
+/// Pushes a JS bytecode frame `[fn_id]` (or creates Generator / Async Promise wrapper) onto `vm.frames`.
 vm_push_fn_frame(
   vm: JsVm,
   fn_id: int[0..],

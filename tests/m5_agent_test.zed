@@ -31,7 +31,8 @@ local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String
 
 /// Tests AccName precedence, password masking, Shadow/Slot flattening, and visibility pruning.
 prop_agent_ax_tree_accname_visibility_pruning() -> bool {
-  html = "<!DOCTYPE html><body><style>.hid{display:none;} .vh{visibility:hidden;} .vis{visibility:visible;} .z{width:0px;height:0px;}</style>"
+  html = "<!DOCTYPE html><body><style>.hid{display:none;} .vh{visibility:hidden;} "
+    ++ ".vis{visibility:visible;} .z{width:0px;height:0px;}</style>"
     ++ "<span id='lbl_sp'>User Name</span>"
     ++ "<input id='u' aria-labelledby='lbl_sp' aria-label='fallback' type='text' value='alice' required />"
     ++ "<input id='pw' type='password' placeholder='Password' value='hunter2' />"
@@ -41,14 +42,16 @@ prop_agent_ax_tree_accname_visibility_pruning() -> bool {
     ++ "<div hidden><button id='bad_hid'>No2</button></div>"
     ++ "<div inert><button id='bad_inert'>No3</button></div>"
     ++ "<div aria-hidden='true'><button id='bad_aria'>No4</button></div>"
-    ++ "<div class='vh'><button id='bad_vh'>No5</button><button id='ok_unhide' class='vis'>Unhide</button></div>"
+    ++ "<div class='vh'><button id='bad_vh'>No5</button><button id='ok_unhide' c"
+    ++ "lass='vis'>Unhide</button></div>"
     ++ "<dialog id='dlg_closed'><button id='bad_dlg'>ClosedDlg</button></dialog>"
     ++ "<button id='bad_zero' class='z'>Zero</button>"
     ++ "<input type='hidden' name='tok' value='secret' />"
     ++ "<div id='host'><button id='sl_btn' slot='act'>SlotGo</button></div>"
     ++ "<script>"
     ++ "const sr = document.getElementById('host').attachShadow({ mode: 'open' });"
-    ++ "sr.innerHTML = '<div id=\"in_w\"><slot name=\"act\"></slot><button id=\"sh_btn\">ShadowAct</button></div>';"
+    ++ "sr.innerHTML = '<div id=\"in_w\"><slot name=\"act\"></slot><button id=\""
+    ++ "sh_btn\">ShadowAct</button></div>';"
     ++ "</script></body>";
   s0 = agent_session_new("https://app.genie.test/ax", 100.0, 11);
   w1 = win_ensure_layout(win_load_html(s0.win, html, true));
@@ -108,7 +111,8 @@ prop_agent_snapshot_flags_compaction_delta_json() -> bool {
   r_base = agent_exec(r_c.session, "snapshot -i");
   w_mut = win_eval_js(
     r_base.session.win,
-    "const b = document.createElement('button'); b.textContent = 'Create'; document.getElementById('panel').appendChild(b); 1;",
+    "const b = document.createElement('button'); b.textContent = 'Create'; do"
+      ++ "cument.getElementById('panel').appendChild(b); 1;",
   )[0];
   r_delta = agent_exec(r_base.session with { win = w_mut }, "snapshot -i --delta");
   r_delta2 = agent_exec(r_delta.session, "snapshot -i --delta");
@@ -145,7 +149,9 @@ prop_agent_refs_monotonic_non_recycling_fail_closed() -> bool {
   // Remove #b2 and append #b4:
   w_mut = win_eval_js(
     r1.session.win,
-    "document.getElementById('b2').remove(); const b4 = document.createElement('button'); b4.id='b4'; b4.textContent='Four'; document.body.appendChild(b4); 1;",
+    "document.getElementById('b2').remove(); const b4 = document.createElemen"
+      ++ "t('button'); b4.id='b4'; b4.textContent='Four'; document.body.appendChil"
+      ++ "d(b4); 1;",
   )[0];
   // Prior ref_two must already fail-closed even before re-snapshotting (`connected == false`):
   pre_stale = refs_resolve(r1.session.refs, w_mut.arena, ref_two) is #staleRef;
@@ -191,9 +197,12 @@ prop_agent_commands_e2e_form_workflow() -> bool {
     ++ "document.cookie = 'sess=ok; Path=/';"
     ++ "localStorage.setItem('theme', 'dark');"
     ++ "document.getElementById('sub').addEventListener('click', () => {"
-    ++ "  console.log('saved:' + document.getElementById('u').value + ':' + document.getElementById('role').value + ':' + document.getElementById('agree').checked);"
+    ++ "  console.log('saved:' + document.getElementById('u').value + ':' + docu"
+    ++ "ment.getElementById('role').value + ':' + document.getElementById('agree"
+    ++ "').checked);"
     ++ "  setTimeout(() => {"
-    ++ "    const d = document.createElement('div'); d.className='toast'; d.textContent='Saved!'; document.getElementById('out').appendChild(d);"
+    ++ "    const d = document.createElement('div'); d.className='toast'; d.text"
+    ++ "Content='Saved!'; document.getElementById('out').appendChild(d);"
     ++ "  }, 20);"
     ++ "});"
     ++ "fetch('https://bad.invalid/ping').catch(() => {});"

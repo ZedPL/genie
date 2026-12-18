@@ -410,7 +410,7 @@ search_params_serialize(params: [SearchParam]) -> Utf8String {
   join_strs(parts, "&")
 }
 
-/// Returns `true` when [scheme] is a potentially trustworthy scheme or localhost host.
+/// Returns `true` when `u.scheme` is a potentially trustworthy scheme or localhost host.
 url_is_secure_context(u: Url) -> bool = str_eq_ascii_ci(u.scheme, "https")
   || str_eq_ascii_ci(u.scheme, "wss")
   || str_eq_ascii_ci(u.host, "localhost")

@@ -86,7 +86,7 @@ local headers_can_mutate(guard: HeadersGuard, lower_name: Utf8String) -> bool = 
   #hgNone -> true,
 };
 
-/// Appends header `(name, value)` respecting [h.guard].
+/// Appends header `(name, value)` respecting `h.guard`.
 headers_append(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders {
   k = str_to_ascii_lower(str_trim_ascii(name));
   v = str_trim_ascii(value);
@@ -110,7 +110,7 @@ headers_set(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders 
   }
 }
 
-/// Deletes all entries matching [name] respecting [h.guard].
+/// Deletes all entries matching [name] respecting `h.guard`.
 headers_delete(h: HttpHeaders, name: Utf8String) -> HttpHeaders {
   k = str_to_ascii_lower(str_trim_ascii(name));
   if !headers_can_mutate(h.guard, k) { h } else {
@@ -351,7 +351,7 @@ net_enqueue_fetch(
   }
 }
 
-/// Host fulfills an asynchronous network request [req_id] with [resp].
+/// Host fulfills an asynchronous network request [req] with [resp].
 net_deliver_response(nb: NetBridge, req: FetchRequest, doc_origin: UrlOrigin, resp: FetchResponse) -> (
   NetBridge,
   bool,

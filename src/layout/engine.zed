@@ -147,32 +147,70 @@ local update_scroll_extents(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxF
   i' = i - 1;
 }.cur;
 
-/// Builds paint stacking order sorted deterministically by `z_index`, then tree order.
+/// Merges two adjacent sorted stacking-order runs `[lo, mid)` and `[mid, hi)` stably.
+local merge_stack_runs(frags: [BoxFragment], arr: [int], lo: int, mid: int, hi: int) -> [int] = loop {
+  initial l = lo;
+  initial r = mid;
+  initial .out: [int] = [];
+  while l < mid || r < hi;
+  if l < mid && r < hi {
+    il = get_int(arr, l, 0);
+    ir = get_int(arr, r, 0);
+    zl = (frags[il] else #outOfBounds -> dummy_fragment()).z_index;
+    zr = (frags[ir] else #outOfBounds -> dummy_fragment()).z_index;
+    if zr < zl {
+      out' = out.push(ir);
+      r' = r + 1;
+    } else {
+      out' = out.push(il);
+      l' = l + 1;
+    };
+  } else if l < mid {
+    out' = out.push(get_int(arr, l, 0));
+    l' = l + 1;
+  } else {
+    out' = out.push(get_int(arr, r, 0));
+    r' = r + 1;
+  };
+}.out;
+
+/// Builds paint stacking order sorted deterministically by `z_index`, then tree order (`O(N log N)`).
 local build_stacking_order(frags: [BoxFragment]) -> [int] {
-  ids = loop i {
+  n = frags.len;
+  st0 = loop i {
     initial .out: [int] = [];
-    while i < frags.len;
+    initial .sorted = true;
+    initial prev_z = 0;
+    while i < n;
+    z = (frags[i] else #outOfBounds -> dummy_fragment()).z_index;
+    if i > 0 && z < prev_z {
+      sorted' = false;
+    };
+    prev_z' = z;
     out' = out.push(i);
-  }.out;
-  loop outer {
-    initial .arr = ids;
-    while outer < arr.len;
-    arr' = loop {
-      initial j = outer;
-      initial .cur = arr;
-      while j > 0 && j < cur.len;
-      ia = get_int(cur, j - 1, 0);
-      ib = get_int(cur, j, 0);
-      za = (frags[ia] else #outOfBounds -> dummy_fragment()).z_index;
-      zb = (frags[ib] else #outOfBounds -> dummy_fragment()).z_index;
-      if zb < za {
-        c1: [int] = cur.set(j - 1, ib) else #outOfBounds -> [];
-        c2: [int] = c1.set(j, ia) else #outOfBounds -> [];
-        cur' = c2;
-      };
-      j' = j - 1;
-    }.cur;
-  }.arr
+  };
+  if st0.sorted || n <= 1 { st0.out } else {
+    loop {
+      initial width = 1;
+      initial .arr = st0.out;
+      while width < n;
+      arr' = loop {
+        initial lo = 0;
+        initial .next: [int] = [];
+        while lo < n;
+        mid = min(lo + width, n);
+        hi = min(lo + width * 2, n);
+        merged = merge_stack_runs(frags, arr, lo, mid, hi);
+        next' = loop k {
+          initial .acc = next;
+          while k < merged.len;
+          acc' = acc.push(get_int(merged, k, 0));
+        }.acc;
+        lo' = hi;
+      }.next;
+      width' = width * 2;
+    }.arr
+  }
 }
 
 /// Runs full Quantum/Servo layout for [a] + [sm] returning `(LayoutBoxTree, LayoutTree)`.

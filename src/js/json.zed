@@ -21,11 +21,14 @@ local skip_jws(bs: Bytes, p0: int) -> int = loop {
 local parse_jstr(bs: Bytes, p0: int) -> (int, Utf8String) {
   r = loop {
     initial .p = p0 + 1;
-    initial .out = "";
-    initial done = false;
+    initial .seg = p0 + 1;
+    initial .parts: [Utf8String] = [];
+    initial .done = false;
     while p < bs.len && !done;
     b = b_get(bs, p);
     if b == 34 {
+      parts' = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
+      seg' = p + 1;
       p' = p + 1;
       done' = true;
     } else if b == 92 && p + 1 < bs.len {
@@ -33,14 +36,16 @@ local parse_jstr(bs: Bytes, p0: int) -> (int, Utf8String) {
       esc = if nb == 110 { "\n" } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else {
         b_str(bs, p + 1, p + 2)
       };
-      out' = out ++ esc;
+      p_base = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
+      parts' = p_base.push(esc);
+      seg' = p + 2;
       p' = p + 2;
     } else {
-      out' = out ++ b_str(bs, p, p + 1);
       p' = p + 1;
     };
   };
-  (r.p, r.out)
+  tail = if !r.done && r.p > r.seg { r.parts.push(b_str(bs, r.seg, r.p)) } else { r.parts };
+  (r.p, tail.concat(""))
 }
 
 local parse_jnum(bs: Bytes, p0: int) -> (int, JsVal) {
@@ -146,17 +151,22 @@ js_json_parse(h: JsHeap, src: Utf8String) -> (JsHeap, JsVal) {
 
 local escape_jstr(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  "\""
-    ++ loop i {
-      initial .out = "";
-      while i < bs.len;
-      b = b_get(bs, i);
-      ch = if b == 34 { "\\\"" } else if b == 92 { "\\\\" } else if b == 10 { "\\n" } else if b == 13 {
-        "\\r"
-      } else if b == 9 { "\\t" } else { b_str(bs, i, i + 1) };
-      out' = out ++ ch;
-    }.out
-    ++ "\""
+  r = loop i {
+    initial .seg = 0;
+    initial .parts: [Utf8String] = [];
+    while i < bs.len;
+    b = b_get(bs, i);
+    esc = if b == 34 { "\\\"" } else if b == 92 { "\\\\" } else if b == 10 { "\\n" } else if b == 13 {
+      "\\r"
+    } else if b == 9 { "\\t" } else { "" };
+    if esc != "" {
+      p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p_base.push(esc);
+      seg' = i + 1;
+    };
+  };
+  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+  "\"" ++ tail.concat("") ++ "\""
 }
 
 /// Serializes JS value [v] to JSON string (`depth <= 32`).
@@ -170,29 +180,27 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
     #jsObj(id:) -> {
       ob = h.objs[id] else #outOfBounds -> dummy_js_obj();
       if ob.kind is #okArray {
-        body = loop i {
-          initial .out = "";
+        parts = loop i {
+          initial .acc: [Utf8String] = [];
           while i < ob.dense.len;
           el = ob.dense[i] else #outOfBounds -> #jsNull;
           s = if el is #jsUndef || el is #jsSym { "null" } else { js_json_stringify(h, el, depth + 1) };
-          out' = out ++ if i > 0 { "," } else { "" } ++ s;
-        }.out;
-        "[" ++ body ++ "]"
+          acc' = acc.push(s);
+        }.acc;
+        "[" ++ parts.concat(",") ++ "]"
       } else {
         ks = js_own_keys(h, id);
-        body = loop i {
-          initial .out = "";
-          initial .any = false;
+        parts = loop i {
+          initial .acc: [Utf8String] = [];
           while i < ks.len;
           k = ks[i] else #outOfBounds -> "";
           (_, pv) = js_get_prop_str(h, id, k);
           if !(pv is #jsUndef || pv is #jsNativeFn || pv is #jsSym) {
             entry = escape_jstr(k) ++ ":" ++ js_json_stringify(h, pv, depth + 1);
-            out' = out ++ if any { "," } else { "" } ++ entry;
-            any' = true;
+            acc' = acc.push(entry);
           };
-        }.out;
-        "{" ++ body ++ "}"
+        }.acc;
+        "{" ++ parts.concat(",") ++ "}"
       }
     },
     _ -> "undefined",
