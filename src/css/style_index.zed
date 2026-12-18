@@ -1,0 +1,382 @@
+//! M5 Fast CSS Selector Index (Rightmost ID/Class/Tag Buckets) & Sibling Style Sharing (`PortCaps = []`).
+//!
+//! Indexes stylesheet rules by rightmost compound key for `O(1)` bucket lookup instead of `O(R)` linear scans
+//! per DOM element, paired with a sibling style-sharing cache for identical class/tag elements.
+
+import src.core.str_ops.{get_int, split_ascii_ws, str_to_ascii_lower};
+import src.css.bloom.{AncestorBloom, bloom_new, bloom_push_element};
+import src.css.cascade.{css_cascade_element_candidates};
+import src.css.parse.{CssRule, CssStylesheet};
+import src.css.restyle.{StyleMap, css_style_signature, style_map_get, style_map_new};
+import src.css.selector_match.{UiInteractionState};
+import src.css.selectors_ir.{ComplexSel, CompoundSel, spec_zero};
+import src.css.values.{ComputedStyle, CssEnv, computed_style_initial};
+import src.dom.arena.{DomArena, DomAttr, dom_dummy_node, dom_get_attr, dom_get_node};
+import src.dom.shadow.{dom_flattened_children};
+
+/// Rightmost-key inverted rule index over a [CssStylesheet].
+struct SelectorIndex {
+  by_id: Map(Utf8String, [int]),
+  by_class: Map(Utf8String, [int]),
+  by_tag: Map(Utf8String, [int]),
+  universal: [int],
+  rule_count: int[0..],
+}
+
+/// Telemetry from indexed cascade & sibling style sharing.
+struct StyleShareStats { shared_hits: int[0..], cascaded: int[0..], candidates_checked: int[0..] }
+
+local empty_ints() -> [int] = [];
+
+local dummy_attr() -> DomAttr = DomAttr(ns: #html, name: "", value: "");
+
+local dummy_rule() -> CssRule = CssRule(
+  id: 0,
+  sel_list_id: 0,
+  decls: [],
+  origin: 2,
+  layer_name: "",
+  media_query: "",
+  supports_query: "",
+  container_query: "",
+  order: 0,
+);
+
+local dummy_complex() -> ComplexSel = ComplexSel(
+  compounds: [],
+  combinators: [],
+  spec: spec_zero(),
+  ancestor_hashes: [],
+);
+
+local dummy_compound() -> CompoundSel = CompoundSel(simples: [], tag_key: "", id_key: "", class_keys: []);
+
+local push_unique_int(xs: [int], v: int) -> [int] {
+  has = loop i {
+    initial .found = false;
+    while i < xs.len && !found;
+    if get_int(xs, i, -1) == v {
+      found' = true;
+    };
+  }.found;
+  if has { xs } else { xs.push(v) }
+}
+
+local bucket_insert(m: Map(Utf8String, [int]), key: Utf8String, ri: int) -> Map(Utf8String, [int]) {
+  cur = m.get(key) else #notFound -> empty_ints();
+  m.set(key, push_unique_int(cur, ri))
+}
+
+/// Inserts a single rule index [ri] into the appropriate rightmost-key bucket of [idx].
+local index_one_rule(sheet: CssStylesheet, idx: SelectorIndex, ri: int) -> SelectorIndex {
+  r = sheet.rules[ri] else #outOfBounds -> dummy_rule();
+  if r.sel_list_id >= sheet.sel_pool.lists.len { idx } else {
+    cids = sheet.sel_pool.lists[r.sel_list_id] else #outOfBounds -> empty_ints();
+    loop ci {
+      initial .cur = idx;
+      while ci < cids.len;
+      cid = get_int(cids, ci, -1);
+      if cid >= 0 && cid < sheet.sel_pool.complexes.len {
+        cx = sheet.sel_pool.complexes[cid] else #outOfBounds -> dummy_complex();
+        if cx.compounds.len > 0 {
+          rm = cx.compounds[cx.compounds.len - 1] else #outOfBounds -> dummy_compound();
+          if rm.id_key != "" {
+            cur' = cur with { by_id = bucket_insert(cur.by_id, str_to_ascii_lower(rm.id_key), ri) };
+          } else if rm.class_keys.len > 0 {
+            ck = str_to_ascii_lower(rm.class_keys[0] else #outOfBounds -> "");
+            cur' = cur with { by_class = bucket_insert(cur.by_class, ck, ri) };
+          } else if rm.tag_key != "" {
+            cur' = cur with { by_tag = bucket_insert(cur.by_tag, str_to_ascii_lower(rm.tag_key), ri) };
+          } else {
+            cur' = cur with { universal = push_unique_int(cur.universal, ri) };
+          };
+        };
+      };
+    }.cur
+  }
+}
+
+/// Builds an `O(1)` rightmost-key [SelectorIndex] from [sheet] in one linear pass over `sheet.rules`.
+css_build_selector_index(sheet: CssStylesheet) -> SelectorIndex {
+  init_idx = SelectorIndex(
+    by_id: Map(),
+    by_class: Map(),
+    by_tag: Map(),
+    universal: [],
+    rule_count: sheet.rules.len,
+  );
+  loop ri {
+    initial .idx = init_idx;
+    while ri < sheet.rules.len;
+    idx' = index_one_rule(sheet, idx, ri);
+  }.idx
+}
+
+local append_unique_bucket(dst: [int], bucket: [int]) -> [int] = loop i {
+  initial .out = dst;
+  while i < bucket.len;
+  out' = push_unique_int(out, get_int(bucket, i, -1));
+}.out;
+
+/// Collects candidate rule indices matching element [eid]'s id, classes, tag, and universal rules.
+css_index_candidates(idx: SelectorIndex, a: DomArena, eid: int) -> [int] {
+  nd = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  if !(nd.kind is #element) { empty_ints() } else {
+    c0 = append_unique_bucket(empty_ints(), idx.universal);
+    tag_k = str_to_ascii_lower(nd.tag);
+    c1 = append_unique_bucket(c0, idx.by_tag.get(tag_k) else #notFound -> empty_ints());
+    id_raw = dom_get_attr(a, eid, "id") else #notFound -> "";
+    c2 = if id_raw == "" { c1 } else {
+      append_unique_bucket(c1, idx.by_id.get(str_to_ascii_lower(id_raw)) else #notFound -> empty_ints())
+    };
+    cls_raw = dom_get_attr(a, eid, "class") else #notFound -> "";
+    if cls_raw == "" { c2 } else {
+      toks = split_ascii_ws(cls_raw);
+      loop ti {
+        initial .out = c2;
+        while ti < toks.len;
+        tk = str_to_ascii_lower(toks[ti] else #outOfBounds -> "");
+        if tk != "" {
+          out' = append_unique_bucket(out, idx.by_class.get(tk) else #notFound -> empty_ints());
+        };
+      }.out
+    }
+  }
+}
+
+/// Computes sibling style-sharing key for [eid] under [parent_sig], or `""` when ineligible. Elements with an
+/// `id`, inline `style`, or extra attributes beyond `class` bypass sharing.
+css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
+  nd = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  if !(nd.kind is #element) { "" } else {
+    eligible = loop i {
+      initial .ok = true;
+      while i < nd.attrs.len && ok;
+      an = str_to_ascii_lower((nd.attrs[i] else #outOfBounds -> dummy_attr()).name);
+      if an != "class" {
+        ok' = false;
+      };
+    }.ok;
+    if !eligible { "" } else {
+      cls_v = dom_get_attr(a, eid, "class") else #notFound -> "";
+      str_to_ascii_lower(nd.tag) ++ "|" ++ cls_v ++ "|" ++ int_to_dec(parent_sig)
+    }
+  }
+}
+
+local set_sm_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap {
+  if nid < 0 || nid >= sm.styles.len { sm } else {
+    sts1 = sm.styles.set(nid, st) else #outOfBounds -> [];
+    hs1 = sm.hashes.set(nid, css_style_signature(st)) else #outOfBounds -> [];
+    has1 = sm.has_style.set(nid, true) else #outOfBounds -> [];
+    bs1 = sm.blooms.set(nid, b) else #outOfBounds -> [];
+    sm with { styles = sts1, hashes = hs1, has_style = has1, blooms = bs1 }
+  }
+}
+
+local apply_shared_kid(
+  a: DomArena,
+  sheet: CssStylesheet,
+  idx: SelectorIndex,
+  env: CssEnv,
+  ui: UiInteractionState,
+  kid: int,
+  shared: ComputedStyle,
+  b_child: AncestorBloom,
+  sm: StyleMap,
+  hits: int[0..],
+  casc: int[0..],
+  checked: int[0..],
+  depth: int,
+) -> (StyleMap, int[0..], int[0..], int[0..]) {
+  b_k = bloom_push_element(b_child, a, kid);
+  sm_k0 = set_sm_slot(sm, kid, shared, b_k);
+  grandkids = dom_flattened_children(a, kid);
+  if grandkids.len == 0 { (sm_k0, hits + 1, casc, checked) } else {
+    restyle_indexed_children(
+      a,
+      sheet,
+      idx,
+      env,
+      ui,
+      grandkids,
+      shared,
+      b_k,
+      sm_k0,
+      hits + 1,
+      casc,
+      checked,
+      depth + 1,
+    )
+  }
+}
+
+/// Recursively restyles subtree [nid] using [idx] and per-parent sibling style-sharing cache.
+local restyle_indexed_rec(
+  a: DomArena,
+  sheet: CssStylesheet,
+  idx: SelectorIndex,
+  env: CssEnv,
+  ui: UiInteractionState,
+  nid: int,
+  parent_st: ComputedStyle,
+  is_root: bool,
+  bloom: AncestorBloom,
+  sm0: StyleMap,
+  hits0: int[0..],
+  casc0: int[0..],
+  cands0: int[0..],
+  depth: int,
+) -> (StyleMap, int[0..], int[0..], int[0..]) {
+  if depth > 256 || nid < 0 || nid >= a.nodes.len { (sm0, hits0, casc0, cands0) } else {
+    cands = css_index_candidates(idx, a, nid);
+    (rt1, st) = css_cascade_element_candidates(
+      sheet,
+      a,
+      nid,
+      parent_st,
+      is_root,
+      bloom,
+      sm0.rule_tree,
+      env,
+      ui,
+      cands,
+    );
+    b_child = bloom_push_element(bloom, a, nid);
+    sm1 = set_sm_slot(sm0 with { rule_tree = rt1 }, nid, st, b_child);
+    kids = dom_flattened_children(a, nid);
+    psig = css_style_signature(st);
+    res = loop ki {
+      initial .sm = sm1;
+      initial .cache: Map(Utf8String, ComputedStyle) = Map();
+      initial .hits: int[0..] = hits0;
+      initial .casc: int[0..] = casc0 + 1;
+      initial .checked: int[0..] = cands0 + cands.len;
+      while ki < kids.len;
+      kid = get_int(kids, ki, -1);
+      skey = css_style_share_key(a, kid, psig);
+      hit_st = if skey != "" { cache.get(skey) } else { #notFound };
+      match hit_st {
+        #notFound -> {
+          (sm_k, h_k, c_k, ck_k) = restyle_indexed_rec(
+            a,
+            sheet,
+            idx,
+            env,
+            ui,
+            kid,
+            st,
+            false,
+            b_child,
+            sm,
+            hits,
+            casc,
+            checked,
+            depth + 1,
+          );
+          sm' = sm_k;
+          hits' = h_k;
+          casc' = c_k;
+          checked' = ck_k;
+          if skey != "" {
+            cache' = cache.set(skey, style_map_get(sm_k, kid));
+          };
+        },
+        shared -> {
+          (sm_k, h_k, c_k, ck_k) = apply_shared_kid(
+            a,
+            sheet,
+            idx,
+            env,
+            ui,
+            kid,
+            shared,
+            b_child,
+            sm,
+            hits,
+            casc,
+            checked,
+            depth,
+          );
+          sm' = sm_k;
+          hits' = h_k;
+          casc' = c_k;
+          checked' = ck_k;
+        },
+      };
+    };
+    (res.sm, res.hits, res.casc, res.checked)
+  }
+}
+
+local restyle_indexed_children(
+  a: DomArena,
+  sheet: CssStylesheet,
+  idx: SelectorIndex,
+  env: CssEnv,
+  ui: UiInteractionState,
+  kids: [int],
+  parent_st: ComputedStyle,
+  bloom: AncestorBloom,
+  sm0: StyleMap,
+  hits0: int[0..],
+  casc0: int[0..],
+  cands0: int[0..],
+  depth: int,
+) -> (StyleMap, int[0..], int[0..], int[0..]) {
+  res = loop ki {
+    initial .sm = sm0;
+    initial .hits: int[0..] = hits0;
+    initial .casc: int[0..] = casc0;
+    initial .checked: int[0..] = cands0;
+    while ki < kids.len;
+    kid = get_int(kids, ki, -1);
+    (sm_k, h_k, c_k, ck_k) = restyle_indexed_rec(
+      a,
+      sheet,
+      idx,
+      env,
+      ui,
+      kid,
+      parent_st,
+      false,
+      bloom,
+      sm,
+      hits,
+      casc,
+      checked,
+      depth + 1,
+    );
+    sm' = sm_k;
+    hits' = h_k;
+    casc' = c_k;
+    checked' = ck_k;
+  };
+  (res.sm, res.hits, res.casc, res.checked)
+}
+
+/// Restyles document [a] using rightmost-key [SelectorIndex] + sibling style sharing.
+restyle_document_indexed(a: DomArena, sheet: CssStylesheet, env: CssEnv, ui: UiInteractionState) -> (
+  StyleMap,
+  StyleShareStats,
+) {
+  idx = css_build_selector_index(sheet);
+  sm0 = style_map_new(a.nodes.len);
+  (sm, hits, casc, checked) = restyle_indexed_rec(
+    a,
+    sheet,
+    idx,
+    env,
+    ui,
+    a.document_id,
+    computed_style_initial(),
+    true,
+    bloom_new(),
+    sm0,
+    0,
+    0,
+    0,
+    0,
+  );
+  (sm, StyleShareStats(shared_hits: hits, cascaded: casc, candidates_checked: checked))
+}

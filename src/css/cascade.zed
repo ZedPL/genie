@@ -221,35 +221,42 @@ local copy_inherited_prop(
   cur with { height = parent_st.height }
 } else { cur };
 
-/// Collects matching stylesheet declarations for element [eid].
-local collect_matched_rules(
+local dummy_css_rule() -> CssRule = CssRule(
+  id: 0,
+  sel_list_id: 0,
+  decls: empty_css_decls(),
+  origin: 2,
+  layer_name: "",
+  media_query: "",
+  supports_query: "",
+  container_query: "",
+  order: 0,
+);
+
+local dummy_complex_sel() -> ComplexSel = ComplexSel(
+  compounds: [],
+  combinators: [],
+  spec: spec_zero(),
+  ancestor_hashes: [],
+);
+
+local match_one_rule(
   sheet: CssStylesheet,
   a: DomArena,
   eid: int,
   bloom: AncestorBloom,
   env: CssEnv,
   ui: UiInteractionState,
+  ri: int,
+  keys0: [MatchedRuleKey],
+  decls0: [CascadeDecl],
 ) -> ([MatchedRuleKey], [CascadeDecl]) {
-  res = loop ri {
-    initial .keys: [MatchedRuleKey] = [];
-    initial .decls: [CascadeDecl] = [];
-    while ri < sheet.rules.len;
-    r = sheet.rules[ri]
-      else #outOfBounds -> CssRule(
-        id: 0,
-        sel_list_id: 0,
-        decls: empty_css_decls(),
-        origin: 2,
-        layer_name: "",
-        media_query: "",
-        supports_query: "",
-        container_query: "",
-        order: 0,
-      );
+  if ri < 0 || ri >= sheet.rules.len { (keys0, decls0) } else {
+    r = sheet.rules[ri] else #outOfBounds -> dummy_css_rule();
     cond_ok = css_eval_media_query(r.media_query, env)
       && css_eval_supports_query(r.supports_query)
       && css_eval_media_query(r.container_query, env);
-    if cond_ok && r.sel_list_id < sheet.sel_pool.lists.len {
+    if !cond_ok || r.sel_list_id >= sheet.sel_pool.lists.len { (keys0, decls0) } else {
       cids = sheet.sel_pool.lists[r.sel_list_id] else #outOfBounds -> empty_ints();
       best = loop ci {
         initial .hit = false;
@@ -257,13 +264,7 @@ local collect_matched_rules(
         while ci < cids.len;
         cid = cids[ci] else #outOfBounds -> -1;
         if cid >= 0 && cid < sheet.sel_pool.complexes.len {
-          cx = sheet.sel_pool.complexes[cid]
-            else #outOfBounds -> ComplexSel(
-              compounds: [],
-              combinators: [],
-              spec: spec_zero(),
-              ancestor_hashes: [],
-            );
+          cx = sheet.sel_pool.complexes[cid] else #outOfBounds -> dummy_complex_sel();
           if complex_sel_matches(sheet.sel_pool, cx, a, eid, bloom, true, ui, 0) {
             if !hit || spec_cmp(cx.spec, best_sp) > 0 {
               hit' = true;
@@ -272,9 +273,9 @@ local collect_matched_rules(
           };
         };
       };
-      if best.hit {
+      if !best.hit { (keys0, decls0) } else {
         lrank = stylesheet_layer_rank(sheet, r.layer_name);
-        keys' = keys.push(
+        k1 = keys0.push(
           MatchedRuleKey(
             rule_id: r.id,
             origin: r.origin,
@@ -283,8 +284,8 @@ local collect_matched_rules(
             order: r.order,
           ),
         );
-        decls' = loop di {
-          initial .ds = decls;
+        d1 = loop di {
+          initial .ds = decls0;
           while di < r.decls.len;
           d = r.decls[di]
             else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
@@ -302,27 +303,65 @@ local collect_matched_rules(
             ),
           );
         }.ds;
-      };
-    };
+        (k1, d1)
+      }
+    }
+  }
+}
+
+/// Collects matching stylesheet declarations for element [eid].
+local collect_matched_rules(
+  sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  bloom: AncestorBloom,
+  env: CssEnv,
+  ui: UiInteractionState,
+) -> ([MatchedRuleKey], [CascadeDecl]) {
+  res = loop ri {
+    initial .keys: [MatchedRuleKey] = [];
+    initial .decls: [CascadeDecl] = [];
+    while ri < sheet.rules.len;
+    (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, keys, decls);
+    keys' = k1;
+    decls' = d1;
   };
   (res.keys, res.decls)
 }
 
-/// Computes element [eid]'s [ComputedStyle] using Stylo rule matching, [AncestorBloom], [RuleTree], CSS
-/// Cascade L5, and custom property `var()` expansion.
-css_cascade_element(
+/// Matches only candidate rule indices [cand_ids] against element [eid] (bit-identical to full scan).
+local collect_matched_rule_subset(
   sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  bloom: AncestorBloom,
+  env: CssEnv,
+  ui: UiInteractionState,
+  cand_ids: [int],
+) -> ([MatchedRuleKey], [CascadeDecl]) {
+  res = loop ci {
+    initial .keys: [MatchedRuleKey] = [];
+    initial .decls: [CascadeDecl] = [];
+    while ci < cand_ids.len;
+    ri = cand_ids[ci] else #outOfBounds -> -1;
+    (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, keys, decls);
+    keys' = k1;
+    decls' = d1;
+  };
+  (res.keys, res.decls)
+}
+
+local finish_cascade_element(
   a: DomArena,
   eid: int,
   parent_st: ComputedStyle,
   is_root: bool,
-  bloom: AncestorBloom,
+  mkeys: [MatchedRuleKey],
+  mdecls: [CascadeDecl],
   rt0: RuleTree,
   env: CssEnv,
-  ui: UiInteractionState,
 ) -> (RuleTree, ComputedStyle) {
   base_st = ua_apply_defaults(a, eid, parent_st, is_root);
-  (mkeys, mdecls) = collect_matched_rules(sheet, a, eid, bloom, env, ui);
   (rt1, rnode_id) = rule_tree_insert_path(rt0, mkeys);
   inline_decls = css_parse_inline_style(dom_get_attr(a, eid, "style") else #notFound -> "");
   all_decls = loop ii {
@@ -377,4 +416,37 @@ css_cascade_element(
     };
   }.cur;
   (rt1, st_final)
+}
+
+/// Computes element [eid]'s [ComputedStyle] using full stylesheet scan.
+css_cascade_element(
+  sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  parent_st: ComputedStyle,
+  is_root: bool,
+  bloom: AncestorBloom,
+  rt0: RuleTree,
+  env: CssEnv,
+  ui: UiInteractionState,
+) -> (RuleTree, ComputedStyle) {
+  (mkeys, mdecls) = collect_matched_rules(sheet, a, eid, bloom, env, ui);
+  finish_cascade_element(a, eid, parent_st, is_root, mkeys, mdecls, rt0, env)
+}
+
+/// Computes element [eid]'s [ComputedStyle] matching only indexed candidate rule IDs [cand_ids].
+css_cascade_element_candidates(
+  sheet: CssStylesheet,
+  a: DomArena,
+  eid: int,
+  parent_st: ComputedStyle,
+  is_root: bool,
+  bloom: AncestorBloom,
+  rt0: RuleTree,
+  env: CssEnv,
+  ui: UiInteractionState,
+  cand_ids: [int],
+) -> (RuleTree, ComputedStyle) {
+  (mkeys, mdecls) = collect_matched_rule_subset(sheet, a, eid, bloom, env, ui, cand_ids);
+  finish_cascade_element(a, eid, parent_st, is_root, mkeys, mdecls, rt0, env)
 }

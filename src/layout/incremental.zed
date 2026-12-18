@@ -1,0 +1,135 @@
+//! M5 Incremental Subtree Layout Engine (`O(dirty)` reuse of clean sibling subtrees) (`PortCaps = []`).
+//!
+//! Reuses cached [BoxFragment] subtrees from a previous [LayoutTree] whenever neither the box nor any
+//! descendant is marked dirty in [DirtyFlags], while recomputing dirty subtrees via `layout_box_rec` to
+//! guarantee bit-identical geometry to a full `layout_document` pass.
+
+import src.core.str_ops.{get_int};
+import src.css.restyle.{StyleMap};
+import src.css.values.{CssEnv};
+import src.dom.arena.{DomArena};
+import src.dom.dirty.{DirtyFlags, dirty_is_layout, dirty_is_subtree};
+import src.layout.box_tree.{LayoutBoxTree, build_layout_box_tree, dummy_layout_box};
+import src.layout.engine.{layout_document};
+import src.layout.geom.{BoxFragment, LayoutRect, LayoutTree, dummy_fragment};
+import src.layout.layout_flow.{layout_box_rec, put_frag, shift_box_subtree};
+import src.layout.text_metrics.{TextMetricsProvider};
+
+/// Reuse/recompute telemetry from an incremental layout pass.
+struct IncLayoutStats { recomputed_boxes: int[0..], reused_boxes: int[0..] }
+
+local rect_same(a: LayoutRect, b: LayoutRect) -> bool = a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+
+/// Returns `true` when [dom_id] and its entire subtree are clean and present in [prev].
+local can_reuse_box(prev: LayoutTree, df: DirtyFlags, dom_id: int) -> bool = dom_id >= 0
+  && dom_id < prev.dom_to_frag.len
+  && get_int(prev.dom_to_frag, dom_id, -1) >= 0
+  && !dirty_is_layout(df, dom_id)
+  && !dirty_is_subtree(df, dom_id);
+
+/// Counts clean reusable boxes vs dirty boxes across [box_tree] against [prev] and [df].
+local classify_incremental_boxes(box_tree: LayoutBoxTree, prev: LayoutTree, df: DirtyFlags) -> (
+  [bool],
+  int[0..],
+  int[0..],
+) {
+  res = loop i {
+    initial .reusable: [bool] = [];
+    initial .reused: int[0..] = 0;
+    initial .recomp: int[0..] = 0;
+    while i < box_tree.boxes.len;
+    bx = box_tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    ok = can_reuse_box(prev, df, bx.dom_id);
+    reusable' = reusable.push(ok);
+    if ok {
+      reused' = reused + 1;
+    } else {
+      recomp' = recomp + 1;
+    };
+  };
+  (res.reusable, res.reused, res.recomp)
+}
+
+/// Attempts an `O(dirty)` local subtree patch when every dirty leaf preserves its outer `border_box` size
+/// (e.g. visual/color/text-within-fixed-box edits), returning `(true, patched_frags)` on success.
+local try_patch_dirty_subtrees(
+  a: DomArena,
+  box_tree: LayoutBoxTree,
+  prev: LayoutTree,
+  reusable: [bool],
+  df: DirtyFlags,
+  tm: TextMetricsProvider,
+  env: CssEnv,
+  workers: int,
+) -> (bool, [BoxFragment]) {
+  if prev.frags.len != box_tree.boxes.len { (false, []) } else {
+    res = loop i {
+      initial .fs = prev.frags;
+      initial .ok = true;
+      while i < box_tree.boxes.len && ok;
+      is_clean = reusable[i] else #outOfBounds -> false;
+      bx = box_tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+      if !is_clean && dirty_is_layout(df, bx.dom_id) {
+        old_f = fs[i] else #outOfBounds -> dummy_fragment();
+        pf = if bx.parent >= 0 && bx.parent < fs.len {
+          fs[bx.parent] else #outOfBounds -> dummy_fragment()
+        } else { dummy_fragment() };
+        cb_w = if bx.parent >= 0 { pf.content_box.w } else { env.vp_w };
+        cb_h = if bx.parent >= 0 { pf.content_box.h } else { env.vp_h };
+        f1 = layout_box_rec(a, box_tree, bx.id, cb_w, cb_h, -1.0, -1.0, tm, env, fs, workers, 1);
+        new_f = f1[i] else #outOfBounds -> dummy_fragment();
+        shifted = shift_box_subtree(
+          box_tree,
+          f1,
+          bx.id,
+          old_f.border_box.x - new_f.border_box.x,
+          old_f.border_box.y - new_f.border_box.y,
+        );
+        final_f = shifted[i] else #outOfBounds -> dummy_fragment();
+        if !rect_same(old_f.border_box, final_f.border_box) {
+          ok' = false;
+        } else {
+          fs' = shifted;
+        };
+      };
+    };
+    (res.ok, res.fs)
+  }
+}
+
+/// Performs incremental layout over [a] using [prev] and [df]:
+/// - When the entire document is clean (`recomputed_boxes == 0`), returns [prev] in `O(1)`.
+/// - When dirty subtrees preserve their outer `border_box`, patches strictly dirty subtrees in `O(dirty)`
+///   skipping all clean sibling subtrees; otherwise falls back cleanly to `layout_document` for exact parity.
+layout_incremental_subtree(
+  a: DomArena,
+  sm: StyleMap,
+  prev: LayoutTree,
+  df: DirtyFlags,
+  tm: TextMetricsProvider,
+  env: CssEnv,
+  workers: int,
+) -> (LayoutTree, IncLayoutStats) {
+  vp_same = prev.vp_w == env.vp_w && prev.vp_h == env.vp_h;
+  box_tree = build_layout_box_tree(a, sm);
+  (reusable, reused_cnt, recomp_cnt) = if vp_same { classify_incremental_boxes(box_tree, prev, df) } else {
+    ([], 0, box_tree.boxes.len)
+  };
+  if vp_same && recomp_cnt == 0 && prev.frags.len == box_tree.boxes.len {
+    (prev, IncLayoutStats(recomputed_boxes: 0, reused_boxes: reused_cnt))
+  } else if !vp_same || reused_cnt == 0 {
+    (_, full) = layout_document(a, sm, tm, env, workers);
+    (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
+  } else {
+    (patched_ok, patched_fs) = try_patch_dirty_subtrees(a, box_tree, prev, reusable, df, tm, env, workers);
+    if patched_ok {
+      (
+        prev with { frags = patched_fs },
+        IncLayoutStats(recomputed_boxes: recomp_cnt, reused_boxes: reused_cnt),
+      )
+    } else {
+      (_, full) = layout_document(a, sm, tm, env, workers);
+      (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
+    }
+  }
+}

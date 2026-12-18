@@ -1,0 +1,282 @@
+//! M5 Pure-Zed Inline Text Shaping, Constant-Map Glyph Metrics & Unicode-Safe Word-Wrap (`PortCaps = []`).
+//!
+//! Uses an auto-total `#atom` constant map for glyph advance classes, supports `normal`/`nowrap`/`pre`/
+//! `pre-wrap` whitespace rules, computes exact line-box baselines and bounding rects, and emits clipped
+//! `#paintText` commands directly into M4's [PaintDisplayList].
+
+import src.core.str_ops.{b_get, b_str, is_ascii_ws};
+import src.css.values.{ComputedStyle};
+import src.layout.geom.{LayoutRect, fmax};
+import src.layout.paint.{PaintDisplayList, rect_intersect, rect_is_empty};
+import src.layout.text_metrics.{TextMetricsProvider, text_measure_run, text_split_tokens};
+
+/// Glyph width class discriminant for deterministic proportional/monospace text shaping.
+type GlyphClass = #mono | #space | #narrow | #punct | #wide | #upper | #digit | #nonAscii | #normal;
+
+/// Auto-total constant map of normalized glyph advance multipliers (`em` units) per [GlyphClass].
+GLYPH_ADVANCE_EM = {
+  #mono -> 0.60,
+  #space -> 0.28,
+  #narrow -> 0.31,
+  #punct -> 0.35,
+  #wide -> 0.80,
+  #upper -> 0.65,
+  #digit -> 0.56,
+  #nonAscii -> 0.85,
+  #normal -> 0.54,
+};
+
+/// Single shaped and positioned text line with exact baseline metrics.
+struct ShapedLine {
+  line_index: int[0..],
+  text: Utf8String,
+  x: f64,
+  y: f64,
+  width: f64,
+  height: f64,
+  baseline: f64,
+  ascent: f64,
+  descent: f64,
+}
+
+/// Complete shaped multi-line paragraph with per-line rects compatible with `BoxFragment.line_rects`.
+struct ShapedParagraph {
+  lines: [ShapedLine],
+  total_width: f64,
+  total_height: f64,
+  first_baseline: f64,
+  line_rects: [LayoutRect],
+}
+
+/// Classifies a UTF-8 leading byte [b] into its [GlyphClass] for constant-map advance lookup.
+glyph_classify_byte(b: int[0..=255], mono: bool) -> GlyphClass = if mono { #mono } else if b == 32 || b == 9 {
+  #space
+} else if b is int[33, 39, 44, 46, 58..=59, 102, 105..=106, 108, 114, 116, 124] {
+  #narrow
+} else if b is int[40..=41, 45, 47, 73] { #punct } else if b is int[77, 87, 109, 119] {
+  #wide
+} else if b is int[65..=90] { #upper } else if b is int[48..=57] { #digit } else if b >= 128 {
+  #nonAscii
+} else { #normal };
+
+/// Returns deterministic glyph advance in CSS pixels for leading byte [b] under [font_px], [mono], [bold].
+glyph_advance_px(b: int[0..=255], font_px: f64, mono: bool, bold: bool) -> f64 {
+  em = GLYPH_ADVANCE_EM[glyph_classify_byte(b, mono)];
+  mul = if bold { 1.05 } else { 1.0 };
+  em * font_px * mul
+}
+
+/// Collapses or preserves ASCII whitespace in `O(N)` according to CSS `white-space` mode [ws_mode].
+text_collapse_whitespace(raw: Utf8String, ws_mode: Utf8String) -> Utf8String {
+  preserve = ws_mode == "pre" || ws_mode == "pre-wrap";
+  if preserve { raw } else {
+    bs = raw.bytes();
+    r = loop {
+      initial i = 0;
+      initial .parts: [Utf8String] = [];
+      initial .need_sp = false;
+      while i < bs.len;
+      b = b_get(bs, i);
+      if is_ascii_ws(b) {
+        if parts.len > 0 {
+          need_sp' = true;
+        };
+        i' = i + 1;
+      } else {
+        j = loop {
+          initial .k = i + 1;
+          while k < bs.len && !is_ascii_ws(b_get(bs, k));
+          k' = k + 1;
+        }.k;
+        p0 = if need_sp { parts.push(" ") } else { parts };
+        parts' = p0.push(b_str(bs, i, j));
+        need_sp' = false;
+        i' = j;
+      };
+    };
+    r.parts.concat("")
+  }
+}
+
+local flush_line(
+  lines: [ShapedLine],
+  rects: [LayoutRect],
+  parts: [Utf8String],
+  w: f64,
+  origin_x: f64,
+  cur_y: f64,
+  lh: f64,
+  ascent: f64,
+  descent: f64,
+) -> ([ShapedLine], [LayoutRect]) {
+  txt = parts.concat("");
+  idx = lines.len;
+  sl = ShapedLine(
+    line_index: idx,
+    text: txt,
+    x: origin_x,
+    y: cur_y,
+    width: w,
+    height: lh,
+    baseline: cur_y + ascent,
+    ascent:,
+    descent:,
+  );
+  rc = LayoutRect(x: origin_x, y: cur_y, w:, h: lh);
+  (lines.push(sl), rects.push(rc))
+}
+
+local dummy_shaped_line() -> ShapedLine = ShapedLine(
+  line_index: 0,
+  text: "",
+  x: 0.0,
+  y: 0.0,
+  width: 0.0,
+  height: 0.0,
+  baseline: 0.0,
+  ascent: 0.0,
+  descent: 0.0,
+);
+
+local wrap_tokens_loop(
+  tm: TextMetricsProvider,
+  st: ComputedStyle,
+  toks: [Utf8String],
+  preserve_ws: bool,
+  allow_wrap: bool,
+  max_width: f64,
+  origin_x: f64,
+  origin_y: f64,
+  lh: f64,
+  ascent: f64,
+  descent: f64,
+) -> ([ShapedLine], [LayoutRect], f64, f64) {
+  r = loop ti {
+    initial .lines: [ShapedLine] = [];
+    initial .rects: [LayoutRect] = [];
+    initial .cur_parts: [Utf8String] = [];
+    initial .cur_w = 0.0;
+    initial .cur_y = origin_y;
+    initial .max_w = 0.0;
+    while ti < toks.len;
+    tok = toks[ti] else #outOfBounds -> "";
+    if preserve_ws && tok == "\n" {
+      (l1, r1) = flush_line(lines, rects, cur_parts, cur_w, origin_x, cur_y, lh, ascent, descent);
+      lines' = l1;
+      rects' = r1;
+      max_w' = fmax(max_w, cur_w);
+      cur_parts' = [];
+      cur_w' = 0.0;
+      cur_y' = cur_y + lh;
+    } else if preserve_ws || tok != " " || cur_parts.len > 0 {
+      tw = text_measure_run(tm, st, tok).width;
+      if allow_wrap && cur_parts.len > 0 && cur_w + tw > max_width {
+        (l1, r1) = flush_line(lines, rects, cur_parts, cur_w, origin_x, cur_y, lh, ascent, descent);
+        lines' = l1;
+        rects' = r1;
+        max_w' = fmax(max_w, cur_w);
+        cur_y' = cur_y + lh;
+        if !preserve_ws && tok == " " {
+          cur_parts' = [];
+          cur_w' = 0.0;
+        } else {
+          cur_parts' = [tok];
+          cur_w' = tw;
+        };
+      } else {
+        cur_parts' = cur_parts.push(tok);
+        cur_w' = cur_w + tw;
+      };
+    };
+  };
+  if r.cur_parts.len > 0 || r.lines.len == 0 {
+    (l1, r1) = flush_line(r.lines, r.rects, r.cur_parts, r.cur_w, origin_x, r.cur_y, lh, ascent, descent);
+    (l1, r1, fmax(r.max_w, r.cur_w), r.cur_y + lh)
+  } else { (r.lines, r.rects, r.max_w, r.cur_y) }
+}
+
+/// Shapes and wraps [raw_text] under [st] into positioned [ShapedLine]s with exact baselines and rects.
+/// Honors `white-space` (`normal`, `nowrap`, `pre`, `pre-wrap`) and never splits multi-byte UTF-8 codepoints.
+shape_and_wrap_text(
+  tm: TextMetricsProvider,
+  st: ComputedStyle,
+  raw_text: Utf8String,
+  max_width: f64,
+  origin_x: f64,
+  origin_y: f64,
+) -> ShapedParagraph {
+  ws = st.white_space;
+  preserve_ws = ws == "pre" || ws == "pre-wrap";
+  allow_wrap = ws != "nowrap" && ws != "pre" && max_width > 0.0;
+  norm = text_collapse_whitespace(raw_text, ws);
+  sample_m = text_measure_run(tm, st, " ");
+  toks = text_split_tokens(norm, preserve_ws);
+  (f_lines, f_rects, f_max_w, f_y) = wrap_tokens_loop(
+    tm,
+    st,
+    toks,
+    preserve_ws,
+    allow_wrap,
+    max_width,
+    origin_x,
+    origin_y,
+    sample_m.height,
+    sample_m.ascent,
+    sample_m.descent,
+  );
+  first_bl = if f_lines.len > 0 { (f_lines[0] else #outOfBounds -> dummy_shaped_line()).baseline } else {
+    origin_y + sample_m.ascent
+  };
+  ShapedParagraph(
+    lines: f_lines,
+    total_width: f_max_w,
+    total_height: fmax(0.0, f_y - origin_y),
+    first_baseline: first_bl,
+    line_rects: f_rects,
+  )
+}
+
+/// Emits clipped `#paintText` commands for every visible line in [para] into M4's [PaintDisplayList].
+paint_shaped_paragraph(
+  dl0: PaintDisplayList,
+  box_id: int,
+  dom_id: int,
+  para: ShapedParagraph,
+  st: ComputedStyle,
+) -> PaintDisplayList {
+  vp = dl0.viewport;
+  res = loop i {
+    initial .cmds = dl0.cmds;
+    initial .culled = dl0.culled_count;
+    while i < para.lines.len;
+    ln = para.lines[i]
+      else #outOfBounds -> ShapedLine(
+        line_index: 0,
+        text: "",
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+        baseline: 0.0,
+        ascent: 0.0,
+        descent: 0.0,
+      );
+    rc = rect_intersect(LayoutRect(x: ln.x, y: ln.y, w: ln.width, h: ln.height), vp);
+    if ln.text == "" || rect_is_empty(rc) {
+      culled' = culled + 1;
+    } else {
+      cmds' = cmds.push(
+        #paintText(
+          box_id:,
+          dom_id:,
+          rect: rc,
+          text: ln.text,
+          color: st.color,
+          font_size: st.font_size,
+          opacity: st.opacity,
+        ),
+      );
+    };
+  };
+  dl0 with { cmds = res.cmds, culled_count = res.culled }
+}
