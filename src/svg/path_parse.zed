@@ -1,0 +1,304 @@
+//! M11 Pure-Zed Inline SVG Attribute, Path Data (`d`), Points & Transform Parser (`PortCaps = []`).
+//!
+//! Deterministically parses SVG floating-point coordinates, `viewBox`, `points`, `transform` (`translate`,
+//! `scale`, `matrix`), and SVG path `d="..."` commands (`M/m`, `L/l`, `H/h`, `V/v`, `Q/q`, `Z/z`) into Canvas
+//! 2D [PathSeg]s and [Mat2D] transforms.
+
+import src.canvas2d.types.{Mat2D, PathSeg, mat2d_identity, mat2d_mul, mat2d_scale, mat2d_translate};
+import src.core.str_ops.{
+  b_get,
+  is_ascii_alpha_b,
+  is_ascii_digit_b,
+  is_ascii_ws,
+  str_slice_bytes,
+  str_to_ascii_lower,
+};
+import src.layout.geom.{LayoutRect};
+
+/// Parses a finite SVG float at byte offset [pos] in [bs], returning `(value, next_pos, ok)`.
+svg_parse_f64_at(bs: Bytes, pos: int) -> (f64, int, bool) {
+  n = bs.len;
+  p0 = loop i {
+    initial .idx = pos;
+    while idx < n;
+    b = b_get(bs, idx);
+    if is_ascii_ws(b) || b == 44 {
+      idx' = idx + 1;
+    } else {
+      break;
+    }
+  }.idx;
+  if p0 >= n { (0.0, p0, false) } else {
+    b0 = b_get(bs, p0);
+    (neg, p1) = if b0 == 45 { (true, p0 + 1) } else if b0 == 43 { (false, p0 + 1) } else { (false, p0) };
+    int_st = loop i {
+      initial .idx = p1;
+      initial .acc = 0.0;
+      initial .digits = 0;
+      while idx < n;
+      b = b_get(bs, idx);
+      if is_ascii_digit_b(b) {
+        acc' = acc * 10.0 + f64(b - 48);
+        digits' = digits + 1;
+        idx' = idx + 1;
+      } else {
+        break;
+      }
+    };
+    (f_idx, f_acc, f_digits) = if int_st.idx < n && b_get(bs, int_st.idx) == 46 {
+      fs = loop i {
+        initial .idx = int_st.idx + 1;
+        initial .acc = 0.0;
+        initial .scale = 0.1;
+        initial .digits = 0;
+        while idx < n;
+        b = b_get(bs, idx);
+        if is_ascii_digit_b(b) {
+          acc' = acc + f64(b - 48) * scale;
+          scale' = scale * 0.1;
+          digits' = digits + 1;
+          idx' = idx + 1;
+        } else {
+          break;
+        }
+      };
+      (fs.idx, fs.acc, fs.digits)
+    } else { (int_st.idx, 0.0, 0) };
+    if int_st.digits + f_digits == 0 { (0.0, p0, false) } else {
+      val = int_st.acc + f_acc;
+      signed_val = if neg { -val } else { val };
+      (signed_val, f_idx, true)
+    }
+  }
+}
+
+/// Parses a single SVG length attribute (e.g., `"40"`, `"12.5px"`), returning [fallback] if invalid.
+svg_parse_length(raw: Utf8String, fallback: f64) -> f64 {
+  (v, _, ok) = svg_parse_f64_at(raw.bytes(), 0);
+  if ok { v } else { fallback }
+}
+
+/// Parses a whitespace/comma-separated list of SVG numbers.
+svg_parse_numbers(raw: Utf8String) -> [f64] {
+  bs = raw.bytes();
+  n = bs.len;
+  loop i {
+    initial .pos = 0;
+    initial .out: [f64] = [];
+    while pos < n;
+    (v, next_pos, ok) = svg_parse_f64_at(bs, pos);
+    if !ok || next_pos <= pos {
+      break;
+    } else {
+      out' = out.push(v);
+      pos' = next_pos;
+    }
+  }.out
+}
+
+/// Parses SVG `viewBox="minX minY width height"` into `(rect, valid)`.
+svg_parse_viewbox(raw: Utf8String) -> (LayoutRect, bool) {
+  nums = svg_parse_numbers(raw);
+  if nums.len < 4 { (LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0), false) } else {
+    vx = nums[0] else #outOfBounds -> 0.0;
+    vy = nums[1] else #outOfBounds -> 0.0;
+    vw = nums[2] else #outOfBounds -> 0.0;
+    vh = nums[3] else #outOfBounds -> 0.0;
+    if vw > 0.0 && vh > 0.0 { (LayoutRect(x: vx, y: vy, w: vw, h: vh), true) } else {
+      (LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0), false)
+    }
+  }
+}
+
+/// Parses SVG `points="x0,y0 x1,y1 ..."` into a [PathSeg] sequence (optionally closed for `<polygon>`).
+svg_parse_points(raw: Utf8String, closed: bool) -> [PathSeg] {
+  nums = svg_parse_numbers(raw);
+  pairs = nums.len div 2;
+  segs = loop i {
+    initial .out: [PathSeg] = [];
+    while i < pairs;
+    x = nums[i * 2] else #outOfBounds -> 0.0;
+    y = nums[i * 2 + 1] else #outOfBounds -> 0.0;
+    out' = if i == 0 { out.push(#segMove(x:, y:)) } else { out.push(#segLine(x:, y:)) };
+  }.out;
+  if closed && pairs >= 2 { segs.push(#segClose) } else { segs }
+}
+
+/// Parses SVG `transform="..."` supporting `translate`, `scale`, and `matrix` lists.
+svg_parse_transform(raw: Utf8String) -> Mat2D {
+  low = str_to_ascii_lower(raw);
+  bs = low.bytes();
+  n = bs.len;
+  loop i {
+    initial .pos = 0;
+    initial .mat = mat2d_identity();
+    while pos < n;
+    p_name = loop k {
+      initial .idx = pos;
+      while idx < n;
+      b = b_get(bs, idx);
+      if is_ascii_alpha_b(b) {
+        break;
+      } else {
+        idx' = idx + 1;
+      }
+    }.idx;
+    if p_name >= n {
+      break;
+    } else {
+      p_lparen = loop k {
+        initial .idx = p_name;
+        while idx < n && b_get(bs, idx) != 40;
+        idx' = idx + 1;
+      }.idx;
+      p_rparen = loop k {
+        initial .idx = p_lparen + 1;
+        while idx < n && b_get(bs, idx) != 41;
+        idx' = idx + 1;
+      }.idx;
+      if p_lparen >= n || p_rparen >= n {
+        break;
+      } else {
+        fn_name = str_slice_bytes(low, p_name, p_lparen);
+        args = svg_parse_numbers(str_slice_bytes(low, p_lparen + 1, p_rparen));
+        step_m = if fn_name == "translate" && args.len >= 1 {
+          tx = args[0] else #outOfBounds -> 0.0;
+          ty = if args.len >= 2 { args[1] else #outOfBounds -> 0.0 } else { 0.0 };
+          mat2d_translate(tx, ty)
+        } else if fn_name == "scale" && args.len >= 1 {
+          sx = args[0] else #outOfBounds -> 1.0;
+          sy = if args.len >= 2 { args[1] else #outOfBounds -> sx } else { sx };
+          mat2d_scale(sx, sy)
+        } else if fn_name == "matrix" && args.len >= 6 {
+          a = args[0] else #outOfBounds -> 1.0;
+          b = args[1] else #outOfBounds -> 0.0;
+          c = args[2] else #outOfBounds -> 0.0;
+          d = args[3] else #outOfBounds -> 1.0;
+          e = args[4] else #outOfBounds -> 0.0;
+          f = args[5] else #outOfBounds -> 0.0;
+          Mat2D(a:, b:, c:, d:, e:, f:)
+        } else { mat2d_identity() };
+        mat' = mat2d_mul(mat, step_m);
+        pos' = p_rparen + 1;
+      }
+    }
+  }.mat
+}
+
+/// Skips whitespace and commas in [bs] starting from [pos].
+local skip_sep(bs: Bytes, pos: int) -> int {
+  n = bs.len;
+  loop i {
+    initial .idx = pos;
+    while idx < n;
+    b = b_get(bs, idx);
+    if is_ascii_ws(b) || b == 44 {
+      idx' = idx + 1;
+    } else {
+      break;
+    }
+  }.idx
+}
+
+/// Parses SVG `d="..."` path data (`M/m`, `L/l`, `H/h`, `V/v`, `Q/q`, `Z/z`) into [PathSeg]s.
+svg_parse_path_d(raw: Utf8String) -> [PathSeg] {
+  bs = raw.bytes();
+  n = bs.len;
+  loop i {
+    initial .pos = 0;
+    initial .cmd = 0;
+    initial .cx = 0.0;
+    initial .cy = 0.0;
+    initial .sx = 0.0;
+    initial .sy = 0.0;
+    initial .out: [PathSeg] = [];
+    while pos < n;
+    p0 = skip_sep(bs, pos);
+    if p0 >= n {
+      break;
+    } else {
+      b0 = b_get(bs, p0);
+      (cur_cmd, p1) = if is_ascii_alpha_b(b0) { (b0, p0 + 1) } else { (cmd, p0) };
+      if cur_cmd == 90 || cur_cmd == 122 {
+        out' = out.push(#segClose);
+        cx' = sx;
+        cy' = sy;
+        cmd' = 0;
+        pos' = p1;
+      } else if cur_cmd == 77 || cur_cmd == 109 {
+        (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
+        (y0, p3, ok2) = svg_parse_f64_at(bs, p2);
+        if !ok1 || !ok2 {
+          break;
+        } else {
+          nx = if cur_cmd == 109 { cx + x0 } else { x0 };
+          ny = if cur_cmd == 109 { cy + y0 } else { y0 };
+          out' = out.push(#segMove(x: nx, y: ny));
+          cx' = nx;
+          cy' = ny;
+          sx' = nx;
+          sy' = ny;
+          cmd' = if cur_cmd == 109 { 108 } else { 76 };
+          pos' = p3;
+        }
+      } else if cur_cmd == 76 || cur_cmd == 108 {
+        (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
+        (y0, p3, ok2) = svg_parse_f64_at(bs, p2);
+        if !ok1 || !ok2 {
+          break;
+        } else {
+          nx = if cur_cmd == 108 { cx + x0 } else { x0 };
+          ny = if cur_cmd == 108 { cy + y0 } else { y0 };
+          out' = out.push(#segLine(x: nx, y: ny));
+          cx' = nx;
+          cy' = ny;
+          cmd' = cur_cmd;
+          pos' = p3;
+        }
+      } else if cur_cmd == 72 || cur_cmd == 104 {
+        (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
+        if !ok1 {
+          break;
+        } else {
+          nx = if cur_cmd == 104 { cx + x0 } else { x0 };
+          out' = out.push(#segLine(x: nx, y: cy));
+          cx' = nx;
+          cmd' = cur_cmd;
+          pos' = p2;
+        }
+      } else if cur_cmd == 86 || cur_cmd == 118 {
+        (y0, p2, ok1) = svg_parse_f64_at(bs, p1);
+        if !ok1 {
+          break;
+        } else {
+          ny = if cur_cmd == 118 { cy + y0 } else { y0 };
+          out' = out.push(#segLine(x: cx, y: ny));
+          cy' = ny;
+          cmd' = cur_cmd;
+          pos' = p2;
+        }
+      } else if cur_cmd == 81 || cur_cmd == 113 {
+        (qcx, p2, ok1) = svg_parse_f64_at(bs, p1);
+        (qcy, p3, ok2) = svg_parse_f64_at(bs, p2);
+        (qx, p4, ok3) = svg_parse_f64_at(bs, p3);
+        (qy, p5, ok4) = svg_parse_f64_at(bs, p4);
+        if !ok1 || !ok2 || !ok3 || !ok4 {
+          break;
+        } else {
+          is_rel = cur_cmd == 113;
+          wcx = if is_rel { cx + qcx } else { qcx };
+          wcy = if is_rel { cy + qcy } else { qcy };
+          wx = if is_rel { cx + qx } else { qx };
+          wy = if is_rel { cy + qy } else { qy };
+          out' = out.push(#segQuad(cx: wcx, cy: wcy, x: wx, y: wy));
+          cx' = wx;
+          cy' = wy;
+          cmd' = cur_cmd;
+          pos' = p5;
+        }
+      } else {
+        pos' = p1 + 1;
+      }
+    }
+  }.out
+}

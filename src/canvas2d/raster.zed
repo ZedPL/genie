@@ -1,0 +1,358 @@
+//! M11 Pure-Zed Canvas 2D Software Rasterizer with `RC == 1` In-Place Framebuffer Reuse (`PortCaps = []`).
+//!
+//! Rasterizes filled/stroked rects, thick lines, flattened quadratic Beziers, and general polygons
+//! (`#nonZero` / `#evenOdd` winding rules) directly into an owned RGBA8888 pixel array without `RC=2` `.set`
+//! fallback captures.
+
+import src.canvas2d.types.{
+  CanvasState,
+  FillRule,
+  Framebuffer,
+  PathSeg,
+  Rgba,
+  mat2d_apply,
+  mat2d_is_axis_aligned,
+  rgba_apply_alpha,
+  rgba_blend_over,
+  rgba_pack,
+  rgba_transparent,
+  rgba_unpack,
+};
+import src.core.str_ops.{f64_to_int_trunc, get_int};
+import src.layout.geom.{LayoutRect, fmax, fmin};
+
+/// World-space directed polygon edge for scanline rasterization.
+struct PolyEdge { x0: f64, y0: f64, x1: f64, y1: f64 }
+
+/// Allocates a new RGBA8888 [Framebuffer] cleared to [bg].
+fb_new(width: int[1..], height: int[1..], bg: Rgba) -> Framebuffer {
+  packed = rgba_pack(bg);
+  total = width * height;
+  pixels = loop i {
+    initial .out: [int] = [];
+    while i < total;
+    out' = out.push(packed);
+  }.out;
+  Framebuffer(width:, height:, pixels:, clear_color: bg)
+}
+
+/// Clears [fb] in place (`RC == 1` reuse of `fb.pixels`) to [bg].
+fb_clear(fb: Framebuffer, bg: Rgba) -> Framebuffer {
+  packed = rgba_pack(bg);
+  n = fb.pixels.len;
+  pxs = loop i {
+    initial .buf = fb.pixels;
+    while i < n;
+    buf' = if i < buf.len { buf.set(i, packed) else #outOfBounds -> [] } else { buf };
+  }.buf;
+  Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: bg)
+}
+
+/// Reads the pixel at `(x, y)` from [fb], returning transparent black if out of bounds.
+fb_get_pixel(fb: Framebuffer, x: int, y: int) -> Rgba = if x < 0 || y < 0 || x >= fb.width || y >= fb.height {
+  rgba_transparent()
+} else { rgba_unpack(get_int(fb.pixels, y * fb.width + x, 0)) };
+
+/// Computes a deterministic signed-safe 60-bit FNV-1a checksum over all pixels in [fb].
+fb_checksum(fb: Framebuffer) -> int {
+  st = loop i {
+    initial .h1 = 16909253;
+    initial .h2 = 18751813;
+    while i < fb.pixels.len;
+    px = get_int(fb.pixels, i, 0);
+    lo = bitAnd(px, 65535);
+    hi = bitAnd(px div 65536, 65535);
+    h1' = bitAnd(bitXor(h1, lo) * 16777619, 1073741823);
+    h2' = bitAnd(bitXor(h2, hi + 17) * 16777619, 1073741823);
+  };
+  bitOr(shl(st.h1, 30), st.h2)
+}
+
+/// Computes integer clip bounds `(x0, y0, x1, y1)` clamped to `(w, h)` and `state.clip_rect`.
+local clip_bounds_i(w: int, h: int, state: CanvasState) -> (int, int, int, int) = if !state.has_clip {
+  (0, 0, w, h)
+} else {
+  r = state.clip_rect;
+  x0 = f64_to_int_trunc(fmax(0.0, r.x));
+  y0 = f64_to_int_trunc(fmax(0.0, r.y));
+  x1 = f64_to_int_trunc(fmin(f64(w), r.x + r.w + 0.9999));
+  y1 = f64_to_int_trunc(fmin(f64(h), r.y + r.h + 0.9999));
+  (x0, y0, x1, y1)
+};
+
+/// Blends one pixel at `(x, y)` in place (`RC == 1`) with Porter-Duff source-over.
+local blend_px(pxs: [int], w: int, idx: int, src: Rgba, src_packed: int) -> [int] = if idx < 0
+  || idx >= pxs.len { pxs } else if src.a == 255 {
+  pxs.set(idx, src_packed) else #outOfBounds -> []
+} else if src.a == 0 { pxs } else {
+  dst = rgba_unpack(get_int(pxs, idx, 0));
+  blended = rgba_pack(rgba_blend_over(dst, src));
+  pxs.set(idx, blended) else #outOfBounds -> []
+};
+
+/// Overwrites one pixel at `(x, y)` in place (used by `clearRect`).
+local write_px(pxs: [int], idx: int, packed: int) -> [int] = if idx < 0 || idx >= pxs.len { pxs } else {
+  pxs.set(idx, packed) else #outOfBounds -> []
+};
+
+/// Clears an axis-aligned world-space rectangle in [fb] to [clear_c] (`RC == 1`).
+raster_clear_rect(fb: Framebuffer, state: CanvasState, x: f64, y: f64, w: f64, h: f64) -> Framebuffer {
+  (wx0, wy0) = mat2d_apply(state.transform, x, y);
+  (wx1, wy1) = mat2d_apply(state.transform, x + w, y + h);
+  (cx0, cy0, cx1, cy1) = clip_bounds_i(fb.width, fb.height, state);
+  ix0 = f64_to_int_trunc(fmax(f64(cx0), fmin(wx0, wx1)));
+  iy0 = f64_to_int_trunc(fmax(f64(cy0), fmin(wy0, wy1)));
+  ix1 = f64_to_int_trunc(fmin(f64(cx1), fmax(wx0, wx1) + 0.9999));
+  iy1 = f64_to_int_trunc(fmin(f64(cy1), fmax(wy0, wy1) + 0.9999));
+  packed = rgba_pack(fb.clear_color);
+  fw = fb.width;
+  pxs = loop py {
+    initial .buf = fb.pixels;
+    while py < iy1;
+    buf' = if py < iy0 { buf } else {
+      loop px {
+        initial .row = buf;
+        while px < ix1;
+        row' = if px < ix0 { row } else { write_px(row, py * fw + px, packed) };
+      }.row
+    };
+  }.buf;
+  Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: fb.clear_color)
+}
+
+/// Rasterizes a polygon defined by world-space [edges] using [rule] and [color] (`RC == 1`).
+raster_fill_edges(
+  fb: Framebuffer,
+  state: CanvasState,
+  edges: [PolyEdge],
+  rule: FillRule,
+  color: Rgba,
+) -> Framebuffer {
+  eff = rgba_apply_alpha(color, state.global_alpha);
+  if eff.a == 0 || edges.len == 0 { fb } else {
+    (cx0, cy0, cx1, cy1) = clip_bounds_i(fb.width, fb.height, state);
+    bb = loop i {
+      initial .min_x = f64(cx1);
+      initial .min_y = f64(cy1);
+      initial .max_x = f64(cx0);
+      initial .max_y = f64(cy0);
+      while i < edges.len;
+      e = edges[i] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+      min_x' = fmin(min_x, fmin(e.x0, e.x1));
+      min_y' = fmin(min_y, fmin(e.y0, e.y1));
+      max_x' = fmax(max_x, fmax(e.x0, e.x1));
+      max_y' = fmax(max_y, fmax(e.y0, e.y1));
+    };
+    ix0 = f64_to_int_trunc(fmax(f64(cx0), bb.min_x));
+    iy0 = f64_to_int_trunc(fmax(f64(cy0), bb.min_y));
+    ix1 = f64_to_int_trunc(fmin(f64(cx1), bb.max_x + 1.0));
+    iy1 = f64_to_int_trunc(fmin(f64(cy1), bb.max_y + 1.0));
+    fw = fb.width;
+    packed = rgba_pack(eff);
+    pxs = loop py {
+      initial .buf = fb.pixels;
+      while py < iy1;
+      buf' = if py < iy0 { buf } else {
+        sy = f64(py) + 0.5;
+        loop px {
+          initial .row = buf;
+          while px < ix1;
+          row' = if px < ix0 { row } else {
+            sx = f64(px) + 0.5;
+            wind = loop ei {
+              initial .w_acc = 0;
+              while ei < edges.len;
+              e = edges[ei] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+              up = e.y0 <= sy && e.y1 > sy;
+              dn = e.y1 <= sy && e.y0 > sy;
+              w_acc' = if up || dn {
+                dy = e.y1 - e.y0;
+                ix = e.x0 + (sy - e.y0) * (e.x1 - e.x0) / dy;
+                if sx < ix { if up { w_acc + 1 } else { w_acc - 1 } } else { w_acc }
+              } else { w_acc };
+            }.w_acc;
+            inside = match rule { #nonZero -> wind != 0, #evenOdd -> bitAnd(wind, 1) != 0 };
+            if inside { blend_px(row, fw, py * fw + px, eff, packed) } else { row }
+          };
+        }.row
+      };
+    }.buf;
+    Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: fb.clear_color)
+  }
+}
+
+/// Rasterizes a filled rectangle under `state.transform` (fast axis-aligned path or general quad fill).
+raster_fill_rect(fb: Framebuffer, state: CanvasState, x: f64, y: f64, w: f64, h: f64) -> Framebuffer {
+  eff = rgba_apply_alpha(state.fill_style, state.global_alpha);
+  if eff.a == 0 || w <= 0.0 || h <= 0.0 { fb } else if mat2d_is_axis_aligned(state.transform) {
+    (wx0, wy0) = mat2d_apply(state.transform, x, y);
+    (wx1, wy1) = mat2d_apply(state.transform, x + w, y + h);
+    (cx0, cy0, cx1, cy1) = clip_bounds_i(fb.width, fb.height, state);
+    ix0 = f64_to_int_trunc(fmax(f64(cx0), fmin(wx0, wx1)));
+    iy0 = f64_to_int_trunc(fmax(f64(cy0), fmin(wy0, wy1)));
+    ix1 = f64_to_int_trunc(fmin(f64(cx1), fmax(wx0, wx1)));
+    iy1 = f64_to_int_trunc(fmin(f64(cy1), fmax(wy0, wy1)));
+    fw = fb.width;
+    packed = rgba_pack(eff);
+    pxs = loop py {
+      initial .buf = fb.pixels;
+      while py < iy1;
+      buf' = if py < iy0 { buf } else {
+        loop px {
+          initial .row = buf;
+          while px < ix1;
+          row' = if px < ix0 { row } else { blend_px(row, fw, py * fw + px, eff, packed) };
+        }.row
+      };
+    }.buf;
+    Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: fb.clear_color)
+  } else {
+    (x0, y0) = mat2d_apply(state.transform, x, y);
+    (x1, y1) = mat2d_apply(state.transform, x + w, y);
+    (x2, y2) = mat2d_apply(state.transform, x + w, y + h);
+    (x3, y3) = mat2d_apply(state.transform, x, y + h);
+    edges = [
+      PolyEdge(x0:, y0:, x1:, y1:),
+      PolyEdge(x0: x1, y0: y1, x1: x2, y1: y2),
+      PolyEdge(x0: x2, y0: y2, x1: x3, y1: y3),
+      PolyEdge(x0: x3, y0: y3, x1: x0, y1: y0),
+    ];
+    raster_fill_edges(fb, state, edges, #nonZero, state.fill_style)
+  }
+}
+
+/// Rasterizes one thick world-space line segment `(x0, y0) -> (x1, y1)` into [fb] (`RC == 1`).
+raster_line_world(
+  fb: Framebuffer,
+  state: CanvasState,
+  x0: f64,
+  y0: f64,
+  x1: f64,
+  y1: f64,
+  color: Rgba,
+  line_w: f64,
+) -> Framebuffer {
+  eff = rgba_apply_alpha(color, state.global_alpha);
+  if eff.a == 0 { fb } else {
+    half = fmax(0.5, line_w / 2.0);
+    half_sq = half * half;
+    (cx0, cy0, cx1, cy1) = clip_bounds_i(fb.width, fb.height, state);
+    ix0 = f64_to_int_trunc(fmax(f64(cx0), fmin(x0, x1) - half - 1.0));
+    iy0 = f64_to_int_trunc(fmax(f64(cy0), fmin(y0, y1) - half - 1.0));
+    ix1 = f64_to_int_trunc(fmin(f64(cx1), fmax(x0, x1) + half + 2.0));
+    iy1 = f64_to_int_trunc(fmin(f64(cy1), fmax(y0, y1) + half + 2.0));
+    dx = x1 - x0;
+    dy = y1 - y0;
+    len_sq = dx * dx + dy * dy;
+    fw = fb.width;
+    packed = rgba_pack(eff);
+    pxs = loop py {
+      initial .buf = fb.pixels;
+      while py < iy1;
+      buf' = if py < iy0 { buf } else {
+        sy = f64(py) + 0.5;
+        loop px {
+          initial .row = buf;
+          while px < ix1;
+          row' = if px < ix0 { row } else {
+            sx = f64(px) + 0.5;
+            t_raw = if len_sq <= 0.000001 { 0.0 } else { ((sx - x0) * dx + (sy - y0) * dy) / len_sq };
+            t = fmax(0.0, fmin(1.0, t_raw));
+            nx = x0 + t * dx - sx;
+            ny = y0 + t * dy - sy;
+            if nx * nx + ny * ny <= half_sq { blend_px(row, fw, py * fw + px, eff, packed) } else { row }
+          };
+        }.row
+      };
+    }.buf;
+    Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: fb.clear_color)
+  }
+}
+
+/// Flattens [segs] under `state.transform` into world-space [PolyEdge]s (8 steps per quadratic Bezier).
+flatten_path_edges(segs: [PathSeg], state: CanvasState, close_open: bool) -> [PolyEdge] {
+  st = loop i {
+    initial .out: [PolyEdge] = [];
+    initial .cx = 0.0;
+    initial .cy = 0.0;
+    initial .sx = 0.0;
+    initial .sy = 0.0;
+    initial .has_sub = false;
+    while i < segs.len;
+    seg = segs[i] else #outOfBounds -> #segClose;
+    (out', cx', cy', sx', sy', has_sub') = match seg {
+      #segMove(x:, y:) -> {
+        (wx, wy) = mat2d_apply(state.transform, x, y);
+        o2 = if close_open && has_sub && (cx != sx || cy != sy) {
+          out.push(PolyEdge(x0: cx, y0: cy, x1: sx, y1: sy))
+        } else { out };
+        (o2, wx, wy, wx, wy, true)
+      },
+      #segLine(x:, y:) -> {
+        (wx, wy) = mat2d_apply(state.transform, x, y);
+        o2 = if has_sub { out.push(PolyEdge(x0: cx, y0: cy, x1: wx, y1: wy)) } else { out };
+        (o2, wx, wy, if has_sub { sx } else { wx }, if has_sub { sy } else { wy }, true)
+      },
+      #segQuad(cx: qcx, cy: qcy, x:, y:) -> {
+        (wcx, wcy) = mat2d_apply(state.transform, qcx, qcy);
+        (wx, wy) = mat2d_apply(state.transform, x, y);
+        q = loop k {
+          initial .qo = out;
+          initial .px = cx;
+          initial .py = cy;
+          while k < 8;
+          t = f64(k + 1) / 8.0;
+          mt = 1.0 - t;
+          nx = mt * mt * cx + 2.0 * mt * t * wcx + t * t * wx;
+          ny = mt * mt * cy + 2.0 * mt * t * wcy + t * t * wy;
+          qo' = qo.push(PolyEdge(x0: px, y0: py, x1: nx, y1: ny));
+          px' = nx;
+          py' = ny;
+        };
+        (q.qo, wx, wy, sx, sy, true)
+      },
+      #segClose -> {
+        o2 = if has_sub && (cx != sx || cy != sy) {
+          out.push(PolyEdge(x0: cx, y0: cy, x1: sx, y1: sy))
+        } else { out };
+        (o2, sx, sy, sx, sy, false)
+      },
+    };
+  };
+  if close_open && st.has_sub && (st.cx != st.sx || st.cy != st.sy) {
+    st.out.push(PolyEdge(x0: st.cx, y0: st.cy, x1: st.sx, y1: st.sy))
+  } else { st.out }
+}
+
+/// Rasterizes a stroked rectangle under `state.transform`.
+raster_stroke_rect(fb: Framebuffer, state: CanvasState, x: f64, y: f64, w: f64, h: f64) -> Framebuffer {
+  (x0, y0) = mat2d_apply(state.transform, x, y);
+  (x1, y1) = mat2d_apply(state.transform, x + w, y);
+  (x2, y2) = mat2d_apply(state.transform, x + w, y + h);
+  (x3, y3) = mat2d_apply(state.transform, x, y + h);
+  c = state.stroke_style;
+  lw = state.line_width;
+  fb1 = raster_line_world(fb, state, x0, y0, x1, y1, c, lw);
+  fb2 = raster_line_world(fb1, state, x1, y1, x2, y2, c, lw);
+  fb3 = raster_line_world(fb2, state, x2, y2, x3, y3, c, lw);
+  raster_line_world(fb3, state, x3, y3, x0, y0, c, lw)
+}
+
+/// Rasterizes a filled vector path using [rule].
+raster_fill_path(fb: Framebuffer, state: CanvasState, segs: [PathSeg], rule: FillRule) -> Framebuffer {
+  edges = flatten_path_edges(segs, state, true);
+  raster_fill_edges(fb, state, edges, rule, state.fill_style)
+}
+
+/// Rasterizes a stroked vector path.
+raster_stroke_path(fb: Framebuffer, state: CanvasState, segs: [PathSeg]) -> Framebuffer {
+  edges = flatten_path_edges(segs, state, false);
+  c = state.stroke_style;
+  lw = state.line_width;
+  loop i {
+    initial .cur = fb;
+    while i < edges.len;
+    e = edges[i] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+    cur' = raster_line_world(cur, state, e.x0, e.y0, e.x1, e.y1, c, lw);
+  }.cur
+}

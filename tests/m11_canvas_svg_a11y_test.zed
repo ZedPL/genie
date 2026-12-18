@@ -1,0 +1,349 @@
+//! M11 Conformance, Deterministic Parity & `1x -> 8x` Scaling Tests (`PortCaps = []`):
+//! - Pure-Zed HTML5 Canvas 2D software path/rect/fill/stroke/transform/clip rasterizer (`RC == 1` reuse)
+//! - Inline SVG DOM-to-scene bridge & Canvas 2D renderer
+//! - WAI-ARIA 1.2 role/name/state accessibility tree with W3C AccName precedence & hidden pruning
+
+import src.a11y.aria_roles.{aria_parse_role, aria_role_name};
+import src.a11y.tree.{
+  ax_build_tree,
+  ax_dummy_node,
+  ax_query_by_name,
+  ax_query_by_role,
+  ax_serialize_snapshot,
+  ax_tree_checksum,
+};
+import src.canvas2d.context.{
+  c2d_begin_path,
+  c2d_checksum,
+  c2d_clear_all,
+  c2d_clear_rect,
+  c2d_clip_rect,
+  c2d_close_path,
+  c2d_fill,
+  c2d_fill_rect,
+  c2d_line_to,
+  c2d_move_to,
+  c2d_new,
+  c2d_pixel_at,
+  c2d_quadratic_curve_to,
+  c2d_rect_path,
+  c2d_restore,
+  c2d_rotate_cs,
+  c2d_save,
+  c2d_scale,
+  c2d_set_fill_style,
+  c2d_set_global_alpha,
+  c2d_set_line_width,
+  c2d_set_stroke_style,
+  c2d_stroke,
+  c2d_stroke_rect,
+  c2d_translate,
+};
+import src.canvas2d.types.{
+  Rgba,
+  rgba,
+  rgba_black,
+  rgba_blend_over,
+  rgba_eq,
+  rgba_pack,
+  rgba_parse,
+  rgba_unpack,
+  rgba_white,
+};
+import src.core.str_ops.{join_strs};
+import src.dom.arena_ops.{dom_get_elements_by_tag};
+import src.dom.html5_parse.{dom_parse_html};
+import src.dom.xml.{dom_parse_xml};
+import src.layout.geom.{LayoutRect};
+import src.svg.bridge.{svg_extract_scene, svg_rasterize_dom, svg_render_to_canvas};
+
+/// (a) Verifies Canvas 2D color parsing, Porter-Duff alpha, transforms, clip, and `RC == 1` reuse.
+prop_m11_canvas2d_rect_alpha_transform_clip() -> bool {
+  c_hex = rgba_parse("#1478dc") else #invalidColor -> rgba_black();
+  c_short = rgba_parse("#f0a") else #invalidColor -> rgba_black();
+  c_bad = match rgba_parse("not-a-color") { #invalidColor -> true, _ -> false };
+  pack_ok = rgba_eq(rgba_unpack(rgba_pack(c_hex)), c_hex)
+    && c_short.r == 255
+    && c_short.g == 0
+    && c_short.b == 170
+    && c_bad;
+  blended = rgba_blend_over(rgba_white(), rgba(0, 0, 255, 128));
+  blend_ok = blended.r == 127 && blended.g == 127 && blended.b == 255 && blended.a == 255;
+  bg = rgba_white();
+  red = rgba(220, 40, 30, 255);
+  blue = rgba(20, 90, 220, 255);
+  ctx0 = c2d_new(64, 64, bg);
+  ctx1 = c2d_save(ctx0);
+  // Translate(10, 10) * Scale(2, 2) on (5, 5, 10, 10) -> world (20, 20, 20, 20)
+  ctx2 = c2d_scale(c2d_translate(ctx1, 10.0, 10.0), 2.0, 2.0);
+  ctx3 = c2d_fill_rect(c2d_set_fill_style(ctx2, blue), 5.0, 5.0, 10.0, 10.0);
+  // Clip to (0, 0, 30, 64) in world space after restore, then draw red rect across x=25..45
+  ctx4 = c2d_clip_rect(c2d_restore(ctx3), 0.0, 0.0, 30.0, 64.0);
+  ctx5 = c2d_fill_rect(c2d_set_fill_style(ctx4, red), 25.0, 25.0, 20.0, 10.0);
+  // Stroke rect inside clip and clear a 4x4 hole
+  ctx6 = c2d_stroke_rect(
+    c2d_set_line_width(c2d_set_stroke_style(ctx5, rgba_black()), 2.0),
+    4.0,
+    4.0,
+    12.0,
+    12.0,
+  );
+  ctx7 = c2d_clear_rect(ctx6, 21.0, 21.0, 3.0, 3.0);
+  // 90-degree rotated rect via general quad rasterizer: rotate(0, 1) maps (x, y) -> (-y, x)
+  ctx8 = c2d_save(c2d_new(64, 64, bg));
+  ctx9 = c2d_rotate_cs(c2d_translate(ctx8, 32.0, 32.0), 0.0, 1.0);
+  ctx10 = c2d_fill_rect(c2d_set_fill_style(ctx9, red), 0.0, 0.0, 10.0, 6.0);
+  // Reuse framebuffer in place via c2d_clear_all (RC == 1)
+  ctx_reused = c2d_clear_all(ctx7, bg);
+  p_blue = c2d_pixel_at(ctx7, 22, 35);
+  p_cleared = c2d_pixel_at(ctx7, 22, 22);
+  p_red_in_clip = c2d_pixel_at(ctx7, 27, 28);
+  p_red_clipped = c2d_pixel_at(ctx7, 35, 28);
+  p_stroke = c2d_pixel_at(ctx7, 10, 4);
+  // Rotated rect (0..10, 0..6) -> world x in [26..32], y in [32..42]
+  p_rot_in = c2d_pixel_at(ctx10, 29, 37);
+  p_rot_out = c2d_pixel_at(ctx10, 37, 37);
+  reused_ok = rgba_eq(c2d_pixel_at(ctx_reused, 27, 28), bg);
+  pack_ok
+    && blend_ok
+    && rgba_eq(p_blue, blue)
+    && rgba_eq(p_cleared, bg)
+    && rgba_eq(p_red_in_clip, red)
+    && rgba_eq(p_red_clipped, blue)
+    && rgba_eq(p_stroke, rgba_black())
+    && rgba_eq(p_rot_in, red)
+    && rgba_eq(p_rot_out, bg)
+    && reused_ok
+}
+
+/// (b) Verifies Canvas 2D `#nonZero` vs `#evenOdd` winding rules, quadratic Bezier curve, and stroke path.
+prop_m11_canvas2d_path_bezier_and_winding_rules() -> bool {
+  bg = rgba_white();
+  fg = rgba(30, 140, 70, 255);
+  // Concentric CW squares: outer (8..56, 8..56) and inner (20..44, 20..44) Both CW -> center has winding = 2
+  // -> filled under #nonZero, hole (bg) under #evenOdd!
+  base = c2d_rect_path(
+    c2d_rect_path(c2d_begin_path(c2d_set_fill_style(c2d_new(64, 64, bg), fg)), 8.0, 8.0, 48.0, 48.0),
+    20.0,
+    20.0,
+    24.0,
+    24.0,
+  );
+  nz = c2d_fill(base, #nonZero);
+  eo = c2d_fill(base, #evenOdd);
+  // Quadratic Bezier arch from (4, 50) with control (32, 4) to (60, 50)
+  q0 = c2d_set_line_width(c2d_set_stroke_style(c2d_new(64, 64, bg), fg), 3.0);
+  q1 = c2d_quadratic_curve_to(c2d_move_to(c2d_begin_path(q0), 4.0, 50.0), 32.0, 4.0, 60.0, 50.0);
+  q2 = c2d_stroke(q1);
+  // Apex at t=0.5: x=32, y = 0.25*50 + 0.5*4 + 0.25*50 = 27.0
+  p_apex = c2d_pixel_at(q2, 32, 27);
+  p_below = c2d_pixel_at(q2, 32, 45);
+  // Global alpha check on filled triangle
+  t0 = c2d_set_global_alpha(c2d_set_fill_style(c2d_new(64, 64, bg), rgba(0, 0, 255, 255)), 0.5);
+  t1 = c2d_close_path(
+    c2d_line_to(c2d_line_to(c2d_move_to(c2d_begin_path(t0), 10.0, 10.0), 50.0, 10.0), 30.0, 50.0),
+  );
+  t2 = c2d_fill(t1, #nonZero);
+  p_tri = c2d_pixel_at(t2, 30, 24);
+  rgba_eq(c2d_pixel_at(nz, 32, 32), fg)
+    && rgba_eq(c2d_pixel_at(eo, 32, 32), bg)
+    && rgba_eq(c2d_pixel_at(eo, 12, 12), fg)
+    && c2d_checksum(nz) != c2d_checksum(eo)
+    && rgba_eq(p_apex, fg)
+    && rgba_eq(p_below, bg)
+    && p_tri.r == 127
+    && p_tri.b == 255
+}
+
+/// (c) Verifies inline `<svg>` DOM-to-scene bridge (`<g>`, `viewBox`, shapes, `path d`) & pixel parity.
+prop_m11_svg_dom_bridge_and_pixel_parity() -> bool {
+  html = "<html><body>"
+    ++ "<svg width=\"128\" height=\"128\" viewBox=\"0 0 64 64\">"
+    ++ "<g transform=\"translate(4, 4)\" fill=\"#ff0000\">"
+    ++ "<rect x=\"2\" y=\"2\" width=\"20\" height=\"20\"/>"
+    ++ "<circle cx=\"44\" cy=\"14\" r=\"10\" fill=\"#0000ff\"/>"
+    ++ "</g>"
+    ++ "<line x1=\"4\" y1=\"56\" x2=\"60\" y2=\"56\" stroke=\"#008000\" stroke-width=\"2\"/>"
+    ++ "<polygon points=\"8,36 28,36 18,50\" fill=\"#ffa500\"/>"
+    ++ "<path d=\"M 36 36 L 56 36 L 56 48 Z\" fill=\"#800080\"/>"
+    ++ "</svg></body></html>";
+  arena = dom_parse_html(html);
+  svgs = dom_get_elements_by_tag(arena, arena.document_id, "svg");
+  svg_id = svgs[0] else #outOfBounds -> -1;
+  scene = svg_extract_scene(arena, svg_id);
+  bg = rgba_white();
+  c_a = svg_rasterize_dom(arena, svg_id, 128, 128, bg);
+  c_b = svg_render_to_canvas(scene, c2d_new(128, 128, bg));
+  // viewBox 64x64 -> 128x128 is 2x scale: rect: (4+2..4+22)*2 = (12..52) -> (30, 30) is red (#ff0000) circle:
+  // center (4+44, 4+14)*2 = (96, 36) is blue (#0000ff) line: y = 56*2 = 112, x = 64 is green (#008000)
+  // polygon: centroid (18, 40)*2 = (36, 80) is orange (#ffa500) path: interior (50, 39)*2 = (100, 78) is
+  // purple (#800080)
+  p_rect = c2d_pixel_at(c_a, 30, 30);
+  p_circ = c2d_pixel_at(c_a, 96, 36);
+  p_line = c2d_pixel_at(c_a, 64, 112);
+  p_poly = c2d_pixel_at(c_a, 36, 80);
+  p_path = c2d_pixel_at(c_a, 100, 78);
+  p_bg = c2d_pixel_at(c_a, 2, 2);
+  scene.has_viewbox
+    && scene.element_count == 5
+    && c2d_checksum(c_a) == c2d_checksum(c_b)
+    && rgba_eq(p_rect, rgba(255, 0, 0, 255))
+    && rgba_eq(p_circ, rgba(0, 0, 255, 255))
+    && rgba_eq(p_line, rgba(0, 128, 0, 255))
+    && rgba_eq(p_poly, rgba(255, 165, 0, 255))
+    && rgba_eq(p_path, rgba(128, 0, 128, 255))
+    && rgba_eq(p_bg, bg)
+}
+
+/// (d) Verifies WAI-ARIA roles, W3C AccName 1.2 precedence, states, hidden pruning & tree parity.
+prop_m11_a11y_roles_accname_states_and_pruning() -> bool {
+  role_rt = aria_role_name(#ariaSwitch) == "switch"
+    && match aria_parse_role("  GRAPHICS-DOCUMENT ") { #ariaGraphicsDoc -> true, _ -> false }
+    && match aria_parse_role("bogus") { #unknownRole -> true, _ -> false };
+  html = "<html><head><title>Ignored</title><script>var x=1;</script></head><body>"
+    ++ "<header><nav aria-label=\"Primary\"><a href=\"/home\">Home</a></nav></header>"
+    ++ "<main>"
+    ++ "<h1 id=\"hdr\">Dashboard</h1>"
+    ++ "<p id=\"hint\">Saves changes</p>"
+    ++ "<button aria-labelledby=\"hdr\" aria-describedby=\"hint\" aria-pressed=\"false\">Ignored</button>"
+    ++ "<div role=\"presentation\"><button aria-expanded=\"true\">Menu</button></div>"
+    ++ "<input type=\"checkbox\" aria-label=\"Dark mode\" aria-checked=\"mixed\"/>"
+    ++ "<button disabled>Locked</button>"
+    ++ "<div aria-hidden=\"true\"><button>Secret</button></div>"
+    ++ "<svg width=\"32\" height=\"32\" aria-label=\"CPU Chart\">"
+    ++ "<rect x=\"0\" y=\"0\" width=\"10\" height=\"10\"/></svg>"
+    ++ "<canvas aria-label=\"Live Sparkline\"></canvas>"
+    ++ "</main></body></html>";
+  arena = dom_parse_html(html);
+  empty_bounds: Map(int, LayoutRect) = {};
+  t1 = ax_build_tree(arena, empty_bounds);
+  t2 = ax_build_tree(arena, empty_bounds);
+  btns = ax_query_by_role(t1, #ariaButton);
+  b0 = t1.nodes[btns[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  b1 = t1.nodes[btns[1] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  b2 = t1.nodes[btns[2] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  cbs = ax_query_by_role(t1, #ariaCheckbox);
+  cb0 = t1.nodes[cbs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  svgs = ax_query_by_role(t1, #ariaGraphicsDoc);
+  svg0 = t1.nodes[svgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  imgs = ax_query_by_role(t1, #ariaImg);
+  img0 = t1.nodes[imgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  secret_hits = ax_query_by_name(t1, "Secret");
+  pres_hits = ax_query_by_role(t1, #ariaPresentation);
+  xml_svg = "<svg width=\"32\" height=\"32\"><title>XML Chart</title>"
+    ++ "<rect x=\"0\" y=\"0\" width=\"8\" height=\"8\"/></svg>";
+  t_xml = ax_build_tree(dom_parse_xml(xml_svg), empty_bounds);
+  x_svgs = ax_query_by_role(t_xml, #ariaGraphicsDoc);
+  x_svg0 = t_xml.nodes[x_svgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  snap1 = ax_serialize_snapshot(t1);
+  snap2 = ax_serialize_snapshot(t2);
+  role_rt
+    && x_svgs.len == 1
+    && x_svg0.name == "XML Chart"
+    && btns.len == 3
+    && b0.name == "Dashboard"
+    && b0.description == "Saves changes"
+    && b0.state.pressed is #triFalse
+    && b0.state.focusable
+    && b1.name == "Menu"
+    && b1.state.expanded is #triTrue
+    && b2.name == "Locked"
+    && b2.state.disabled
+    && !b2.state.focusable
+    && cbs.len == 1
+    && cb0.name == "Dark mode"
+    && cb0.state.checked is #triMixed
+    && svgs.len == 1
+    && svg0.name == "CPU Chart"
+    && imgs.len == 1
+    && img0.name == "Live Sparkline"
+    && secret_hits.len == 0
+    && pres_hits.len == 0
+    && snap1 == snap2
+    && ax_tree_checksum(t1) == ax_tree_checksum(t2)
+    && t1.focusable_ids.len == 4
+}
+
+/// Helper: builds an inline `<svg>` HTML document with [n] tiled `<rect>` elements.
+local make_svg_html(n: int) -> Utf8String {
+  parts = loop i {
+    initial .out: [Utf8String] = ["<svg width=\"128\" height=\"128\" viewBox=\"0 0 128 128\">"];
+    while i < n;
+    x = i mod 16 * 8;
+    y = i div 16 mod 16 * 8;
+    col = if bitAnd(i, 1) == 0 { "#2060c0" } else { "#c04020" };
+    tag = "<rect x=\""
+      ++ Utf8String(x)
+      ++ "\" y=\""
+      ++ Utf8String(y)
+      ++ "\" width=\"6\" height=\"6\" fill=\""
+      ++ col
+      ++ "\"/>";
+    out' = out.push(tag);
+  }.out;
+  join_strs(parts.push("</svg>"), "")
+}
+
+/// Helper: builds an HTML document with [n] accessible buttons inside `<main>`.
+local make_a11y_html(n: int) -> Utf8String {
+  parts = loop i {
+    initial .out: [Utf8String] = ["<main>"];
+    while i < n;
+    tag = "<button aria-label=\"Item " ++ Utf8String(i) ++ "\">B</button>";
+    out' = out.push(tag);
+  }.out;
+  join_strs(parts.push("</main>"), "")
+}
+
+/// (e) Verifies `1x -> 8x` scaling across Canvas 2D (`RC == 1`), Inline SVG, and ARIA tree + negative
+/// controls.
+prop_m11_scaling_1x_to_8x_canvas_svg_a11y() -> bool {
+  // 1. Canvas 2D: 16 vs 128 rects on reused RC == 1 framebuffer
+  bg = rgba_white();
+  c1 = loop i {
+    initial .ctx = c2d_set_fill_style(c2d_new(128, 128, bg), rgba(30, 100, 200, 255));
+    while i < 16;
+    x = f64(i mod 16 * 8);
+    y = f64(i div 16 * 8);
+    ctx' = c2d_fill_rect(ctx, x, y, 6.0, 6.0);
+  }.ctx;
+  c8 = loop i {
+    initial .ctx = c2d_set_fill_style(c2d_clear_all(c1, bg), rgba(30, 100, 200, 255));
+    while i < 128;
+    x = f64(i mod 16 * 8);
+    y = f64(i div 16 * 8);
+    ctx' = c2d_fill_rect(ctx, x, y, 6.0, 6.0);
+  }.ctx;
+  c8_neg = c2d_fill_rect(c2d_set_fill_style(c8, rgba(255, 0, 0, 255)), 0.0, 0.0, 4.0, 4.0);
+  canvas_ok = c2d_checksum(c1) != c2d_checksum(c8) && c2d_checksum(c8) != c2d_checksum(c8_neg);
+  // 2. Inline SVG bridge: 16 vs 128 elements (exact 8x ratio)
+  a_svg1 = dom_parse_html(make_svg_html(16));
+  a_svg8 = dom_parse_html(make_svg_html(128));
+  s1 = svg_extract_scene(
+    a_svg1,
+    dom_get_elements_by_tag(a_svg1, a_svg1.document_id, "svg")[0] else #outOfBounds -> -1,
+  );
+  s8 = svg_extract_scene(
+    a_svg8,
+    dom_get_elements_by_tag(a_svg8, a_svg8.document_id, "svg")[0] else #outOfBounds -> -1,
+  );
+  r8_a = svg_render_to_canvas(s8, c2d_new(128, 128, bg));
+  r8_b = svg_render_to_canvas(s8, c2d_new(128, 128, bg));
+  svg_ok = s1.element_count == 16
+    && s8.element_count == 128
+    && s8.element_count == s1.element_count * 8
+    && c2d_checksum(r8_a) == c2d_checksum(r8_b);
+  // 3. WAI-ARIA tree: 16 vs 128 widgets (exact 8x button & focusable ratio) + negative control
+  empty_b: Map(int, LayoutRect) = {};
+  ax1 = ax_build_tree(dom_parse_html(make_a11y_html(16)), empty_b);
+  ax8 = ax_build_tree(dom_parse_html(make_a11y_html(128)), empty_b);
+  ax8_neg = ax_build_tree(dom_parse_html(make_a11y_html(127)), empty_b);
+  b1_n = ax_query_by_role(ax1, #ariaButton).len;
+  b8_n = ax_query_by_role(ax8, #ariaButton).len;
+  a11y_ok = b1_n == 16
+    && b8_n == 128
+    && b8_n == b1_n * 8
+    && ax8.focusable_ids.len == ax1.focusable_ids.len * 8
+    && ax_tree_checksum(ax8) != ax_tree_checksum(ax8_neg);
+  canvas_ok && svg_ok && a11y_ok
+}

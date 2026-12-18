@@ -1,0 +1,204 @@
+//! M11 Pure-Zed HTML5 `CanvasRenderingContext2D` API (`PortCaps = []`).
+//!
+//! Wraps [Framebuffer] and [CanvasState] with save/restore state stack, 2D affine transforms, clip rect
+//! intersection, path building (`beginPath`, `moveTo`, `lineTo`, `quadraticCurveTo`, `rect`, `closePath`),
+//! and `fill`/`stroke`/`fillRect`/`strokeRect`/`clearRect` operations.
+
+import src.canvas2d.raster.{
+  fb_checksum,
+  fb_clear,
+  fb_get_pixel,
+  fb_new,
+  raster_clear_rect,
+  raster_fill_path,
+  raster_fill_rect,
+  raster_stroke_path,
+  raster_stroke_rect,
+};
+import src.canvas2d.types.{
+  Canvas2D,
+  CanvasState,
+  FillRule,
+  Mat2D,
+  Rgba,
+  canvas_state_default,
+  mat2d_apply,
+  mat2d_identity,
+  mat2d_mul,
+  mat2d_rotate_cs,
+  mat2d_scale,
+  mat2d_translate,
+};
+import src.layout.geom.{LayoutRect, fmax, fmin};
+
+/// Creates a new [Canvas2D] context backed by a `(width x height)` framebuffer cleared to [bg].
+c2d_new(width: int[1..], height: int[1..], bg: Rgba) -> Canvas2D = Canvas2D(
+  fb: fb_new(width, height, bg),
+  state: canvas_state_default(width, height),
+  state_stack: [],
+  path: [],
+  cur_x: 0.0,
+  cur_y: 0.0,
+  sub_x: 0.0,
+  sub_y: 0.0,
+  has_cur: false,
+);
+
+/// Clears the entire framebuffer in place (`RC == 1` reuse) to [bg].
+c2d_clear_all(ctx: Canvas2D, bg: Rgba) -> Canvas2D = ctx with { fb = fb_clear(ctx.fb, bg) };
+
+/// Saves the current [CanvasState] onto `state_stack`.
+c2d_save(ctx: Canvas2D) -> Canvas2D = ctx with { state_stack = ctx.state_stack.push(ctx.state) };
+
+/// Restores the most recently saved [CanvasState] without `RC=2` `.pop` fallback capture.
+c2d_restore(ctx: Canvas2D) -> Canvas2D {
+  n = ctx.state_stack.len;
+  if n == 0 { ctx } else {
+    top = ctx.state_stack[n - 1] else #outOfBounds -> canvas_state_default(ctx.fb.width, ctx.fb.height);
+    rest = loop i {
+      initial .out: [CanvasState] = [];
+      while i < n - 1;
+      s = ctx.state_stack[i] else #outOfBounds -> top;
+      out' = out.push(s);
+    }.out;
+    ctx with { state = top, state_stack = rest }
+  }
+}
+
+/// Sets the fill color.
+c2d_set_fill_style(ctx: Canvas2D, color: Rgba) -> Canvas2D = ctx with {
+  state = ctx.state with { fill_style = color },
+};
+
+/// Sets the stroke color.
+c2d_set_stroke_style(ctx: Canvas2D, color: Rgba) -> Canvas2D = ctx with {
+  state = ctx.state with { stroke_style = color },
+};
+
+/// Sets stroke line width (clamped to `>= 0.5`).
+c2d_set_line_width(ctx: Canvas2D, w: f64) -> Canvas2D = ctx with {
+  state = ctx.state with { line_width = fmax(0.5, w) },
+};
+
+/// Sets `globalAlpha` (clamped to `[0.0, 1.0]`).
+c2d_set_global_alpha(ctx: Canvas2D, alpha: f64) -> Canvas2D = ctx with {
+  state = ctx.state with { global_alpha = fmax(0.0, fmin(1.0, alpha)) },
+};
+
+/// Multiplies the current transform by [m] (`transform * m`).
+c2d_concat_transform(ctx: Canvas2D, m: Mat2D) -> Canvas2D = ctx with {
+  state = ctx.state with { transform = mat2d_mul(ctx.state.transform, m) },
+};
+
+/// Replaces the current transform with [m].
+c2d_set_transform(ctx: Canvas2D, m: Mat2D) -> Canvas2D = ctx with {
+  state = ctx.state with { transform = m },
+};
+
+/// Resets the current transform to identity.
+c2d_reset_transform(ctx: Canvas2D) -> Canvas2D = c2d_set_transform(ctx, mat2d_identity());
+
+/// Translates the current transform by `(dx, dy)`.
+c2d_translate(ctx: Canvas2D, dx: f64, dy: f64) -> Canvas2D = c2d_concat_transform(
+  ctx,
+  mat2d_translate(dx, dy),
+);
+
+/// Scales the current transform by `(sx, sy)`.
+c2d_scale(ctx: Canvas2D, sx: f64, sy: f64) -> Canvas2D = c2d_concat_transform(ctx, mat2d_scale(sx, sy));
+
+/// Rotates the current transform using precomputed `(cos_t, sin_t)`.
+c2d_rotate_cs(ctx: Canvas2D, cos_t: f64, sin_t: f64) -> Canvas2D = c2d_concat_transform(
+  ctx,
+  mat2d_rotate_cs(cos_t, sin_t),
+);
+
+/// Intersects the active clip rectangle with transformed local rect `(x, y, w, h)`.
+c2d_clip_rect(ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) -> Canvas2D {
+  (x0, y0) = mat2d_apply(ctx.state.transform, x, y);
+  (x1, y1) = mat2d_apply(ctx.state.transform, x + w, y + h);
+  nx0 = fmin(x0, x1);
+  ny0 = fmin(y0, y1);
+  nx1 = fmax(x0, x1);
+  ny1 = fmax(y0, y1);
+  cur = ctx.state.clip_rect;
+  ix0 = if ctx.state.has_clip { fmax(cur.x, nx0) } else { nx0 };
+  iy0 = if ctx.state.has_clip { fmax(cur.y, ny0) } else { ny0 };
+  ix1 = if ctx.state.has_clip { fmin(cur.x + cur.w, nx1) } else { nx1 };
+  iy1 = if ctx.state.has_clip { fmin(cur.y + cur.h, ny1) } else { ny1 };
+  clipped = LayoutRect(x: ix0, y: iy0, w: fmax(0.0, ix1 - ix0), h: fmax(0.0, iy1 - iy0));
+  ctx with { state = ctx.state with { clip_rect = clipped, has_clip = true } }
+}
+
+/// Clears rectangle `(x, y, w, h)` to the framebuffer's `clear_color`.
+c2d_clear_rect(ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) -> Canvas2D = ctx with {
+  fb = raster_clear_rect(ctx.fb, ctx.state, x, y, w, h),
+};
+
+/// Fills rectangle `(x, y, w, h)` using current `fill_style`, `global_alpha`, `transform`, and clip.
+c2d_fill_rect(ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) -> Canvas2D = ctx with {
+  fb = raster_fill_rect(ctx.fb, ctx.state, x, y, w, h),
+};
+
+/// Strokes rectangle `(x, y, w, h)` using current `stroke_style`, `line_width`, `transform`, and clip.
+c2d_stroke_rect(ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) -> Canvas2D = ctx with {
+  fb = raster_stroke_rect(ctx.fb, ctx.state, x, y, w, h),
+};
+
+/// Resets the current vector path.
+c2d_begin_path(ctx: Canvas2D) -> Canvas2D = ctx with {
+  path = [],
+  cur_x = 0.0,
+  cur_y = 0.0,
+  sub_x = 0.0,
+  sub_y = 0.0,
+  has_cur = false,
+};
+
+/// Starts a new subpath at `(x, y)`.
+c2d_move_to(ctx: Canvas2D, x: f64, y: f64) -> Canvas2D = ctx with {
+  path = ctx.path.push(#segMove(x:, y:)),
+  cur_x = x,
+  cur_y = y,
+  sub_x = x,
+  sub_y = y,
+  has_cur = true,
+};
+
+/// Appends a straight line segment to `(x, y)`.
+c2d_line_to(ctx: Canvas2D, x: f64, y: f64) -> Canvas2D = if !ctx.has_cur { c2d_move_to(ctx, x, y) } else {
+  ctx with { path = ctx.path.push(#segLine(x:, y:)), cur_x = x, cur_y = y }
+};
+
+/// Appends a quadratic Bezier curve with control point `(cx, cy)` to `(x, y)`.
+c2d_quadratic_curve_to(ctx: Canvas2D, cx: f64, cy: f64, x: f64, y: f64) -> Canvas2D = if !ctx.has_cur {
+  c2d_move_to(ctx, x, y)
+} else { ctx with { path = ctx.path.push(#segQuad(cx:, cy:, x:, y:)), cur_x = x, cur_y = y } };
+
+/// Appends a closed rectangle subpath `(x, y, w, h)`.
+c2d_rect_path(ctx: Canvas2D, x: f64, y: f64, w: f64, h: f64) -> Canvas2D {
+  c1 = c2d_move_to(ctx, x, y);
+  c2 = c2d_line_to(c1, x + w, y);
+  c3 = c2d_line_to(c2, x + w, y + h);
+  c4 = c2d_line_to(c3, x, y + h);
+  c2d_close_path(c4)
+}
+
+/// Closes the active subpath back to its starting point.
+c2d_close_path(ctx: Canvas2D) -> Canvas2D = if !ctx.has_cur { ctx } else {
+  ctx with { path = ctx.path.push(#segClose), cur_x = ctx.sub_x, cur_y = ctx.sub_y }
+};
+
+/// Fills the current path using [rule] (`#nonZero` or `#evenOdd`).
+c2d_fill(ctx: Canvas2D, rule: FillRule) -> Canvas2D = ctx with {
+  fb = raster_fill_path(ctx.fb, ctx.state, ctx.path, rule),
+};
+
+/// Strokes the current path using `stroke_style` and `line_width`.
+c2d_stroke(ctx: Canvas2D) -> Canvas2D = ctx with { fb = raster_stroke_path(ctx.fb, ctx.state, ctx.path) };
+
+/// Reads the RGBA pixel at `(x, y)`.
+c2d_pixel_at(ctx: Canvas2D, x: int, y: int) -> Rgba = fb_get_pixel(ctx.fb, x, y);
+
+/// Computes the deterministic 60-bit FNV-1a checksum over the framebuffer pixels.
+c2d_checksum(ctx: Canvas2D) -> int = fb_checksum(ctx.fb);

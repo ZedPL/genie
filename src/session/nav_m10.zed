@@ -1,0 +1,390 @@
+//! M10 Headless Browser Session, Deterministic Navigation/History & Resource Fetch Bridge (`PortCaps = []`).
+//!
+//! Wires M1 [Url], [SessionHistory], [NetBridge], and [CspPolicy] into a pure, deterministic multi-page
+//! headless browser session with fail-closed URL/CSP/HTTP error handling, scroll-offset restoration on
+//! history traversal, and deterministic resource fetching for HTML + linked stylesheets.
+
+import src.core.str_ops.{str_to_ascii_lower, str_trim_ascii};
+import src.net.csp.{CspPolicy, csp_allows_url, csp_none};
+import src.net.fetch.{FetchResponse, NetBridge, headers_new, net_bridge_new, net_register_mock};
+import src.net.history.{
+  HistoryEntry,
+  NavOutcome,
+  SessionHistory,
+  history_current,
+  history_go,
+  history_len,
+  history_navigate,
+  history_new,
+  history_push_state,
+};
+import src.net.url.{Url, url_href, url_parse};
+
+/// Closed `#atom` navigation action discriminant.
+type NavAction = #navGoto | #navBack | #navForward | #navReload | #navReplace | #navPushState;
+
+/// Bijective navigation action wire table (`NAV_ACTION_MAP.inv` for reverse parsing).
+NAV_ACTION_MAP = {
+  #navGoto <-> "goto",
+  #navBack <-> "back",
+  #navForward <-> "forward",
+  #navReload <-> "reload",
+  #navReplace <-> "replace",
+  #navPushState <-> "push_state",
+};
+
+/// Closed `#atom` navigation outcome status.
+type NavStatus = #navOk
+  | #navBadUrl
+  | #navCspBlocked
+  | #navNotFound
+  | #navHttpError
+  | #navHistoryBounds
+  | #navSecurityError;
+
+/// Bijective navigation status wire table.
+NAV_STATUS_MAP = {
+  #navOk <-> "ok",
+  #navBadUrl <-> "bad_url",
+  #navCspBlocked <-> "csp_blocked",
+  #navNotFound <-> "not_found",
+  #navHttpError <-> "http_error",
+  #navHistoryBounds <-> "history_bounds",
+  #navSecurityError <-> "security_error",
+};
+
+/// Closed `#atom` resource media kind for the deterministic fetch bridge.
+type ResourceKind = #resHtml | #resCss | #resJson | #resText;
+
+/// Bijective resource kind wire table.
+RESOURCE_KIND_MAP = { #resHtml <-> "html", #resCss <-> "css", #resJson <-> "json", #resText <-> "text" };
+
+/// Deterministic resource payload stored in [ResourceFetchBridge].
+struct SessionResource {
+  url: Utf8String,
+  kind: ResourceKind,
+  status: int,
+  content_type: Utf8String,
+  body: Utf8String,
+}
+
+/// Pure deterministic resource fetch bridge combining [NetBridge], [CspPolicy], and a mock store.
+struct ResourceFetchBridge {
+  net: NetBridge,
+  csp: CspPolicy,
+  resources: Map(Utf8String, SessionResource),
+  fetch_count: int[0..],
+  blocked_count: int[0..],
+}
+
+/// Single deterministic navigation audit log entry.
+struct NavRecord {
+  seq: int[0..],
+  action: NavAction,
+  from_url: Utf8String,
+  to_url: Utf8String,
+  status: NavStatus,
+  http_status: int,
+}
+
+/// Multi-page headless browser session state (`PortCaps = []`).
+struct BrowserSession {
+  history: SessionHistory,
+  bridge: ResourceFetchBridge,
+  current_html: Utf8String,
+  current_css: Utf8String,
+  title: Utf8String,
+  scroll_x: int,
+  scroll_y: int,
+  nav_log: [NavRecord],
+  nav_seq: int[0..],
+}
+
+/// Maps [action] to its canonical wire string.
+nav_action_to_str(action: NavAction) -> Utf8String = NAV_ACTION_MAP[action] else #notFound -> "";
+
+/// Parses a wire navigation action string, failing closed with `#unknownAction`.
+nav_parse_action(raw: Utf8String) -> NavAction | #unknownAction {
+  norm = str_to_ascii_lower(str_trim_ascii(raw));
+  NAV_ACTION_MAP.inv[norm] else #notFound -> #unknownAction
+}
+
+/// Maps [status] to its canonical wire string.
+nav_status_to_str(status: NavStatus) -> Utf8String = NAV_STATUS_MAP[status] else #notFound -> "";
+
+/// Parses a wire navigation status string, failing closed with `#unknownStatus`.
+nav_parse_status(raw: Utf8String) -> NavStatus | #unknownStatus {
+  norm = str_to_ascii_lower(str_trim_ascii(raw));
+  NAV_STATUS_MAP.inv[norm] else #notFound -> #unknownStatus
+}
+
+/// Maps [kind] to its canonical wire string.
+resource_kind_to_str(kind: ResourceKind) -> Utf8String = RESOURCE_KIND_MAP[kind] else #notFound -> "";
+
+local blank_url() -> Url = Url(
+  scheme: "about",
+  username: "",
+  password: "",
+  host: "",
+  port: -1,
+  pathname: "blank",
+  search: "",
+  hash: "",
+  has_authority: false,
+);
+
+/// Creates an empty [ResourceFetchBridge] with no active CSP restrictions.
+session_bridge_new() -> ResourceFetchBridge = ResourceFetchBridge(
+  net: net_bridge_new(),
+  csp: csp_none(),
+  resources: Map(),
+  fetch_count: 0,
+  blocked_count: 0,
+);
+
+/// Returns [b] with an updated [CspPolicy].
+session_bridge_with_csp(b: ResourceFetchBridge, csp: CspPolicy) -> ResourceFetchBridge = b with { csp = csp };
+
+local canonical_url_key(raw_url: Utf8String) -> Utf8String = match url_parse(raw_url, #none) {
+  #badUrl -> str_trim_ascii(raw_url),
+  u -> url_href(u),
+};
+
+/// Registers a resource with explicit HTTP status, [kind], content-type, and [body] in [b].
+session_bridge_register(
+  b: ResourceFetchBridge,
+  raw_url: Utf8String,
+  status: int,
+  kind: ResourceKind,
+  content_type: Utf8String,
+  body: Utf8String,
+) -> ResourceFetchBridge {
+  key = canonical_url_key(raw_url);
+  res = SessionResource(url: key, kind:, status:, content_type:, body:);
+  resp = FetchResponse(
+    status:,
+    status_text: if status >= 200 && status < 300 { "OK" } else { "ERR" },
+    url: key,
+    headers: headers_new(#hgResponse),
+    body:,
+    redirected: false,
+    resp_type: "basic",
+    network_error: "",
+  );
+  b with { net = net_register_mock(b.net, key, resp), resources = b.resources.set(key, res) }
+}
+
+/// Registers an HTTP 200 HTML document at [raw_url].
+session_bridge_register_html(
+  b: ResourceFetchBridge,
+  raw_url: Utf8String,
+  html: Utf8String,
+) -> ResourceFetchBridge = session_bridge_register(
+  b,
+  raw_url,
+  200,
+  #resHtml,
+  "text/html; charset=utf-8",
+  html,
+);
+
+/// Registers an HTTP 200 CSS stylesheet at [raw_url].
+session_bridge_register_css(
+  b: ResourceFetchBridge,
+  raw_url: Utf8String,
+  css: Utf8String,
+) -> ResourceFetchBridge = session_bridge_register(b, raw_url, 200, #resCss, "text/css; charset=utf-8", css);
+
+/// Fetches [raw_url] resolved against [base_url], enforcing URL validity, CSP, and HTTP status.
+session_bridge_fetch(b: ResourceFetchBridge, raw_url: Utf8String, base_url: Url | #none) -> (
+  ResourceFetchBridge,
+  SessionResource | #none,
+  NavStatus,
+  Utf8String,
+) {
+  match url_parse(raw_url, base_url) {
+    #badUrl -> (b with { blocked_count = b.blocked_count + 1 }, #none, #navBadUrl, ""),
+    u -> {
+      href = url_href(u);
+      doc_u = match base_url { #none -> u, bu -> bu };
+      if !csp_allows_url(b.csp, "default-src", u, doc_u) {
+        (b with { blocked_count = b.blocked_count + 1 }, #none, #navCspBlocked, href)
+      } else {
+        b1 = b with { fetch_count = b.fetch_count + 1 };
+        match b1.resources.get(href) {
+          #notFound -> (b1, #none, #navNotFound, href),
+          res -> {
+            if res.status >= 400 || res.status < 100 { (b1, res, #navHttpError, href) } else {
+              (b1, res, #navOk, href)
+            }
+          },
+        }
+      }
+    },
+  }
+}
+
+/// Creates a new [BrowserSession] starting at [initial_url] (defaults to `about:blank` if invalid).
+session_new(initial_url: Utf8String, bridge: ResourceFetchBridge) -> BrowserSession {
+  u0 = match url_parse(initial_url, #none) { #badUrl -> blank_url(), u -> u };
+  h0 = history_new(u0);
+  (b1, res_opt, st, _href) = session_bridge_fetch(bridge, url_href(u0), #none);
+  html0 = match res_opt { #none -> "", res -> if st == #navOk { res.body } else { "" } };
+  BrowserSession(
+    history: h0,
+    bridge: b1,
+    current_html: html0,
+    current_css: "",
+    title: "",
+    scroll_x: 0,
+    scroll_y: 0,
+    nav_log: [],
+    nav_seq: 0,
+  )
+}
+
+/// Returns the active URL string of [s].
+session_current_url(s: BrowserSession) -> Utf8String = url_href(history_current(s.history).url);
+
+/// Returns total number of session history entries in [s].
+session_history_len(s: BrowserSession) -> int[0..] = history_len(s.history);
+
+/// Returns `true` when [s] can navigate backward in history.
+session_can_go_back(s: BrowserSession) -> bool = s.history.index > 0;
+
+/// Returns `true` when [s] can navigate forward in history.
+session_can_go_forward(s: BrowserSession) -> bool = s.history.index + 1 < s.history.entries.len;
+
+/// Persists `(sx, sy)` scroll coordinates into the active [HistoryEntry] and [BrowserSession].
+session_save_scroll(s: BrowserSession, sx: int, sy: int) -> BrowserSession {
+  cur = history_current(s.history);
+  upd = cur with { scroll_x = sx, scroll_y = sy };
+  entries1 = if s.history.index >= 0 && s.history.index < s.history.entries.len {
+    s.history.entries.set(s.history.index, upd) else #outOfBounds -> s.history.entries
+  } else { s.history.entries };
+  s with { history = s.history with { entries = entries1 }, scroll_x = sx, scroll_y = sy }
+}
+
+/// Fetches a companion stylesheet URL via [s.bridge] and attaches it to [s.current_css] if OK.
+session_load_stylesheet(s: BrowserSession, css_url: Utf8String) -> (BrowserSession, NavStatus) {
+  cur_u = history_current(s.history).url;
+  (b1, res_opt, st, _href) = session_bridge_fetch(s.bridge, css_url, cur_u);
+  match res_opt {
+    #none -> (s with { bridge = b1 }, st),
+    res -> {
+      if st == #navOk {
+        next_css = if s.current_css == "" { res.body } else { [s.current_css, res.body].concat("\n") };
+        (s with { bridge = b1, current_css = next_css }, #navOk)
+      } else { (s with { bridge = b1 }, st) }
+    },
+  }
+}
+
+local append_nav_log(
+  s: BrowserSession,
+  action: NavAction,
+  from_url: Utf8String,
+  to_url: Utf8String,
+  status: NavStatus,
+  http_status: int,
+) -> BrowserSession {
+  rec = NavRecord(seq: s.nav_seq, action:, from_url:, to_url:, status:, http_status:);
+  s with { nav_log = s.nav_log.push(rec), nav_seq = s.nav_seq + 1 }
+}
+
+/// Navigates [s] to [raw_url] (pushing or replacing history), failing closed without corrupting active state.
+session_navigate(s: BrowserSession, raw_url: Utf8String, replace: bool) -> (BrowserSession, NavStatus) {
+  from_u = history_current(s.history).url;
+  from_href = url_href(from_u);
+  act = if replace { #navReplace } else { #navGoto };
+  (b1, res_opt, st, target_href) = session_bridge_fetch(s.bridge, raw_url, from_u);
+  if st != #navOk {
+    http_code = match res_opt { #none -> 0, r -> r.status };
+    s_err = append_nav_log(s with { bridge = b1 }, act, from_href, target_href, st, http_code);
+    (s_err, st)
+  } else {
+    body = match res_opt { #none -> "", r -> r.body };
+    code = match res_opt { #none -> 200, r -> r.status };
+    (h1, _out) = history_navigate(s.history, target_href, replace);
+    s1 = s with {
+      history = h1,
+      bridge = b1,
+      current_html = body,
+      current_css = "",
+      scroll_x = 0,
+      scroll_y = 0,
+    };
+    (append_nav_log(s1, act, from_href, target_href, #navOk, code), #navOk)
+  }
+}
+
+local traverse_history(s: BrowserSession, delta: int, act: NavAction) -> (BrowserSession, NavStatus) {
+  from_href = session_current_url(s);
+  target_idx = s.history.index + delta;
+  if target_idx < 0 || target_idx >= s.history.entries.len {
+    (append_nav_log(s, act, from_href, from_href, #navHistoryBounds, 0), #navHistoryBounds)
+  } else {
+    (h1, _ev) = history_go(s.history, delta);
+    entry = history_current(h1);
+    target_href = url_href(entry.url);
+    (b1, res_opt, st, _href) = session_bridge_fetch(s.bridge, target_href, #none);
+    if st != #navOk {
+      code = match res_opt { #none -> 0, r -> r.status };
+      (append_nav_log(s with { bridge = b1 }, act, from_href, target_href, st, code), st)
+    } else {
+      body = match res_opt { #none -> "", r -> r.body };
+      code = match res_opt { #none -> 200, r -> r.status };
+      s1 = s with {
+        history = h1,
+        bridge = b1,
+        current_html = body,
+        current_css = "",
+        title = entry.title,
+        scroll_x = entry.scroll_x,
+        scroll_y = entry.scroll_y,
+      };
+      (append_nav_log(s1, act, from_href, target_href, #navOk, code), #navOk)
+    }
+  }
+}
+
+/// Navigates backward one entry in session history, restoring its document and saved scroll offset.
+session_back(s: BrowserSession) -> (BrowserSession, NavStatus) = traverse_history(s, -1, #navBack);
+
+/// Navigates forward one entry in session history, restoring its document and saved scroll offset.
+session_forward(s: BrowserSession) -> (BrowserSession, NavStatus) = traverse_history(s, 1, #navForward);
+
+/// Reloads the active URL from [s.bridge], preserving the history stack.
+session_reload(s: BrowserSession) -> (BrowserSession, NavStatus) {
+  cur_href = session_current_url(s);
+  (b1, res_opt, st, _href) = session_bridge_fetch(s.bridge, cur_href, #none);
+  if st != #navOk {
+    code = match res_opt { #none -> 0, r -> r.status };
+    (append_nav_log(s with { bridge = b1 }, #navReload, cur_href, cur_href, st, code), st)
+  } else {
+    body = match res_opt { #none -> "", r -> r.body };
+    code = match res_opt { #none -> 200, r -> r.status };
+    s1 = s with { bridge = b1, current_html = body, current_css = "" };
+    (append_nav_log(s1, #navReload, cur_href, cur_href, #navOk, code), #navOk)
+  }
+}
+
+/// Applies `history.pushState` on [s], enforcing same-origin policy and failing closed on violations.
+session_push_state(s: BrowserSession, state_json: Utf8String, title: Utf8String, raw_url: Utf8String) -> (
+  BrowserSession,
+  NavStatus,
+) {
+  from_href = session_current_url(s);
+  (h1, outcome) = history_push_state(s.history, state_json, title, raw_url);
+  match outcome {
+    #securityError(_) -> (
+      append_nav_log(s, #navPushState, from_href, raw_url, #navSecurityError, 0),
+      #navSecurityError,
+    ),
+    _ -> {
+      to_href = url_href(history_current(h1).url);
+      s1 = s with { history = h1, title = title };
+      (append_nav_log(s1, #navPushState, from_href, to_href, #navOk, 200), #navOk)
+    },
+  }
+}

@@ -1,0 +1,385 @@
+//! M13 Pure-Zed RFC 1950 (zlib) + RFC 1951 (Deflate) Bounded-Memory Decompressor (`PortCaps = []`). Supports
+//! stored (`BTYPE=00`), fixed Huffman (`BTYPE=01`), and dynamic Huffman (`BTYPE=10`) blocks with strict
+//! output-budget enforcement (`#imageTooLarge`) and Adler-32 verification (`#corruptChecksum`).
+
+import src.media.huffman.{
+  BitReader,
+  HuffTree,
+  br_align,
+  br_read,
+  build_fixed_trees,
+  huff_decode,
+  read_dynamic_trees,
+};
+import src.media.image_common.{MediaError, adler32_bytes, b_at, push_u16_le, push_u32_be, u16_le, u32_be};
+
+/// RFC 1951 §3.2.5 length base table for symbols `257..=285`.
+local LEN_BASE() -> [int] = [
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  13,
+  15,
+  17,
+  19,
+  23,
+  27,
+  31,
+  35,
+  43,
+  51,
+  59,
+  67,
+  83,
+  99,
+  115,
+  131,
+  163,
+  195,
+  227,
+  258,
+];
+
+/// RFC 1951 §3.2.5 length extra-bit counts for symbols `257..=285`.
+local LEN_EXTRA() -> [int] = [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+];
+
+/// RFC 1951 §3.2.5 distance base table for codes `0..=29`.
+local DIST_BASE() -> [int] = [
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  9,
+  13,
+  17,
+  25,
+  33,
+  49,
+  65,
+  97,
+  129,
+  193,
+  257,
+  385,
+  513,
+  769,
+  1025,
+  1537,
+  2049,
+  3073,
+  4097,
+  6145,
+  8193,
+  12289,
+  16385,
+  24577,
+];
+
+/// RFC 1951 §3.2.5 distance extra-bit counts for codes `0..=29`.
+local DIST_EXTRA() -> [int] = [
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+];
+
+/// Inflate one uncompressed stored Deflate block (`BTYPE=00`) under `max_out` budget.
+local inflate_stored_block(br: BitReader, out: [int], max_out: int) -> ([int], BitReader) | MediaError {
+  ab = br_align(br);
+  if ab.byte_pos + 4 > ab.end_pos { #truncatedInput } else {
+    blen = u16_le(ab.data, ab.byte_pos);
+    nlen = u16_le(ab.data, ab.byte_pos + 2);
+    start = ab.byte_pos + 4;
+    if bitXor(blen, nlen) != 65535 { #corruptImage } else if start + blen > ab.end_pos {
+      #truncatedInput
+    } else if out.len + blen > max_out { #imageTooLarge } else {
+      nout = loop {
+        initial i = 0;
+        initial .acc = out;
+        while i < blen;
+        acc' = acc.push(b_at(ab.data, start + i));
+        i' = i + 1;
+      }.acc;
+      nbr = BitReader(data: ab.data, byte_pos: start + blen, end_pos: ab.end_pos, bit_buf: 0, bit_cnt: 0);
+      (nout, nbr)
+    }
+  }
+}
+
+/// Decode one LZ77 `(length, distance)` pair for length symbol `sym` (`257..=285`).
+local decode_lz77_pair(b1: BitReader, sym: int, dt: HuffTree, lb: [int], le: [int], db: [int], de: [int]) -> (
+  int,
+  int,
+  BitReader,
+)
+  | MediaError {
+  li = sym - 257;
+  match br_read(b1, le[li] else #outOfBounds -> 0) {
+    (lex, b2) -> {
+      mlen = (lb[li] else #outOfBounds -> 0) + lex;
+      match huff_decode(b2, dt) {
+        (dsym, b3) -> if dsym > 29 { #corruptImage } else {
+          match br_read(b3, de[dsym] else #outOfBounds -> 0) {
+            (dex, b4) -> (mlen, (db[dsym] else #outOfBounds -> 0) + dex, b4),
+            e -> e,
+          }
+        },
+        e -> e,
+      }
+    },
+    e -> e,
+  }
+}
+
+/// Inflate one Huffman-coded Deflate block (`BTYPE=01` or `BTYPE=10`) under `max_out` budget.
+local inflate_huffman_block(br: BitReader, lt: HuffTree, dt: HuffTree, out: [int], max_out: int) -> (
+  [int],
+  BitReader,
+)
+  | MediaError {
+  lb = LEN_BASE();
+  le = LEN_EXTRA();
+  db = DIST_BASE();
+  de = DIST_EXTRA();
+  res = loop {
+    initial .cur_br = br;
+    initial .acc = out;
+    initial .done = false;
+    initial .err: #ok | MediaError = #ok;
+    while !done && err == #ok;
+    match huff_decode(cur_br, lt) {
+      (sym, b1) -> {
+        if sym < 256 {
+          if acc.len >= max_out {
+            err' = #imageTooLarge;
+          } else {
+            acc' = acc.push(sym);
+            cur_br' = b1;
+          };
+        } else if sym == 256 {
+          cur_br' = b1;
+          done' = true;
+        } else if sym > 285 {
+          err' = #corruptImage;
+        } else {
+          match decode_lz77_pair(b1, sym, dt, lb, le, db, de) {
+            (mlen, dist, b4) -> {
+              cur_br' = b4;
+              if dist <= 0 || dist > acc.len {
+                err' = #corruptImage;
+              } else if acc.len + mlen > max_out {
+                err' = #imageTooLarge;
+              } else {
+                acc' = loop {
+                  initial k = 0;
+                  initial .o = acc;
+                  while k < mlen;
+                  o' = o.push(o[o.len - dist] else #outOfBounds -> 0);
+                  k' = k + 1;
+                }.o;
+              };
+            },
+            e -> {
+              err' = e;
+            },
+          };
+        };
+      },
+      e -> {
+        err' = e;
+      },
+    };
+  };
+  match res.err { #ok -> (res.acc, res.cur_br), e -> e }
+}
+
+/// Dispatch one Deflate block (`BTYPE` 0, 1, or 2) under `max_out`.
+local inflate_block(btype: int, b1: BitReader, out: [int], max_out: int) -> ([int], BitReader) | MediaError {
+  if btype == 0 { inflate_stored_block(b1, out, max_out) } else if btype == 1 {
+    match build_fixed_trees() { (lt, dt) -> inflate_huffman_block(b1, lt, dt, out, max_out), e -> e }
+  } else if btype == 2 {
+    match read_dynamic_trees(b1) { (lt, dt, b2) -> inflate_huffman_block(b2, lt, dt, out, max_out), e -> e }
+  } else { #corruptImage }
+}
+
+/// Decompress an RFC 1950 zlib stream with strict `max_out` budget and Adler-32 verification.
+zlib_decompress(data: [int], max_out: int) -> [int] | MediaError {
+  if data.len < 6 { #truncatedInput } else {
+    cmf = b_at(data, 0);
+    flg = b_at(data, 1);
+    cm = bitAnd(cmf, 15);
+    cinfo = shr(cmf, 4);
+    fdict = bitAnd(shr(flg, 5), 1);
+    if cm != 8 || cinfo > 7 || fdict != 0 { #unsupportedFormat } else if (cmf * 256 + flg) mod 31 != 0 {
+      #corruptImage
+    } else {
+      end_pos = data.len - 4;
+      br0 = BitReader(data:, byte_pos: 2, end_pos:, bit_buf: 0, bit_cnt: 0);
+      res = loop {
+        initial .cur_br = br0;
+        initial .out: [int] = [];
+        initial .bfinal = 0;
+        initial .err: #ok | MediaError = #ok;
+        while bfinal == 0 && err == #ok;
+        match br_read(cur_br, 3) {
+          (hdr, b1) -> {
+            bfinal' = bitAnd(hdr, 1);
+            btype = shr(hdr, 1);
+            match inflate_block(btype, b1, out, max_out) {
+              (no, nb) -> {
+                out' = no;
+                cur_br' = nb;
+              },
+              e -> {
+                err' = e;
+              },
+            };
+          },
+          e -> {
+            err' = e;
+          },
+        };
+      };
+      match res.err {
+        #ok -> {
+          want_adler = u32_be(data, end_pos);
+          if adler32_bytes(res.out) != want_adler { #corruptChecksum } else { res.out }
+        },
+        e -> e,
+      }
+    }
+  }
+}
+
+/// Compress `raw` bytes into a valid RFC 1950 zlib stream using stored Deflate blocks (`BTYPE=00`).
+zlib_compress_stored(raw: [int]) -> [int] {
+  n = raw.len;
+  body = loop {
+    initial pos = 0;
+    initial .out: [int] = [120, 1];
+    while pos < n || pos == 0;
+    rem = n - pos;
+    blen = if rem > 65535 { 65535 } else { rem };
+    is_last = if pos + blen >= n { 1 } else { 0 };
+    o1 = push_u16_le(push_u16_le(out.push(is_last), blen), bitXor(blen, 65535));
+    out' = loop {
+      initial i = 0;
+      initial .o = o1;
+      while i < blen;
+      o' = o.push(b_at(raw, pos + i));
+      i' = i + 1;
+    }.o;
+    pos' = if blen == 0 { 1 } else { pos + blen };
+  }.out;
+  push_u32_be(body, adler32_bytes(raw))
+}
+
+/// Reverse the lowest `nbits` bits of `v` (canonical Huffman MSB-first -> Deflate LSB-first).
+local rev_bits(v: int, nbits: int) -> int = loop {
+  initial i = 0;
+  initial .acc = 0;
+  while i < nbits;
+  sh = if i < 0 { 0 } else { i };
+  acc' = bitOr(shl(acc, 1), bitAnd(shr(v, sh), 1));
+  i' = i + 1;
+}.acc;
+
+/// Compress `raw` bytes into a valid RFC 1950 zlib stream using a Fixed Huffman block (`BTYPE=01`).
+zlib_compress_fixed_huffman(raw: [int]) -> [int] {
+  n = raw.len;
+  // Header: CMF=0x78, FLG=0x01; BFINAL=1, BTYPE=01 -> 3 bits = 0b011 = 3.
+  st = loop {
+    initial i = 0;
+    initial .out: [int] = [120, 1];
+    initial .bb = 3;
+    initial .bc = 3;
+    while i <= n;
+    code_pair = if i == n { (0, 7) } else {
+      b = b_at(raw, i);
+      if b <= 143 { (rev_bits(48 + b, 8), 8) } else { (rev_bits(400 + (b - 144), 9), 9) }
+    };
+    (bits, nb) = code_pair;
+    sh = if bc < 0 { 0 } else { bc };
+    bb1 = bitOr(bb, shl(bits, sh));
+    bc1 = bc + nb;
+    flushed = loop {
+      initial .o = out;
+      initial .b = bb1;
+      initial .c = bc1;
+      while c >= 8;
+      o' = o.push(bitAnd(b, 255));
+      b' = shr(b, 8);
+      c' = c - 8;
+    };
+    out' = flushed.o;
+    bb' = flushed.b;
+    bc' = flushed.c;
+    i' = i + 1;
+  };
+  final_out = if st.bc > 0 { st.out.push(bitAnd(st.bb, 255)) } else { st.out };
+  push_u32_be(final_out, adler32_bytes(raw))
+}

@@ -1,0 +1,362 @@
+//! M10 Bounded Deterministic End-to-End Document Pipeline (`PortCaps = []`).
+//!
+//! Wires Genie M1–M9 into one pure deterministic pipeline:
+//! `HTML -> DOM -> CSS Cascade -> Layout -> Stacking/Paint -> Tile Raster -> A11y -> Agent Snapshot`.
+//! Supports incremental dirty-tile repaints and session-driven multi-page rendering with bit-exact parity.
+
+import src.agent.inspect_bridge.{InspectContext, InspectRequest, InspectSnapshot, inspect_handle_request};
+import src.core.str_ops.{ascii_hex_val, b_get, f64_to_int_trunc, get_int, str_to_ascii_lower, str_trim_ascii};
+import src.css.parse.{CssStylesheet, css_origin_author, css_parse_stylesheet, stylesheet_new};
+import src.css.restyle.{StyleMap, css_extract_document_stylesheet, style_map_get};
+import src.css.selector_match.{ui_state_empty};
+import src.css.style_index.{StyleShareStats, restyle_document_indexed};
+import src.css.values.{ComputedStyle, CssEnv, css_env_default};
+import src.dom.a11y_tree.{A11yTree, a11y_build_tree};
+import src.dom.arena.{DomArena};
+import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
+import src.dom.html5_parse.{dom_parse_html};
+import src.layout.engine.{layout_document_at_scroll};
+import src.layout.geom.{BoxFragment, LayoutRect, LayoutTree, edges_zero, rect_zero};
+import src.layout.stacking_scroll.{
+  ScrollContainer,
+  StackingLayer,
+  scroll_container_from_style,
+  stacking_sort_layers,
+};
+import src.layout.text_metrics.{text_metrics_builtin};
+import src.paint.canvas_svg_m9.{CanvasCmd, Rgba8, canvas_encoder_new, canvas_fill_rect, canvas_finish};
+import src.paint.tile_raster_m9.{
+  RasterStats,
+  TileGrid,
+  tile_grid_get_pixel,
+  tile_grid_invalidate_rect,
+  tile_grid_new,
+  tile_grid_render,
+};
+import src.session.nav_m10.{BrowserSession, session_current_url};
+
+/// Deterministic viewport and rasterization configuration for [pipeline_render_html].
+struct PipelineConfig {
+  vp_w: int[1..],
+  vp_h: int[1..],
+  scroll_x: f64,
+  scroll_y: f64,
+  workers: int[1..],
+  bg: Rgba8,
+}
+
+/// Telemetry counters produced by a single end-to-end pipeline run.
+struct PipelineMetrics {
+  dom_nodes: int[0..],
+  style_shared_hits: int[0..],
+  style_cascaded: int[0..],
+  layout_frags: int[0..],
+  paint_cmds: int[0..],
+  tiles_rendered: int[0..],
+  tiles_skipped: int[0..],
+  frame_checksum: int,
+  a11y_nodes: int[0..],
+}
+
+/// Complete deterministic rendered document output bridging M1–M9.
+struct RenderedDocument {
+  url: Utf8String,
+  title: Utf8String,
+  dom: DomArena,
+  styles: StyleMap,
+  layout: LayoutTree,
+  layers: [StackingLayer],
+  paint_cmds: [CanvasCmd],
+  tiles: TileGrid,
+  a11y: A11yTree,
+  inspect_ctx: InspectContext,
+  metrics: PipelineMetrics,
+}
+
+/// Returns default 256x256 white-background [PipelineConfig].
+pipeline_config_default() -> PipelineConfig = PipelineConfig(
+  vp_w: 256,
+  vp_h: 256,
+  scroll_x: 0.0,
+  scroll_y: 0.0,
+  workers: 1,
+  bg: Rgba8(r: 255, g: 255, b: 255, a: 255),
+);
+
+/// Returns a [PipelineConfig] with explicit viewport dimensions `(w, h)` and white background.
+pipeline_config_viewport(w: int[1..], h: int[1..]) -> PipelineConfig = PipelineConfig(
+  vp_w: w,
+  vp_h: h,
+  scroll_x: 0.0,
+  scroll_y: 0.0,
+  workers: 1,
+  bg: Rgba8(r: 255, g: 255, b: 255, a: 255),
+);
+
+local clamp_u8(v: int) -> int[0..=255] = if v <= 0 { 0 } else if v >= 255 { 255 } else { bitAnd(v, 255) };
+
+local hex_pair(bs: Bytes, idx: int) -> int {
+  hi = ascii_hex_val(b_get(bs, idx));
+  lo = ascii_hex_val(b_get(bs, idx + 1));
+  match hi { #invalidHex -> -1, h -> match lo { #invalidHex -> -1, l -> h * 16 + l } }
+}
+
+local hex_nibble(bs: Bytes, idx: int) -> int = match ascii_hex_val(b_get(bs, idx)) {
+  #invalidHex -> -1,
+  v -> v * 17,
+};
+
+local named_css_color(norm: Utf8String) -> Rgba8 = match norm {
+  "black" -> Rgba8(r: 0, g: 0, b: 0, a: 255),
+  "white" -> Rgba8(r: 255, g: 255, b: 255, a: 255),
+  "red" -> Rgba8(r: 255, g: 0, b: 0, a: 255),
+  "green" -> Rgba8(r: 0, g: 128, b: 0, a: 255),
+  "blue" -> Rgba8(r: 0, g: 0, b: 255, a: 255),
+  "yellow" -> Rgba8(r: 255, g: 255, b: 0, a: 255),
+  "cyan" -> Rgba8(r: 0, g: 255, b: 255, a: 255),
+  "magenta" -> Rgba8(r: 255, g: 0, b: 255, a: 255),
+  "gray" -> Rgba8(r: 128, g: 128, b: 128, a: 255),
+  "grey" -> Rgba8(r: 128, g: 128, b: 128, a: 255),
+  "orange" -> Rgba8(r: 255, g: 165, b: 0, a: 255),
+  "purple" -> Rgba8(r: 128, g: 0, b: 128, a: 255),
+  "navy" -> Rgba8(r: 0, g: 0, b: 128, a: 255),
+  "teal" -> Rgba8(r: 0, g: 128, b: 128, a: 255),
+  "silver" -> Rgba8(r: 192, g: 192, b: 192, a: 255),
+  _ -> Rgba8(r: 0, g: 0, b: 0, a: 0),
+};
+
+/// Parses a CSS color string (`#rgb`, `#rrggbb`, or standard named color) modulated by [opacity].
+pipeline_parse_css_color(raw: Utf8String, opacity: f64) -> Rgba8 {
+  norm = str_to_ascii_lower(str_trim_ascii(raw));
+  if norm == "" || norm == "transparent" || norm == "rgba(0, 0, 0, 0)" || opacity <= 0.0 {
+    Rgba8(r: 0, g: 0, b: 0, a: 0)
+  } else {
+    bs = norm.bytes();
+    base = if bs.len == 7 && b_get(bs, 0) == 35 {
+      r = hex_pair(bs, 1);
+      g = hex_pair(bs, 3);
+      b = hex_pair(bs, 5);
+      if r >= 0 && g >= 0 && b >= 0 { Rgba8(r: clamp_u8(r), g: clamp_u8(g), b: clamp_u8(b), a: 255) } else {
+        Rgba8(r: 0, g: 0, b: 0, a: 0)
+      }
+    } else if bs.len == 4 && b_get(bs, 0) == 35 {
+      r = hex_nibble(bs, 1);
+      g = hex_nibble(bs, 2);
+      b = hex_nibble(bs, 3);
+      if r >= 0 && g >= 0 && b >= 0 { Rgba8(r: clamp_u8(r), g: clamp_u8(g), b: clamp_u8(b), a: 255) } else {
+        Rgba8(r: 0, g: 0, b: 0, a: 0)
+      }
+    } else { named_css_color(norm) };
+    if base.a == 0 { base } else {
+      op = if opacity >= 1.0 { 1.0 } else { opacity };
+      a_scaled = f64_to_int_trunc(f64(base.a) * op);
+      base with { a = clamp_u8(a_scaled) }
+    }
+  }
+}
+
+/// Extracts and trims the first `<title>` element's text content from [dom].
+pipeline_extract_title(dom: DomArena) -> Utf8String {
+  titles = dom_get_elements_by_tag(dom, dom.document_id, "title");
+  if titles.len == 0 { "" } else {
+    tid = get_int(titles, 0, -1);
+    if tid < 0 { "" } else { str_trim_ascii(dom_text_content(dom, tid)) }
+  }
+}
+
+local dummy_frag() -> BoxFragment = BoxFragment(
+  box_id: 0,
+  dom_id: -1,
+  border_box: rect_zero(),
+  content_box: rect_zero(),
+  margin: edges_zero(),
+  padding: edges_zero(),
+  border: edges_zero(),
+  baseline: 0.0,
+  z_index: 0,
+  creates_stacking: false,
+  scroll_w: 0.0,
+  scroll_h: 0.0,
+  line_rects: [],
+);
+
+/// Builds CSS 2.1 paint-order [StackingLayer]s from layout [frags] and computed [sm].
+pipeline_build_stacking_layers(frags: [BoxFragment], sm: StyleMap) -> [StackingLayer] {
+  unsorted = loop i {
+    initial .out: [StackingLayer] = [];
+    while i < frags.len;
+    f = frags[i] else #outOfBounds -> dummy_frag();
+    if f.dom_id >= 0 && f.border_box.w > 0.0 && f.border_box.h > 0.0 {
+      st = style_map_get(sm, f.dom_id);
+      if st.display != "none" && st.visibility != "hidden" {
+        is_pos = st.position != "static";
+        layer = StackingLayer(
+          box_id: f.box_id,
+          dom_id: f.dom_id,
+          z_index: f.z_index,
+          tree_order: i,
+          is_positioned: is_pos,
+          creates_context: f.creates_stacking,
+          rect: f.border_box,
+          color: st.background_color,
+          opacity: st.opacity,
+          scroll_parent_id: -1,
+        );
+        out' = out.push(layer);
+      };
+    };
+  }.out;
+  stacking_sort_layers(unsorted)
+}
+
+local dummy_layer_p() -> StackingLayer = StackingLayer(
+  box_id: 0,
+  dom_id: -1,
+  z_index: 0,
+  tree_order: 0,
+  is_positioned: false,
+  creates_context: false,
+  rect: rect_zero(),
+  color: "transparent",
+  opacity: 0.0,
+  scroll_parent_id: -1,
+);
+
+/// Encodes visible painted [layers] into M9 [CanvasCmd] primitives.
+pipeline_encode_paint_cmds(layers: [StackingLayer]) -> [CanvasCmd] {
+  enc = loop i {
+    initial .e = canvas_encoder_new();
+    while i < layers.len;
+    l = layers[i] else #outOfBounds -> dummy_layer_p();
+    rgba = pipeline_parse_css_color(l.color, l.opacity);
+    if rgba.a > 0 && l.rect.w > 0.0 && l.rect.h > 0.0 {
+      e' = canvas_fill_rect(e, l.rect, rgba);
+    };
+  }.e;
+  canvas_finish(enc)
+}
+
+local build_root_scroll_container(
+  dom: DomArena,
+  sm: StyleMap,
+  frags: [BoxFragment],
+  vp_w: f64,
+  vp_h: f64,
+  sx: f64,
+  sy: f64,
+) -> ScrollContainer {
+  max_ext = loop i {
+    initial .cw = vp_w;
+    initial .ch = vp_h;
+    while i < frags.len;
+    f = frags[i] else #outOfBounds -> dummy_frag();
+    rx = f.border_box.x + f.border_box.w;
+    ry = f.border_box.y + f.border_box.h;
+    if rx > cw {
+      cw' = rx;
+    };
+    if ry > ch {
+      ch' = ry;
+    };
+  };
+  root_st = style_map_get(sm, dom.document_id);
+  vp_rect = LayoutRect(x: 0.0, y: 0.0, w: vp_w, h: vp_h);
+  scroll_container_from_style(0, dom.document_id, root_st, vp_rect, max_ext.cw, max_ext.ch, sx, sy)
+}
+
+/// Executes the full bounded deterministic pipeline (`HTML -> DOM -> CSS -> Layout -> Paint -> A11y`).
+pipeline_render_html(
+  url: Utf8String,
+  html: Utf8String,
+  extra_css: Utf8String,
+  cfg: PipelineConfig,
+) -> RenderedDocument {
+  dom = dom_parse_html(html);
+  title = pipeline_extract_title(dom);
+  base_sheet = if extra_css != "" {
+    css_parse_stylesheet(extra_css, css_origin_author(), stylesheet_new())
+  } else { stylesheet_new() };
+  sheet = css_extract_document_stylesheet(dom, base_sheet);
+  vp_w_f = f64(cfg.vp_w);
+  vp_h_f = f64(cfg.vp_h);
+  env = css_env_default() with { vp_w = vp_w_f, vp_h = vp_h_f };
+  (sm, st_stats) = restyle_document_indexed(dom, sheet, env, ui_state_empty());
+  (_lbt, lt) = layout_document_at_scroll(dom, sm, text_metrics_builtin(), env, cfg.scroll_y, cfg.workers);
+  layers = pipeline_build_stacking_layers(lt.frags, sm);
+  cmds = pipeline_encode_paint_cmds(layers);
+  grid0 = tile_grid_new(cfg.vp_w, cfg.vp_h, cfg.bg);
+  (tiles, rstats) = tile_grid_render(grid0, cmds);
+  a11y = a11y_build_tree(dom, sm, lt.frags);
+  sc = build_root_scroll_container(dom, sm, lt.frags, vp_w_f, vp_h_f, cfg.scroll_x, cfg.scroll_y);
+  vp_rect = LayoutRect(x: 0.0, y: 0.0, w: vp_w_f, h: vp_h_f);
+  inspect_ctx = InspectContext(a11y:, layers:, sc:, viewport: vp_rect, focused_dom_id: -1);
+  metrics = PipelineMetrics(
+    dom_nodes: dom.nodes.len,
+    style_shared_hits: st_stats.shared_hits,
+    style_cascaded: st_stats.cascaded,
+    layout_frags: lt.frags.len,
+    paint_cmds: cmds.len,
+    tiles_rendered: rstats.tiles_rendered,
+    tiles_skipped: rstats.tiles_skipped,
+    frame_checksum: rstats.frame_checksum,
+    a11y_nodes: a11y.nodes.len,
+  );
+  RenderedDocument(
+    url:,
+    title:,
+    dom:,
+    styles: sm,
+    layout: lt,
+    layers:,
+    paint_cmds: cmds,
+    tiles:,
+    a11y:,
+    inspect_ctx:,
+    metrics:,
+  )
+}
+
+/// Renders the active document of [s] using its current URL, HTML, companion CSS, and saved scroll offsets.
+pipeline_render_session(s: BrowserSession, cfg: PipelineConfig) -> RenderedDocument {
+  cfg1 = cfg with { scroll_x = f64(s.scroll_x), scroll_y = f64(s.scroll_y) };
+  pipeline_render_html(session_current_url(s), s.current_html, s.current_css, cfg1)
+}
+
+local dummy_cmd_p() -> CanvasCmd = #cmdPopClip;
+
+/// Performs an incremental dirty-rect tile repaint on [doc] with additional overlay [extra_cmds].
+pipeline_repaint_dirty(doc: RenderedDocument, dirty_rect: LayoutRect, extra_cmds: [CanvasCmd]) -> (
+  RenderedDocument,
+  RasterStats,
+) {
+  all_cmds = loop i {
+    initial .out = doc.paint_cmds;
+    while i < extra_cmds.len;
+    c = extra_cmds[i] else #outOfBounds -> dummy_cmd_p();
+    out' = out.push(c);
+  }.out;
+  grid1 = tile_grid_invalidate_rect(doc.tiles, dirty_rect);
+  (tiles1, rstats) = tile_grid_render(grid1, all_cmds);
+  m1 = doc.metrics with {
+    paint_cmds = all_cmds.len,
+    tiles_rendered = rstats.tiles_rendered,
+    tiles_skipped = rstats.tiles_skipped,
+    frame_checksum = rstats.frame_checksum,
+  };
+  (doc with { paint_cmds = all_cmds, tiles = tiles1, metrics = m1 }, rstats)
+}
+
+/// Dispatches an M8 agent [req] against [doc]'s deterministic [InspectContext].
+pipeline_inspect(doc: RenderedDocument, req: InspectRequest) -> InspectSnapshot = inspect_handle_request(
+  doc.inspect_ctx,
+  req,
+);
+
+/// Returns a full deterministic M8 agent inspection snapshot of [doc].
+pipeline_agent_snapshot(doc: RenderedDocument) -> InspectSnapshot = inspect_handle_request(
+  doc.inspect_ctx,
+  InspectRequest(wire_cmd: "full_snapshot", target_dom_id: -1, x: 0.0, y: 0.0, w: 0.0, h: 0.0),
+);
+
+/// Samples the rasterized RGBA pixel at `(x, y)` from [doc]'s tile grid.
+pipeline_sample_pixel(doc: RenderedDocument, x: int, y: int) -> Rgba8 = tile_grid_get_pixel(doc.tiles, x, y);

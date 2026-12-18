@@ -1,0 +1,147 @@
+//! M13 Pure-Zed Media Decoder Common Types, Dimension Budgets & Checksums (`PortCaps = []`). Provides
+//! bounded-memory `DecodeLimits`, `DecodedImage`, `MediaError` fail-closed atoms, endian integer codecs, IEEE
+//! 802.3 CRC-32, and RFC 1950 Adler-32.
+
+/// Total constant map for default image limits and checksum parameters.
+local MEDIA_CFG = {
+  #defaultMaxW -> 4096,
+  #defaultMaxH -> 4096,
+  #defaultMaxPixels -> 4194304,
+  #crcPoly -> 3988292384,
+  #u32Mask -> 4294967295,
+  #adlerMod -> 65521,
+};
+
+/// Supported declarative image formats.
+type ImageFormat = #qoi | #bmp | #png;
+
+/// Fail-closed image decoding error atoms.
+type MediaError = #imageTooLarge | #corruptChecksum | #corruptImage | #unsupportedFormat | #truncatedInput;
+
+/// Strict dimension and pixel-budget caps to prevent decompression-bomb OOMs.
+struct DecodeLimits { max_width: int, max_height: int, max_pixels: int }
+
+/// Canonical decoded RGBA8888 image (`rgba.len == width * height * 4`).
+struct DecodedImage { format: ImageFormat, width: int, height: int, rgba: [int] }
+
+/// Default safe decoding limits (`4096x4096`, max `4,194,304` pixels).
+default_decode_limits() -> DecodeLimits = DecodeLimits(
+  max_width: MEDIA_CFG[#defaultMaxW],
+  max_height: MEDIA_CFG[#defaultMaxH],
+  max_pixels: MEDIA_CFG[#defaultMaxPixels],
+);
+
+/// Enforce strict positive dimensions and bounded pixel budget (`#imageTooLarge` fail-closed).
+check_image_bounds(w: int, h: int, limits: DecodeLimits) -> #ok | MediaError = if w <= 0 || h <= 0 {
+  #corruptImage
+} else if w > limits.max_width || h > limits.max_height { #imageTooLarge } else if w * h > limits.max_pixels {
+  #imageTooLarge
+} else { #ok };
+
+/// Read byte at `idx` masked to `0..=255` (returns `0` if out of bounds).
+b_at(data: [int], idx: int) -> int = bitAnd(data[idx] else #outOfBounds -> 0, 255);
+
+/// Allocate an integer array of length `n` filled with `val`.
+fill_ints(n: int, val: int) -> [int] = loop {
+  initial i = 0;
+  initial .out: [int] = [];
+  while i < n;
+  out' = out.push(val);
+  i' = i + 1;
+}.out;
+
+/// Read unsigned 16-bit little-endian integer at `off`.
+u16_le(data: [int], off: int) -> int = bitOr(b_at(data, off), shl(b_at(data, off + 1), 8));
+
+/// Read unsigned 32-bit little-endian integer at `off`.
+u32_le(data: [int], off: int) -> int = bitOr(
+  bitOr(b_at(data, off), shl(b_at(data, off + 1), 8)),
+  bitOr(shl(b_at(data, off + 2), 16), shl(b_at(data, off + 3), 24)),
+);
+
+/// Read signed 32-bit little-endian integer at `off`.
+i32_le(data: [int], off: int) -> int {
+  u = u32_le(data, off);
+  if u >= 2147483648 { u - 4294967296 } else { u }
+}
+
+/// Read unsigned 32-bit big-endian integer at `off`.
+u32_be(data: [int], off: int) -> int = bitOr(
+  bitOr(shl(b_at(data, off), 24), shl(b_at(data, off + 1), 16)),
+  bitOr(shl(b_at(data, off + 2), 8), b_at(data, off + 3)),
+);
+
+/// Append unsigned 16-bit little-endian integer `v` onto `out`.
+push_u16_le(out: [int], v: int) -> [int] = out.push(bitAnd(v, 255)).push(bitAnd(shr(v, 8), 255));
+
+/// Append unsigned 32-bit little-endian integer `v` onto `out`.
+push_u32_le(out: [int], v: int) -> [int] = out
+  .push(bitAnd(v, 255))
+  .push(bitAnd(shr(v, 8), 255))
+  .push(bitAnd(shr(v, 16), 255))
+  .push(bitAnd(shr(v, 24), 255));
+
+/// Append unsigned 32-bit big-endian integer `v` onto `out`.
+push_u32_be(out: [int], v: int) -> [int] = out
+  .push(bitAnd(shr(v, 24), 255))
+  .push(bitAnd(shr(v, 16), 255))
+  .push(bitAnd(shr(v, 8), 255))
+  .push(bitAnd(v, 255));
+
+/// Build the 256-entry IEEE 802.3 CRC-32 lookup table (`poly = 0xEDB88320`).
+crc32_make_table() -> [int] = loop {
+  initial i = 0;
+  initial .tbl: [int] = [];
+  while i < 256;
+  entry = loop {
+    initial b = 0;
+    initial .c = i;
+    while b < 8;
+    c' = if bitAnd(c, 1) != 0 { bitXor(shr(c, 1), MEDIA_CFG[#crcPoly]) } else { shr(c, 1) };
+    b' = b + 1;
+  }.c;
+  tbl' = tbl.push(entry);
+  i' = i + 1;
+}.tbl;
+
+/// Compute IEEE 802.3 CRC-32 over `data[start .. start + len]` using prebuilt `tbl`.
+crc32_slice_with_table(tbl: [int], data: [int], start: int, len: int) -> int {
+  m = MEDIA_CFG[#u32Mask];
+  end = start + len;
+  raw = loop {
+    initial i = start;
+    initial .crc = m;
+    while i < end;
+    idx = bitAnd(bitXor(crc, b_at(data, i)), 255);
+    t = tbl[idx] else #outOfBounds -> 0;
+    crc' = bitAnd(bitXor(shr(crc, 8), t), m);
+    i' = i + 1;
+  }.crc;
+  bitAnd(bitXor(raw, m), m)
+}
+
+/// Compute IEEE 802.3 CRC-32 over `data[start .. start + len]`.
+crc32_slice(data: [int], start: int, len: int) -> int = crc32_slice_with_table(
+  crc32_make_table(),
+  data,
+  start,
+  len,
+);
+
+/// Compute RFC 1950 Adler-32 checksum over `data` in `O(data.len)`.
+adler32_bytes(data: [int]) -> int {
+  n = data.len;
+  md = MEDIA_CFG[#adlerMod];
+  res = loop {
+    initial i = 0;
+    initial .s1 = 1;
+    initial .s2 = 0;
+    while i < n;
+    ns1 = (s1 + b_at(data, i)) mod md;
+    ns2 = (s2 + ns1) mod md;
+    s1' = ns1;
+    s2' = ns2;
+    i' = i + 1;
+  };
+  bitOr(shl(res.s2, 16), res.s1)
+}

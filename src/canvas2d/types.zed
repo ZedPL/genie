@@ -1,0 +1,200 @@
+//! M11 Pure-Zed HTML5 Canvas 2D Core Types, Color Parsing & 2D Affine Matrices (`PortCaps = []`).
+//!
+//! Provides deterministic RGBA8888 colors, Porter-Duff source-over alpha blending, CSS hex/named color
+//! parsing, 2D affine transformation matrices (`DOMMatrix2D`), vector path segments, fill rules, and
+//! framebuffer/context state records with zero ambient capabilities.
+
+import src.core.str_ops.{ascii_hex_val, b_get, str_to_ascii_lower, str_trim_ascii};
+import src.layout.geom.{LayoutRect, fmax, fmin};
+
+/// Deterministic 8-bit-per-channel RGBA color.
+struct Rgba { r: int[0..=255], g: int[0..=255], b: int[0..=255], a: int[0..=255] }
+
+/// HTML5 Canvas 2D affine matrix `[a c e; b d f; 0 0 1]`.
+struct Mat2D { a: f64, b: f64, c: f64, d: f64, e: f64, f: f64 }
+
+/// Vector path segment in Canvas 2D local coordinates.
+type PathSeg = #segMove(x: f64, y: f64)
+  | #segLine(x: f64, y: f64)
+  | #segQuad(cx: f64, cy: f64, x: f64, y: f64)
+  | #segClose;
+
+/// Polygon winding rule for `CanvasRenderingContext2D.fill`.
+type FillRule = #nonZero | #evenOdd;
+
+/// Saved/restored Canvas 2D graphics state.
+struct CanvasState {
+  fill_style: Rgba,
+  stroke_style: Rgba,
+  line_width: f64,
+  global_alpha: f64,
+  transform: Mat2D,
+  clip_rect: LayoutRect,
+  has_clip: bool,
+}
+
+/// Owned RGBA8888 software framebuffer (`pixels` length is `width * height`, mutated in place at `RC == 1`).
+struct Framebuffer { width: int[1..], height: int[1..], pixels: [int], clear_color: Rgba }
+
+/// Pure-Zed HTML5 Canvas 2D rendering context.
+struct Canvas2D {
+  fb: Framebuffer,
+  state: CanvasState,
+  state_stack: [CanvasState],
+  path: [PathSeg],
+  cur_x: f64,
+  cur_y: f64,
+  sub_x: f64,
+  sub_y: f64,
+  has_cur: bool,
+}
+
+/// Clamps [v] into `0..=255`.
+clamp_u8(v: int) -> int[0..=255] = if v <= 0 { 0 } else if v >= 255 { 255 } else { bitAnd(v, 255) };
+
+/// Constructs an [Rgba] color with clamped 8-bit channels.
+rgba(r: int, g: int, b: int, a: int) -> Rgba = Rgba(
+  r: clamp_u8(r),
+  g: clamp_u8(g),
+  b: clamp_u8(b),
+  a: clamp_u8(a),
+);
+
+/// Transparent black (`rgba(0, 0, 0, 0)`).
+rgba_transparent() -> Rgba = Rgba(r: 0, g: 0, b: 0, a: 0);
+
+/// Opaque white (`rgba(255, 255, 255, 255)`).
+rgba_white() -> Rgba = Rgba(r: 255, g: 255, b: 255, a: 255);
+
+/// Opaque black (`rgba(0, 0, 0, 255)`).
+rgba_black() -> Rgba = Rgba(r: 0, g: 0, b: 0, a: 255);
+
+/// Exact channel equality for [Rgba].
+rgba_eq(a: Rgba, b: Rgba) -> bool = a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+
+/// Packs [c] into a deterministic non-negative RGBA8888 integer.
+rgba_pack(c: Rgba) -> int = ((c.r * 256 + c.g) * 256 + c.b) * 256 + c.a;
+
+/// Unpacks a deterministic RGBA8888 integer into [Rgba].
+rgba_unpack(px: int) -> Rgba {
+  a = bitAnd(px, 255);
+  b = bitAnd(px div 256, 255);
+  g = bitAnd(px div 65536, 255);
+  r = bitAnd(px div 16777216, 255);
+  Rgba(r:, g:, b:, a:)
+}
+
+/// Scales [c]'s alpha channel by clamped `global_alpha` in `[0.0, 1.0]`.
+rgba_apply_alpha(c: Rgba, global_alpha: f64) -> Rgba {
+  ga = fmax(0.0, fmin(1.0, global_alpha));
+  if ga >= 0.9999 { c } else if ga <= 0.0001 { Rgba(r: c.r, g: c.g, b: c.b, a: 0) } else {
+    scaled = int(f64(c.a) * ga + 0.5) else #notFinite -> 0;
+    Rgba(r: c.r, g: c.g, b: c.b, a: clamp_u8(scaled))
+  }
+}
+
+/// Performs deterministic integer Porter-Duff source-over alpha blending (`src` over `dst`).
+rgba_blend_over(dst: Rgba, src: Rgba) -> Rgba = if src.a == 255 { src } else if src.a == 0 { dst } else {
+  sa = src.a;
+  inv = 255 - sa;
+  out_r = clamp_u8((src.r * sa + dst.r * inv + 127) div 255);
+  out_g = clamp_u8((src.g * sa + dst.g * inv + 127) div 255);
+  out_b = clamp_u8((src.b * sa + dst.b * inv + 127) div 255);
+  out_a = clamp_u8(sa + (dst.a * inv + 127) div 255);
+  Rgba(r: out_r, g: out_g, b: out_b, a: out_a)
+};
+
+/// Parses a two-hex-digit byte starting at [pos] in [bs], returning `-1` on invalid hex.
+local parse_hex_pair_i(bs: Bytes, pos: int) -> int {
+  hi = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> -1;
+  lo = ascii_hex_val(b_get(bs, pos + 1)) else #invalidHex -> -1;
+  if hi < 0 || lo < 0 { -1 } else { hi * 16 + lo }
+}
+
+/// Parses a single hex nibble repeated (`#rgb` -> `#rrggbb`), returning `-1` on invalid hex.
+local parse_hex_nibble_i(bs: Bytes, pos: int) -> int {
+  v = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> -1;
+  if v < 0 { -1 } else { v * 17 }
+}
+
+/// Parses CSS hex (`#rgb`, `#rrggbb`, `#rrggbbaa`) or common named color strings.
+rgba_parse(raw: Utf8String) -> Rgba | #invalidColor {
+  s = str_to_ascii_lower(str_trim_ascii(raw));
+  bs = s.bytes();
+  n = bs.len;
+  if n == 0 || s == "none" || s == "transparent" { rgba_transparent() } else if b_get(bs, 0) == 35 {
+    if n == 4 {
+      r = parse_hex_nibble_i(bs, 1);
+      g = parse_hex_nibble_i(bs, 2);
+      b = parse_hex_nibble_i(bs, 3);
+      if r < 0 || g < 0 || b < 0 { #invalidColor } else { rgba(r, g, b, 255) }
+    } else if n == 7 {
+      r = parse_hex_pair_i(bs, 1);
+      g = parse_hex_pair_i(bs, 3);
+      b = parse_hex_pair_i(bs, 5);
+      if r < 0 || g < 0 || b < 0 { #invalidColor } else { rgba(r, g, b, 255) }
+    } else if n == 9 {
+      r = parse_hex_pair_i(bs, 1);
+      g = parse_hex_pair_i(bs, 3);
+      b = parse_hex_pair_i(bs, 5);
+      a = parse_hex_pair_i(bs, 7);
+      if r < 0 || g < 0 || b < 0 || a < 0 { #invalidColor } else { rgba(r, g, b, a) }
+    } else { #invalidColor }
+  } else if s == "black" { rgba_black() } else if s == "white" { rgba_white() } else if s == "red" {
+    Rgba(r: 255, g: 0, b: 0, a: 255)
+  } else if s == "green" { Rgba(r: 0, g: 128, b: 0, a: 255) } else if s == "lime" {
+    Rgba(r: 0, g: 255, b: 0, a: 255)
+  } else if s == "blue" { Rgba(r: 0, g: 0, b: 255, a: 255) } else if s == "yellow" {
+    Rgba(r: 255, g: 255, b: 0, a: 255)
+  } else if s == "cyan" { Rgba(r: 0, g: 255, b: 255, a: 255) } else if s == "magenta" {
+    Rgba(r: 255, g: 0, b: 255, a: 255)
+  } else if s == "gray" || s == "grey" { Rgba(r: 128, g: 128, b: 128, a: 255) } else if s == "orange" {
+    Rgba(r: 255, g: 165, b: 0, a: 255)
+  } else { #invalidColor }
+}
+
+/// Identity 2D affine matrix.
+mat2d_identity() -> Mat2D = Mat2D(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0);
+
+/// Pure 2D translation matrix.
+mat2d_translate(dx: f64, dy: f64) -> Mat2D = Mat2D(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: dx, f: dy);
+
+/// Pure 2D scale matrix.
+mat2d_scale(sx: f64, sy: f64) -> Mat2D = Mat2D(a: sx, b: 0.0, c: 0.0, d: sy, e: 0.0, f: 0.0);
+
+/// Pure 2D rotation matrix from precomputed `(cos_t, sin_t)`.
+mat2d_rotate_cs(cos_t: f64, sin_t: f64) -> Mat2D = Mat2D(
+  a: cos_t,
+  b: sin_t,
+  c: -sin_t,
+  d: cos_t,
+  e: 0.0,
+  f: 0.0,
+);
+
+/// Composes two 2D affine matrices (`m1 * m2`).
+mat2d_mul(m1: Mat2D, m2: Mat2D) -> Mat2D = Mat2D(
+  a: m1.a * m2.a + m1.c * m2.b,
+  b: m1.b * m2.a + m1.d * m2.b,
+  c: m1.a * m2.c + m1.c * m2.d,
+  d: m1.b * m2.c + m1.d * m2.d,
+  e: m1.a * m2.e + m1.c * m2.f + m1.e,
+  f: m1.b * m2.e + m1.d * m2.f + m1.f,
+);
+
+/// Transforms 2D point `(x, y)` through [m].
+mat2d_apply(m: Mat2D, x: f64, y: f64) -> (f64, f64) = (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f);
+
+/// Returns `true` when [m] has zero shear/rotation (`b == 0 && c == 0`).
+mat2d_is_axis_aligned(m: Mat2D) -> bool = m.b == 0.0 && m.c == 0.0;
+
+/// Returns default [CanvasState] for a viewport of `(width, height)`.
+canvas_state_default(width: int[1..], height: int[1..]) -> CanvasState = CanvasState(
+  fill_style: rgba_black(),
+  stroke_style: rgba_black(),
+  line_width: 1.0,
+  global_alpha: 1.0,
+  transform: mat2d_identity(),
+  clip_rect: LayoutRect(x: 0.0, y: 0.0, w: f64(width), h: f64(height)),
+  has_clip: false,
+);

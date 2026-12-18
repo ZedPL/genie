@@ -1,0 +1,290 @@
+//! M13 Pure-Zed RFC 1951 Canonical Huffman & LSB BitReader (`PortCaps = []`). Provides bounded bit-stream
+//! decoding, canonical Huffman tree construction, fixed trees (§3.2.6), and dynamic Huffman tree decoding
+//! (§3.2.7).
+
+import src.media.image_common.{MediaError, b_at, fill_ints};
+
+/// LSB-first Deflate bit reader state.
+struct BitReader { data: [int], byte_pos: int, end_pos: int, bit_buf: int, bit_cnt: int }
+
+/// Canonical Huffman decoding tree (RFC 1951 canonical symbol ordering).
+struct HuffTree { counts: [int], symbols: [int], max_bits: int }
+
+/// RFC 1951 §3.2.7 code-length alphabet permutation order.
+local CL_ORDER() -> [int] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+/// Read `n` LSB-first bits (`0 <= n <= 24`) from `br`.
+br_read(br: BitReader, n: int) -> (int, BitReader) | MediaError {
+  if n <= 0 { (0, br) } else {
+    filled = loop {
+      initial .bp = br.byte_pos;
+      initial .bb = br.bit_buf;
+      initial .bc = br.bit_cnt;
+      initial .trunc = false;
+      while bc < n && !trunc;
+      if bp >= br.end_pos {
+        trunc' = true;
+      } else {
+        sh = if bc < 0 { 0 } else { bc };
+        bb' = bitOr(bb, shl(b_at(br.data, bp), sh));
+        bc' = bc + 8;
+        bp' = bp + 1;
+      };
+    };
+    if filled.trunc { #truncatedInput } else {
+      mask = shl(1, n) - 1;
+      val = bitAnd(filled.bb, mask);
+      nbr = BitReader(
+        data: br.data,
+        byte_pos: filled.bp,
+        end_pos: br.end_pos,
+        bit_buf: shr(filled.bb, n),
+        bit_cnt: filled.bc - n,
+      );
+      (val, nbr)
+    }
+  }
+}
+
+/// Discard remaining fractional bits in `br` to align to the next byte boundary.
+br_align(br: BitReader) -> BitReader = BitReader(
+  data: br.data,
+  byte_pos: br.byte_pos,
+  end_pos: br.end_pos,
+  bit_buf: 0,
+  bit_cnt: 0,
+);
+
+/// Build a canonical `HuffTree` from code-length array `lengths` (`max_bits <= 15`).
+huff_build(lengths: [int]) -> HuffTree | MediaError {
+  n = lengths.len;
+  cnt_res = loop {
+    initial i = 0;
+    initial .counts = fill_ints(16, 0);
+    initial .mx = 0;
+    initial .bad = false;
+    while i < n && !bad;
+    l = lengths[i] else #outOfBounds -> 0;
+    if l < 0 || l > 15 {
+      bad' = true;
+    } else if l > 0 {
+      counts' = counts.set(l, (counts[l] else #outOfBounds -> 0) + 1) else #outOfBounds -> [];
+      if l > mx {
+        mx' = l;
+      };
+    };
+    i' = i + 1;
+  };
+  if cnt_res.bad { #corruptImage } else {
+    off_res = loop {
+      initial b = 1;
+      initial .offs = fill_ints(16, 0);
+      initial .acc = 0;
+      initial .left = 1;
+      while b <= 15;
+      offs' = offs.set(b, acc) else #outOfBounds -> [];
+      c = cnt_res.counts[b] else #outOfBounds -> 0;
+      acc' = acc + c;
+      left' = shl(left, 1) - c;
+      b' = b + 1;
+    };
+    if off_res.left < 0 { #corruptImage } else {
+      syms = loop {
+        initial i = 0;
+        initial .offs = off_res.offs;
+        initial .out = fill_ints(off_res.acc, 0);
+        while i < n;
+        l = lengths[i] else #outOfBounds -> 0;
+        if l > 0 {
+          p = offs[l] else #outOfBounds -> 0;
+          out' = out.set(p, i) else #outOfBounds -> [];
+          offs' = offs.set(l, p + 1) else #outOfBounds -> [];
+        };
+        i' = i + 1;
+      }.out;
+      HuffTree(counts: cnt_res.counts, symbols: syms, max_bits: cnt_res.mx)
+    }
+  }
+}
+
+/// Decode one canonical Huffman symbol from `br` using `tree`.
+huff_decode(br: BitReader, tree: HuffTree) -> (int, BitReader) | MediaError {
+  res = loop {
+    initial len = 1;
+    initial code = 0;
+    initial first = 0;
+    initial idx = 0;
+    initial .cur_br = br;
+    initial .sym = -1;
+    initial .err: #ok | MediaError = #ok;
+    while len <= tree.max_bits && sym == -1 && err == #ok;
+    match br_read(cur_br, 1) {
+      (bit, nbr) -> {
+        cur_br' = nbr;
+        c2 = bitOr(shl(code, 1), bit);
+        cnt = tree.counts[len] else #outOfBounds -> 0;
+        if c2 - cnt < first {
+          sym' = tree.symbols[idx + (c2 - first)] else #outOfBounds -> -1;
+        } else {
+          idx' = idx + cnt;
+          first' = shl(first + cnt, 1);
+          code' = c2;
+          len' = len + 1;
+        };
+      },
+      e -> {
+        err' = e;
+      },
+    };
+  };
+  match res.err { #ok -> if res.sym < 0 { #corruptImage } else { (res.sym, res.cur_br) }, e -> e }
+}
+
+/// Build RFC 1951 §3.2.6 fixed literal/length and distance Huffman trees.
+build_fixed_trees() -> (HuffTree, HuffTree) | MediaError {
+  lit_lens = loop {
+    initial i = 0;
+    initial .out: [int] = [];
+    while i < 288;
+    l = if i <= 143 { 8 } else if i <= 255 { 9 } else if i <= 279 { 7 } else { 8 };
+    out' = out.push(l);
+    i' = i + 1;
+  }.out;
+  dist_lens = fill_ints(32, 5);
+  match huff_build(lit_lens) {
+    #imageTooLarge -> #imageTooLarge,
+    #corruptChecksum -> #corruptChecksum,
+    #corruptImage -> #corruptImage,
+    #unsupportedFormat -> #unsupportedFormat,
+    #truncatedInput -> #truncatedInput,
+    lt -> match huff_build(dist_lens) {
+      #imageTooLarge -> #imageTooLarge,
+      #corruptChecksum -> #corruptChecksum,
+      #corruptImage -> #corruptImage,
+      #unsupportedFormat -> #unsupportedFormat,
+      #truncatedInput -> #truncatedInput,
+      dt -> (lt, dt),
+    },
+  }
+}
+
+/// Decode `total` RLE-encoded code lengths using code-length tree `cl_tree` (RFC 1951 §3.2.7).
+local decode_code_lengths(br: BitReader, cl_tree: HuffTree, total: int) -> ([int], BitReader) | MediaError {
+  res = loop {
+    initial .lens: [int] = [];
+    initial .cur_br = br;
+    initial .err: #ok | MediaError = #ok;
+    while lens.len < total && err == #ok;
+    match huff_decode(cur_br, cl_tree) {
+      (sym, b1) -> {
+        if sym < 16 {
+          lens' = lens.push(sym);
+          cur_br' = b1;
+        } else {
+          eb = if sym == 16 { 2 } else if sym == 17 { 3 } else { 7 };
+          base = if sym == 16 { 3 } else if sym == 17 { 3 } else { 11 };
+          match br_read(b1, eb) {
+            (ex, b2) -> {
+              cur_br' = b2;
+              rep = base + ex;
+              val = if sym == 16 {
+                if lens.len == 0 { -1 } else { lens[lens.len - 1] else #outOfBounds -> -1 }
+              } else { 0 };
+              if val < 0 || lens.len + rep > total {
+                err' = #corruptImage;
+              } else {
+                lens' = loop {
+                  initial k = 0;
+                  initial .acc = lens;
+                  while k < rep;
+                  acc' = acc.push(val);
+                  k' = k + 1;
+                }.acc;
+              };
+            },
+            e -> {
+              err' = e;
+            },
+          };
+        };
+      },
+      e -> {
+        err' = e;
+      },
+    };
+  };
+  match res.err { #ok -> (res.lens, res.cur_br), e -> e }
+}
+
+/// Build literal/length and distance `HuffTree`s from unpacked dynamic code-length array.
+local build_dynamic_pair(all_lens: [int], hlit: int, hdist: int, b2: BitReader) -> (
+  HuffTree,
+  HuffTree,
+  BitReader,
+)
+  | MediaError {
+  lit_l = all_lens.slice(0, hlit);
+  dist_l = all_lens.slice(hlit, hlit + hdist);
+  match huff_build(lit_l) {
+    #imageTooLarge -> #imageTooLarge,
+    #corruptChecksum -> #corruptChecksum,
+    #corruptImage -> #corruptImage,
+    #unsupportedFormat -> #unsupportedFormat,
+    #truncatedInput -> #truncatedInput,
+    lt -> match huff_build(dist_l) {
+      #imageTooLarge -> #imageTooLarge,
+      #corruptChecksum -> #corruptChecksum,
+      #corruptImage -> #corruptImage,
+      #unsupportedFormat -> #unsupportedFormat,
+      #truncatedInput -> #truncatedInput,
+      dt -> (lt, dt, b2),
+    },
+  }
+}
+
+/// Read RFC 1951 §3.2.7 dynamic Huffman literal/length and distance trees from `br`.
+read_dynamic_trees(br: BitReader) -> (HuffTree, HuffTree, BitReader) | MediaError {
+  match br_read(br, 14) {
+    (hdr, b1) -> {
+      hlit = bitAnd(hdr, 31) + 257;
+      hdist = bitAnd(shr(hdr, 5), 31) + 1;
+      hclen = bitAnd(shr(hdr, 10), 15) + 4;
+      if hlit > 286 || hdist > 30 { #corruptImage } else {
+        order = CL_ORDER();
+        cl_res = loop {
+          initial i = 0;
+          initial .cl = fill_ints(19, 0);
+          initial .cb = b1;
+          initial .err: #ok | MediaError = #ok;
+          while i < hclen && err == #ok;
+          match br_read(cb, 3) {
+            (v, nb) -> {
+              pos = order[i] else #outOfBounds -> 0;
+              cl' = cl.set(pos, v) else #outOfBounds -> [];
+              cb' = nb;
+            },
+            e -> {
+              err' = e;
+            },
+          };
+          i' = i + 1;
+        };
+        match cl_res.err {
+          #ok -> match huff_build(cl_res.cl) {
+            #imageTooLarge -> #imageTooLarge,
+            #corruptChecksum -> #corruptChecksum,
+            #corruptImage -> #corruptImage,
+            #unsupportedFormat -> #unsupportedFormat,
+            #truncatedInput -> #truncatedInput,
+            cl_tree -> match decode_code_lengths(cl_res.cb, cl_tree, hlit + hdist) {
+              (all_lens, b2) -> build_dynamic_pair(all_lens, hlit, hdist, b2),
+              e -> e,
+            },
+          },
+          e -> e,
+        }
+      }
+    },
+    e -> e,
+  }
+}

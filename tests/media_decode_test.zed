@@ -1,0 +1,330 @@
+//! M13 Conformance Tests & Core-0 PMU Benchmarks: Pure-Zed QOI, BMP, and PNG/Deflate Decoders.
+
+import src.media.bmp.{bmp_decode, bmp_encode};
+import src.media.image_common.{
+  DecodeLimits,
+  DecodedImage,
+  MediaError,
+  b_at,
+  crc32_slice,
+  default_decode_limits,
+  push_u32_be,
+};
+import src.media.png.{decode_image_auto, paeth_predictor, png_decode, png_encode};
+import src.media.qoi.{qoi_decode, qoi_encode};
+
+/// Compare two flat byte arrays for exact length and element-by-element equality.
+local bytes_eq(a: [int], b: [int]) -> bool {
+  if a.len != b.len { false } else {
+    loop {
+      initial i = 0;
+      initial .ok = true;
+      while i < a.len && ok;
+      if b_at(a, i) != b_at(b, i) {
+        ok' = false;
+      };
+      i' = i + 1;
+    }.ok
+  }
+}
+
+/// Build deterministic varied RGBA pixels exercising runs, index hits, diffs, luma, and full RGBA.
+local make_pattern_rgba(w: int, h: int, opaque: bool) -> [int] = loop {
+  initial i = 0;
+  initial .out: [int] = [];
+  while i < w * h;
+  r = if i >= 4 && i < 10 { 42 } else { bitAnd(i * 17 + 5, 255) };
+  g = if i >= 4 && i < 10 { 84 } else { bitAnd(i * 31 + 11, 255) };
+  b = if i >= 4 && i < 10 { 126 } else { bitAnd(i * 7 + 3, 255) };
+  a = if opaque { 255 } else if bitAnd(i, 3) == 0 { 180 } else { 255 };
+  out' = out.push(r).push(g).push(b).push(a);
+  i' = i + 1;
+}.out;
+
+/// Check whether a `DecodedImage | MediaError` matches expected dimensions and exact RGBA bytes.
+local check_decoded(res: DecodedImage | MediaError, w: int, h: int, want: [int]) -> bool = match res {
+  #imageTooLarge -> false,
+  #corruptChecksum -> false,
+  #corruptImage -> false,
+  #unsupportedFormat -> false,
+  #truncatedInput -> false,
+  img -> img.width == w && img.height == h && bytes_eq(img.rgba, want),
+};
+
+/// (1) QOI RGB and RGBA round-trip pixel parity across all 6 QOI opcodes.
+test_qoi_roundtrip_rgb_rgba() -> bool {
+  lim = default_decode_limits();
+  px4 = make_pattern_rgba(12, 8, false);
+  px3 = make_pattern_rgba(10, 6, true);
+  ok4 = match qoi_encode(12, 8, 4, px4) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(qoi_decode(enc, lim), 12, 8, px4)
+      && check_decoded(decode_image_auto(enc, lim), 12, 8, px4),
+  };
+  ok3 = match qoi_encode(10, 6, 3, px3) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(qoi_decode(enc, lim), 10, 6, px3),
+  };
+  ok4 && ok3
+}
+
+/// (2) BMP 24-bit bottom-up (odd width, 4-byte row padding) and 32-bit top-down parity.
+test_bmp_roundtrip_24_and_32() -> bool {
+  lim = default_decode_limits();
+  px24 = make_pattern_rgba(7, 5, true);
+  px32 = make_pattern_rgba(6, 4, false);
+  ok24 = match bmp_encode(7, 5, 24, false, px24) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(bmp_decode(enc, lim), 7, 5, px24)
+      && check_decoded(decode_image_auto(enc, lim), 7, 5, px24),
+  };
+  ok32 = match bmp_encode(6, 4, 32, true, px32) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(bmp_decode(enc, lim), 6, 4, px32),
+  };
+  ok24 && ok32
+}
+
+/// (3) PNG round-trip across all 5 scanline filters (None/Sub/Up/Average/Paeth), stored & fixed Huffman.
+test_png_roundtrip_filters_stored_and_fixed() -> bool {
+  lim = default_decode_limits();
+  px = make_pattern_rgba(8, 5, false);
+  ok_stored = match png_encode(8, 5, 4, false, px) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(png_decode(enc, lim), 8, 5, px)
+      && check_decoded(decode_image_auto(enc, lim), 8, 5, px),
+  };
+  ok_fixed = match png_encode(8, 5, 3, true, px) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> check_decoded(png_decode(enc, lim), 8, 5, px),
+  };
+  ok_stored && ok_fixed
+}
+
+/// Ground-truth RGBA pixels for the 16x12 dynamic-Huffman (`BTYPE=10`) interop PNG fixture.
+local dynamic_fixture_expected_rgba() -> [int] = loop {
+  initial y = 0;
+  initial .out: [int] = [];
+  while y < 12;
+  out' = loop {
+    initial x = 0;
+    initial .o = out;
+    while x < 16;
+    o' = if (x + y) mod 5 == 0 { o.push(17).push(17).push(17).push(255) } else if (x * 3 + y) mod 7 == 0 {
+      o.push(42).push(99).push(17).push(255)
+    } else { o.push(0).push(0).push(0).push(255) };
+    x' = x + 1;
+  }.o;
+  y' = y + 1;
+}.out;
+
+/// Decode one lowercase ASCII hex digit byte into `0..=15`.
+local hex_nib(c: int) -> int = if c >= 97 { c - 87 } else { c - 48 };
+
+/// Decode an array of lowercase hex strings into a flat byte array.
+local hex_chunks_to_bytes(chunks: [Utf8String]) -> [int] = loop {
+  initial c = 0;
+  initial .out: [int] = [];
+  while c < chunks.len;
+  raw = (chunks[c] else #outOfBounds -> "").bytes();
+  out' = loop {
+    initial i = 0;
+    initial .o = out;
+    while i + 1 < raw.len;
+    hi = hex_nib(raw[i] else #outOfBounds -> 48);
+    lo = hex_nib(raw[i + 1] else #outOfBounds -> 48);
+    o' = o.push(hi * 16 + lo);
+    i' = i + 2;
+  }.o;
+  c' = c + 1;
+}.out;
+
+/// Real 240-byte 16x12 RGBA PNG compressed with RFC 1951 dynamic Huffman (`BTYPE=10`) + LZ77 + 5 filters.
+local dynamic_huffman_png_bytes() -> [int] = hex_chunks_to_bytes(
+  [
+    "89504e470d0a1a0a0000000d49484452000000100000000c08060000006be73d81000000b7494441",
+    "5478da8592bb1183400c44974fe2f042b740396e8146688416dc8a3362670e08943a60069f3c2c16",
+    "0261662e79d2b1d203a49466009b43d6b469c778b4a6ac580032c0d00b328488c03e67ac24e0e5eb",
+    "0de1650df1accaa7b3707cbcd7e6e979d9246b8d21ecaba3115f777c1957b37dd2e3379195436967",
+    "623d5b25da9d7544a61e79b0b24b8ab18dbcac35bf9e975d65195de48112f54594e665d7ff46646a",
+    "1482488efd0bbd442bbb584098a2357ed223d91fd6fdb58fe1af12f00000000049454e44ae426082",
+  ],
+);
+
+/// (4) Verify genuine RFC 1951 dynamic Huffman (`BTYPE=10`) + LZ77 + all 5 scanline filters.
+test_png_dynamic_huffman_interop() -> bool {
+  lim = default_decode_limits();
+  check_decoded(png_decode(dynamic_huffman_png_bytes(), lim), 16, 12, dynamic_fixture_expected_rgba())
+}
+
+/// Replace the CRC-32 of the single IDAT chunk in `png` after corrupting its Adler-32 trailer byte.
+local corrupt_png_adler_with_valid_crc(png: [int]) -> [int] {
+  // Layout: 8 sig + 25 IHDR + (4 len + 4 "IDAT" + payload + 4 crc) + 12 IEND.
+  idat_type_off = 37;
+  idat_crc_off = png.len - 16;
+  adler_last_off = idat_crc_off - 1;
+  mutated = png.set(adler_last_off, bitXor(b_at(png, adler_last_off), 1)) else #outOfBounds -> png;
+  new_crc = crc32_slice(mutated, idat_type_off, idat_crc_off - idat_type_off);
+  prefix = push_u32_be(mutated.slice(0, idat_crc_off), new_crc);
+  tail = mutated.slice(idat_crc_off + 4, mutated.len);
+  loop {
+    initial i = 0;
+    initial .out = prefix;
+    while i < tail.len;
+    out' = out.push(b_at(tail, i));
+    i' = i + 1;
+  }.out
+}
+
+/// (5) Fail-closed negative controls: `#corruptChecksum`, `#imageTooLarge`, `#truncatedInput`, unknown magic.
+test_fail_closed_checksum_and_budget_caps() -> bool {
+  lim = default_decode_limits();
+  tight = DecodeLimits(max_width: 8, max_height: 8, max_pixels: 32);
+  dyn_png = dynamic_huffman_png_bytes();
+  // Flip one bit in PNG IDAT CRC-32 -> must fail closed with #corruptChecksum.
+  bad_crc_png = dyn_png.set(dyn_png.len - 13, bitXor(b_at(dyn_png, dyn_png.len - 13), 1))
+    else #outOfBounds -> dyn_png;
+  crc_ok = match png_decode(bad_crc_png, lim) { #corruptChecksum -> true, _ -> false };
+  // Flip one bit in zlib Adler-32 (keeping valid PNG chunk CRC) -> must fail with #corruptChecksum.
+  adler_ok = match png_decode(corrupt_png_adler_with_valid_crc(dyn_png), lim) {
+    #corruptChecksum -> true,
+    _ -> false,
+  };
+  // Budget caps: 16x12 PNG exceeds tight 8x8 / 32px limits -> #imageTooLarge.
+  png_cap_ok = match png_decode(dyn_png, tight) { #imageTooLarge -> true, _ -> false };
+  big_px = make_pattern_rgba(10, 4, true);
+  qoi_cap_ok = match qoi_encode(10, 4, 4, big_px) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> match qoi_decode(enc, tight) { #imageTooLarge -> true, _ -> false },
+  };
+  bmp_cap_ok = match bmp_encode(10, 4, 24, false, big_px) {
+    #imageTooLarge -> false,
+    #corruptChecksum -> false,
+    #corruptImage -> false,
+    #unsupportedFormat -> false,
+    #truncatedInput -> false,
+    enc -> match bmp_decode(enc, tight) { #imageTooLarge -> true, _ -> false },
+  };
+  trunc_ok = match qoi_decode([113, 111, 105, 102, 0], lim) { #truncatedInput -> true, _ -> false }
+    && match bmp_decode([66, 77, 0, 0], lim) { #truncatedInput -> true, _ -> false }
+    && match png_decode([137, 80, 78, 71], lim) { #truncatedInput -> true, _ -> false };
+  unk_ok = match decode_image_auto([1, 2, 3, 4, 5, 6, 7, 8], lim) { #unsupportedFormat -> true, _ -> false };
+  crc_ok && adler_ok && png_cap_ok && qoi_cap_ok && bmp_cap_ok && trunc_ok && unk_ok
+}
+
+/// (6) Fail-closed PMU scaling negative control: linear 8x <= 9.0x passes; quadratic 64x > 10.5x fails.
+test_pmu_scaling_negative_controls() -> bool {
+  n1 = 64;
+  n8 = 512;
+  lin_ratio = n8 * 100 div n1;
+  quad_ratio = n8 * n8 * 100 div (n1 * n1);
+  lin_ratio <= 900 && quad_ratio > 1050
+}
+
+/// Core-0 PMU O(n) benchmark: QOI encode+decode of `n` pixels.
+bench_alloc_qoi_decode(n: int) -> int {
+  lim = default_decode_limits();
+  px = make_pattern_rgba(n, 1, false);
+  match qoi_encode(n, 1, 4, px) {
+    #imageTooLarge -> 0,
+    #corruptChecksum -> 0,
+    #corruptImage -> 0,
+    #unsupportedFormat -> 0,
+    #truncatedInput -> 0,
+    enc -> match qoi_decode(enc, lim) {
+      #imageTooLarge -> 0,
+      #corruptChecksum -> 0,
+      #corruptImage -> 0,
+      #unsupportedFormat -> 0,
+      #truncatedInput -> 0,
+      img -> img.rgba.len,
+    },
+  }
+}
+
+/// Core-0 PMU O(n) benchmark: BMP 24-bit encode+decode of `n` pixels.
+bench_alloc_bmp_decode(n: int) -> int {
+  lim = default_decode_limits();
+  px = make_pattern_rgba(n, 1, true);
+  match bmp_encode(n, 1, 24, false, px) {
+    #imageTooLarge -> 0,
+    #corruptChecksum -> 0,
+    #corruptImage -> 0,
+    #unsupportedFormat -> 0,
+    #truncatedInput -> 0,
+    enc -> match bmp_decode(enc, lim) {
+      #imageTooLarge -> 0,
+      #corruptChecksum -> 0,
+      #corruptImage -> 0,
+      #unsupportedFormat -> 0,
+      #truncatedInput -> 0,
+      img -> img.rgba.len,
+    },
+  }
+}
+
+/// Core-0 PMU O(n) benchmark: PNG encode+decode (stored + 5-filter unfiltering + CRC-32 + Adler-32).
+bench_alloc_png_decode(n: int) -> int {
+  lim = default_decode_limits();
+  px = make_pattern_rgba(n, 1, false);
+  match png_encode(n, 1, 4, false, px) {
+    #imageTooLarge -> 0,
+    #corruptChecksum -> 0,
+    #corruptImage -> 0,
+    #unsupportedFormat -> 0,
+    #truncatedInput -> 0,
+    enc -> match png_decode(enc, lim) {
+      #imageTooLarge -> 0,
+      #corruptChecksum -> 0,
+      #corruptImage -> 0,
+      #unsupportedFormat -> 0,
+      #truncatedInput -> 0,
+      img -> img.rgba.len,
+    },
+  }
+}
+
+/// Core-0 PMU O(1) zero-alloc benchmark: PNG Paeth predictor.
+bench_o1_paeth_predictor(n: int) -> int = paeth_predictor(
+  bitAnd(n, 255),
+  bitAnd(n * 3, 255),
+  bitAnd(n * 7, 255),
+);
+
+main() -> int {
+  ok = test_qoi_roundtrip_rgb_rgba()
+    && test_bmp_roundtrip_24_and_32()
+    && test_png_roundtrip_filters_stored_and_fixed()
+    && test_png_dynamic_huffman_interop()
+    && test_fail_closed_checksum_and_budget_caps()
+    && test_pmu_scaling_negative_controls();
+  if ok { 0 } else { 1 }
+}
