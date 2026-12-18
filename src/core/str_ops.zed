@@ -458,3 +458,25 @@ safe_fnv60_bytes(bs: Bytes) -> int {
   };
   bitOr(shl(st.h1, 30), st.h2)
 }
+
+/// Concatenates byte chunks [parts] via pairwise reduction (`O(N log K)`, avoids `O(N^2)` byte-by-byte `++`).
+bytes_concat_balanced(parts: [Bytes]) -> Bytes = if parts.len == 0 { Bytes() } else {
+  res = loop {
+    initial .cur = parts;
+    while cur.len > 1;
+    cur' = loop {
+      initial i = 0;
+      initial .nxt: [Bytes] = [];
+      while i < cur.len;
+      a = cur[i] else #outOfBounds -> Bytes();
+      if i + 1 < cur.len {
+        b = cur[i + 1] else #outOfBounds -> Bytes();
+        nxt' = nxt.push(a ++ b);
+      } else {
+        nxt' = nxt.push(a);
+      };
+      i' = i + 2;
+    }.nxt;
+  }.cur;
+  res[0] else #outOfBounds -> Bytes()
+};

@@ -2,6 +2,7 @@
 
 import src.core.str_ops.{
   b_get,
+  b_str,
   is_ascii_digit_b,
   parse_dec_int,
   str_contains,
@@ -228,24 +229,25 @@ sse_new(id: int[1..], url: Utf8String, with_credentials: bool) -> EventSourceSta
 
 local normalize_sse_newlines(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  out_bs = loop {
+  r = loop {
     initial i = 0;
-    initial .acc = Bytes();
+    initial .seg = 0;
+    initial .parts: [Utf8String] = [];
     while i < bs.len;
-    b = b_get(bs, i);
-    if b == 13 {
-      acc' = acc ++ Bytes(10);
-      if i + 1 < bs.len && b_get(bs, i + 1) == 10 {
-        i' = i + 2;
-      } else {
-        i' = i + 1;
-      };
+    if b_get(bs, i) == 13 {
+      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p0.push("\n");
+      nxt = if i + 1 < bs.len && b_get(bs, i + 1) == 10 { i + 2 } else { i + 1 };
+      seg' = nxt;
+      i' = nxt;
     } else {
-      acc' = acc ++ Bytes(b);
       i' = i + 1;
     };
-  }.acc;
-  str_from_bytes(out_bs) else #badEncoding -> s
+  };
+  if r.seg == 0 { s } else {
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
+  }
 }
 
 local sse_all_digits(s: Utf8String) -> bool = if s.byte_len == 0 { false } else {

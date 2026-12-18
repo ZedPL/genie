@@ -157,19 +157,13 @@ web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
   match base64_decode_u8(stripped) {
     #invalidB64 -> #invalidCharacter,
     raw_bytes -> {
-      utf8 = loop i {
-        initial .acc = Bytes();
+      parts = loop i {
+        initial .ps: [Utf8String] = [];
         while i < raw_bytes.len;
         v = bitAnd(raw_bytes[i] else #outOfBounds -> 0, 255);
-        if v < 128 {
-          acc' = acc ++ Bytes(v);
-        } else {
-          b0 = bitOr(192, shr(v, 6));
-          b1 = bitOr(128, bitAnd(v, 63));
-          acc' = acc ++ Bytes(b0, b1);
-        };
-      }.acc;
-      str_from_bytes(utf8) else #badEncoding -> #invalidCharacter
+        ps' = ps.push(from_codepoint(v));
+      }.ps;
+      parts.concat("")
     },
   }
 }

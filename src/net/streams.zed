@@ -1,6 +1,6 @@
 //! WHATWG Streams, TextEncoder/TextDecoder (UTF-8), Blob & File (`PortCaps = []`).
 
-import src.core.str_ops.{b_get};
+import src.core.str_ops.{b_get, bytes_concat_balanced};
 
 /// Converts `Bytes` to a byte list (`[int]` in `0..=255`).
 bytes_to_list(bs: Bytes) -> [int] = loop i {
@@ -10,11 +10,14 @@ bytes_to_list(bs: Bytes) -> [int] = loop i {
 }.out;
 
 /// Converts a byte list (`[int]`) to raw `Bytes` (masking lower 8 bits).
-bytes_from_list(xs: [int]) -> Bytes = loop i {
-  initial .acc = Bytes();
-  while i < xs.len;
-  acc' = acc ++ Bytes(bitAnd(xs[i] else #outOfBounds -> 0, 255));
-}.acc;
+bytes_from_list(xs: [int]) -> Bytes {
+  chunks = loop i {
+    initial .out: [Bytes] = [];
+    while i < xs.len;
+    out' = out.push(Bytes(bitAnd(xs[i] else #outOfBounds -> 0, 255)));
+  }.out;
+  bytes_concat_balanced(chunks)
+}
 
 /// Encodes [s] into UTF-8 bytes (`TextEncoder.prototype.encode`).
 text_encode_utf8(s: Utf8String) -> [int] = bytes_to_list(s.bytes());
@@ -384,14 +387,15 @@ stream_pipe_to(pool0: StreamPool, rid: int, wid: int, close_dest: bool) -> Strea
 /// Collects all UTF-8 text written to writable stream [wid].
 ws_collect_text(pool: StreamPool, wid: int) -> Utf8String {
   w = ws_get(pool, wid);
-  loop i {
-    initial .acc = "";
+  parts = loop i {
+    initial .ps: [Utf8String] = [];
     while i < w.written.len;
     ck = w.written[i] else #outOfBounds -> #scStr(v: "");
     part = match ck {
       #scStr(v:) -> v,
       #scBytes(v:) -> match text_decode_utf8(v, false, false) { #decodingError -> "", s -> s },
     };
-    acc' = acc ++ part;
-  }.acc
+    ps' = ps.push(part);
+  }.ps;
+  parts.concat("")
 }

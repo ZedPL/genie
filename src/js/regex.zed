@@ -74,7 +74,7 @@ local rx_run(
   n = bs.len;
   match top {
     #wCapStart(cid:) -> {
-      cs1 = if cid >= 0 && cid < cstarts.len { cstarts.set(cid, pos) else #outOfBounds -> cstarts } else {
+      cs1 = if cid >= 0 && cid < cstarts.len { cstarts.set(cid, pos) else #outOfBounds -> [] } else {
         cstarts
       };
       rx_run(prog, bs, pos, rest, cs1, caps, depth + 1)

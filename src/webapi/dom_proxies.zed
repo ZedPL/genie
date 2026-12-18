@@ -2,6 +2,7 @@
 
 import src.core.str_ops.{
   b_get,
+  b_str,
   join_strs,
   str_index_of_from,
   str_slice_bytes,
@@ -192,17 +193,21 @@ wrap_class_list(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
 /// Converts camelCase CSS DOM style property names (`backgroundColor`) into kebab-case (`background-color`).
 camel_to_kebab(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  out_bs = loop i {
-    initial .acc = Bytes();
+  r = loop i {
+    initial .seg = 0;
+    initial .parts: [Utf8String] = [];
     while i < bs.len;
     b = b_get(bs, i);
     if b >= 65 && b <= 90 {
-      acc' = acc ++ Bytes(45, bitAnd(b + 32, 255));
-    } else {
-      acc' = acc ++ Bytes(b);
+      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p0.push("-").push(from_codepoint(b + 32));
+      seg' = i + 1;
     };
-  }.acc;
-  str_from_bytes(out_bs) else #badEncoding -> str_to_ascii_lower(s)
+  };
+  if r.seg == 0 { s } else {
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
+  }
 }
 
 /// Reads normalized inline CSS property [prop_name] from a raw `style="..."` string.

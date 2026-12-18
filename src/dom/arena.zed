@@ -5,7 +5,14 @@
 //! lookups return `#outOfBounds` or `#none`), preserving `RC=1` uniqueness via bounds-checked
 //! `.set(...) else #outOfBounds -> []`.
 
-import src.core.str_ops.{join_strs, split_ascii_ws, str_eq_ascii_ci, str_starts_with, str_to_ascii_lower};
+import src.core.str_ops.{
+  b_str,
+  join_strs,
+  split_ascii_ws,
+  str_eq_ascii_ci,
+  str_starts_with,
+  str_to_ascii_lower,
+};
 
 /// DOM node classification matching WHATWG DOM `nodeType`.
 type NodeKind = #document | #docType | #element | #text | #comment | #docFragment | #shadowRoot;
@@ -396,17 +403,19 @@ dom_class_remove(a: DomArena, eid: int, token: Utf8String) -> DomArena {
 /// Converts `camelCase` dataset key to `data-kebab-case` attribute name.
 dom_dataset_attr_name(key: Utf8String) -> Utf8String {
   bs = key.bytes();
-  out = loop i {
-    initial .acc = Bytes();
+  r = loop i {
+    initial .seg = 0;
+    initial .parts: [Utf8String] = ["data-"];
     while i < bs.len;
     b = bs.get(i) else #outOfBounds -> 0;
     if b >= 65 && b <= 90 {
-      acc' = acc ++ Bytes(45, bitAnd(b + 32, 255));
-    } else {
-      acc' = acc ++ Bytes(b);
-    }
-  }.acc;
-  "data-" ++ (str_from_bytes(out) else #badEncoding -> key)
+      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p0.push("-").push(from_codepoint(b + 32));
+      seg' = i + 1;
+    };
+  };
+  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+  tail.concat("")
 }
 
 /// Reads `element.dataset[key]`.

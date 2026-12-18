@@ -134,13 +134,13 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
 } else if tag == "ctor.Boolean" { (h, #jsBool(v: js_to_bool(arg_ext(args, 0))), seed) } else if tag
   == "ctor.String" { (h, #jsStr(v: js_to_str(arg_ext(args, 0))), seed) } else if tag == "String.fromCharCode"
   || tag == "String.fromCodePoint" {
-  bs = loop i {
-    initial .acc = Bytes();
+  parts = loop i {
+    initial .ps: [Utf8String] = [];
     while i < args.len;
     code = bitAnd(js_to_i32(arg_ext(args, i)), 255);
-    acc' = acc ++ Bytes(code);
-  }.acc;
-  (h, #jsStr(v: str_from_bytes(bs) else #badEncoding -> ""), seed)
+    ps' = ps.push(from_codepoint(code));
+  }.ps;
+  (h, #jsStr(v: parts.concat("")), seed)
 } else if tag == "global.isNaN" || tag == "Number.isNaN" {
   x = js_to_number(arg_ext(args, 0));
   (h, #jsBool(v: x != x), seed)

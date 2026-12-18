@@ -127,8 +127,8 @@ formdata_serialize_urlencoded(fd: FormDataStore) -> Utf8String {
 
 /// Serializes [fd] into a `multipart/form-data` payload with [boundary].
 formdata_serialize_multipart(fd: FormDataStore, boundary: Utf8String) -> Utf8String {
-  s0 = loop i {
-    initial .acc = "";
+  parts = loop i {
+    initial .ps: [Utf8String] = [];
     while i < fd.parts.len;
     p = fd.parts[i] else #outOfBounds -> #fpText(name: "", value: "");
     chunk = match p {
@@ -151,7 +151,7 @@ formdata_serialize_multipart(fd: FormDataStore, boundary: Utf8String) -> Utf8Str
         ++ body
         ++ "\r\n",
     };
-    acc' = acc ++ chunk;
-  }.acc;
-  s0 ++ "--" ++ boundary ++ "--\r\n"
+    ps' = ps.push(chunk);
+  }.ps;
+  parts.push("--" ++ boundary ++ "--\r\n").concat("")
 }

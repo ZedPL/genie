@@ -191,7 +191,7 @@ local mirror_node_set(arr: [DomNodeMirror], h: int, m: DomNodeMirror) -> [DomNod
       a' = a.push(dummy_node_mirror());
     }.a
   };
-  padded.set(h, m) else #outOfBounds -> padded
+  if h >= 0 && h < padded.len { padded.set(h, m) else #outOfBounds -> [] } else { padded }
 }
 
 local diff_attrs(

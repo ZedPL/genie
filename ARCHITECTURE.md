@@ -6,7 +6,7 @@
 
 ## 1. Design Goals & Non-Negotiable Constraints
 
-1. **Zero edits outside `/home/luke/Work/genie`:** Uses `zedc` from `/home/luke/Work/zed-impl` and imports reusable primitives from `/home/luke/Work/libzed` (`core.ds`, `core.intern`, `core.hash`, `text.text`, `algo.incremental`, `sys.parallel`, `codec.base`, `proto.json_rpc`), with zero modifications to `zed-impl` or `libzed`.
+1. **Zero edits outside `ZedPL/genie`:** Uses `zedc` from `ZedPL/zedc` and imports reusable primitives from `ZedPL/libzed` (`core.ds`, `core.intern`, `core.hash`, `text.text`, `algo.incremental`, `sys.parallel`, `codec.base`, `proto.json_rpc`), with zero modifications to `zedc` or `libzed`.
 2. **Pure by default (`PortCaps = []`):** All parsing, DOM, CSS/Stylo, Layout, JS VM, Security, and Compaction subsystems live in pure capability-free Zed units. Host/WASI/Wasm I/O enters solely at thin outer boundary units (`src/cli/`, `src/wasm/`).
 3. **Arena & Perceus `RC=1` discipline:** Every tree/graph (`DomArena`, `CssArena`, `LayoutArena`, `JsHeap`) is a flat contiguous array addressed by integer IDs (`NodeId`, `RuleId`, `BoxId`, `ObjId`) with bounds-checked `.set(...) else #outOfBounds -> []` updates for `O(1)` in-place reuse and `live_objects() == 0` leak-freedom.
 4. **Strict `<= O(n log n)` iterative algorithms:** Zero unbounded recursion, zero `O(n^2)` scans; explicit iterative worklists, Bloom-filter fast-rejects, rule trees, and radix/sorted tables.
@@ -18,7 +18,7 @@
 ## 2. Repository & Package Layout
 
 ```text
-/home/luke/Work/genie/
+genie/
 ├── zed.manifest                  # Package manifest (cprefix = "genie", explicit minimal grants)
 ├── ARCHITECTURE.md               # This architecture & milestone plan
 ├── ZED_SHORTCOMINGS.md           # Living log of zedc/libzed/PE/Wasm findings & reproducers

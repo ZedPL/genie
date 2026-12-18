@@ -11,7 +11,7 @@
 | `ZED-001` | Tooling / Syntax | Minor | `test { ... }` block after expression-bodied fn rejects trailing `;` (`E_SYN_UNEXPECTED_TOKEN`) | Omit `;` after `test { ... }` |
 | `ZED-002` | Wasm Backend (`--target wasm --standalone`) | Major | Wasm backend exports only `main` & `memory`; no `@export("c")` multi-entrypoint exports or host-to-guest input port (`m.stdin` / `readStdinBytes` unpopulated in standalone mode) | Command/patch RPC framing via `main` / WASI args+files; inspect & document exact Wasm ABI |
 | `ZED-003` | Wasm Backend (`--target wasm`) | Major | `NodeKind::Lambda` and `ApplyTarget::Indirect` return `WasmLowerError::Unsupported` (`crates/zed-codegen/src/wasm.rs:115`) | Defunctionalize callbacks/closures to integer/atom tags + `match` dispatch on Wasm paths |
-| `ZED-004` | Build / Distribution | Minor | Prebuilt `/home/luke/Work/zed-impl/build/cargo/release/zedc` lagged Dec 13 afternoon Wasm commits (`6cc99a146`, `5beaa6a15` adding `CastToStr`, `StrFromCodepoint`, `Map`, `Set`) | Build `zedc` from `zed-impl` HEAD (`8c44f8254`) into external target-dir |
+| `ZED-004` | Build / Distribution | Minor | Prebuilt `zedc` (`build/cargo/release/zedc`) lagged Dec 13 afternoon Wasm commits (`6cc99a146`, `5beaa6a15` adding `CastToStr`, `StrFromCodepoint`, `Map`, `Set`) | Build `zedc` from `ZedPL/zedc` HEAD (`8c44f8254`) into external target-dir |
 | `ZED-005` | Syntax / Type-Checker | Minor | Record update `r with { field: }` rejects punning/colons (requires `=`), inconsistent with `Record(field:)` construction | Write `r with { field = val }` explicitly |
 | `ZED-006` | Type-Checker / Control Flow | Moderate | Empty list literal `[]` in error fallback (`xs.pop() else #empty -> ([], d)`) types as `[never]` (`E_NOT_CALLABLE` on `.push`), and empty `{}` loop-arm emits `E_DEAD_EFFECTLESS_BLOCK` | Use typed empty-array helper or `match`, and `if` guard instead of empty `{}` arm |
 | `ZED-007` | Type-Checker / Equality | Moderate | Structural `==` fails on `[Struct]` (`E_NON_FINITE_OP`), requiring manual elementwise equality loops | Write explicit comparator functions per struct slice |
@@ -102,10 +102,10 @@
 ---
 
 ### `ZED-004`: Prebuilt `release/zedc` Binary Lagged Same-Day Wasm Fixes
-- **Area:** Repo / Distribution (`/home/luke/Work/zed-impl/build/cargo/release/zedc`)
+- **Area:** Repo / Distribution (`ZedPL/zedc` release binary)
 - **Severity:** Minor
-- **Observed:** Invoking prebuilt `/home/luke/Work/zed-impl/build/cargo/release/zedc` (timestamp `Dec 13 09:33`) failed on `CastToStr` (`"${x}"`) and `StrFromCodepoint` (`int_to_dec`) with `Wasm cannot lower Prim(CastToStr)` / `Prim(StrFromCodepoint)`, even though commits `6cc99a146` (`13:08`) and `5beaa6a15` (`19:57`) already implemented them in `crates/zed-codegen/src/wasm/prim.rs`.
-- **Workaround:** Built `zedc` from `/home/luke/Work/zed-impl` HEAD into an external `--target-dir` (leaving `zed-impl` untouched) and copied the binary to `.tools/zedc`.
+- **Observed:** Invoking the prebuilt `zedc` binary (timestamp `Dec 13 09:33`) failed on `CastToStr` (`"${x}"`) and `StrFromCodepoint` (`int_to_dec`) with `Wasm cannot lower Prim(CastToStr)` / `Prim(StrFromCodepoint)`, even though commits `6cc99a146` (`13:08`) and `5beaa6a15` (`19:57`) already implemented them in `crates/zed-codegen/src/wasm/prim.rs`.
+- **Workaround:** Built `zedc` from `ZedPL/zedc` HEAD into an external `--target-dir` (leaving `zedc` untouched) and copied the binary to `.tools/zedc`.
 - **Recommendation for `zedc`:** Rebuild/refresh prebuilt release binaries or expose a version/commit hash in `zedc --version` (`zedc 0.1.0 (<git-sha>)`) so users can detect stale compiler builds immediately.
 
 ---

@@ -4,6 +4,7 @@
 import src.agent.snapshot.{snapshot_json_esc};
 import src.core.str_ops.{
   b_get,
+  b_str,
   f64_to_str,
   get_int,
   join_strs,
@@ -115,16 +116,22 @@ abi_sanitize_metric_pair(w: f64, h: f64) -> (f64, f64) = (
 
 local strip_ctrl_and_ws_lower(s: Utf8String) -> Utf8String {
   bs = s.bytes();
-  out = loop i {
-    initial .acc = Bytes();
+  r = loop i {
+    initial .seg = 0;
+    initial .parts: [Utf8String] = [];
     while i < bs.len;
     b = b_get(bs, i);
-    if b > 32 {
-      lb = if b >= 65 && b <= 90 { b + 32 } else { b };
-      acc' = acc ++ Bytes(lb);
+    if b <= 32 {
+      parts' = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      seg' = i + 1;
+    } else if b >= 65 && b <= 90 {
+      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+      parts' = p0.push(from_codepoint(b + 32));
+      seg' = i + 1;
     };
-  }.acc;
-  str_from_bytes(out) else #badEncoding -> ""
+  };
+  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+  tail.concat("")
 }
 
 local is_url_attr(lname: Utf8String) -> bool = lname == "href"

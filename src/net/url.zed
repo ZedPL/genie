@@ -4,6 +4,7 @@
 import src.core.str_ops.{
   ascii_hex_val,
   b_get,
+  bytes_concat_balanced,
   b_str,
   is_ascii_alnum_b,
   is_ascii_digit_b,
@@ -347,30 +348,36 @@ pct_encode(s: Utf8String, space_as_plus: bool) -> Utf8String {
 /// Percent-decodes [s] (treating `+` as space when [plus_as_space] is true).
 pct_decode(s: Utf8String, plus_as_space: bool) -> Utf8String {
   bs = s.bytes();
-  out_bs = loop {
+  r = loop {
     initial i = 0;
-    initial .acc = Bytes();
+    initial .seg = 0;
+    initial .chunks: [Bytes] = [];
     while i < bs.len;
     b = b_get(bs, i);
     if plus_as_space && b == 43 {
-      acc' = acc ++ Bytes(32);
+      c0 = if i > seg { chunks.push(bs.slice(seg, i)) } else { chunks };
+      chunks' = c0.push(Bytes(32));
+      seg' = i + 1;
       i' = i + 1;
     } else if b == 37 && i + 2 < bs.len {
       d1 = ascii_hex_val(b_get(bs, i + 1)) else #invalidHex -> -1;
       d2 = ascii_hex_val(b_get(bs, i + 2)) else #invalidHex -> -1;
       if d1 >= 0 && d2 >= 0 {
-        acc' = acc ++ Bytes(bitAnd(d1 * 16 + d2, 255));
+        c0 = if i > seg { chunks.push(bs.slice(seg, i)) } else { chunks };
+        chunks' = c0.push(Bytes(bitAnd(d1 * 16 + d2, 255)));
+        seg' = i + 3;
         i' = i + 3;
       } else {
-        acc' = acc ++ Bytes(b);
         i' = i + 1;
       }
     } else {
-      acc' = acc ++ Bytes(b);
       i' = i + 1;
     }
-  }.acc;
-  str_from_bytes(out_bs) else #badEncoding -> s
+  };
+  if r.seg == 0 { s } else {
+    tail = if bs.len > r.seg { r.chunks.push(bs.slice(r.seg, bs.len)) } else { r.chunks };
+    str_from_bytes(bytes_concat_balanced(tail)) else #badEncoding -> s
+  }
 }
 
 /// Single `(name, value)` entry inside `URLSearchParams`.

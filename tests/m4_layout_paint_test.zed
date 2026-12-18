@@ -1,0 +1,164 @@
+//! M4 Layout/Paint & Hygiene Closure Conformance Tests (`PortCaps = []`).
+
+import src.core.str_ops.{bytes_concat_balanced};
+import src.css.parse.{css_origin_author, css_parse_stylesheet, stylesheet_new};
+import src.css.restyle.{restyle_document};
+import src.css.selector_match.{ui_state_empty};
+import src.css.values.{CssEnv, css_env_default};
+import src.dom.arena.{dom_dataset_attr_name};
+import src.dom.arena_ops.{dom_get_element_by_id};
+import src.dom.html5_parse.{dom_parse_html};
+import src.layout.geom.{LayoutRect};
+import src.layout.paint.{
+  PaintCmd,
+  layout_and_paint_document,
+  paint_hit_test,
+  rect_contains_pt,
+  rect_intersect,
+  rect_intersects,
+  rect_is_empty,
+};
+import src.layout.text_metrics.{text_metrics_builtin};
+import src.net.streams.{bytes_from_list};
+import src.net.url.{pct_decode};
+import src.webapi.dom_proxies.{camel_to_kebab};
+
+local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
+
+/// Verifies clip-rect intersection, empty detection, and off-screen fragment culling.
+prop_paint_rect_clip_and_cull() -> bool {
+  a = LayoutRect(x: 10.0, y: 20.0, w: 100.0, h: 80.0);
+  b = LayoutRect(x: 50.0, y: 40.0, w: 100.0, h: 100.0);
+  ov = rect_intersect(a, b);
+  disjoint = rect_intersect(a, LayoutRect(x: 500.0, y: 500.0, w: 20.0, h: 20.0));
+  geom_ok = approx_eq(ov.x, 50.0)
+    && approx_eq(ov.y, 40.0)
+    && approx_eq(ov.w, 60.0)
+    && approx_eq(ov.h, 60.0)
+    && rect_intersects(a, b)
+    && rect_is_empty(disjoint)
+    && rect_contains_pt(ov, 60.0, 50.0)
+    && !rect_contains_pt(ov, 10.0, 20.0);
+  css = "#vis { width: 100px; height: 40px; background-color: blue; }"
+    ++ " #off { position: absolute; left: 2000px; top: 2000px; width: 50px; height: 50px;"
+    ++ " background-color: red; }";
+  doc = dom_parse_html("<!DOCTYPE html><body><div id=vis></div><div id=off></div></body>");
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  env = CssEnv(vp_w: 800.0, vp_h: 600.0, root_font_px: 16.0, dark_mode: false, cont_w: 800.0, cont_h: 600.0);
+  sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
+  (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
+  off_id = dom_get_element_by_id(doc, doc.document_id, "off") else #notFound -> -1;
+  no_off_cmd = loop i {
+    initial .ok = true;
+    while i < dl.cmds.len && ok;
+    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    ok' = match c {
+      #paintRect(box_id: _, dom_id:, rect: _, color: _, opacity: _) -> dom_id != off_id,
+      _ -> true,
+    };
+  }.ok;
+  geom_ok && dl.culled_count >= 1 && dl.push_clips == dl.pop_clips && no_off_cmd
+}
+
+/// Verifies flex + grid + text layout produces deterministic paint commands with balanced clips.
+prop_paint_flex_grid_display_list() -> bool {
+  css = "#fx { display: flex; width: 300px; height: 80px; background-color: #eee; }"
+    ++ " .item { width: 100px; height: 40px; background-color: #369; border-top: 2px; }"
+    ++ " #gr { display: grid; grid-template-columns: 120px 120px; width: 240px; }";
+  html = "<!DOCTYPE html><body><div id=fx><div class=item>A</div><div class=item>B</div></div>"
+    ++ "<div id=gr><div class=item>C</div><div class=item>D</div></div></body>";
+  doc = dom_parse_html(html);
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
+  (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
+  counts = loop i {
+    initial .rects = 0;
+    initial .borders = 0;
+    initial .texts = 0;
+    while i < dl.cmds.len;
+    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    (dr, db, dt) = match c {
+      #paintRect(box_id: _, dom_id: _, rect: _, color: _, opacity: _) -> (1, 0, 0),
+      #paintBorder(box_id: _, dom_id: _, rect: _, widths: _, color: _, opacity: _) -> (0, 1, 0),
+      #paintText(box_id: _, dom_id: _, rect: _, text: _, color: _, font_size: _, opacity: _) -> (0, 0, 1),
+      _ -> (0, 0, 0),
+    };
+    rects' = rects + dr;
+    borders' = borders + db;
+    texts' = texts + dt;
+  };
+  counts.rects >= 4 && counts.borders >= 4 && counts.texts >= 4 && dl.push_clips == dl.pop_clips
+}
+
+/// Verifies z-index stacking order and top-most hit-testing over overlapping positioned boxes.
+prop_paint_zindex_stacking_and_hit_test() -> bool {
+  css = "#back { position: absolute; left: 20px; top: 20px; width: 100px; height: 100px;"
+    ++ " z-index: 1; background-color: red; }"
+    ++ " #front { position: absolute; left: 40px; top: 40px; width: 100px; height: 100px;"
+    ++ " z-index: 10; background-color: green; }";
+  doc = dom_parse_html("<!DOCTYPE html><body><div id=front></div><div id=back></div></body>");
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
+  (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
+  front_id = dom_get_element_by_id(doc, doc.document_id, "front") else #notFound -> -1;
+  back_id = dom_get_element_by_id(doc, doc.document_id, "back") else #notFound -> -1;
+  hit_overlap = paint_hit_test(dl, 60.0, 60.0);
+  hit_back_only = paint_hit_test(dl, 25.0, 25.0);
+  hit_miss = paint_hit_test(dl, 700.0, 700.0);
+  front_id >= 0 && back_id >= 0 && hit_overlap == front_id && hit_back_only == back_id && hit_miss == -1
+}
+
+/// Verifies `overflow: hidden` emits balanced push/pop clips and clamps descendant paint rects.
+prop_paint_overflow_hidden_clipping() -> bool {
+  css = "#clip { overflow-x: hidden; overflow-y: hidden; width: 100px; height: 50px;"
+    ++ " background-color: #ccc; }"
+    ++ " #wide { width: 300px; height: 120px; background-color: #123; }";
+  doc = dom_parse_html("<!DOCTYPE html><body><div id=clip><div id=wide></div></div></body>");
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  env = css_env_default();
+  sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
+  (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
+  wide_id = dom_get_element_by_id(doc, doc.document_id, "wide") else #notFound -> -1;
+  clipped_ok = loop i {
+    initial .found = false;
+    initial .ok = true;
+    while i < dl.cmds.len;
+    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    (df, dok) = match c {
+      #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id == wide_id {
+        (true, rect.w <= 100.5 && rect.h <= 50.5)
+      } else { (false, true) },
+      _ -> (false, true),
+    };
+    if df {
+      found' = true;
+      ok' = ok && dok;
+    };
+  };
+  dl.push_clips >= 1 && dl.push_clips == dl.pop_clips && clipped_ok.found && clipped_ok.ok
+}
+
+/// Verifies linear-time string/bytes helpers (`bytes_concat_balanced`, `camel_to_kebab`, `pct_decode`).
+prop_str_ops_balanced_bytes_and_kebab() -> bool {
+  b = bytes_concat_balanced([Bytes(65, 66), Bytes(67), Bytes(68, 69)]);
+  bl = bytes_from_list([72, 105]);
+  b_ok = b.len == 5
+    && (str_from_bytes(b) else #badEncoding -> "") == "ABCDE"
+    && (str_from_bytes(bl) else #badEncoding -> "") == "Hi";
+  k_ok = camel_to_kebab("backgroundColor") == "background-color"
+    && camel_to_kebab("color") == "color"
+    && dom_dataset_attr_name("userId") == "data-user-id";
+  p_ok = pct_decode("hello+world%21", true) == "hello world!" && pct_decode("plain", false) == "plain";
+  b_ok && k_ok && p_ok
+}
+
+main() -> int {
+  ok = prop_paint_rect_clip_and_cull()
+    && prop_paint_flex_grid_display_list()
+    && prop_paint_zindex_stacking_and_hit_test()
+    && prop_paint_overflow_hidden_clipping()
+    && prop_str_ops_balanced_bytes_and_kebab();
+  if ok { 0 } else { 1 }
+}
