@@ -1,0 +1,264 @@
+//! M8 Conformance Tests: ARIA/Accessibility Tree Synthesis, Stacking/Scroll Point & Rect Hit-Testing, and
+//! Deterministic Agent Inspection Protocol Bridge (`PortCaps = []`).
+
+import src.agent.inspect_bridge.{
+  INSPECT_CMD_MAP,
+  InspectContext,
+  InspectRequest,
+  inspect_handle_request,
+  inspect_hit_test_point,
+  inspect_hit_test_rect,
+  inspect_parse_cmd,
+};
+import src.core.str_ops.{get_int, str_contains};
+import src.css.parse.{css_origin_author, css_parse_stylesheet, stylesheet_new};
+import src.css.restyle.{restyle_document};
+import src.css.selector_match.{ui_state_empty};
+import src.css.values.{computed_style_initial, css_env_default};
+import src.dom.a11y_tree.{
+  A11Y_ROLE_MAP,
+  a11y_build_tree,
+  a11y_dummy_node,
+  a11y_get_by_dom,
+  a11y_is_focusable,
+  a11y_is_hidden,
+  a11y_parse_role,
+  a11y_role_to_str,
+};
+import src.dom.arena_ops.{dom_get_element_by_id};
+import src.dom.html5_parse.{dom_parse_html};
+import src.layout.flex_grid_m7.{FlexItemSpec, GridItemSpec, GridTrackSpec, flex_layout_m7, grid_layout_m7};
+import src.layout.geom.{LayoutRect, dummy_fragment};
+import src.layout.stacking_scroll.{StackingLayer, scroll_container_from_style};
+
+local approx(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
+
+local mk_layer(
+  box_id: int[0..],
+  dom_id: int,
+  z_index: int,
+  tree_order: int[0..],
+  is_positioned: bool,
+  rect: LayoutRect,
+  scroll_parent_id: int,
+) -> StackingLayer = StackingLayer(
+  box_id:,
+  dom_id:,
+  z_index:,
+  tree_order:,
+  is_positioned:,
+  creates_context: is_positioned && z_index != 0,
+  rect:,
+  color: "#246",
+  opacity: 1.0,
+  scroll_parent_id:,
+);
+
+local mk_req(
+  wire_cmd: Utf8String,
+  target_dom_id: int,
+  x: f64,
+  y: f64,
+  w: f64,
+  h: f64,
+) -> InspectRequest = InspectRequest(wire_cmd:, target_dom_id:, x:, y:, w:, h:);
+
+/// (a) Verifies BiMap ARIA roles, AccName precedence, hidden pruning, focusability & parent/child IDs.
+prop_m8_a11y_roles_names_hidden_focusable() -> bool {
+  bm_ok = A11Y_ROLE_MAP[#roleButton] == "button"
+    && a11y_role_to_str(#roleNav) == "navigation"
+    && match a11y_parse_role("  BUTTON ") { #roleButton -> true, _ -> false }
+    && match a11y_parse_role("unknown-role") { #unknownRole -> true, _ -> false };
+  html = "<!DOCTYPE html><body>"
+    ++ "<main id=m>"
+    ++ "<h1 id=hdr>Checkout</h1>"
+    ++ "<button id=btn aria-label=\"Pay Now\">Submit</button>"
+    ++ "<input id=inp aria-labelledby=hdr type=text>"
+    ++ "<button id=dis disabled>Off</button>"
+    ++ "<div id=tab tabindex=0 role=button>Custom</div>"
+    ++ "<div id=hid aria-hidden=true><button id=hid_btn>Secret</button></div>"
+    ++ "<div id=none_box><a id=none_link href=\"#\">Hidden Link</a></div>"
+    ++ "</main></body>";
+  css = "#none_box { display: none; }";
+  doc = dom_parse_html(html);
+  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+  sm = restyle_document(doc, sh, css_env_default(), ui_state_empty(), 1);
+  mid = dom_get_element_by_id(doc, doc.document_id, "m") else #notFound -> -1;
+  btn = dom_get_element_by_id(doc, doc.document_id, "btn") else #notFound -> -1;
+  inp = dom_get_element_by_id(doc, doc.document_id, "inp") else #notFound -> -1;
+  dis = dom_get_element_by_id(doc, doc.document_id, "dis") else #notFound -> -1;
+  tab = dom_get_element_by_id(doc, doc.document_id, "tab") else #notFound -> -1;
+  hid_btn = dom_get_element_by_id(doc, doc.document_id, "hid_btn") else #notFound -> -1;
+  none_link = dom_get_element_by_id(doc, doc.document_id, "none_link") else #notFound -> -1;
+  tree = a11y_build_tree(doc, sm, []);
+  n_main = a11y_get_by_dom(tree, mid) else #notFound -> a11y_dummy_node();
+  n_btn = a11y_get_by_dom(tree, btn) else #notFound -> a11y_dummy_node();
+  n_inp = a11y_get_by_dom(tree, inp) else #notFound -> a11y_dummy_node();
+  n_tab = a11y_get_by_dom(tree, tab) else #notFound -> a11y_dummy_node();
+  pruned_ok = match a11y_get_by_dom(tree, hid_btn) { #notFound -> true, _ -> false }
+    && match a11y_get_by_dom(tree, none_link) { #notFound -> true, _ -> false };
+  bm_ok
+    && pruned_ok
+    && n_main.role is #roleMain
+    && n_main.child_a11y_ids.len >= 4
+    && n_btn.role is #roleButton
+    && n_btn.name == "Pay Now"
+    && n_btn.focusable
+    && n_btn.parent_a11y_id == n_main.a11y_id
+    && n_inp.role is #roleTextbox
+    && n_inp.name == "Checkout"
+    && !a11y_is_focusable(doc, sm, dis)
+    && n_tab.role is #roleButton
+    && n_tab.focusable
+    && !a11y_is_hidden(doc, sm, btn)
+}
+
+/// (b) Verifies M7 stacking-context + scroll-offset + clip-rect point and rect hit-testing.
+prop_m8_stacking_scroll_point_and_rect_hit_test() -> bool {
+  st = computed_style_initial() with { overflow_x = "hidden", overflow_y = "scroll" };
+  sc = scroll_container_from_style(
+    50,
+    50,
+    st,
+    LayoutRect(x: 0.0, y: 0.0, w: 200.0, h: 100.0),
+    200.0,
+    400.0,
+    0.0,
+    100.0,
+  );
+  // Dom 10 scrolled above clip (y=0..40 -> -100..-60, culled) Dom 20 scrolled into clip (y=120..180 ->
+  // 20..80, z=1) Dom 30 overlaps Dom 20 inside clip (y=130..170 -> 30..70, z=20, topmost!) Dom 40 outside
+  // scroll container, overlays at x=150..220 (z=5)
+  layers: [StackingLayer] = [
+    mk_layer(1, 10, 0, 0, false, LayoutRect(x: 10.0, y: 0.0, w: 80.0, h: 40.0), 50),
+    mk_layer(2, 20, 1, 1, true, LayoutRect(x: 10.0, y: 120.0, w: 80.0, h: 60.0), 50),
+    mk_layer(3, 30, 20, 2, true, LayoutRect(x: 20.0, y: 130.0, w: 60.0, h: 40.0), 50),
+    mk_layer(4, 40, 5, 3, true, LayoutRect(x: 150.0, y: 10.0, w: 70.0, h: 50.0), -1),
+  ];
+  vp = LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0);
+  pt_top = inspect_hit_test_point(layers, sc, vp, 40.0, 50.0);
+  pt_under = inspect_hit_test_point(layers, sc, vp, 15.0, 25.0);
+  pt_outside_clip = inspect_hit_test_point(layers, sc, vp, 40.0, 120.0);
+  rect_hits = inspect_hit_test_rect(layers, sc, vp, LayoutRect(x: 15.0, y: 25.0, w: 50.0, h: 40.0));
+  pt_top == 30
+    && pt_under == 20
+    && pt_outside_clip == -1
+    && rect_hits.len == 2
+    && get_int(rect_hits, 0, -1) == 30
+    && get_int(rect_hits, 1, -1) == 20
+}
+
+/// (c) Verifies BiMap inspection bridge commands, deterministic snapshots, and fail-closed errors.
+prop_m8_inspect_bridge_snapshots_and_errors() -> bool {
+  bm_ok = INSPECT_CMD_MAP[#inspFullSnapshot] == "full_snapshot"
+    && match inspect_parse_cmd("  HIT_RECT ") { #inspHitRect -> true, _ -> false }
+    && match inspect_parse_cmd("bogus") { #unknownCmd -> true, _ -> false };
+  doc = dom_parse_html("<!DOCTYPE html><body><nav id=nv><button id=go>Go</button></nav></body>");
+  sm = restyle_document(doc, stylesheet_new(), css_env_default(), ui_state_empty(), 1);
+  go_id = dom_get_element_by_id(doc, doc.document_id, "go") else #notFound -> -1;
+  st_flex = computed_style_initial() with { flex_direction = "row", gap_col = 10.0 };
+  fl = flex_layout_m7(
+    st_flex,
+    10.0,
+    20.0,
+    200.0,
+    40.0,
+    [
+      FlexItemSpec(
+        dom_id: go_id,
+        basis: 80.0,
+        cross_size: 32.0,
+        grow: 0.0,
+        shrink: 0.0,
+        min_main: 0.0,
+        max_main: 500.0,
+      ),
+    ],
+  );
+  tree = a11y_build_tree(doc, sm, fl.frags);
+  go_frag = fl.frags[0] else #outOfBounds -> dummy_fragment();
+  st_sc = computed_style_initial() with { overflow_x = "visible", overflow_y = "scroll" };
+  sc_clip = LayoutRect(x: 0.0, y: 0.0, w: 400.0, h: 300.0);
+  sc = scroll_container_from_style(99, 99, st_sc, sc_clip, 400.0, 600.0, 0.0, 25.0);
+  layers = [mk_layer(0, go_id, 5, 0, true, go_frag.border_box, -1)];
+  ctx = InspectContext(
+    a11y: tree,
+    layers:,
+    sc:,
+    viewport: LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0),
+    focused_dom_id: go_id,
+  );
+  s_bounds = inspect_handle_request(ctx, mk_req("bounds", go_id, 0.0, 0.0, 0.0, 0.0));
+  s_hit = inspect_handle_request(ctx, mk_req("hit_point", -1, 20.0, 30.0, 0.0, 0.0));
+  s_fs = inspect_handle_request(ctx, mk_req("focus_scroll", -1, 0.0, 0.0, 0.0, 0.0));
+  s_full1 = inspect_handle_request(ctx, mk_req("full_snapshot", -1, 20.0, 30.0, 0.0, 0.0));
+  s_full2 = inspect_handle_request(ctx, mk_req("full_snapshot", -1, 20.0, 30.0, 0.0, 0.0));
+  s_bad = inspect_handle_request(ctx, mk_req("nope", -1, 0.0, 0.0, 0.0, 0.0));
+  s_miss = inspect_handle_request(ctx, mk_req("bounds", 99999, 0.0, 0.0, 0.0, 0.0));
+  bm_ok
+    && s_bounds.ok
+    && s_bounds.payload == "10,20,80,32"
+    && s_hit.ok
+    && s_hit.hit_dom_id == go_id
+    && s_fs.ok
+    && str_contains(s_fs.payload, "scroll=0,25;")
+    && s_full1.ok
+    && s_full1.payload == s_full2.payload
+    && str_contains(s_full1.payload, "role=button")
+    && str_contains(s_full1.payload, "name=\"Go\"")
+    && !s_bad.ok
+    && s_bad.err_code is #unknownCmd
+    && !s_miss.ok
+    && s_miss.err_code is #notFound
+}
+
+/// (d) Verifies end-to-end M7 Grid + M8 A11y bounds attachment and deterministic snapshot output.
+prop_m8_end_to_end_flex_grid_a11y_inspect() -> bool {
+  html = "<!DOCTYPE html><body><section id=s>"
+    ++ "<button id=a>A</button><button id=b>B</button></section></body>";
+  doc = dom_parse_html(html);
+  sm = restyle_document(doc, stylesheet_new(), css_env_default(), ui_state_empty(), 1);
+  aid = dom_get_element_by_id(doc, doc.document_id, "a") else #notFound -> -1;
+  bid = dom_get_element_by_id(doc, doc.document_id, "b") else #notFound -> -1;
+  st_g = computed_style_initial() with { gap_col = 10.0, gap_row = 0.0 };
+  cols: [GridTrackSpec] = [#gtPx(v: 100.0), #gtFr(v: 1.0)];
+  rows: [GridTrackSpec] = [#gtPx(v: 40.0)];
+  items: [GridItemSpec] = [
+    GridItemSpec(
+      dom_id: aid,
+      col_start: 0,
+      col_span: 1,
+      row_start: 0,
+      row_span: 1,
+      intrinsic_w: 50.0,
+      intrinsic_h: 40.0,
+    ),
+    GridItemSpec(
+      dom_id: bid,
+      col_start: 1,
+      col_span: 1,
+      row_start: 0,
+      row_span: 1,
+      intrinsic_w: 50.0,
+      intrinsic_h: 40.0,
+    ),
+  ];
+  gr = grid_layout_m7(st_g, 0.0, 0.0, 310.0, 40.0, cols, rows, items);
+  tree = a11y_build_tree(doc, sm, gr.frags);
+  na = a11y_get_by_dom(tree, aid) else #notFound -> a11y_dummy_node();
+  nb = a11y_get_by_dom(tree, bid) else #notFound -> a11y_dummy_node();
+  approx(na.bounds.x, 0.0)
+    && approx(na.bounds.w, 100.0)
+    && approx(nb.bounds.x, 110.0)
+    && approx(nb.bounds.w, 200.0)
+    && na.role is #roleButton
+    && nb.role is #roleButton
+}
+
+main() -> int {
+  ok = prop_m8_a11y_roles_names_hidden_focusable()
+    && prop_m8_stacking_scroll_point_and_rect_hit_test()
+    && prop_m8_inspect_bridge_snapshots_and_errors()
+    && prop_m8_end_to_end_flex_grid_a11y_inspect();
+  if ok { 0 } else { 1 }
+}

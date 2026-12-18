@@ -1,0 +1,239 @@
+//! M8 Deterministic Hit-Testing & Agent Inspection Protocol Bridge (`PortCaps = []`).
+//!
+//! Combines M7 stacking-context/scroll-clip hit-testing (point and rect) with M8 [A11yTree] synthesis to
+//! produce compact, bit-deterministic agent inspection snapshots via a `BiMap` command table.
+
+import src.core.str_ops.{f64_to_int_trunc, str_to_ascii_lower, str_trim_ascii};
+import src.dom.a11y_tree.{A11yNode, A11yTree, a11y_dummy_node, a11y_get_by_dom, a11y_role_to_str};
+import src.layout.geom.{LayoutRect, rect_zero};
+import src.layout.paint.{paint_hit_test, rect_intersect, rect_intersects, rect_is_empty};
+import src.layout.stacking_scroll.{
+  ScrollContainer,
+  StackingLayer,
+  scroll_clamp_offset,
+  scroll_translate_and_clip,
+  stacking_build_scroll_display_list,
+  stacking_sort_layers,
+};
+
+/// Closed `#atom` inspection command discriminant.
+type InspectCmd = #inspA11yTree
+  | #inspBounds
+  | #inspHitPoint
+  | #inspHitRect
+  | #inspFocusScroll
+  | #inspFullSnapshot;
+
+/// Bijective inspection command wire table (`INSPECT_CMD_MAP.inv` for reverse parsing).
+INSPECT_CMD_MAP = {
+  #inspA11yTree <-> "a11y_tree",
+  #inspBounds <-> "bounds",
+  #inspHitPoint <-> "hit_point",
+  #inspHitRect <-> "hit_rect",
+  #inspFocusScroll <-> "focus_scroll",
+  #inspFullSnapshot <-> "full_snapshot",
+};
+
+/// Typed failure atom for agent inspection responses.
+type InspectErr = #none | #unknownCmd | #notFound;
+
+/// Combined deterministic inspection state (accessibility tree, M7 stacking layers, scroll, focus).
+struct InspectContext {
+  a11y: A11yTree,
+  layers: [StackingLayer],
+  sc: ScrollContainer,
+  viewport: LayoutRect,
+  focused_dom_id: int,
+}
+
+/// Structured agent inspection command request.
+struct InspectRequest { wire_cmd: Utf8String, target_dom_id: int, x: f64, y: f64, w: f64, h: f64 }
+
+/// Compact deterministic inspection snapshot returned to the agent.
+struct InspectSnapshot {
+  ok: bool,
+  cmd_wire: Utf8String,
+  payload: Utf8String,
+  hit_dom_id: int,
+  hit_dom_ids: [int],
+  err_code: InspectErr,
+}
+
+local dummy_stack_layer() -> StackingLayer = StackingLayer(
+  box_id: 0,
+  dom_id: -1,
+  z_index: 0,
+  tree_order: 0,
+  is_positioned: false,
+  creates_context: false,
+  rect: rect_zero(),
+  color: "transparent",
+  opacity: 0.0,
+  scroll_parent_id: -1,
+);
+
+/// Maps typed [cmd] to its canonical wire string.
+inspect_cmd_to_wire(cmd: InspectCmd) -> Utf8String = INSPECT_CMD_MAP[cmd] else #notFound -> "";
+
+/// Parses wire command string via `INSPECT_CMD_MAP.inv`, failing closed with `#unknownCmd`.
+inspect_parse_cmd(wire: Utf8String) -> InspectCmd | #unknownCmd {
+  norm = str_to_ascii_lower(str_trim_ascii(wire));
+  INSPECT_CMD_MAP.inv[norm] else #notFound -> #unknownCmd
+}
+
+/// Formats integer-truncated [r] compactly as `"x,y,w,h"`.
+inspect_format_rect(r: LayoutRect) -> Utf8String = [
+  int_to_dec(f64_to_int_trunc(r.x)),
+  int_to_dec(f64_to_int_trunc(r.y)),
+  int_to_dec(f64_to_int_trunc(r.w)),
+  int_to_dec(f64_to_int_trunc(r.h)),
+].concat(",");
+
+/// Performs deterministic point hit-testing honoring M7 `z-index` stacking, scroll offset, and clip rects.
+inspect_hit_test_point(
+  layers: [StackingLayer],
+  sc: ScrollContainer,
+  viewport: LayoutRect,
+  x: f64,
+  y: f64,
+) -> int {
+  dl = stacking_build_scroll_display_list(layers, sc, viewport);
+  paint_hit_test(dl, x, y)
+}
+
+/// Performs deterministic rect hit-testing honoring M7 `z-index` stacking, scroll offset, and clip rects.
+/// Returns all intersecting visible `dom_id`s in topmost-first stacking order.
+inspect_hit_test_rect(
+  layers: [StackingLayer],
+  sc: ScrollContainer,
+  viewport: LayoutRect,
+  query_rect: LayoutRect,
+) -> [int] {
+  if rect_is_empty(query_rect) { [] } else {
+    ordered = stacking_sort_layers(layers);
+    loop k {
+      initial .hits: [int] = [];
+      while k < ordered.len;
+      idx = ordered.len - 1 - k;
+      l = ordered[idx] else #outOfBounds -> dummy_stack_layer();
+      if l.opacity > 0.0 {
+        eff_r = if l.scroll_parent_id == sc.box_id {
+          rect_intersect(scroll_translate_and_clip(sc, l.rect), viewport)
+        } else { rect_intersect(l.rect, viewport) };
+        if !rect_is_empty(eff_r) && rect_intersects(eff_r, query_rect) {
+          hits' = hits.push(l.dom_id);
+        };
+      };
+    }.hits
+  }
+}
+
+/// Formats one [A11yNode] line deterministically without quadratic string concatenation.
+local format_a11y_line(nd: A11yNode) -> Utf8String = [
+  "@a",
+  int_to_dec(nd.a11y_id),
+  " dom=",
+  int_to_dec(nd.dom_id),
+  " parent=",
+  int_to_dec(nd.parent_a11y_id),
+  " role=",
+  a11y_role_to_str(nd.role),
+  " focus=",
+  if nd.focusable { "1" } else { "0" },
+  " rect=",
+  inspect_format_rect(nd.bounds),
+  " name=\"",
+  nd.name,
+  "\"",
+].concat("");
+
+/// Formats the entire [A11yTree] into a compact, deterministic newline-separated snapshot in `O(N)`.
+inspect_format_a11y_tree(tree: A11yTree) -> Utf8String {
+  lines = loop i {
+    initial .out: [Utf8String] = [];
+    while i < tree.nodes.len;
+    nd = tree.nodes[i] else #outOfBounds -> a11y_dummy_node();
+    out' = out.push(format_a11y_line(nd));
+  }.out;
+  lines.concat("\n")
+}
+
+/// Formats focus and clamped scroll-container geometry state deterministically.
+inspect_format_focus_scroll(ctx: InspectContext) -> Utf8String {
+  (sx, sy) = scroll_clamp_offset(ctx.sc);
+  [
+    "focus=",
+    int_to_dec(ctx.focused_dom_id),
+    ";scroll=",
+    int_to_dec(f64_to_int_trunc(sx)),
+    ",",
+    int_to_dec(f64_to_int_trunc(sy)),
+    ";clip=",
+    inspect_format_rect(ctx.sc.clip_rect),
+  ].concat("")
+}
+
+local format_int_list(xs: [int]) -> Utf8String {
+  parts = loop i {
+    initial .out: [Utf8String] = [];
+    while i < xs.len;
+    v = xs[i] else #outOfBounds -> -1;
+    out' = out.push(int_to_dec(v));
+  }.out;
+  parts.concat(",")
+}
+
+local snap_ok(
+  cmd: InspectCmd,
+  payload: Utf8String,
+  hit_id: int,
+  hit_ids: [int],
+) -> InspectSnapshot = InspectSnapshot(
+  ok: true,
+  cmd_wire: inspect_cmd_to_wire(cmd),
+  payload:,
+  hit_dom_id: hit_id,
+  hit_dom_ids: hit_ids,
+  err_code: #none,
+);
+
+local snap_err(wire: Utf8String, err_code: InspectErr) -> InspectSnapshot = InspectSnapshot(
+  ok: false,
+  cmd_wire: wire,
+  payload: "",
+  hit_dom_id: -1,
+  hit_dom_ids: [],
+  err_code:,
+);
+
+/// Executes one typed [InspectRequest] against [ctx] via `INSPECT_CMD_MAP.inv`.
+inspect_handle_request(ctx: InspectContext, req: InspectRequest) -> InspectSnapshot = match inspect_parse_cmd(
+  req.wire_cmd,
+) {
+  #unknownCmd -> snap_err(req.wire_cmd, #unknownCmd),
+  #inspA11yTree -> snap_ok(#inspA11yTree, inspect_format_a11y_tree(ctx.a11y), -1, []),
+  #inspBounds -> match a11y_get_by_dom(ctx.a11y, req.target_dom_id) {
+    #notFound -> snap_err(inspect_cmd_to_wire(#inspBounds), #notFound),
+    nd -> snap_ok(#inspBounds, inspect_format_rect(nd.bounds), nd.dom_id, []),
+  },
+  #inspHitPoint -> {
+    hid = inspect_hit_test_point(ctx.layers, ctx.sc, ctx.viewport, req.x, req.y);
+    snap_ok(#inspHitPoint, int_to_dec(hid), hid, if hid >= 0 { [hid] } else { [] })
+  },
+  #inspHitRect -> {
+    qr = LayoutRect(x: req.x, y: req.y, w: req.w, h: req.h);
+    hits = inspect_hit_test_rect(ctx.layers, ctx.sc, ctx.viewport, qr);
+    top_id = hits[0] else #outOfBounds -> -1;
+    snap_ok(#inspHitRect, format_int_list(hits), top_id, hits)
+  },
+  #inspFocusScroll -> snap_ok(#inspFocusScroll, inspect_format_focus_scroll(ctx), ctx.focused_dom_id, []),
+  #inspFullSnapshot -> {
+    hid = inspect_hit_test_point(ctx.layers, ctx.sc, ctx.viewport, req.x, req.y);
+    body = [
+      inspect_format_focus_scroll(ctx),
+      "hit=" ++ int_to_dec(hid),
+      inspect_format_a11y_tree(ctx.a11y),
+    ].concat("\n");
+    snap_ok(#inspFullSnapshot, body, hid, if hid >= 0 { [hid] } else { [] })
+  },
+};
