@@ -1,0 +1,126 @@
+//! M6 Typed Agent/Protocol Command Hooks with BiMap `.inv` Dispatch & Failure Atoms (`PortCaps = []`).
+//!
+//! Uses a bijective command table (`ProtoCmd <-> Utf8String`) to route structured snapshot, attribute query,
+//! click, text mutation, synthetic event dispatch, and bounded-fuel script commands cleanly with typed
+//! failure atoms (`#unknownCmd`, `#unknownEvent`, `#notFound`, `#outOfFuel`).
+
+import src.core.str_ops.{str_to_ascii_lower, str_trim_ascii};
+import src.dom.arena.{DomArena, dom_dummy_node, dom_get_attr, dom_get_node};
+import src.dom.arena_ops.{dom_set_text_content};
+import src.js.dom_script_host.{ScriptOp, js_dom_script_run};
+import src.webapi.event_dispatch.{PureEventListener, event_name_to_tag, event_tag_to_name, evt_dispatch_pure};
+
+/// Closed `#atom` protocol command discriminant.
+type ProtoCmd = #cmdSnapshot | #cmdQueryAttr | #cmdClick | #cmdSetText | #cmdDispatch | #cmdEvalFuel;
+
+/// Bijective wire-name table (`PROTO_CMD_MAP[cmd]` forward, `PROTO_CMD_MAP.inv[wire]` reverse).
+PROTO_CMD_MAP = {
+  #cmdSnapshot <-> "snapshot",
+  #cmdQueryAttr <-> "query_attr",
+  #cmdClick <-> "click",
+  #cmdSetText <-> "set_text",
+  #cmdDispatch <-> "dispatch",
+  #cmdEvalFuel <-> "eval_fuel",
+};
+
+/// Typed error code returned in [ProtoActionResp].
+type ProtoErr = #none | #unknownCmd | #unknownEvent | #notFound | #outOfFuel;
+
+/// Structured protocol action request.
+struct ProtoActionReq {
+  wire_cmd: Utf8String,
+  target_id: int,
+  arg1: Utf8String,
+  arg2: Utf8String,
+  fuel: int[0..],
+}
+
+/// Structured protocol action response envelope.
+struct ProtoActionResp { ok: bool, cmd_wire: Utf8String, payload: Utf8String, err_code: ProtoErr }
+
+/// Forward lookup from [ProtoCmd] to its canonical wire string.
+proto_cmd_wire(cmd: ProtoCmd) -> Utf8String = PROTO_CMD_MAP[cmd] else #notFound -> "";
+
+/// Reverse lookup from wire string to [ProtoCmd] via `PROTO_CMD_MAP.inv`.
+proto_parse_cmd(wire: Utf8String) -> ProtoCmd | #unknownCmd {
+  norm = str_to_ascii_lower(str_trim_ascii(wire));
+  PROTO_CMD_MAP.inv[norm] else #notFound -> #unknownCmd
+}
+
+local resp_ok(cmd: ProtoCmd, payload: Utf8String) -> ProtoActionResp = ProtoActionResp(
+  ok: true,
+  cmd_wire: proto_cmd_wire(cmd),
+  payload:,
+  err_code: #none,
+);
+
+local resp_err(wire: Utf8String, err_code: ProtoErr) -> ProtoActionResp = ProtoActionResp(
+  ok: false,
+  cmd_wire: wire,
+  payload: "",
+  err_code:,
+);
+
+local handle_dispatch_cmd(a: DomArena, listeners: [PureEventListener], req: ProtoActionReq) -> (
+  DomArena,
+  ProtoActionResp,
+) {
+  match event_name_to_tag(req.arg1) {
+    #unknownEvent -> (a, resp_err(proto_cmd_wire(#cmdDispatch), #unknownEvent)),
+    tag -> {
+      out = evt_dispatch_pure(a, listeners, req.target_id, tag, true, true);
+      summary = event_tag_to_name(tag)
+        ++ ":"
+        ++ int_to_dec(out.trace.len)
+        ++ ":"
+        ++ if out.default_prevented { "prevented" } else { "default" };
+      (a, resp_ok(#cmdDispatch, summary))
+    },
+  }
+}
+
+local handle_eval_fuel_cmd(a: DomArena, listeners: [PureEventListener], req: ProtoActionReq) -> (
+  DomArena,
+  ProtoActionResp,
+) {
+  ops: [ScriptOp] = [
+    #opSetVar(name: "n", val: 3),
+    #opAddVar(dst: "n", lhs: "n", rhs: -1),
+    #opBranchGt(var_name: "n", bound: 0, target_pc: 1),
+    #opSetAttr(nid: req.target_id, name: req.arg1, val: req.arg2),
+  ];
+  st = js_dom_script_run(a, listeners, ops, req.fuel);
+  match st.halted {
+    #ok -> (st.arena, resp_ok(#cmdEvalFuel, int_to_dec(st.steps_used))),
+    #outOfFuel -> (a, resp_err(proto_cmd_wire(#cmdEvalFuel), #outOfFuel)),
+    #badPc -> (a, resp_err(proto_cmd_wire(#cmdEvalFuel), #notFound)),
+  }
+}
+
+/// Dispatches a typed [ProtoActionReq] through `PROTO_CMD_MAP.inv`, failing closed on unknown commands.
+proto_handle_typed_action(a: DomArena, listeners: [PureEventListener], req: ProtoActionReq) -> (
+  DomArena,
+  ProtoActionResp,
+) {
+  match proto_parse_cmd(req.wire_cmd) {
+    #unknownCmd -> (a, resp_err(req.wire_cmd, #unknownCmd)),
+    #cmdSnapshot -> {
+      root = dom_get_node(a, a.document_id) else #outOfBounds -> dom_dummy_node();
+      (a, resp_ok(#cmdSnapshot, "nodes=" ++ int_to_dec(a.nodes.len) ++ ";root=" ++ root.tag))
+    },
+    #cmdQueryAttr -> match dom_get_attr(a, req.target_id, req.arg1) {
+      #notFound -> (a, resp_err(proto_cmd_wire(#cmdQueryAttr), #notFound)),
+      v -> (a, resp_ok(#cmdQueryAttr, v)),
+    },
+    #cmdClick -> {
+      out = evt_dispatch_pure(a, listeners, req.target_id, #evtClick, true, true);
+      (a, resp_ok(#cmdClick, int_to_dec(out.trace.len)))
+    },
+    #cmdSetText -> {
+      a1 = dom_set_text_content(a, req.target_id, req.arg1);
+      (a1, resp_ok(#cmdSetText, req.arg1))
+    },
+    #cmdDispatch -> handle_dispatch_cmd(a, listeners, req),
+    #cmdEvalFuel -> handle_eval_fuel_cmd(a, listeners, req),
+  }
+}

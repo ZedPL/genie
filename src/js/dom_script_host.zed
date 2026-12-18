@@ -1,0 +1,112 @@
+//! M6 Pure-Zed Bounded-Fuel JS Expression & DOM-Mutation Bridge (`PortCaps = []`).
+//!
+//! Executes deterministic script bytecode bridging DOM attributes, classes, text content, integer register
+//! arithmetic, bounded back-edge branches, and synthetic DOM event dispatch under an explicit fuel cap so
+//! every script is statically guaranteed to terminate (`#ok | #outOfFuel | #badPc`).
+
+import src.dom.arena.{DomArena, dom_class_add, dom_class_remove, dom_get_attr, dom_set_attr};
+import src.dom.arena_ops.{dom_set_text_content};
+import src.webapi.event_dispatch.{DispatchOutcome, EventTag, PureEventListener, evt_dispatch_pure};
+
+/// Termination status of bounded-fuel script execution.
+type ScriptHalt = #ok | #outOfFuel | #badPc;
+
+/// Deterministic bytecode instruction for the M6 DOM-mutation & event script host.
+type ScriptOp = #opSetAttr(nid: int, name: Utf8String, val: Utf8String)
+  | #opGetAttr(nid: int, name: Utf8String, dst: Utf8String)
+  | #opAddClass(nid: int, cls: Utf8String)
+  | #opRemoveClass(nid: int, cls: Utf8String)
+  | #opSetText(nid: int, text: Utf8String)
+  | #opSetVar(name: Utf8String, val: int)
+  | #opAddVar(dst: Utf8String, lhs: Utf8String, rhs: int)
+  | #opBranchGt(var_name: Utf8String, bound: int, target_pc: int)
+  | #opFireEvent(nid: int, tag: EventTag, bubbles: bool, cancelable: bool);
+
+/// Complete deterministic machine state returned after bounded-fuel script execution.
+struct ScriptState {
+  arena: DomArena,
+  vars: Map(Utf8String, int),
+  str_vars: Map(Utf8String, Utf8String),
+  traces: [DispatchOutcome],
+  steps_used: int[0..],
+  halted: ScriptHalt,
+}
+
+local dummy_op() -> ScriptOp = #opSetVar(name: "", val: 0);
+
+/// Executes one bytecode instruction [op], returning updated `(arena, vars, str_vars, traces, next_pc)`.
+local exec_one_op(
+  a: DomArena,
+  listeners: [PureEventListener],
+  vars: Map(Utf8String, int),
+  svars: Map(Utf8String, Utf8String),
+  traces: [DispatchOutcome],
+  pc: int,
+  op: ScriptOp,
+) -> (DomArena, Map(Utf8String, int), Map(Utf8String, Utf8String), [DispatchOutcome], int) {
+  match op {
+    #opSetAttr(nid:, name:, val:) -> (dom_set_attr(a, nid, name, val), vars, svars, traces, pc + 1),
+    #opGetAttr(nid:, name:, dst:) -> {
+      v = dom_get_attr(a, nid, name) else #notFound -> "";
+      (a, vars, svars.set(dst, v), traces, pc + 1)
+    },
+    #opAddClass(nid:, cls:) -> (dom_class_add(a, nid, cls), vars, svars, traces, pc + 1),
+    #opRemoveClass(nid:, cls:) -> (dom_class_remove(a, nid, cls), vars, svars, traces, pc + 1),
+    #opSetText(nid:, text:) -> (dom_set_text_content(a, nid, text), vars, svars, traces, pc + 1),
+    #opSetVar(name:, val:) -> (a, vars.set(name, val), svars, traces, pc + 1),
+    #opAddVar(dst:, lhs:, rhs:) -> {
+      lv = vars.get(lhs) else #notFound -> 0;
+      (a, vars.set(dst, lv + rhs), svars, traces, pc + 1)
+    },
+    #opBranchGt(var_name:, bound:, target_pc:) -> {
+      v = vars.get(var_name) else #notFound -> 0;
+      nxt = if v > bound { target_pc } else { pc + 1 };
+      (a, vars, svars, traces, nxt)
+    },
+    #opFireEvent(nid:, tag:, bubbles:, cancelable:) -> {
+      out = evt_dispatch_pure(a, listeners, nid, tag, bubbles, cancelable);
+      (a, vars, svars, traces.push(out), pc + 1)
+    },
+  }
+}
+
+/// Runs deterministic script [ops] against [a] and [listeners] with strict step budget [max_fuel]. Guarantees
+/// termination: halts with `#outOfFuel` if [pc] has not exited `0..<ops.len` within [max_fuel].
+js_dom_script_run(
+  a: DomArena,
+  listeners: [PureEventListener],
+  ops: [ScriptOp],
+  max_fuel: int[0..],
+) -> ScriptState {
+  res = loop {
+    initial .cur_a = a;
+    initial .cur_v: Map(Utf8String, int) = Map();
+    initial .cur_s: Map(Utf8String, Utf8String) = Map();
+    initial .cur_tr: [DispatchOutcome] = [];
+    initial .pc = 0;
+    initial .steps: int[0..] = 0;
+    initial .halt: ScriptHalt = #ok;
+    while pc >= 0 && pc < ops.len && steps < max_fuel && halt is #ok;
+    op = ops[pc] else #outOfBounds -> dummy_op();
+    (a1, v1, s1, tr1, npc) = exec_one_op(cur_a, listeners, cur_v, cur_s, cur_tr, pc, op);
+    cur_a' = a1;
+    cur_v' = v1;
+    cur_s' = s1;
+    cur_tr' = tr1;
+    steps' = steps + 1;
+    if npc < 0 || npc > ops.len {
+      halt' = #badPc;
+    } else {
+      pc' = npc;
+    };
+  };
+  final_halt = if !(res.halt is #ok) { res.halt } else if res.pc < ops.len { #outOfFuel } else { #ok };
+  ScriptState(
+    arena: res.cur_a,
+    vars: res.cur_v,
+    str_vars: res.cur_s,
+    traces: res.cur_tr,
+    steps_used: res.steps,
+    halted: final_halt,
+  )
+}
