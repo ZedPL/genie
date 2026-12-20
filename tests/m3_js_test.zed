@@ -124,7 +124,7 @@ prop_js_pe_futamura_specialization() -> bool {
   has_fused = loop i {
     initial .hit = false;
     while i < plan.ops.len && !hit;
-    sop = plan.ops[i] else #outOfBounds -> #spNop;
+    sop = plan.ops[i];
     if match sop { #spMulAddAcc(acc: _, a: _, b: _) -> true, _ -> false } {
       hit' = true;
     };

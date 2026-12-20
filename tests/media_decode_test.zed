@@ -150,13 +150,13 @@ local hex_chunks_to_bytes(chunks: [Utf8String]) -> [int] = loop {
   initial c = 0;
   initial .out: [int] = [];
   while c < chunks.len;
-  raw = (chunks[c] else #outOfBounds -> "").bytes();
+  raw = chunks[c].bytes();
   out' = loop {
     initial i = 0;
     initial .o = out;
     while i + 1 < raw.len;
-    hi = hex_nib(raw[i] else #outOfBounds -> 48);
-    lo = hex_nib(raw[i + 1] else #outOfBounds -> 48);
+    hi = hex_nib(raw[i]);
+    lo = hex_nib(raw[i + 1]);
     o' = o.push(hi * 16 + lo);
     i' = i + 2;
   }.o;

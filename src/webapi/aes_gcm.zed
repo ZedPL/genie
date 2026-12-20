@@ -31,9 +31,7 @@ local rcon_byte(round_i: int) -> int {
 
 local sbox_at(sb: [int], idx: int) -> int = bitAnd(sb[bitAnd(idx, 255)] else #outOfBounds -> 0, 255);
 
-local b_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len {
-  bitAnd(xs[idx] else #outOfBounds -> 0, 255)
-} else { 0 };
+local b_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { bitAnd(xs[idx], 255) } else { 0 };
 
 local xtime(b: int) -> int {
   shifted = bitAnd(shl(b, 1), 255);

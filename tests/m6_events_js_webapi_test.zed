@@ -48,8 +48,7 @@ local join_trace_labels(tr: [DispatchRecord]) -> Utf8String {
   ps = loop i {
     initial .out: [Utf8String] = [];
     while i < tr.len;
-    rec = tr[i]
-      else #outOfBounds -> DispatchRecord(listener_id: 1, node_id: -1, phase: #phaseNone, label: "");
+    rec = tr[i];
     out' = out.push(rec.label);
   }.out;
   ps.concat(">")

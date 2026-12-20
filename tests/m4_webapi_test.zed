@@ -199,7 +199,7 @@ prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
   // Fulfill async pending fetch via host API:
   (nb3, pend) = net_take_pending(w3.net);
   w4 = if pend.len == 1 {
-    req0 = pend[0] else #outOfBounds -> pend[0];
+    req0 = pend[0];
     win_deliver_fetch_response(
       w3 with { net = nb3 },
       req0,
@@ -218,7 +218,7 @@ prop_webapi_fetch_cors_csp_streams_realtime() -> bool {
   // Deliver WebSocket open + message + SSE chunk:
   w5 = win_deliver_ws_event(w4, 1, "open", "chat", 0, "");
   w6 = win_deliver_ws_event(w5, 1, "message", "pong", 0, "");
-  ob_pair = ws_take_outbox(w6.ws_pool) else #outOfBounds -> (w6.ws_pool, w6.ws_pool.outbox);
+  ob_pair = ws_take_outbox(w6.ws_pool);
   outbox = ob_pair[1];
   w7 = win_feed_sse_chunk(w6, 1, "event: ping\ndata: ok\n\n");
   summary = eval_str(w7, "(globalThis.cspBad || 0) + ':' + (globalThis.cspOk || 0) + '|' + res.join('|')");

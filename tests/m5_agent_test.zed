@@ -15,14 +15,14 @@ local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String
   loop i {
     initial .found = "";
     while i < lines.len && found == "";
-    ln = lines[i] else #outOfBounds -> "";
+    ln = lines[i];
     if str_contains(ln, needle) && str_contains(ln, "[ref=@e") {
       parts = ln.split("[ref=");
       if parts.len >= 2 {
-        tail = parts[1] else #outOfBounds -> "";
+        tail = parts[1];
         end_p = tail.split("]");
         if end_p.len >= 1 {
-          found' = end_p[0] else #outOfBounds -> "";
+          found' = end_p[0];
         };
       };
     };

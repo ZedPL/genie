@@ -51,7 +51,7 @@ prop_paint_rect_clip_and_cull() -> bool {
   no_off_cmd = loop i {
     initial .ok = true;
     while i < dl.cmds.len && ok;
-    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    c = dl.cmds[i];
     ok' = match c {
       #paintRect(box_id: _, dom_id:, rect: _, color: _, opacity: _) -> dom_id != off_id,
       _ -> true,
@@ -77,7 +77,7 @@ prop_paint_flex_grid_display_list() -> bool {
     initial .borders = 0;
     initial .texts = 0;
     while i < dl.cmds.len;
-    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    c = dl.cmds[i];
     (dr, db, dt) = match c {
       #paintRect(box_id: _, dom_id: _, rect: _, color: _, opacity: _) -> (1, 0, 0),
       #paintBorder(box_id: _, dom_id: _, rect: _, widths: _, color: _, opacity: _) -> (0, 1, 0),
@@ -125,7 +125,7 @@ prop_paint_overflow_hidden_clipping() -> bool {
     initial .found = false;
     initial .ok = true;
     while i < dl.cmds.len;
-    c = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+    c = dl.cmds[i];
     (df, dok) = match c {
       #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id == wide_id {
         (true, rect.w <= 100.5 && rect.h <= 50.5)
