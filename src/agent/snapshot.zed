@@ -71,10 +71,6 @@ snapshot_json_esc(s: Utf8String) -> Utf8String {
   }
 }
 
-local empty_ints_s() -> [int] = [];
-
-local empty_pairs_s() -> [(int, int)] = [];
-
 local resolve_scope_dom_id(w: BrowserWindow, sel_text: Utf8String) -> int | #noMatch {
   if sel_text == "" { w.arena.document_id } else {
     toks = css_tokenize(sel_text);
@@ -85,7 +81,7 @@ local resolve_scope_dom_id(w: BrowserWindow, sel_text: Utf8String) -> int | #noM
     hit_id = loop i {
       initial .found = -1;
       while i < descs.len && found < 0;
-      nid = descs[i] else #outOfBounds -> -1;
+      nid = descs[i];
       nd = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
       if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
         found' = nid;
@@ -133,7 +129,7 @@ local subtree_has_ref(tree: AxTree, ax_id: int, opts: SnapshotOptions) -> bool =
   initial .hit = false;
   initial guard = 0;
   while stack.len > 0 && !hit && guard <= tree.nodes.len * 2;
-  (rest, cur) = match stack.pop() { #empty -> (empty_ints_s(), -1), p -> p };
+  (rest, cur) = stack.pop();
   guard' = guard + 1;
   ax = tree.nodes[cur] else #outOfBounds -> ax_dummy_node();
   if cur >= 0 && cur < tree.nodes.len {
@@ -144,7 +140,7 @@ local subtree_has_ref(tree: AxTree, ax_id: int, opts: SnapshotOptions) -> bool =
         initial j = ax.children.len - 1;
         initial .s = rest;
         while j >= 0;
-        s' = s.push(ax.children[j] else #outOfBounds -> -1);
+        s' = s.push(ax.children[j]);
         j' = j - 1;
       }.s;
     };
@@ -158,17 +154,17 @@ local compute_snapshot_delta(prev: [Utf8String], curr: [Utf8String]) -> Utf8Stri
   prev_set = loop i {
     initial .m: Map(Utf8String, bool) = Map();
     while i < prev.len;
-    m' = m.set(prev[i] else #outOfBounds -> "", true);
+    m' = m.set(prev[i], true);
   }.m;
   curr_set = loop i {
     initial .m: Map(Utf8String, bool) = Map();
     while i < curr.len;
-    m' = m.set(curr[i] else #outOfBounds -> "", true);
+    m' = m.set(curr[i], true);
   }.m;
   rems = loop i {
     initial .out: [Utf8String] = [];
     while i < prev.len;
-    l = prev[i] else #outOfBounds -> "";
+    l = prev[i];
     if l != "" && !curr_set.contains(l) {
       out' = out.push("- " ++ l);
     };
@@ -176,7 +172,7 @@ local compute_snapshot_delta(prev: [Utf8String], curr: [Utf8String]) -> Utf8Stri
   adds = loop i {
     initial .out = rems;
     while i < curr.len;
-    l = curr[i] else #outOfBounds -> "";
+    l = curr[i];
     if l != "" && !prev_set.contains(l) {
       out' = out.push("+ " ++ l);
     };
@@ -193,7 +189,7 @@ local build_snapshot_json(
   ref_items = loop i {
     initial .out: [Utf8String] = [];
     while i < metas.len;
-    (rk, ax) = metas[i] else #outOfBounds -> ("", ax_dummy_node());
+    (rk, ax) = metas[i];
     entry = "\""
       ++ snapshot_json_esc(rk)
       ++ "\":{\"role\":\""
@@ -255,7 +251,7 @@ agent_take_snapshot(
       cands = loop i {
         initial .out: [AxNode] = [];
         while i < tree.nodes.len;
-        ax = tree.nodes[i] else #outOfBounds -> ax_dummy_node();
+        ax = tree.nodes[i];
         if is_ref_eligible(ax, opts) {
           out' = out.push(ax);
         };
@@ -265,7 +261,7 @@ agent_take_snapshot(
       dom_ref_map = loop i {
         initial .m: Map(int, Utf8String) = Map();
         while i < cands.len;
-        ax = cands[i] else #outOfBounds -> ax_dummy_node();
+        ax = cands[i];
         rk = cand_refs[i] else #outOfBounds -> "";
         if rk != "" {
           m' = m.set(ax.dom_id, rk);
@@ -276,7 +272,7 @@ agent_take_snapshot(
         initial j = tree.roots.len - 1;
         initial .s: [(int, int)] = [];
         while j >= 0;
-        s' = s.push((tree.roots[j] else #outOfBounds -> -1, 0));
+        s' = s.push((tree.roots[j], 0));
         j' = j - 1;
       }.s;
       render = loop {
@@ -285,13 +281,13 @@ agent_take_snapshot(
         initial .metas: [(Utf8String, AxNode)] = [];
         initial guard = 0;
         while stack.len > 0 && guard <= tree.nodes.len * 3;
-        (rest, pair) = match stack.pop() { #empty -> (empty_pairs_s(), (-1, 0)), p -> p };
+        (rest, pair) = stack.pop();
         guard' = guard + 1;
         (ax_id, depth) = pair;
         if ax_id < 0 || ax_id >= tree.nodes.len {
           stack' = rest;
         } else {
-          ax = tree.nodes[ax_id] else #outOfBounds -> ax_dummy_node();
+          ax = tree.nodes[ax_id];
           rk = dom_ref_map.get(ax.dom_id) else #notFound -> "";
           over_depth = opts.max_depth >= 0 && depth > opts.max_depth;
           if over_depth {
@@ -311,7 +307,7 @@ agent_take_snapshot(
               initial j = ax.children.len - 1;
               initial .s = rest;
               while j >= 0;
-              s' = s.push((ax.children[j] else #outOfBounds -> -1, child_depth));
+              s' = s.push((ax.children[j], child_depth));
               j' = j - 1;
             }.s;
           };
@@ -364,7 +360,7 @@ agent_parse_cmd_argv(line: Utf8String) -> [Utf8String] {
 agent_parse_snap_opts(argv: [Utf8String]) -> SnapshotOptions = loop i {
   initial .o = snapshot_default_opts();
   while i < argv.len;
-  a = argv[i] else #outOfBounds -> "";
+  a = argv[i];
   if a == "-i" || a == "--interactive" {
     o' = o with { interactive_only = true };
   } else if a == "-c" || a == "--compact" {
@@ -376,8 +372,8 @@ agent_parse_snap_opts(argv: [Utf8String]) -> SnapshotOptions = loop i {
   } else if a == "--json" {
     o' = o with { json_mode = true };
   } else if (a == "-d" || a == "--depth") && i + 1 < argv.len {
-    o' = o with { max_depth = parse_dec_int(argv[i + 1] else #outOfBounds -> "-1") else #invalidInt -> -1 };
+    o' = o with { max_depth = parse_dec_int(argv[i + 1]) else #invalidInt -> -1 };
   } else if (a == "-s" || a == "--selector") && i + 1 < argv.len {
-    o' = o with { scope_selector = argv[i + 1] else #outOfBounds -> "" };
+    o' = o with { scope_selector = argv[i + 1] };
   };
 }.o;

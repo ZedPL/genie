@@ -15,7 +15,7 @@ main(m: MainArgs) -> int {
       initial i = 2;
       initial .s = s0;
       while i < m.args.len;
-      req = m.args[i] else #outOfBounds -> "";
+      req = m.args[i];
       (s', resp) = bridge_handle_json(s, req);
       m.stdout <- resp ++ "\n";
       i' = i + 1;
@@ -38,7 +38,7 @@ main(m: MainArgs) -> int {
         initial .ag = ag1;
         initial .out = "";
         while i < m.args.len;
-        cmd = m.args[i] else #outOfBounds -> "";
+        cmd = m.args[i];
         r = agent_exec(ag, cmd);
         ag' = r.session;
         out' = r.output;
@@ -53,7 +53,7 @@ main(m: MainArgs) -> int {
       initial i = 1;
       initial .s = s0;
       while i < m.args.len;
-      req = m.args[i] else #outOfBounds -> "";
+      req = m.args[i];
       (s', resp) = bridge_handle_json(s, req);
       m.stdout <- resp ++ "\n";
       i' = i + 1;

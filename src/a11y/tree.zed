@@ -77,7 +77,7 @@ local resolve_idrefs_text(arena: DomArena, idrefs: Utf8String) -> Utf8String {
   parts = loop i {
     initial .out: [Utf8String] = [];
     while i < ids.len;
-    ref_id = ids[i] else #outOfBounds -> "";
+    ref_id = ids[i];
     out' = match dom_get_element_by_id(arena, arena.document_id, ref_id) {
       #notFound -> out,
       target -> {
@@ -95,7 +95,7 @@ local svg_child_title(arena: DomArena, nid: int) -> Utf8String {
   loop i {
     initial .found = "";
     while i < kids.len && found == "";
-    kid = kids[i] else #outOfBounds -> -1;
+    kid = kids[i];
     knd = dom_get_node(arena, kid) else #outOfBounds -> dom_dummy_node();
     found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
       collapse_ascii_ws(dom_text_content(arena, kid))
@@ -153,9 +153,9 @@ local should_emit_node(role: AriaRole, name: Utf8String, st: AriaState) -> bool 
 local link_parent_child(nodes: [AxNode], parent_ax_id: int, child_ax_id: int) -> [AxNode] = if parent_ax_id
   < 0
   || parent_ax_id >= nodes.len { nodes } else {
-  p = nodes[parent_ax_id] else #outOfBounds -> ax_dummy_node();
+  p = nodes[parent_ax_id];
   updated = p with { child_ax_ids = p.child_ax_ids.push(child_ax_id) };
-  nodes.set(parent_ax_id, updated) else #outOfBounds -> []
+  nodes.set(parent_ax_id, updated)
 };
 
 /// Builds a deterministic WAI-ARIA [AxTree] from [arena] and optional [bounds_by_dom] map.
@@ -168,12 +168,12 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
     initial .focusable: [int] = [];
     while dom_stack.len > 0;
     top_i = dom_stack.len - 1;
-    nid = dom_stack[top_i] else #outOfBounds -> -1;
+    nid = dom_stack[top_i];
     par_ax = par_stack[top_i] else #outOfBounds -> -1;
     pop_dom = loop j {
       initial .o: [int] = [];
       while j < top_i;
-      v = dom_stack[j] else #outOfBounds -> -1;
+      v = dom_stack[j];
       o' = o.push(v);
     }.o;
     pop_par = loop j {
@@ -239,7 +239,7 @@ ax_query_by_role(tree: AxTree, role: AriaRole) -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < tree.nodes.len;
-    nd = tree.nodes[i] else #outOfBounds -> ax_dummy_node();
+    nd = tree.nodes[i];
     out' = if aria_role_name(nd.role) == target { out.push(nd.ax_id) } else { out };
   }.out
 }
@@ -248,7 +248,7 @@ ax_query_by_role(tree: AxTree, role: AriaRole) -> [int] {
 ax_query_by_name(tree: AxTree, name: Utf8String) -> [int] = loop i {
   initial .out: [int] = [];
   while i < tree.nodes.len;
-  nd = tree.nodes[i] else #outOfBounds -> ax_dummy_node();
+  nd = tree.nodes[i];
   out' = if nd.name == name { out.push(nd.ax_id) } else { out };
 }.out;
 
@@ -257,7 +257,7 @@ ax_serialize_snapshot(tree: AxTree) -> Utf8String {
   lines = loop i {
     initial .out: [Utf8String] = [];
     while i < tree.nodes.len;
-    nd = tree.nodes[i] else #outOfBounds -> ax_dummy_node();
+    nd = tree.nodes[i];
     flags0: [Utf8String] = [];
     flags1 = if nd.state.disabled { flags0.push("disabled") } else { flags0 };
     flags2 = if nd.state.focusable { flags1.push("focusable") } else { flags1 };

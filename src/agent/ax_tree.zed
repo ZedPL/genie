@@ -139,7 +139,7 @@ local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
   itype = str_to_ascii_lower(dom_get_attr(a, nd.id, "type") else #notFound -> "");
   explicit_raw = dom_get_attr(a, nd.id, "role") else #notFound -> "";
   exp_toks = split_ascii_ws(str_to_ascii_lower(explicit_raw));
-  exp_r = if exp_toks.len > 0 { exp_toks[0] else #outOfBounds -> "" } else { "" };
+  exp_r = if exp_toks.len > 0 { exp_toks[0] } else { "" };
   (imp_r, lvl): (Utf8String, int[0..]) = if t == "a" && dom_has_attr(a, nd.id, "href") {
     ("link", 0)
   } else if t == "button" || t == "summary" { ("button", 0) } else if t == "input" {
@@ -191,7 +191,7 @@ local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8Stri
       loop i {
         initial .found = "";
         while i < labels.len && found == "";
-        lid = labels[i] else #outOfBounds -> -1;
+        lid = labels[i];
         fattr = dom_get_attr(a, lid, "for") else #notFound -> "";
         if fattr == eid {
           found' = norm_ws(dom_text_content(a, lid));
@@ -231,7 +231,7 @@ local compute_ax_name(
     parts = loop i {
       initial .out: [Utf8String] = [];
       while i < ids.len;
-      ref_id = dom_get_element_by_id(a, a.document_id, ids[i] else #outOfBounds -> "") else #notFound -> -1;
+      ref_id = dom_get_element_by_id(a, a.document_id, ids[i]) else #notFound -> -1;
       if ref_id >= 0 && ref_id != nd.id {
         t = norm_ws(dom_text_content(a, ref_id));
         if t != "" {
@@ -327,17 +327,13 @@ local compute_ax_states_and_value(
   )
 }
 
-local empty_ax_nodes() -> [AxNode] = [];
-
 local empty_ints_ax() -> [int] = [];
-
-local empty_ax_stack() -> [(int, int, bool)] = [];
 
 local set_ax_children(xs: [AxNode], idx: int[0..], new_kids: [int]) -> [AxNode] = if idx >= xs.len {
   xs
 } else {
-  cur = xs[idx] else #outOfBounds -> ax_dummy_node();
-  xs.set(idx, cur with { children = new_kids }) else #outOfBounds -> empty_ax_nodes()
+  cur = xs[idx];
+  xs.set(idx, cur with { children = new_kids })
 };
 
 /// Projects the flattened Shadow/Slot DOM of [w] starting at [root_nid] into a pruned [AxTree].
@@ -351,7 +347,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
     initial .rn_counts: Map(Utf8String, int) = Map();
     initial guard = 0;
     while stack.len > 0 && guard <= a.nodes.len * 4;
-    (rest_s, item) = match stack.pop() { #empty -> (empty_ax_stack(), (-1, -1, false)), p -> p };
+    (rest_s, item) = stack.pop();
     (nid, parent_ax, ancestor_ok) = item;
     guard' = guard + 1;
     nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
@@ -376,7 +372,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
         initial j = kids.len - 1;
         initial .s = rest_s;
         while j >= 0;
-        s' = s.push((kids[j] else #outOfBounds -> -1, parent_ax, ancestor_ok));
+        s' = s.push((kids[j], parent_ax, ancestor_ok));
         j' = j - 1;
       }.s;
     } else {
@@ -453,7 +449,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
           initial j = kids.len - 1;
           initial .s = rest_s;
           while j >= 0;
-          s' = s.push((kids[j] else #outOfBounds -> -1, next_parent_ax, self_vis));
+          s' = s.push((kids[j], next_parent_ax, self_vis));
           j' = j - 1;
         }.s;
       };
@@ -463,7 +459,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
   final_nodes = loop i {
     initial .out: [AxNode] = [];
     while i < st.nodes.len;
-    an = st.nodes[i] else #outOfBounds -> ax_dummy_node();
+    an = st.nodes[i];
     dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> 1);
     out' = out.push(an with { dup_count = dc });
   }.out;

@@ -4,7 +4,7 @@
 //! produce compact, bit-deterministic agent inspection snapshots via a `BiMap` command table.
 
 import src.core.str_ops.{f64_to_int_trunc, str_to_ascii_lower, str_trim_ascii};
-import src.dom.a11y_tree.{A11yNode, A11yTree, a11y_dummy_node, a11y_get_by_dom, a11y_role_to_str};
+import src.dom.a11y_tree.{A11yNode, A11yTree, a11y_get_by_dom, a11y_role_to_str};
 import src.layout.geom.{LayoutRect, rect_zero};
 import src.layout.paint.{paint_hit_test, rect_intersect, rect_intersects, rect_is_empty};
 import src.layout.stacking_scroll.{
@@ -152,7 +152,7 @@ inspect_format_a11y_tree(tree: A11yTree) -> Utf8String {
   lines = loop i {
     initial .out: [Utf8String] = [];
     while i < tree.nodes.len;
-    nd = tree.nodes[i] else #outOfBounds -> a11y_dummy_node();
+    nd = tree.nodes[i];
     out' = out.push(format_a11y_line(nd));
   }.out;
   lines.concat("\n")
@@ -177,7 +177,7 @@ local format_int_list(xs: [int]) -> Utf8String {
   parts = loop i {
     initial .out: [Utf8String] = [];
     while i < xs.len;
-    v = xs[i] else #outOfBounds -> -1;
+    v = xs[i];
     out' = out.push(int_to_dec(v));
   }.out;
   parts.concat(",")

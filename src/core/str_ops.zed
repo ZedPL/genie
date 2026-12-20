@@ -9,9 +9,9 @@ import libzed.text.text.{join_str};
 get_int(xs: [int], idx: int, fallback: int) -> int = xs[idx] else #outOfBounds -> fallback;
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
-set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len {
-  xs.set(idx, val) else #outOfBounds -> []
-} else { xs };
+set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {
+  xs
+};
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
 get_str(xs: [Utf8String], idx: int, fallback: Utf8String) -> Utf8String = xs[idx]
@@ -19,16 +19,16 @@ get_str(xs: [Utf8String], idx: int, fallback: Utf8String) -> Utf8String = xs[idx
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
 set_str(xs: [Utf8String], idx: int, val: Utf8String) -> [Utf8String] = if idx >= 0 && idx < xs.len {
-  xs.set(idx, val) else #outOfBounds -> []
+  xs.set(idx, val)
 } else { xs };
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
 get_bool(xs: [bool], idx: int, fallback: bool) -> bool = xs[idx] else #outOfBounds -> fallback;
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
-set_bool(xs: [bool], idx: int, val: bool) -> [bool] = if idx >= 0 && idx < xs.len {
-  xs.set(idx, val) else #outOfBounds -> []
-} else { xs };
+set_bool(xs: [bool], idx: int, val: bool) -> [bool] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {
+  xs
+};
 
 /// Allocates `[int]` of length `max(0, n)` filled with [val].
 fill_ints(n: int, val: int) -> [int] = loop i {
@@ -468,9 +468,9 @@ bytes_concat_balanced(parts: [Bytes]) -> Bytes = if parts.len == 0 { Bytes() } e
       initial i = 0;
       initial .nxt: [Bytes] = [];
       while i < cur.len;
-      a = cur[i] else #outOfBounds -> Bytes();
+      a = cur[i];
       if i + 1 < cur.len {
-        b = cur[i + 1] else #outOfBounds -> Bytes();
+        b = cur[i + 1];
         nxt' = nxt.push(a ++ b);
       } else {
         nxt' = nxt.push(a);

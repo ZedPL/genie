@@ -2,7 +2,7 @@
 
 import src.core.str_ops.{str_starts_with, str_trim_ascii};
 import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
-import src.agent.ax_tree.{AxNode, ax_dummy_node};
+import src.agent.ax_tree.{AxNode};
 
 /// Bound accessibility ref entry linking `@eN` to DOM node `(dom_id, node_gen)` and semantic identity.
 struct RefEntry {
@@ -54,7 +54,7 @@ refs_invalidate_all(reg: RefRegistry) -> RefRegistry {
   rem1 = loop i {
     initial .rm = reg.removed_refs;
     while i < reg.active_keys.len;
-    k = reg.active_keys[i] else #outOfBounds -> "";
+    k = reg.active_keys[i];
     if k != "" {
       rm' = rm.set(k, true);
     };
@@ -71,7 +71,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
   cand_by_dom = loop i {
     initial .m: Map(int, AxNode) = Map();
     while i < candidates.len;
-    ax = candidates[i] else #outOfBounds -> ax_dummy_node();
+    ax = candidates[i];
     m' = m.set(ax.dom_id, ax);
   }.m;
   // Pass 1: retain unchanged connected elements (`dom_id`, `gen`, `role` match) or tombstone stale refs.
@@ -81,7 +81,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
     initial .d2r: Map(int, Utf8String) = Map();
     initial .rem = reg0.removed_refs;
     while i < reg0.active_keys.len;
-    rk = reg0.active_keys[i] else #outOfBounds -> "";
+    rk = reg0.active_keys[i];
     ent = reg0.entries.get(rk) else #notFound -> dummy_ref_entry();
     nd = dom_get_node(a, ent.dom_id) else #outOfBounds -> dom_dummy_node();
     base_alive = rk != "" && ent.dom_id >= 0 && nd.connected && nd.gen == ent.node_gen;
@@ -109,7 +109,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
     initial .d2r = kept.d2r;
     initial .out_refs: [Utf8String] = [];
     while i < candidates.len;
-    ax = candidates[i] else #outOfBounds -> ax_dummy_node();
+    ax = candidates[i];
     match d2r.get(ax.dom_id) {
       #notFound -> {
         rk = "@e" ++ int_to_dec(nid);

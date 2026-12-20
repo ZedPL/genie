@@ -28,10 +28,8 @@ import src.dom.serialize.{dom_serialize_outer_html};
 import src.js.atoms_val.{js_to_str};
 import src.layout.engine.{cssom_get_bounding_client_rect};
 import src.net.cookies.{cookie_jar_get_document_cookie};
-import src.net.fetch.{NetLogEntry};
 import src.net.storage.{storage_pool_get_area};
 import src.net.url.{origin_to_str, url_href, url_origin};
-import src.webapi.env.{ConsoleRecord};
 import src.webapi.window.{browser_window_new, win_eval_js};
 import src.webapi.window_lifecycle.{win_dispatch_dom_event, win_load_html, win_tick};
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_dom_dirty};
@@ -80,7 +78,7 @@ local find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
   loop i {
     initial .found = -1;
     while i < descs.len && found < 0;
-    nid = descs[i] else #outOfBounds -> -1;
+    nid = descs[i];
     nd = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
     if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
       found' = nid;
@@ -191,7 +189,7 @@ agent_cmd_select(
         initial .found = "";
         initial .matched = false;
         while i < descs.len && !matched;
-        oid = descs[i] else #outOfBounds -> -1;
+        oid = descs[i];
         on = dom_get_node(s.win.arena, oid) else #outOfBounds -> dom_dummy_node();
         if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
           ov = dom_get_attr(s.win.arena, oid, "value") else #notFound -> dom_text_content(s.win.arena, oid);
@@ -422,8 +420,7 @@ agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
       cs = loop i {
         initial .out: [Utf8String] = [];
         while i < s.win.console.entries.len;
-        e = s.win.console.entries[i]
-          else #outOfBounds -> ConsoleRecord(level: "", text: "", timestamp_ms: 0.0);
+        e = s.win.console.entries[i];
         out' = out.push("[" ++ e.level ++ "] " ++ e.text);
       }.out;
       ok_res(s, join_strs(cs, "\n"))
@@ -431,15 +428,7 @@ agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
       ns = loop i {
         initial .out: [Utf8String] = [];
         while i < s.win.net.logs.len;
-        lg = s.win.net.logs[i]
-          else #outOfBounds -> NetLogEntry(
-            id: 1,
-            method: "",
-            url: "",
-            status: 0,
-            ok: false,
-            blocked_reason: "",
-          );
+        lg = s.win.net.logs[i];
         st_s = if lg.blocked_reason != "" { "BLOCKED:" ++ lg.blocked_reason } else { int_to_dec(lg.status) };
         out' = out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
       }.out;
