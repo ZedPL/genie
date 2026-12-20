@@ -101,7 +101,7 @@ local parse_for_stmt(p0: JsParser) -> (JsParser, int[0..]) {
       (p3, rhs) = parse_expr(p_bump(p2));
       p4 = p_eat_pun(p3, ")")[0];
       (p5, body) = parse_stmt(p4);
-      lpat = (ds[0] else #outOfBounds -> JsVarDeclarator(pat: #patIdent(name: "_"), init_expr: -1)).pat;
+      lpat = if ds.len > 0 { ds[0].pat } else { #patIdent(name: "_") };
       p_alloc_stmt(p5, #stForIn(is_of:, kind: vkind, lhs_pat: lpat, rhs:, body:))
     } else {
       p2s = p_eat_semi(p2);

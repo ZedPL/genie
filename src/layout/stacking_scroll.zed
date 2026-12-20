@@ -64,7 +64,7 @@ local dummy_layer() -> StackingLayer = StackingLayer(
 /// Parses CSS `overflow` keyword via `OVERFLOW_MODE_MAP.inv`, defaulting to `#ovVisible`.
 overflow_parse_mode(raw: Utf8String) -> OverflowMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  OVERFLOW_MODE_MAP.inv[norm] else #notFound -> #ovVisible
+  match OVERFLOW_MODE_MAP.inv.get(norm) { #notFound -> #ovVisible, v -> v }
 }
 
 /// Returns `true` when [mode] clips overflowing descendants (`hidden`, `clip`, `scroll`, or `auto`).
@@ -125,16 +125,16 @@ local merge_layer_runs(
   initial .out = out0;
   while i < mid || j < hi;
   take_left = if j >= hi { true } else if i >= mid { false } else {
-    la = src[i] else #outOfBounds -> dummy_layer();
-    lb = src[j] else #outOfBounds -> dummy_layer();
+    la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
+    lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
     !stacking_layer_lt(lb, la)
   };
   if take_left {
-    la = src[i] else #outOfBounds -> dummy_layer();
+    la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
     out' = out.push(la);
     i' = i + 1;
   } else {
-    lb = src[j] else #outOfBounds -> dummy_layer();
+    lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
     out' = out.push(lb);
     j' = j + 1;
   };
@@ -168,7 +168,7 @@ stacking_hit_test(ordered: [StackingLayer], x: f64, y: f64) -> int = loop k {
   initial .hit = -1;
   while k < ordered.len && hit < 0;
   idx = ordered.len - 1 - k;
-  l = ordered[idx] else #outOfBounds -> dummy_layer();
+  l = if idx >= 0 && idx < ordered.len { ordered[idx] } else { dummy_layer() };
   if l.opacity > 0.0 && rect_contains_pt(l.rect, x, y) {
     hit' = l.dom_id;
   };

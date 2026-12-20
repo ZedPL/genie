@@ -82,8 +82,8 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
     initial .rem = reg0.removed_refs;
     while i < reg0.active_keys.len;
     rk = reg0.active_keys[i];
-    ent = reg0.entries.get(rk) else #notFound -> dummy_ref_entry();
-    nd = dom_get_node(a, ent.dom_id) else #outOfBounds -> dom_dummy_node();
+    ent = match reg0.entries.get(rk) { #notFound -> dummy_ref_entry(), v -> v };
+    nd = if ent.dom_id >= 0 && ent.dom_id < a.nodes.len { a.nodes[ent.dom_id] } else { dom_dummy_node() };
     base_alive = rk != "" && ent.dom_id >= 0 && nd.connected && nd.gen == ent.node_gen;
     (alive, ent_next) = if !base_alive { (false, ent) } else {
       match cand_by_dom.get(ent.dom_id) {
@@ -113,7 +113,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
     match d2r.get(ax.dom_id) {
       #notFound -> {
         rk = "@e" ++ int_to_dec(nid);
-        nd = dom_get_node(a, ax.dom_id) else #outOfBounds -> dom_dummy_node();
+        nd = if ax.dom_id >= 0 && ax.dom_id < a.nodes.len { a.nodes[ax.dom_id] } else { dom_dummy_node() };
         ent = RefEntry(
           ref_id: rk,
           dom_id: ax.dom_id,

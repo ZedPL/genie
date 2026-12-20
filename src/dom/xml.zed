@@ -6,11 +6,11 @@ import src.dom.arena.{
   DomArena,
   DomAttr,
   DomNamespace,
+  DomNode,
   dom_create_comment,
   dom_create_element_ns,
   dom_create_text,
   dom_dummy_node,
-  dom_get_node,
   dom_new,
   dom_put_node,
 };
@@ -19,6 +19,10 @@ import src.dom.html5_parse.{dom_parse_html};
 import src.dom.serialize.{dom_serialize_xml};
 
 /// Typed empty `[int]` helper for XML stack pops.
+local xml_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
 local empty_ints() -> [int] = [];
 
 /// Implements `XMLSerializer.prototype.serializeToString(root)`.
@@ -226,7 +230,7 @@ dom_parse_xml(src: Utf8String) -> DomArena {
       } else if stack.len == 0 {
         err' = "CDATA outside root element";
       } else {
-        par = stack[stack.len - 1] else #outOfBounds -> a.document_id;
+        par = if stack.len > 0 { stack[stack.len - 1] } else { a.document_id };
         (a1, tid) = dom_create_text(a, b_str(bs, i + 9, end_cd - 3));
         a' = dom_append_child(a1, par, tid);
         i' = end_cd;
@@ -245,7 +249,7 @@ dom_parse_xml(src: Utf8String) -> DomArena {
         err' = "unexpected closing tag </" ++ ctag ++ ">";
       } else {
         (rest_s, top_id) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
-        top_n = dom_get_node(a, top_id) else #outOfBounds -> dom_dummy_node();
+        top_n = xml_node(a, top_id);
         if top_n.tag != ctag {
           err' = "mismatched closing tag </" ++ ctag ++ "> for <" ++ top_n.tag ++ ">";
         } else {
@@ -259,11 +263,11 @@ dom_parse_xml(src: Utf8String) -> DomArena {
         err' = "invalid empty XML tag name";
       } else {
         par = if stack.len > 0 { stack[stack.len - 1] } else { a.document_id };
-        par_n = dom_get_node(a, par) else #outOfBounds -> dom_dummy_node();
+        par_n = xml_node(a, par);
         (attrs, self_close, next_i) = xml_parse_attrs(bs, after_tag, par_n.ns);
         ns = xml_resolve_ns(tag, par_n.ns, attrs);
         (a1, eid) = dom_create_element_ns(a, ns, tag);
-        en = dom_get_node(a1, eid) else #outOfBounds -> dom_dummy_node();
+        en = xml_node(a1, eid);
         a2 = dom_append_child(dom_put_node(a1, eid, en with { attrs = attrs }), par, eid);
         if par == a.document_id && root_count > 0 {
           err' = "extra content at end of XML document";

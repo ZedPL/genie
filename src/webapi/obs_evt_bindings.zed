@@ -131,9 +131,13 @@ local parse_listener_flags(h: JsHeap, opts: JsVal) -> (bool, bool, bool) = match
 };
 
 /// Dispatches `"web.obs.*"` (`MutationObserver`, `ResizeObserver`, `IntersectionObserver`) host calls.
+local arg_at(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
 dispatch_obs_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a0 = arg_at(args, 0);
+  a1 = arg_at(args, 1);
   if tag == "web.obs.ctor.MutationObserver" {
     oid = max(1, w0.mut_reg.next_id);
     w1 = w0 with {
@@ -232,9 +236,9 @@ dispatch_obs_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
 
 /// Dispatches non-reentrant `"web.evt.*"` Event constructors, listener registration & event flags.
 dispatch_evt_non_reentrant(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
-  a2 = args[2] else #outOfBounds -> #jsUndef;
+  a0 = arg_at(args, 0);
+  a1 = arg_at(args, 1);
+  a2 = arg_at(args, 2);
   h = w0.vm.heap;
   if tag.slice(0, min(13, tag.byte_len)) == "web.evt.ctor." {
     etype = js_to_str(a0);

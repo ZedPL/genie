@@ -117,8 +117,10 @@ svg_parse_points(raw: Utf8String, closed: bool) -> [PathSeg] {
   segs = loop i {
     initial .out: [PathSeg] = [];
     while i < pairs;
-    x = nums[i * 2] else #outOfBounds -> 0.0;
-    y = nums[i * 2 + 1] else #outOfBounds -> 0.0;
+    ix = i * 2;
+    iy = ix + 1;
+    x = if ix >= 0 && ix < nums.len { nums[ix] } else { 0.0 };
+    y = if iy >= 0 && iy < nums.len { nums[iy] } else { 0.0 };
     out' = if i == 0 { out.push(#segMove(x:, y:)) } else { out.push(#segLine(x:, y:)) };
   }.out;
   if closed && pairs >= 2 { segs.push(#segClose) } else { segs }

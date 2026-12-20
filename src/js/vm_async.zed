@@ -20,13 +20,17 @@ import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, vm_alloc_regs, vm_set_reg};
 
 local empty_vals_a() -> [JsVal] = [];
 
-local empty_objs_a() -> [JsObj] = [];
-
-local empty_frames_a() -> [JsFrame] = [];
-
 local empty_pairs_a() -> [(int, int)] = [];
 
-local arg_a(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_a(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else { #jsUndef };
+
+local obj_a(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
+  dummy_js_obj()
+};
+
+local frame_a(fs: [JsFrame], idx: int) -> JsFrame = if idx >= 0 && idx < fs.len { fs[idx] } else {
+  dummy_frame()
+};
 
 local get_fn_proto(vm: JsVm, fn_id: int) -> JsFuncProto = if fn_id < 0 || fn_id >= vm.mod_code.funcs.len {
   dummy_func_proto()
@@ -35,14 +39,14 @@ local get_fn_proto(vm: JsVm, fn_id: int) -> JsFuncProto = if fn_id < 0 || fn_id 
 /// Updates top call frame in `vm.frames`.
 vm_set_top_frame(vm: JsVm, fr: JsFrame) -> JsVm = if vm.frames.len == 0 { vm } else {
   top_i = vm.frames.len - 1;
-  fs1: [JsFrame] = vm.frames.set(top_i, fr) else #outOfBounds -> empty_frames_a();
+  fs1: [JsFrame] = if top_i >= 0 && top_i < vm.frames.len { vm.frames.set(top_i, fr) } else { vm.frames };
   vm with { frames = fs1 }
 };
 
 /// Sets register [r] on the top `#fkCode` frame.
 vm_write_top_reg(vm: JsVm, r: int, v: JsVal) -> JsVm = if r < 0 || vm.frames.len == 0 { vm } else {
   top_i = vm.frames.len - 1;
-  match vm.frames[top_i] else #outOfBounds -> dummy_frame() {
+  match frame_a(vm.frames, top_i) {
     #fkCode(
       fn_id:,
       pc:,
@@ -74,7 +78,7 @@ vm_write_top_reg(vm: JsVm, r: int, v: JsVal) -> JsVm = if r < 0 || vm.frames.len
 /// Sets `pc` of the top `#fkCode` frame (`next_pc = pc + 1` prior to pushing callee).
 vm_set_top_pc(vm: JsVm, next_pc: int[0..]) -> JsVm = if vm.frames.len == 0 { vm } else {
   top_i = vm.frames.len - 1;
-  match vm.frames[top_i] else #outOfBounds -> dummy_frame() {
+  match frame_a(vm.frames, top_i) {
     #fkCode(
       fn_id:,
       pc: _,
@@ -110,7 +114,7 @@ local vm_resolve_promise_rec(vm: JsVm, prom_oid: int, state: int, val: JsVal, de
       unwrap = if state == 1 {
         match val {
           #jsObj(id: inner_id) -> if inner_id == prom_oid { 0 } else {
-            iob = vm.heap.objs[inner_id] else #outOfBounds -> dummy_js_obj();
+            iob = obj_a(vm.heap.objs, inner_id);
             if iob.kind is #okPromise { 1 } else { 0 }
           },
           _ -> 0,
@@ -118,7 +122,7 @@ local vm_resolve_promise_rec(vm: JsVm, prom_oid: int, state: int, val: JsVal, de
       } else { 0 };
       if unwrap == 1 {
         inner_id = match val { #jsObj(id:) -> id, _ -> 0 };
-        iob = vm.heap.objs[inner_id] else #outOfBounds -> dummy_js_obj();
+        iob = obj_a(vm.heap.objs, inner_id);
         match iob.kind {
           #okPromise(state: ist, val: iv, then_jobs: _) -> if ist == 1 {
             vm_resolve_promise_rec(vm, prom_oid, 1, iv, depth + 1)
@@ -166,7 +170,7 @@ vm_promise_then(vm: JsVm, prom_oid: int, on_ful: JsVal, on_rej: JsVal) -> (JsVm,
   eff_ful = if on_ful is #jsUndef { #jsNativeFn(tag: "__prom_pass_ok", name: "passOk") } else { on_ful };
   eff_rej = if on_rej is #jsUndef { #jsNativeFn(tag: "__prom_pass_err", name: "passErr") } else { on_rej };
   (h1, ch_oid) = vm_alloc_promise(vm.heap, 0, #jsUndef);
-  pob = h1.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
+  pob = obj_a(h1.objs, prom_oid);
   match pob.kind {
     #okPromise(state:, val:, then_jobs:) -> if state == 0 {
       (h2, roid) = js_alloc_plain(h1);
@@ -176,12 +180,13 @@ vm_promise_then(vm: JsVm, prom_oid: int, on_ful: JsVal, on_rej: JsVal) -> (JsVm,
         "target",
         #jsInt(v: ch_oid),
       );
-      pob2 = h3.objs[prom_oid] else #outOfBounds -> dummy_js_obj();
-      os1: [JsObj] = h3.objs.set(
-        prom_oid,
-        pob2 with { kind = #okPromise(state: 0, val:, then_jobs: then_jobs.push(roid)) },
-      )
-        else #outOfBounds -> empty_objs_a();
+      pob2 = obj_a(h3.objs, prom_oid);
+      os1: [JsObj] = if prom_oid >= 0 && prom_oid < h3.objs.len {
+        h3.objs.set(
+          prom_oid,
+          pob2 with { kind = #okPromise(state: 0, val:, then_jobs: then_jobs.push(roid)) },
+        )
+      } else { h3.objs };
       (vm with { heap = h3 with { objs = os1 } }, #jsObj(id: ch_oid))
     } else {
       cb = if state == 1 { eff_ful } else { eff_rej };
@@ -213,14 +218,15 @@ vm_unwrap_popped(vm0: JsVm, ret_v: JsVal, popped: JsFrame) -> (JsVm, JsVal, int)
         ap_oid = 0 - gen_oid - 100;
         (vm_resolve_promise(vm0, ap_oid, 1, res_v), #jsObj(id: if ap_oid < 0 { 0 } else { ap_oid }))
       } else if gen_oid >= 0 {
-        gob = vm0.heap.objs[gen_oid] else #outOfBounds -> dummy_js_obj();
+        gob = obj_a(vm0.heap.objs, gen_oid);
         va = match gob.kind {
           #okGenerator(fn_id:, env_id:, pc:, regs:, state: _) -> {
-            os1: [JsObj] = vm0.heap.objs.set(
-              gen_oid,
-              gob with { kind = #okGenerator(fn_id:, env_id:, pc:, regs:, state: 2) },
-            )
-              else #outOfBounds -> empty_objs_a();
+            os1: [JsObj] = if gen_oid >= 0 && gen_oid < vm0.heap.objs.len {
+              vm0.heap.objs.set(
+                gen_oid,
+                gob with { kind = #okGenerator(fn_id:, env_id:, pc:, regs:, state: 2) },
+              )
+            } else { vm0.heap.objs };
             vm0 with { heap = vm0.heap with { objs = os1 } }
           },
           _ -> vm0,
@@ -270,7 +276,7 @@ vm_throw_val(vm: JsVm, err_v: JsVal) -> JsVm = loop {
     done' = true;
   } else {
     top_i = v.frames.len - 1;
-    top_fr = v.frames[top_i] else #outOfBounds -> dummy_frame();
+    top_fr = frame_a(v.frames, top_i);
     match top_fr {
       #fkCode(
         fn_id:,

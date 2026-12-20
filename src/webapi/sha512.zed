@@ -94,6 +94,8 @@ local sha512_k() -> [W64] = decode_w64_list(
 
 local dummy_w64() -> W64 = W64(hi: 0, lo: 0);
 
+local w64_at(xs: [W64], i: int) -> W64 = if i >= 0 && i < xs.len { xs[i] } else { dummy_w64() };
+
 local b_u8(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { bitAnd(xs[i], 255) } else { 0 };
 
 local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
@@ -119,33 +121,27 @@ local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
     initial i = 16;
     initial .w = w0;
     while i < 80;
-    x0 = w[i - 15] else #outOfBounds -> dummy_w64();
-    x1 = w[i - 2] else #outOfBounds -> dummy_w64();
+    x0 = w64_at(w, i - 15);
+    x1 = w64_at(w, i - 2);
     s0 = w64_xor(w64_xor(w64_rotr(x0, 1), w64_rotr(x0, 8)), w64_shr(x0, 7));
     s1 = w64_xor(w64_xor(w64_rotr(x1, 19), w64_rotr(x1, 61)), w64_shr(x1, 6));
-    nw = w64_add(
-      w64_add(w[i - 16] else #outOfBounds -> dummy_w64(), s0),
-      w64_add(w[i - 7] else #outOfBounds -> dummy_w64(), s1),
-    );
+    nw = w64_add(w64_add(w64_at(w, i - 16), s0), w64_add(w64_at(w, i - 7), s1));
     w' = w.push(nw);
     i' = i + 1;
   }.w;
   st = loop i {
-    initial .a = h[0] else #outOfBounds -> dummy_w64();
-    initial .b = h[1] else #outOfBounds -> dummy_w64();
-    initial .c = h[2] else #outOfBounds -> dummy_w64();
-    initial .d = h[3] else #outOfBounds -> dummy_w64();
-    initial .e = h[4] else #outOfBounds -> dummy_w64();
-    initial .f = h[5] else #outOfBounds -> dummy_w64();
-    initial .g = h[6] else #outOfBounds -> dummy_w64();
-    initial .hv = h[7] else #outOfBounds -> dummy_w64();
+    initial .a = w64_at(h, 0);
+    initial .b = w64_at(h, 1);
+    initial .c = w64_at(h, 2);
+    initial .d = w64_at(h, 3);
+    initial .e = w64_at(h, 4);
+    initial .f = w64_at(h, 5);
+    initial .g = w64_at(h, 6);
+    initial .hv = w64_at(h, 7);
     while i < 80;
     s1 = w64_xor(w64_xor(w64_rotr(e, 14), w64_rotr(e, 18)), w64_rotr(e, 41));
     ch = w64_xor(w64_and(e, f), w64_and(w64_not(e), g));
-    t1 = w64_add(
-      w64_add(hv, s1),
-      w64_add(ch, w64_add(ktbl[i] else #outOfBounds -> dummy_w64(), w80[i] else #outOfBounds -> dummy_w64())),
-    );
+    t1 = w64_add(w64_add(hv, s1), w64_add(ch, w64_add(w64_at(ktbl, i), w64_at(w80, i))));
     s0 = w64_xor(w64_xor(w64_rotr(a, 28), w64_rotr(a, 34)), w64_rotr(a, 39));
     maj = w64_xor(w64_xor(w64_and(a, b), w64_and(a, c)), w64_and(b, c));
     t2 = w64_add(s0, maj);
@@ -159,14 +155,14 @@ local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
     a' = w64_add(t1, t2);
   };
   [
-    w64_add(h[0] else #outOfBounds -> dummy_w64(), st.a),
-    w64_add(h[1] else #outOfBounds -> dummy_w64(), st.b),
-    w64_add(h[2] else #outOfBounds -> dummy_w64(), st.c),
-    w64_add(h[3] else #outOfBounds -> dummy_w64(), st.d),
-    w64_add(h[4] else #outOfBounds -> dummy_w64(), st.e),
-    w64_add(h[5] else #outOfBounds -> dummy_w64(), st.f),
-    w64_add(h[6] else #outOfBounds -> dummy_w64(), st.g),
-    w64_add(h[7] else #outOfBounds -> dummy_w64(), st.hv),
+    w64_add(w64_at(h, 0), st.a),
+    w64_add(w64_at(h, 1), st.b),
+    w64_add(w64_at(h, 2), st.c),
+    w64_add(w64_at(h, 3), st.d),
+    w64_add(w64_at(h, 4), st.e),
+    w64_add(w64_at(h, 5), st.f),
+    w64_add(w64_at(h, 6), st.g),
+    w64_add(w64_at(h, 7), st.hv),
   ]
 }
 
@@ -195,7 +191,7 @@ sha512_bytes(msg: [int]) -> [int] {
   loop wi {
     initial .out: [int] = [];
     while wi < 8;
-    w = hs[wi] else #outOfBounds -> dummy_w64();
+    w = w64_at(hs, wi);
     out' = out
       .push(bitAnd(shr(w.hi, 24), 255))
       .push(bitAnd(shr(w.hi, 16), 255))

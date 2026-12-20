@@ -23,8 +23,10 @@ history_new(initial_url: Url) -> SessionHistory = SessionHistory(
 );
 
 /// Returns the current active [HistoryEntry].
-history_current(h: SessionHistory) -> HistoryEntry = h.entries[h.index]
-  else #outOfBounds -> HistoryEntry(
+history_current(h: SessionHistory) -> HistoryEntry = if h.index >= 0 && h.index < h.entries.len {
+  h.entries[h.index]
+} else {
+  HistoryEntry(
     url: Url(
       scheme: "about",
       username: "",
@@ -40,7 +42,8 @@ history_current(h: SessionHistory) -> HistoryEntry = h.entries[h.index]
     title: "",
     scroll_x: 0,
     scroll_y: 0,
-  );
+  )
+};
 
 /// Returns total number of entries in [h] (`history.length`).
 history_len(h: SessionHistory) -> int[0..] = h.entries.len;

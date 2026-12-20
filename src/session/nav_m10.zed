@@ -101,25 +101,34 @@ struct BrowserSession {
 }
 
 /// Maps [action] to its canonical wire string.
-nav_action_to_str(action: NavAction) -> Utf8String = NAV_ACTION_MAP[action] else #notFound -> "";
+nav_action_to_str(action: NavAction) -> Utf8String = match NAV_ACTION_MAP.get(action) {
+  #notFound -> "",
+  v -> v,
+};
 
 /// Parses a wire navigation action string, failing closed with `#unknownAction`.
 nav_parse_action(raw: Utf8String) -> NavAction | #unknownAction {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  NAV_ACTION_MAP.inv[norm] else #notFound -> #unknownAction
+  match NAV_ACTION_MAP.inv.get(norm) { #notFound -> #unknownAction, v -> v }
 }
 
 /// Maps [status] to its canonical wire string.
-nav_status_to_str(status: NavStatus) -> Utf8String = NAV_STATUS_MAP[status] else #notFound -> "";
+nav_status_to_str(status: NavStatus) -> Utf8String = match NAV_STATUS_MAP.get(status) {
+  #notFound -> "",
+  v -> v,
+};
 
 /// Parses a wire navigation status string, failing closed with `#unknownStatus`.
 nav_parse_status(raw: Utf8String) -> NavStatus | #unknownStatus {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  NAV_STATUS_MAP.inv[norm] else #notFound -> #unknownStatus
+  match NAV_STATUS_MAP.inv.get(norm) { #notFound -> #unknownStatus, v -> v }
 }
 
 /// Maps [kind] to its canonical wire string.
-resource_kind_to_str(kind: ResourceKind) -> Utf8String = RESOURCE_KIND_MAP[kind] else #notFound -> "";
+resource_kind_to_str(kind: ResourceKind) -> Utf8String = match RESOURCE_KIND_MAP.get(kind) {
+  #notFound -> "",
+  v -> v,
+};
 
 local blank_url() -> Url = Url(
   scheme: "about",

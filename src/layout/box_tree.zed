@@ -97,6 +97,11 @@ local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> Layo
 
 /// Wraps contiguous runs of inline children inside a block/anon container into `#anonBlock` when mixed with
 /// block siblings.
+local box_or_dummy(t: LayoutBoxTree, id: int) -> LayoutBox {
+  bs = t.boxes;
+  if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
+}
+
 local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if box_id < 0
   || box_id >= t0.boxes.len { t0 } else {
   bx = t0.boxes[box_id];
@@ -107,7 +112,7 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
       initial .has_block = false;
       initial .has_inline = false;
       while i < bx.children.len;
-      ck = (t0.boxes[get_int(bx.children, i, -1)] else #outOfBounds -> dummy_layout_box()).kind;
+      ck = box_or_dummy(t0, get_int(bx.children, i, -1)).kind;
       if box_is_inline_level(ck) {
         has_inline' = true;
       } else {
@@ -121,7 +126,7 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
         initial .cur_anon = -1;
         while i < bx.children.len;
         cid = get_int(bx.children, i, -1);
-        cb = t.boxes[cid] else #outOfBounds -> dummy_layout_box();
+        cb = box_or_dummy(t, cid);
         if box_is_inline_level(cb.kind) {
           (t1, anon_id) = if cur_anon >= 0 { (t, cur_anon) } else {
             (ta, aid) = alloc_box(t, -1, #anonBlock, box_id, "", bx.style with { display = "block" });
@@ -139,9 +144,11 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
         };
       };
       // Replace `bx.children` with wrapped child list cleanly.
-      bx_now = st.t.boxes[box_id] else #outOfBounds -> dummy_layout_box();
-      boxes1: [LayoutBox] = st.t.boxes.set(box_id, bx_now with { children = st.new_kids })
-        else #outOfBounds -> empty_boxes();
+      bx_now = box_or_dummy(st.t, box_id);
+      bs = st.t.boxes;
+      boxes1: [LayoutBox] = if box_id >= 0 && box_id < bs.len {
+        bs.set(box_id, bx_now with { children = st.new_kids })
+      } else { empty_boxes() };
       st.t with { boxes = boxes1 }
     }
   }
@@ -161,7 +168,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
     initial .hit = -1;
     while i < doc_kids.len && hit < 0;
     nid = get_int(doc_kids, i, -1);
-    nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
     if nd.kind is #element {
       hit' = nid;
     };
@@ -185,9 +192,9 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
       while stack.len > 0 && guard <= a.nodes.len * 4;
       (rest_s, frame) = stack.pop();
       (nid, pbox) = frame;
-      nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+      nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
       if nd.kind is #text {
-        parent_st = (t.boxes[pbox] else #outOfBounds -> dummy_layout_box()).style;
+        parent_st = box_or_dummy(t, pbox).style;
         keep = parent_st.white_space == "pre"
           || parent_st.white_space == "pre-wrap"
           || str_trim_ascii(nd.text) != "";

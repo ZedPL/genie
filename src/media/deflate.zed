@@ -14,6 +14,8 @@ import src.media.huffman.{
 import src.media.image_common.{MediaError, adler32_bytes, b_at, push_u16_le, push_u32_be, u16_le, u32_be};
 
 /// RFC 1951 §3.2.5 length base table for symbols `257..=285`.
+local int_at(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
 local LEN_BASE() -> [int] = [
   3,
   4,
@@ -178,15 +180,12 @@ local decode_lz77_pair(b1: BitReader, sym: int, dt: HuffTree, lb: [int], le: [in
 )
   | MediaError {
   li = sym - 257;
-  match br_read(b1, le[li] else #outOfBounds -> 0) {
+  match br_read(b1, int_at(le, li)) {
     (lex, b2) -> {
-      mlen = (lb[li] else #outOfBounds -> 0) + lex;
+      mlen = int_at(lb, li) + lex;
       match huff_decode(b2, dt) {
         (dsym, b3) -> if dsym > 29 { #corruptImage } else {
-          match br_read(b3, de[dsym] else #outOfBounds -> 0) {
-            (dex, b4) -> (mlen, (db[dsym] else #outOfBounds -> 0) + dex, b4),
-            e -> e,
-          }
+          match br_read(b3, int_at(de, dsym)) { (dex, b4) -> (mlen, int_at(db, dsym) + dex, b4), e -> e }
         },
         e -> e,
       }
@@ -238,7 +237,8 @@ local inflate_huffman_block(br: BitReader, lt: HuffTree, dt: HuffTree, out: [int
                   initial k = 0;
                   initial .o = acc;
                   while k < mlen;
-                  o' = o.push(o[o.len - dist] else #outOfBounds -> 0);
+                  src_i = o.len - dist;
+                  o' = o.push(if src_i >= 0 && src_i < o.len { o[src_i] } else { 0 });
                   k' = k + 1;
                 }.o;
               };

@@ -2,8 +2,8 @@
 //!
 //! Stores all nodes (`Document`, `DocumentType`, `Element`, `Text`, `Comment`, `DocumentFragment`,
 //! `ShadowRoot`) in a contiguous `[DomNode]` vector with integer index links (`-1` internal sentinel; public
-//! lookups return `#outOfBounds` or `#none`), preserving `RC=1` uniqueness via bounds-checked
-//! `.set(...) else #outOfBounds -> []`.
+//! lookups return `#outOfBounds` or `#none`), preserving `RC=1` uniqueness via bounds-checked bounds-guarded
+//! `.set(...)`.
 
 import src.core.str_ops.{
   b_str,
@@ -148,12 +148,17 @@ dom_alloc_node(a: DomArena, kind: NodeKind, ns: DomNamespace, tag: Utf8String, t
 }
 
 /// Allocates an element node (`<template>` automatically receives an inert `DocumentFragment` content root).
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = match dom_get_node(a, nid) {
+  #outOfBounds -> dom_dummy_node(),
+  v -> v,
+};
+
 dom_create_element_ns(a: DomArena, ns: DomNamespace, tag: Utf8String) -> (DomArena, int[0..]) {
   canonical_tag = if ns is #html { str_to_ascii_lower(tag) } else { tag };
   (a1, eid) = dom_alloc_node(a, #element, ns, canonical_tag, "");
   if ns is #html && canonical_tag == "template" {
     (a2, frag_id) = dom_alloc_node(a1, #docFragment, #html, "#document-fragment", "");
-    enode = dom_get_node(a2, eid) else #outOfBounds -> dom_dummy_node();
+    enode = node_or_dummy(a2, eid);
     (dom_put_node(a2, eid, enode with { template_content = frag_id }), eid)
   } else { (a1, eid) }
 }
@@ -198,7 +203,7 @@ dom_create_doctype(a: DomArena, name: Utf8String, public_id: Utf8String, system_
   int[0..],
 ) {
   (a1, did) = dom_alloc_node(a, #docType, #html, name, "");
-  dn = dom_get_node(a1, did) else #outOfBounds -> dom_dummy_node();
+  dn = node_or_dummy(a1, did);
   (dom_put_node(a1, did, dn with { public_id = public_id, system_id = system_id }), did)
 }
 
@@ -210,7 +215,7 @@ dom_children(a: DomArena, pid: int) -> [int] = match dom_get_node(a, pid) {
     initial guard = 0;
     initial .out: [int] = [];
     while cur >= 0 && guard <= a.nodes.len;
-    cn = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(a, cur);
     out' = out.push(cur);
     cur' = cn.next_sibling;
     guard' = guard + 1;
@@ -224,7 +229,7 @@ dom_child_elements(a: DomArena, pid: int) -> [int] {
     initial .out: [int] = [];
     while i < all.len;
     cid = all[i];
-    cn = dom_get_node(a, cid) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(a, cid);
     if cn.kind is #element {
       out' = out.push(cid);
     };
@@ -242,7 +247,7 @@ dom_is_ancestor_or_self(a: DomArena, anc: int, node: int) -> bool = if !dom_vali
     if cur == anc {
       hit' = true;
     } else {
-      cn = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+      cn = node_or_dummy(a, cur);
       cur' = cn.parent;
       guard' = guard + 1;
     }
@@ -356,7 +361,10 @@ dom_has_attr(a: DomArena, eid: int, name: Utf8String) -> bool = match dom_get_at
 };
 
 /// Returns the `id` attribute of [eid], or `""`.
-dom_attr_id(a: DomArena, eid: int) -> Utf8String = dom_get_attr(a, eid, "id") else #notFound -> "";
+dom_attr_id(a: DomArena, eid: int) -> Utf8String = match dom_get_attr(a, eid, "id") {
+  #notFound -> "",
+  v -> v,
+};
 
 /// Returns the whitespace-split `classList` tokens of [eid].
 dom_class_list(a: DomArena, eid: int) -> [Utf8String] = match dom_get_attr(a, eid, "class") {
@@ -407,7 +415,7 @@ dom_dataset_attr_name(key: Utf8String) -> Utf8String {
     initial .seg = 0;
     initial .parts: [Utf8String] = ["data-"];
     while i < bs.len;
-    b = bs.get(i) else #outOfBounds -> 0;
+    b = bs[i];
     if b >= 65 && b <= 90 {
       p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
       parts' = p0.push("-").push(from_codepoint(b + 32));

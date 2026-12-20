@@ -48,9 +48,11 @@ import src.js.vm_vars.{
   vm_set_var,
 };
 
-local empty_vals_s() -> [JsVal] = [];
+local obj_s(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
+  dummy_js_obj()
+};
 
-local empty_objs_s() -> [JsObj] = [];
+local empty_vals_s() -> [JsVal] = [];
 
 local collect_arg_slice(regs: [JsVal], arg0: int[0..], argc: int[0..]) -> [JsVal] = loop i {
   initial .out = empty_vals_s();
@@ -72,14 +74,14 @@ local step_code_op(
   ctor_this: JsVal,
   gen_oid: int,
 ) -> JsVm {
-  op = fp.code[pc] else #outOfBounds -> #opRet(src: 0);
+  op = if pc >= 0 && pc < fp.code.len { fp.code[pc] } else { #opRet(src: 0) };
   match op {
     #opLoadUndef(dst:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, #jsUndef), pc + 1),
     #opLoadNull(dst:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, #jsNull), pc + 1),
     #opLoadBool(dst:, v:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, #jsBool(v:)), pc + 1),
     #opLoadInt(dst:, v:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, #jsInt(v:)), pc + 1),
     #opLoadConst(dst:, idx:) -> vm_set_top_pc(
-      vm_set_reg_vm(vm, dst, fp.consts[idx] else #outOfBounds -> #jsUndef),
+      vm_set_reg_vm(vm, dst, if idx >= 0 && idx < fp.consts.len { fp.consts[idx] } else { #jsUndef }),
       pc + 1,
     ),
     #opMov(dst:, src:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, vm_get_reg(regs, src)), pc + 1),
@@ -139,8 +141,10 @@ local step_code_op(
       h1 = match vm_get_reg(regs, obj) {
         #jsObj(id: oid) -> {
           pid = match vm_get_reg(regs, proto_reg) { #jsObj(id: x) -> x, _ -> -1 };
-          ob = vm.heap.objs[oid] else #outOfBounds -> dummy_js_obj();
-          os1: [JsObj] = vm.heap.objs.set(oid, ob with { proto = pid }) else #outOfBounds -> empty_objs_s();
+          ob = obj_s(vm.heap.objs, oid);
+          os1: [JsObj] = if oid >= 0 && oid < vm.heap.objs.len {
+            vm.heap.objs.set(oid, ob with { proto = pid })
+          } else { vm.heap.objs };
           vm.heap with { objs = os1 }
         },
         _ -> vm.heap,
@@ -184,10 +188,7 @@ local step_code_op(
     ),
     #opTypeof(dst:, src:) -> {
       tv = vm_get_reg(regs, src);
-      is_fn = match tv {
-        #jsObj(id:) -> (vm.heap.objs[id] else #outOfBounds -> dummy_js_obj()).kind is #okFunction,
-        _ -> false,
-      };
+      is_fn = match tv { #jsObj(id:) -> obj_s(vm.heap.objs, id).kind is #okFunction, _ -> false };
       vm_set_top_pc(vm_set_reg_vm(vm, dst, #jsStr(v: js_typeof(tv, is_fn))), pc + 1)
     },
     #opDeleteProp(dst:, obj:, key_reg:) -> {
@@ -303,7 +304,7 @@ local step_code_op(
       av = vm_get_reg(regs, src);
       match av {
         #jsObj(id: pid) -> {
-          pob = vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj();
+          pob = obj_s(vm.heap.objs, pid);
           match pob.kind {
             #okPromise(state:, val:, then_jobs: _) -> if state == 1 {
               vm_set_top_pc(vm_set_reg_vm(vm, dst, val), pc + 1)
@@ -339,10 +340,7 @@ local step_code_op(
     },
     #opIterValues(dst_arr:, obj:) -> {
       ov = vm_get_reg(regs, obj);
-      is_gen = match ov {
-        #jsObj(id: gid) -> (vm.heap.objs[gid] else #outOfBounds -> dummy_js_obj()).kind is #okGenerator,
-        _ -> false,
-      };
+      is_gen = match ov { #jsObj(id: gid) -> obj_s(vm.heap.objs, gid).kind is #okGenerator, _ -> false };
       if is_gen {
         gid = match ov { #jsObj(id: k) -> k, _ -> 0 };
         vm1 = vm_set_top_pc(vm, pc + 1);
@@ -378,7 +376,8 @@ local step_binop(vm: JsVm, dst: int[0..], op_kind: int, a: JsVal, b: JsVal, pc: 
 
 /// Executes one step of the VM (top `#fkCode` instruction or `#fkArrHof` continuation).
 vm_step_one(vm: JsVm) -> JsVm = if vm.frames.len == 0 { vm with { halted = true } } else {
-  fr = vm.frames[vm.frames.len - 1] else #outOfBounds -> dummy_frame();
+  top_f = vm.frames.len - 1;
+  fr = if top_f >= 0 && top_f < vm.frames.len { vm.frames[top_f] } else { dummy_frame() };
   match fr {
     #fkArrHof(
       op: _,

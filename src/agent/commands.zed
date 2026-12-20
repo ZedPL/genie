@@ -16,7 +16,7 @@ import src.css.selector_match.{sel_list_matches};
 import src.css.selectors.{sel_parse_tokens};
 import src.css.selectors_ir.{sel_pool_new};
 import src.css.tok.{css_tokenize};
-import src.dom.arena.{dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
+import src.dom.arena.{DomArena, DomNode, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
 import src.dom.arena_ops.{dom_descendants_preorder, dom_text_content};
 import src.dom.forms.{
   form_control_checked,
@@ -79,7 +79,7 @@ local find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
     initial .found = -1;
     while i < descs.len && found < 0;
     nid = descs[i];
-    nd = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(w.arena, nid);
     if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
       found' = nid;
     };
@@ -101,8 +101,22 @@ local resolve_target(s: AgentSession, target: Utf8String) -> int | #err(msg: Utf
   }
 }
 
+local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+  arena,
+  nid,
+  k,
+) {
+  #notFound -> def,
+  v -> v,
+};
+
+local node_or_dummy(arena: DomArena, nid: int) -> DomNode = match dom_get_node(arena, nid) {
+  #outOfBounds -> dom_dummy_node(),
+  v -> v,
+};
+
 local target_is_disabled(w: BrowserWindow, nid: int) -> bool = dom_has_attr(w.arena, nid, "disabled")
-  || str_eq_ascii_ci(dom_get_attr(w.arena, nid, "aria-disabled") else #notFound -> "", "true");
+  || str_eq_ascii_ci(attr_or(w.arena, nid, "aria-disabled", ""), "true");
 
 local elem_center(w: BrowserWindow, nid: int) -> (BrowserWindow, f64, f64) {
   w1 = win_ensure_layout(w);
@@ -182,7 +196,7 @@ agent_cmd_select(
 ) -> AgentCmdResult = match resolve_target(s, target) {
   #err(msg:) -> err_res(s, msg),
   nid -> {
-    nd = dom_get_node(s.win.arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(s.win.arena, nid);
     if str_to_ascii_lower(nd.tag) != "select" { err_res(s, "NotSelectElement: " ++ target) } else {
       descs = dom_descendants_preorder(s.win.arena, nid, false);
       chosen = loop i {
@@ -190,9 +204,12 @@ agent_cmd_select(
         initial .matched = false;
         while i < descs.len && !matched;
         oid = descs[i];
-        on = dom_get_node(s.win.arena, oid) else #outOfBounds -> dom_dummy_node();
+        on = node_or_dummy(s.win.arena, oid);
         if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
-          ov = dom_get_attr(s.win.arena, oid, "value") else #notFound -> dom_text_content(s.win.arena, oid);
+          ov = match dom_get_attr(s.win.arena, oid, "value") {
+            #notFound -> dom_text_content(s.win.arena, oid),
+            v -> v,
+          };
           ot = str_trim_ascii(dom_text_content(s.win.arena, oid));
           if ov == opt_val || ot == opt_val {
             found' = ov;
@@ -244,8 +261,8 @@ agent_cmd_set_check(
   nid -> if target_is_disabled(s.win, nid) { err_res(s, "ElementDisabled: " ++ target) } else {
     cur = form_control_checked(s.win.arena, nid);
     if cur == want_checked { ok_res(s, if want_checked { "checked" } else { "unchecked" }) } else {
-      tn = dom_get_node(s.win.arena, nid) else #outOfBounds -> dom_dummy_node();
-      itype = dom_get_attr(s.win.arena, nid, "type") else #notFound -> "";
+      tn = node_or_dummy(s.win.arena, nid);
+      itype = attr_or(s.win.arena, nid, "type", "");
       is_native_cb = tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox");
       w1 = if is_native_cb { s.win } else {
         win_mark_dom_dirty(s.win with { arena = form_set_control_checked(s.win.arena, nid, want_checked) })
@@ -359,9 +376,9 @@ agent_cmd_wait(s: AgentSession, arg: Utf8String) -> AgentCmdResult {
 agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
   argv = agent_parse_cmd_argv(cmd_line);
   if argv.len == 0 { err_res(s, "EmptyCommand") } else {
-    cmd = str_to_ascii_lower(argv[0] else #outOfBounds -> "");
-    a1 = argv[1] else #outOfBounds -> "";
-    a2 = argv[2] else #outOfBounds -> "";
+    cmd = str_to_ascii_lower(if argv.len > 0 { argv[0] } else { "" });
+    a1 = if argv.len > 1 { argv[1] } else { "" };
+    a2 = if argv.len > 2 { argv[2] } else { "" };
     if cmd == "snapshot" { agent_cmd_snapshot(s, agent_parse_snap_opts(argv)) } else if cmd == "click" {
       agent_cmd_click(s, a1)
     } else if cmd == "fill" { agent_cmd_fill(s, a1, a2) } else if cmd == "type" {

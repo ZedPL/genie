@@ -68,7 +68,9 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
     if l < 0 || l > 15 {
       bad' = true;
     } else if l > 0 {
-      counts' = counts.set(l, (counts[l] else #outOfBounds -> 0) + 1) else #outOfBounds -> [];
+      if l >= 0 && l < counts.len {
+        counts' = counts.set(l, counts[l] + 1);
+      };
       if l > mx {
         mx' = l;
       };
@@ -82,8 +84,10 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
       initial .acc = 0;
       initial .left = 1;
       while b <= 15;
-      offs' = offs.set(b, acc) else #outOfBounds -> [];
-      c = cnt_res.counts[b] else #outOfBounds -> 0;
+      if b >= 0 && b < offs.len {
+        offs' = offs.set(b, acc);
+      };
+      c = if b >= 0 && b < cnt_res.counts.len { cnt_res.counts[b] } else { 0 };
       acc' = acc + c;
       left' = shl(left, 1) - c;
       b' = b + 1;
@@ -96,9 +100,13 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
         while i < n;
         l = lengths[i];
         if l > 0 {
-          p = offs[l] else #outOfBounds -> 0;
-          out' = out.set(p, i) else #outOfBounds -> [];
-          offs' = offs.set(l, p + 1) else #outOfBounds -> [];
+          p = if l >= 0 && l < offs.len { offs[l] } else { 0 };
+          if p >= 0 && p < out.len {
+            out' = out.set(p, i);
+          };
+          if l >= 0 && l < offs.len {
+            offs' = offs.set(l, p + 1);
+          };
         };
         i' = i + 1;
       }.out;
@@ -122,9 +130,12 @@ huff_decode(br: BitReader, tree: HuffTree) -> (int, BitReader) | MediaError {
       (bit, nbr) -> {
         cur_br' = nbr;
         c2 = bitOr(shl(code, 1), bit);
-        cnt = tree.counts[len] else #outOfBounds -> 0;
+        cnts = tree.counts;
+        cnt = if len >= 0 && len < cnts.len { cnts[len] } else { 0 };
         if c2 - cnt < first {
-          sym' = tree.symbols[idx + (c2 - first)] else #outOfBounds -> -1;
+          si = idx + (c2 - first);
+          syms = tree.symbols;
+          sym' = if si >= 0 && si < syms.len { syms[si] } else { -1 };
         } else {
           idx' = idx + cnt;
           first' = shl(first + cnt, 1);
@@ -188,7 +199,8 @@ local decode_code_lengths(br: BitReader, cl_tree: HuffTree, total: int) -> ([int
               cur_br' = b2;
               rep = base + ex;
               val = if sym == 16 {
-                if lens.len == 0 { -1 } else { lens[lens.len - 1] else #outOfBounds -> -1 }
+                li = lens.len - 1;
+                if li >= 0 && li < lens.len { lens[li] } else { -1 }
               } else { 0 };
               if val < 0 || lens.len + rep > total {
                 err' = #corruptImage;
@@ -259,8 +271,10 @@ read_dynamic_trees(br: BitReader) -> (HuffTree, HuffTree, BitReader) | MediaErro
           while i < hclen && err == #ok;
           match br_read(cb, 3) {
             (v, nb) -> {
-              pos = order[i] else #outOfBounds -> 0;
-              cl' = cl.set(pos, v) else #outOfBounds -> [];
+              pos = if i >= 0 && i < order.len { order[i] } else { 0 };
+              if pos >= 0 && pos < cl.len {
+                cl' = cl.set(pos, v);
+              };
               cb' = nb;
             },
             e -> {

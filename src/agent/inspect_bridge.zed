@@ -73,12 +73,15 @@ local dummy_stack_layer() -> StackingLayer = StackingLayer(
 );
 
 /// Maps typed [cmd] to its canonical wire string.
-inspect_cmd_to_wire(cmd: InspectCmd) -> Utf8String = INSPECT_CMD_MAP[cmd] else #notFound -> "";
+inspect_cmd_to_wire(cmd: InspectCmd) -> Utf8String = match INSPECT_CMD_MAP.get(cmd) {
+  #notFound -> "",
+  v -> v,
+};
 
 /// Parses wire command string via `INSPECT_CMD_MAP.inv`, failing closed with `#unknownCmd`.
 inspect_parse_cmd(wire: Utf8String) -> InspectCmd | #unknownCmd {
   norm = str_to_ascii_lower(str_trim_ascii(wire));
-  INSPECT_CMD_MAP.inv[norm] else #notFound -> #unknownCmd
+  match INSPECT_CMD_MAP.inv.get(norm) { #notFound -> #unknownCmd, v -> v }
 }
 
 /// Formats integer-truncated [r] compactly as `"x,y,w,h"`.
@@ -115,7 +118,7 @@ inspect_hit_test_rect(
       initial .hits: [int] = [];
       while k < ordered.len;
       idx = ordered.len - 1 - k;
-      l = ordered[idx] else #outOfBounds -> dummy_stack_layer();
+      l = if idx >= 0 && idx < ordered.len { ordered[idx] } else { dummy_stack_layer() };
       if l.opacity > 0.0 {
         eff_r = if l.scroll_parent_id == sc.box_id {
           rect_intersect(scroll_translate_and_clip(sc, l.rect), viewport)
@@ -223,7 +226,7 @@ inspect_handle_request(ctx: InspectContext, req: InspectRequest) -> InspectSnaps
   #inspHitRect -> {
     qr = LayoutRect(x: req.x, y: req.y, w: req.w, h: req.h);
     hits = inspect_hit_test_rect(ctx.layers, ctx.sc, ctx.viewport, qr);
-    top_id = hits[0] else #outOfBounds -> -1;
+    top_id = if hits.len > 0 { hits[0] } else { -1 };
     snap_ok(#inspHitRect, format_int_list(hits), top_id, hits)
   },
   #inspFocusScroll -> snap_ok(#inspFocusScroll, inspect_format_focus_scroll(ctx), ctx.focused_dom_id, []),

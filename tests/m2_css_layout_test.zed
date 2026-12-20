@@ -22,7 +22,7 @@ import src.css.selector_match.{sel_list_matches, ui_state_empty};
 import src.css.selectors.{sel_parse};
 import src.css.selectors_ir.{sel_pool_new};
 import src.css.values.{CssEnv, css_env_default, computed_style_initial};
-import src.dom.arena.{dom_set_attr};
+import src.dom.arena.{DomArena, dom_set_attr};
 import src.dom.arena_ops.{dom_get_element_by_id, dom_get_elements_by_class, dom_get_elements_by_tag};
 import src.dom.html5_parse.{dom_parse_html};
 import src.layout.engine.{
@@ -36,6 +36,11 @@ import src.layout.engine.{
 };
 import src.layout.text_metrics.{text_measure_cache_key, text_metrics_builtin, text_metrics_with_host_cache};
 
+local by_id(a: DomArena, id: Utf8String) -> int = match dom_get_element_by_id(a, a.document_id, id) {
+  #notFound -> -1,
+  v -> v,
+};
+
 local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
 
 prop_css_selectors_l4_and_bloom() -> bool = c1_code() == 0;
@@ -46,7 +51,7 @@ local c1_code() -> int {
     ++ "li><li class=item data-kind=aux disabled><span class=badge>2</span></li>"
     ++ "</ul></nav></header></body>";
   a = dom_parse_html(html);
-  top_id = dom_get_element_by_id(a, a.document_id, "top") else #notFound -> -1;
+  top_id = by_id(a, "top");
   btn_id = get_int(dom_get_elements_by_class(a, a.document_id, "btn"), 0, -1);
   li_id = get_int(dom_get_elements_by_class(a, a.document_id, "item"), 1, -1);
   nav_id = get_int(dom_get_elements_by_tag(a, top_id, "nav"), 0, -1);
@@ -91,8 +96,8 @@ local c2_code() -> int {
   sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
   env = css_env_default();
   sm = restyle_document(a, sh, env, ui_state_empty(), 1);
-  bid = dom_get_element_by_id(a, a.document_id, "box") else #notFound -> -1;
-  cid = dom_get_element_by_id(a, a.document_id, "child") else #notFound -> -1;
+  bid = by_id(a, "box");
+  cid = by_id(a, "child");
   st_box = style_map_get(sm, bid);
   kf_mid = css_sample_keyframes(sh, st_box, "fade", 0.25, env);
   kf_left = match kf_mid.left { #px(v:) -> v, _ -> -1.0 };
@@ -131,7 +136,7 @@ local c3_code() -> int {
     ok' = get_int(sm1.hashes, i, 0) == get_int(sm8.hashes, i, -1);
   }.ok;
   a1 = dom_set_attr(a0, r0, "data-tag", "x");
-  lid = dom_get_element_by_id(a1, a1.document_id, "list") else #notFound -> -1;
+  lid = by_id(a1, "list");
   (_, stats) = restyle_incremental(a1, sh, sm1, [lid], env, ui_state_empty());
   if !same_rt { 30 } else if !parity { 31 } else if stats.recomputed < 1 { 32 } else if stats.cutoff_skipped
     < 1 { 33 } else { 0 }
@@ -152,10 +157,10 @@ local c4_code() -> int {
   sm = restyle_document(a, sh, env, ui_state_empty(), 1);
   (tree, lt1) = layout_document(a, sm, text_metrics_builtin(), env, 1);
   (_, lt4) = layout_document(a, sm, text_metrics_builtin(), env, 4);
-  b1 = dom_get_element_by_id(a, a.document_id, "b1") else #notFound -> -1;
-  b2 = dom_get_element_by_id(a, a.document_id, "b2") else #notFound -> -1;
-  wt = dom_get_element_by_id(a, a.document_id, "wrapText") else #notFound -> -1;
-  sp = dom_get_element_by_id(a, a.document_id, "sp") else #notFound -> -1;
+  b1 = by_id(a, "b1");
+  b2 = by_id(a, "b2");
+  wt = by_id(a, "wrapText");
+  sp = by_id(a, "sp");
   rb1 = cssom_get_bounding_client_rect(lt1, b1);
   rb2 = cssom_get_bounding_client_rect(lt1, b2);
   rwt = cssom_get_bounding_client_rect(lt1, wt);
@@ -197,15 +202,15 @@ local c5_code() -> int {
   env = css_env_default();
   sm = restyle_document(a, sh, env, ui_state_empty(), 2);
   (_, lt) = layout_document_at_scroll(a, sm, text_metrics_builtin(), env, 500.0, 2);
-  f1_id = dom_get_element_by_id(a, a.document_id, "fi1") else #notFound -> -1;
-  f2_id = dom_get_element_by_id(a, a.document_id, "fi2") else #notFound -> -1;
-  g1_id = dom_get_element_by_id(a, a.document_id, "g1") else #notFound -> -1;
-  c1_id = dom_get_element_by_id(a, a.document_id, "c1") else #notFound -> -1;
-  c2_id = dom_get_element_by_id(a, a.document_id, "c2") else #notFound -> -1;
-  rel_id = dom_get_element_by_id(a, a.document_id, "relbox") else #notFound -> -1;
-  abs_id = dom_get_element_by_id(a, a.document_id, "abs") else #notFound -> -1;
-  stk_id = dom_get_element_by_id(a, a.document_id, "stk") else #notFound -> -1;
-  flx_id = dom_get_element_by_id(a, a.document_id, "flex") else #notFound -> -1;
+  f1_id = by_id(a, "fi1");
+  f2_id = by_id(a, "fi2");
+  g1_id = by_id(a, "g1");
+  c1_id = by_id(a, "c1");
+  c2_id = by_id(a, "c2");
+  rel_id = by_id(a, "relbox");
+  abs_id = by_id(a, "abs");
+  stk_id = by_id(a, "stk");
+  flx_id = by_id(a, "flex");
   f1 = cssom_get_bounding_client_rect(lt, f1_id);
   f2 = cssom_get_bounding_client_rect(lt, f2_id);
   g1 = cssom_get_bounding_client_rect(lt, g1_id);

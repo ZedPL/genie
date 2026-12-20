@@ -11,7 +11,7 @@ import src.css.restyle.{StyleMap, css_style_signature, style_map_get, style_map_
 import src.css.selector_match.{UiInteractionState};
 import src.css.selectors_ir.{ComplexSel, CompoundSel, spec_zero};
 import src.css.values.{ComputedStyle, CssEnv, computed_style_initial};
-import src.dom.arena.{DomArena, DomAttr, dom_dummy_node, dom_get_attr, dom_get_node};
+import src.dom.arena.{DomArena, DomAttr, DomNode, dom_dummy_node, dom_get_attr};
 import src.dom.shadow.{dom_flattened_children};
 
 /// Rightmost-key inverted rule index over a [CssStylesheet].
@@ -51,16 +51,32 @@ local push_unique_int(xs: [int], v: int) -> [int] {
   if has { xs } else { xs.push(v) }
 }
 
+local si_node(a: DomArena, eid: int) -> DomNode = if eid >= 0 && eid < a.nodes.len { a.nodes[eid] } else {
+  dom_dummy_node()
+};
+
+local si_attr(a: DomArena, eid: int, k: Utf8String) -> Utf8String = match dom_get_attr(a, eid, k) {
+  #notFound -> "",
+  v -> v,
+};
+
+local si_bucket(m: Map(Utf8String, [int]), k: Utf8String) -> [int] = match m.get(k) {
+  #notFound -> empty_ints(),
+  v -> v,
+};
+
 local bucket_insert(m: Map(Utf8String, [int]), key: Utf8String, ri: int) -> Map(Utf8String, [int]) {
-  cur = m.get(key) else #notFound -> empty_ints();
+  cur = si_bucket(m, key);
   m.set(key, push_unique_int(cur, ri))
 }
 
 /// Inserts a single rule index [ri] into the appropriate rightmost-key bucket of [idx].
 local index_one_rule(sheet: CssStylesheet, idx: SelectorIndex, ri: int) -> SelectorIndex {
-  r = sheet.rules[ri] else #outOfBounds -> dummy_rule();
+  r = if ri >= 0 && ri < sheet.rules.len { sheet.rules[ri] } else { dummy_rule() };
   if r.sel_list_id >= sheet.sel_pool.lists.len { idx } else {
-    cids = sheet.sel_pool.lists[r.sel_list_id] else #outOfBounds -> empty_ints();
+    cids = if r.sel_list_id >= 0 && r.sel_list_id < sheet.sel_pool.lists.len {
+      sheet.sel_pool.lists[r.sel_list_id]
+    } else { empty_ints() };
     loop ci {
       initial .cur = idx;
       while ci < cids.len;
@@ -109,16 +125,16 @@ local append_unique_bucket(dst: [int], bucket: [int]) -> [int] = loop i {
 
 /// Collects candidate rule indices matching element [eid]'s id, classes, tag, and universal rules.
 css_index_candidates(idx: SelectorIndex, a: DomArena, eid: int) -> [int] {
-  nd = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  nd = si_node(a, eid);
   if !(nd.kind is #element) { empty_ints() } else {
     c0 = append_unique_bucket(empty_ints(), idx.universal);
     tag_k = str_to_ascii_lower(nd.tag);
-    c1 = append_unique_bucket(c0, idx.by_tag.get(tag_k) else #notFound -> empty_ints());
-    id_raw = dom_get_attr(a, eid, "id") else #notFound -> "";
+    c1 = append_unique_bucket(c0, si_bucket(idx.by_tag, tag_k));
+    id_raw = si_attr(a, eid, "id");
     c2 = if id_raw == "" { c1 } else {
-      append_unique_bucket(c1, idx.by_id.get(str_to_ascii_lower(id_raw)) else #notFound -> empty_ints())
+      append_unique_bucket(c1, si_bucket(idx.by_id, str_to_ascii_lower(id_raw)))
     };
-    cls_raw = dom_get_attr(a, eid, "class") else #notFound -> "";
+    cls_raw = si_attr(a, eid, "class");
     if cls_raw == "" { c2 } else {
       toks = split_ascii_ws(cls_raw);
       loop ti {
@@ -126,7 +142,7 @@ css_index_candidates(idx: SelectorIndex, a: DomArena, eid: int) -> [int] {
         while ti < toks.len;
         tk = str_to_ascii_lower(toks[ti]);
         if tk != "" {
-          out' = append_unique_bucket(out, idx.by_class.get(tk) else #notFound -> empty_ints());
+          out' = append_unique_bucket(out, si_bucket(idx.by_class, tk));
         };
       }.out
     }
@@ -136,7 +152,7 @@ css_index_candidates(idx: SelectorIndex, a: DomArena, eid: int) -> [int] {
 /// Computes sibling style-sharing key for [eid] under [parent_sig], or `""` when ineligible. Elements with an
 /// `id`, inline `style`, or extra attributes beyond `class` bypass sharing.
 css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
-  nd = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  nd = si_node(a, eid);
   if !(nd.kind is #element) { "" } else {
     eligible = loop i {
       initial .ok = true;
@@ -147,7 +163,7 @@ css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
       };
     }.ok;
     if !eligible { "" } else {
-      cls_v = dom_get_attr(a, eid, "class") else #notFound -> "";
+      cls_v = si_attr(a, eid, "class");
       str_to_ascii_lower(nd.tag) ++ "|" ++ cls_v ++ "|" ++ int_to_dec(parent_sig)
     }
   }
@@ -156,9 +172,9 @@ css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
 local set_sm_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap {
   if nid < 0 || nid >= sm.styles.len { sm } else {
     sts1 = sm.styles.set(nid, st);
-    hs1 = sm.hashes.set(nid, css_style_signature(st)) else #outOfBounds -> [];
-    has1 = sm.has_style.set(nid, true) else #outOfBounds -> [];
-    bs1 = sm.blooms.set(nid, b) else #outOfBounds -> [];
+    hs1 = if nid >= 0 && nid < sm.hashes.len { sm.hashes.set(nid, css_style_signature(st)) } else { [] };
+    has1 = if nid >= 0 && nid < sm.has_style.len { sm.has_style.set(nid, true) } else { [] };
+    bs1 = if nid >= 0 && nid < sm.blooms.len { sm.blooms.set(nid, b) } else { [] };
     sm with { styles = sts1, hashes = hs1, has_style = has1, blooms = bs1 }
   }
 }

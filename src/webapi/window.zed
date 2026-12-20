@@ -96,7 +96,8 @@ local find_inline_prop_handler(w: BrowserWindow, nid: int, etype: Utf8String) ->
   match w.dom_node_proxies.get(nid) {
     #notFound -> #jsUndef,
     pid -> {
-      pob = w.vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj();
+      objs = w.vm.heap.objs;
+      pob = if pid >= 0 && pid < objs.len { objs[pid] } else { dummy_js_obj() };
       match pob.kind {
         #okProxy(target:, handler: _) -> match target {
           #jsObj(id: toid) -> {
@@ -183,8 +184,8 @@ win_pump_core(
     cur_ev = evt_get(cur_w.evt_reg, evt_id);
     if !cur_ev.prop_stopped {
       (pidx, want_cap, ph_val) = hops3[hi];
-      cnid = path[pidx] else #outOfBounds -> -1;
-      rtgt = retgts[pidx] else #outOfBounds -> evt_tgt;
+      cnid = if pidx >= 0 && pidx < path.len { path[pidx] } else { -1 };
+      rtgt = if pidx >= 0 && pidx < retgts.len { retgts[pidx] } else { evt_tgt };
       cur_w1 = cur_w with {
         evt_reg = evt_put(
           cur_w.evt_reg,
@@ -223,8 +224,8 @@ win_pump_core(
   w3 = w2 with { evt_reg = evt_put(w2.evt_reg, ev_fin with { phase = 0, current_nid = -1 }) };
   // Default action on non-prevented `click`: toggle checkbox state cleanly.
   w4 = if !ev_fin.default_prevented && ev_fin.etype == "click" && evt_tgt >= 0 {
-    tn = dom_get_node(w3.arena, evt_tgt) else #outOfBounds -> dom_dummy_node();
-    itype = dom_get_attr(w3.arena, evt_tgt, "type") else #notFound -> "";
+    tn = match dom_get_node(w3.arena, evt_tgt) { #outOfBounds -> dom_dummy_node(), v -> v };
+    itype = match dom_get_attr(w3.arena, evt_tgt, "type") { #notFound -> "", v -> v };
     if tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox") {
       chk = form_control_checked(w3.arena, evt_tgt);
       win_mark_dom_dirty(w3 with { arena = form_set_control_checked(w3.arena, evt_tgt, !chk) })
@@ -252,7 +253,8 @@ win_pump_core(
       req = vm1.host_req;
       if req.tag == "web.evt.dispatch" || req.tag == "web.evt.winDispatch" {
         tgt = if req.tag == "web.evt.winDispatch" { -1 } else { win_read_obj_id(w1, req.this_v) };
-        ev_v = req.args[0] else #outOfBounds -> #jsUndef;
+        rargs = req.args;
+        ev_v = if rargs.len > 0 { rargs[0] } else { #jsUndef };
         eid = max(1, win_read_obj_id(w1, ev_v));
         (w2, ok_b) = win_pump_core(w1, budget, #jsUndef, #jsUndef, [], tgt, eid, ev_v, 2, depth + 1);
         w' = w2 with { vm = js_vm_resume_host(w2.vm, #jsBool(v: ok_b)) };
@@ -282,7 +284,8 @@ win_pump_core(
         w' = w3 with { vm = js_vm_resume_host(w3.vm, #jsUndef) };
       } else if req.tag == "web.stream.ctor.ReadableStream" {
         hr = dispatch_non_reentrant_host(w1, req.tag, req.this_v, req.args);
-        a0 = req.args[0] else #outOfBounds -> #jsUndef;
+        rargs = req.args;
+        a0 = if rargs.len > 0 { rargs[0] } else { #jsUndef };
         (start_fn, ctrl_v) = match (a0, hr.val) {
           (#jsObj(id: uoid), #jsObj(id: rsoid)) -> {
             (_, sf) = js_get_prop_str(hr.w.vm.heap, uoid, "start");

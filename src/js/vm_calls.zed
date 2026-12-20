@@ -5,6 +5,8 @@ import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals, js_to_bool, js_t
 import src.js.builtins.{js_call_pure_builtin};
 import src.js.builtins_methods.{js_call_instance_method};
 import src.js.heap.{
+  JsHeap,
+  JsObj,
   dummy_js_obj,
   js_alloc_array,
   js_alloc_obj,
@@ -27,7 +29,14 @@ import src.js.vm_ops.{JsFrame, JsHostReq, JsVm, vm_set_reg};
 
 local empty_vals_c2() -> [JsVal] = [];
 
-local arg_c2(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_c2(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
+local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
+  objs = h.objs;
+  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+}
 
 /// Finishes returning [ret_v] from popped frame [popped], updating Array HOF or caller frame.
 vm_finish_return(vm0: JsVm, ret_v: JsVal, popped: JsFrame) -> JsVm {
@@ -49,8 +58,9 @@ vm_finish_return(vm0: JsVm, ret_v: JsVal, popped: JsFrame) -> JsVm {
   if vm1.frames.len == 0 {
     vm1 with { halted = true, result = if is_main { fin_v } else { vm1.result } }
   } else if caller_rdst == -2 {
-    top_i = vm1.frames.len - 1;
-    match vm1.frames[top_i] else #outOfBounds -> popped {
+    frs = vm1.frames;
+    top_i = frs.len - 1;
+    match if top_i >= 0 && top_i < frs.len { frs[top_i] } else { popped } {
       #fkArrHof(
         op:,
         src_arr_oid:,
@@ -95,7 +105,7 @@ local finish_hof_exit(vm0: JsVm, hfr: JsFrame, fin: JsVal, ret_dst: int) -> JsVm
 vm_advance_hof(vm0: JsVm, hfr: JsFrame, cb_res: JsVal) -> JsVm = match hfr {
   #fkArrHof(op:, src_arr_oid:, items:, idx:, acc:, val_acc:, cb:, this_arg:, ret_dst:, pending_phase:) -> {
     if pending_phase == 1 {
-      cur_el = items[idx] else #outOfBounds -> #jsUndef;
+      cur_el = if idx < items.len { items[idx] } else { #jsUndef };
       if op == "__gen_collect" {
         roid = match cb_res { #jsObj(id:) -> id, _ -> -1 };
         (h1, val_p) = if roid >= 0 { js_get_prop_str(vm0.heap, roid, "value") } else { (vm0.heap, #jsUndef) };
@@ -194,7 +204,7 @@ vm_advance_hof(vm0: JsVm, hfr: JsFrame, cb_res: JsVal) -> JsVm = match hfr {
         )
       }
     } else if op == "__gen_collect" {
-      gob = vm0.heap.objs[src_arr_oid] else #outOfBounds -> dummy_js_obj();
+      gob = obj_or_dummy(vm0.heap, src_arr_oid);
       match gob.kind {
         #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 {
           (h1, aid) = js_alloc_array(vm0.heap, acc);
@@ -248,7 +258,7 @@ vm_call_value(
 ) -> JsVm = match callee {
   #jsNativeFn(tag:, name: _) -> vm_call_native_tag(vm, tag, this_v, args, ret_dst),
   #jsObj(id: oid) -> {
-    ob = vm.heap.objs[oid] else #outOfBounds -> dummy_js_obj();
+    ob = obj_or_dummy(vm.heap, oid);
     match ob.kind {
       #okFunction(fn_id:, env_id:, bound_this:, bound_args:) -> if fn_id < 0 {
         (_, tag_v) = js_get_prop_str(vm.heap, oid, "__native_tag");
@@ -272,20 +282,10 @@ vm_call_value(
             inst,
             -1,
           );
-          if sup_v is #jsUndef || vm_c.frames.len == 0 { vm_c } else {
-            top_f = vm_c.frames[vm_c.frames.len - 1]
-              else #outOfBounds -> #fkArrHof(
-                op: "",
-                src_arr_oid: 0,
-                items: [],
-                idx: 0,
-                acc: [],
-                val_acc: #jsUndef,
-                cb: #jsUndef,
-                this_arg: #jsUndef,
-                ret_dst: -1,
-                pending_phase: 0,
-              );
+          frs = vm_c.frames;
+          ti = frs.len - 1;
+          if !(sup_v is #jsUndef) && ti >= 0 && ti < frs.len {
+            top_f = frs[ti];
             fenv = match top_f {
               #fkCode(
                 fn_id: _,
@@ -303,7 +303,7 @@ vm_call_value(
             (a1, sa) = js_atom_intern(vm_c.heap.atoms, "super");
             h2 = js_env_set(vm_c.heap with { atoms = a1 }, fenv, sa, sup_v, true);
             vm_c with { heap = h2 }
-          }
+          } else { vm_c }
         } else {
           eff_this = if !(bound_this is #jsUndef) { bound_this } else { this_v };
           vm_push_fn_frame(vm, max(0, fn_id), env_id, eff_this, eff_args, ret_dst, false, #jsUndef, -1)
@@ -326,15 +326,12 @@ local vm_call_native_tag(
     ca = if args.len > 1 { args.slice(1, args.len) } else { empty_vals_c2() };
     vm_call_value(vm, this_v, arg_c2(args, 0), ca, ret_dst, false)
   } else if tag == "fn.apply" {
-    a1 = match arg_c2(args, 1) {
-      #jsObj(id: aid) -> (vm.heap.objs[aid] else #outOfBounds -> dummy_js_obj()).dense,
-      _ -> empty_vals_c2(),
-    };
+    a1 = match arg_c2(args, 1) { #jsObj(id: aid) -> obj_or_dummy(vm.heap, aid).dense, _ -> empty_vals_c2() };
     vm_call_value(vm, this_v, arg_c2(args, 0), a1, ret_dst, false)
   } else {
     match this_v {
       #jsObj(id: foid) -> {
-        fob = vm.heap.objs[foid] else #outOfBounds -> dummy_js_obj();
+        fob = obj_or_dummy(vm.heap, foid);
         match fob.kind {
           #okFunction(fn_id:, env_id:, bound_this: _, bound_args:) -> {
             ba = if args.len > 1 { js_concat_vals(bound_args, args.slice(1, args.len)) } else { bound_args };
@@ -375,10 +372,10 @@ local vm_call_native_tag(
   vm_write_top_reg(vm1, ret_dst, ch)
 } else if tag.slice(0, min(15, tag.byte_len)) == "__async_resume:" {
   gid = parse_dec_int(tag.slice(15, tag.byte_len)) else #invalidInt -> -1;
-  gob = vm.heap.objs[gid] else #outOfBounds -> dummy_js_obj();
+  gob = obj_or_dummy(vm.heap, gid);
   match gob.kind {
     #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> {
-      ydst = match regs[0] else #outOfBounds -> #jsUndef { #jsInt(v: d) -> d, _ -> -1 };
+      ydst = match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 };
       r2 = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
       fr = #fkCode(
         fn_id: max(0, fn_id),
@@ -398,7 +395,7 @@ local vm_call_native_tag(
 } else if tag == "gen.next" || tag == "gen.return" {
   match this_v {
     #jsObj(id: gid) -> {
-      gob = vm.heap.objs[gid] else #outOfBounds -> dummy_js_obj();
+      gob = obj_or_dummy(vm.heap, gid);
       match gob.kind {
         #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 || tag == "gen.return" {
           (h1, ro) = js_alloc_plain(vm.heap);
@@ -411,7 +408,7 @@ local vm_call_native_tag(
           vm_write_top_reg(vm with { heap = h2 }, ret_dst, #jsObj(id: ro))
         } else {
           ydst = if state == 1 {
-            match regs[0] else #outOfBounds -> #jsUndef { #jsInt(v: d) -> d, _ -> -1 }
+            match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 }
           } else { -1 };
           regs_resumed = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
           fr = #fkCode(
@@ -443,9 +440,9 @@ local vm_call_native_tag(
   op = tag.slice(4, tag.byte_len);
   match this_v {
     #jsObj(id: aid) -> {
-      items = (vm.heap.objs[aid] else #outOfBounds -> dummy_js_obj()).dense;
+      items = obj_or_dummy(vm.heap, aid).dense;
       (init_acc, start_i) = if op == "reduce" {
-        if args.len > 1 { (arg_c2(args, 1), 0) } else { (items[0] else #outOfBounds -> #jsUndef, 1) }
+        if args.len > 1 { (arg_c2(args, 1), 0) } else { (if items.len > 0 { items[0] } else { #jsUndef }, 1) }
       } else { (#jsUndef, 0) };
       fr = #fkArrHof(
         op:,

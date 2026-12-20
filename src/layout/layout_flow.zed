@@ -39,6 +39,14 @@ import src.layout.ifc.{
 import src.layout.table.{table_collect_cell_ids, table_solve_container};
 import src.layout.text_metrics.{TextMetricsProvider, text_measure_run};
 
+local lf_box(bs: [LayoutBox], i: int) -> LayoutBox = if i >= 0 && i < bs.len { bs[i] } else {
+  dummy_layout_box()
+};
+
+local lf_frag(fs: [BoxFragment], i: int) -> BoxFragment = if i >= 0 && i < fs.len { fs[i] } else {
+  dummy_fragment()
+};
+
 local empty_rects() -> [LayoutRect] = [];
 
 /// Sets fragment slot [box_id] cleanly in [frags].
@@ -99,10 +107,10 @@ local layout_measure_children(
       initial .cs = sizes;
       while k < sp.end && k < child_ids.len;
       cid = get_int(child_ids, k, -1);
-      cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+      cb = lf_box(tree.boxes, cid);
       if !box_is_out_of_flow(cb) {
         cf' = layout_box_rec(a, tree, cid, cb_w, cb_h, -2.0, -1.0, tm, env, cf, workers, depth + 1);
-        f = cf'[cid] else #outOfBounds -> dummy_fragment();
+        f = lf_frag(cf', cid);
         w = f.margin.left + f.border_box.w + f.margin.right;
         h = f.margin.top + f.border_box.h + f.margin.bottom;
         cs' = cs.push((cid, w, h));
@@ -138,11 +146,11 @@ local apply_container_placements(
     c1 = if need_relayout {
       layout_box_rec(a, tree, cid, orig_w, orig_h, target_r.w, target_r.h, tm, env, cur, workers, depth + 1)
     } else { cur };
-    f1 = c1[cid] else #outOfBounds -> dummy_fragment();
+    f1 = lf_frag(c1, cid);
     dx = target_r.x - f1.border_box.x;
     dy = target_r.y - f1.border_box.y;
     c2 = shift_box_subtree(tree, c1, cid, dx, dy);
-    f2 = c2[cid] else #outOfBounds -> dummy_fragment();
+    f2 = lf_frag(c2, cid);
     h_final = fmax(f2.border_box.h, target_r.h);
     c3 = if h_final != f2.border_box.h {
       extra_h = edges_vert(f2.padding) + edges_vert(f2.border);
@@ -183,7 +191,7 @@ local layout_ifc_container(
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 2;
     (rest_s, bid) = stack.pop();
-    cb = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
+    cb = lf_box(tree.boxes, bid);
     if cb.kind is #inlineBlock {
       cur' = layout_box_rec(a, tree, bid, avail_w, 0.0, -1.0, -1.0, tm, env, cur, workers, depth + 1);
       stack' = rest_s;
@@ -202,7 +210,7 @@ local layout_ifc_container(
     while i < res.piece_rects.len;
     (pid, r) = res.piece_rects[i];
     if pid >= 0 && pid < cur.len {
-      pb = tree.boxes[pid] else #outOfBounds -> dummy_layout_box();
+      pb = lf_box(tree.boxes, pid);
       if pb.kind is #inlineBlock {
         pf = cur[pid];
         cur' = shift_box_subtree(
@@ -240,9 +248,7 @@ local layout_bfc_container(
   depth: int,
 ) -> ([BoxFragment], f64, f64, [LayoutRect]) {
   has_inline = box.children.len > 0
-    && box_is_inline_level(
-      (tree.boxes[get_int(box.children, 0, -1)] else #outOfBounds -> dummy_layout_box()).kind,
-    );
+    && box_is_inline_level(lf_box(tree.boxes, get_int(box.children, 0, -1)).kind);
   if has_inline {
     layout_ifc_container(a, tree, box, avail_w, [], 0.0, tm, env, frags0, workers, depth)
   } else {
@@ -255,7 +261,7 @@ local layout_bfc_container(
       initial .cur_f = frags0;
       while i < box.children.len;
       cid = get_int(box.children, i, -1);
-      cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+      cb = lf_box(tree.boxes, cid);
       if !box_is_out_of_flow(cb) {
         cst = cb.style;
         if cst.float_mode == "left" || cst.float_mode == "right" {
@@ -275,7 +281,7 @@ local layout_bfc_container(
             workers,
             depth + 1,
           );
-          f0 = cf1[cid] else #outOfBounds -> dummy_fragment();
+          f0 = lf_frag(cf1, cid);
           fw_tot = f0.margin.left + f0.border_box.w + f0.margin.right;
           fh_tot = f0.margin.top + f0.border_box.h + f0.margin.bottom;
           (_, bw) = float_band_at(floats, fy, fh_tot, avail_w);
@@ -296,7 +302,7 @@ local layout_bfc_container(
           (band_x, band_w) = float_band_at(floats, y_after_m, 16.0, avail_w);
           // Avoid narrowing block container unless BFC establishes new context cleanly.
           cf1 = layout_box_rec(a, tree, cid, band_w, avail_h, -1.0, -1.0, tm, env, cur_f, workers, depth + 1);
-          f0 = cf1[cid] else #outOfBounds -> dummy_fragment();
+          f0 = lf_frag(cf1, cid);
           bx = band_x + f0.margin.left;
           by = y_after_m;
           cur_f' = shift_box_subtree(tree, cf1, cid, bx - f0.border_box.x, by - f0.border_box.y);
@@ -459,7 +465,7 @@ layout_box_rec(
       initial .cur = f_after;
       while ci < bx.children.len;
       cid = get_int(bx.children, ci, -1);
-      cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+      cb = lf_box(tree.boxes, cid);
       if !box_is_out_of_flow(cb) {
         cur' = shift_box_subtree(tree, cur, cid, ox, oy);
       };

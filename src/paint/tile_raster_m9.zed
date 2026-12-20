@@ -215,7 +215,7 @@ local pop_clip_stack(stack: [LayoutRect], fallback: LayoutRect) -> ([LayoutRect]
       r = stack[i];
       out' = out.push(r);
     }.out;
-    top = rest[rest.len - 1] else #outOfBounds -> fallback;
+    top = if rest.len > 0 { rest[rest.len - 1] } else { fallback };
     (rest, top)
   }
 }
@@ -319,7 +319,8 @@ tile_grid_get_pixel(grid: TileGrid, x: int, y: int) -> Rgba8 {
   if x < 0 || x >= grid.width || y < 0 || y >= grid.height { Rgba8(r: 0, g: 0, b: 0, a: 0) } else {
     tx = x div 64;
     ty = y div 64;
-    t = grid.tiles[ty * grid.cols + tx] else #outOfBounds -> dummy_tile();
+    tidx = ty * grid.cols + tx;
+    t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
     lx = x - t.origin_x;
     ly = y - t.origin_y;
     rgba8_unpack(get_int(t.pixels, ly * t.w + lx, 0))
@@ -329,7 +330,8 @@ tile_grid_get_pixel(grid: TileGrid, x: int, y: int) -> Rgba8 {
 /// Returns `(dirty, render_count, checksum)` diagnostics for tile `(tx, ty)`.
 tile_grid_tile_info(grid: TileGrid, tx: int, ty: int) -> (bool, int, int) {
   if tx < 0 || tx >= grid.cols || ty < 0 || ty >= grid.rows { (false, 0, 0) } else {
-    t = grid.tiles[ty * grid.cols + tx] else #outOfBounds -> dummy_tile();
+    tidx = ty * grid.cols + tx;
+    t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
     (t.dirty, t.render_count, t.checksum)
   }
 }

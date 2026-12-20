@@ -6,11 +6,11 @@ import src.dom.arena.{
   DomArena,
   DomAttr,
   DomNamespace,
+  DomNode,
   dom_children,
   dom_create_element_ns,
   dom_create_text,
   dom_dummy_node,
-  dom_get_node,
   dom_put_node,
 };
 import src.dom.arena_ops.{dom_append_child, dom_insert_before};
@@ -81,8 +81,12 @@ tb_current_id(tb: TreeBuilder) -> int = if tb.open_elems.len == 0 { tb.arena.doc
 };
 
 /// Returns the adjusted insertion node ID (handling `<template>` inert content fragment).
+local ts_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
 local insertion_target_for(a: DomArena, container_id: int) -> int {
-  cn = dom_get_node(a, container_id) else #outOfBounds -> dom_dummy_node();
+  cn = ts_node(a, container_id);
   if cn.ns is #html && cn.tag == "template" && cn.template_content >= 0 { cn.template_content } else {
     container_id
   }
@@ -95,7 +99,7 @@ local is_table_foster_host(tag: Utf8String, ns: DomNamespace) -> bool = ns is #h
 /// Inserts [node_id] at appropriate place (honoring Foster Parenting and `<template>` content).
 tb_insert_node(tb: TreeBuilder, node_id: int) -> TreeBuilder {
   cur_id = tb_current_id(tb);
-  cur_node = dom_get_node(tb.arena, cur_id) else #outOfBounds -> dom_dummy_node();
+  cur_node = ts_node(tb.arena, cur_id);
   if tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns) {
     // Find last `<table>` on open stack; insert before it under its parent (or previous open element).
     t_idx = loop {
@@ -103,7 +107,7 @@ tb_insert_node(tb: TreeBuilder, node_id: int) -> TreeBuilder {
       initial .hit = -1;
       while i >= 0 && hit < 0;
       nid = get_int(tb.open_elems, i, -1);
-      nd = dom_get_node(tb.arena, nid) else #outOfBounds -> dom_dummy_node();
+      nd = ts_node(tb.arena, nid);
       if nd.ns is #html && nd.tag == "table" {
         hit' = i;
       } else {
@@ -112,7 +116,7 @@ tb_insert_node(tb: TreeBuilder, node_id: int) -> TreeBuilder {
     }.hit;
     if t_idx > 0 {
       table_id = get_int(tb.open_elems, t_idx, -1);
-      tn = dom_get_node(tb.arena, table_id) else #outOfBounds -> dom_dummy_node();
+      tn = ts_node(tb.arena, table_id);
       if tn.parent >= 0 {
         a1 = dom_insert_before(tb.arena, tn.parent, node_id, table_id);
         tb with { arena = a1 }
@@ -133,14 +137,14 @@ tb_insert_node(tb: TreeBuilder, node_id: int) -> TreeBuilder {
 /// Inserts text [txt], coalescing with an existing trailing `#text` child when adjacent.
 tb_insert_text(tb: TreeBuilder, txt: Utf8String) -> TreeBuilder = if txt == "" { tb } else {
   cur_id = tb_current_id(tb);
-  cur_node = dom_get_node(tb.arena, cur_id) else #outOfBounds -> dom_dummy_node();
+  cur_node = ts_node(tb.arena, cur_id);
   foster_target = tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns);
   if !foster_target {
     target = insertion_target_for(tb.arena, cur_id);
-    tnode = dom_get_node(tb.arena, target) else #outOfBounds -> dom_dummy_node();
+    tnode = ts_node(tb.arena, target);
     last_id = tnode.last_child;
     if last_id >= 0 {
-      ln = dom_get_node(tb.arena, last_id) else #outOfBounds -> dom_dummy_node();
+      ln = ts_node(tb.arena, last_id);
       if ln.kind is #text {
         a1 = dom_put_node(tb.arena, last_id, ln with { text = ln.text ++ txt });
         tb with { arena = a1 }
@@ -170,7 +174,7 @@ tb_insert_element(
   tag = if ns is #svg { svg_adjust_tag_name(raw_tag) } else { raw_tag };
   adj_attrs = adjust_foreign_attrs(ns, attrs);
   (a1, eid) = dom_create_element_ns(tb.arena, ns, tag);
-  en = dom_get_node(a1, eid) else #outOfBounds -> dom_dummy_node();
+  en = ts_node(a1, eid);
   a2 = dom_put_node(a1, eid, en with { attrs = adj_attrs });
   tb1 = tb_insert_node(tb with { arena = a2 }, eid);
   if push_open { (tb1 with { open_elems = tb1.open_elems.push(eid) }, eid) } else { (tb1, eid) }
@@ -184,7 +188,7 @@ tb_has_in_scope(tb: TreeBuilder, target_tag: Utf8String, kind: int[0..=3]) -> bo
   initial .res = false;
   while i >= 0 && !done;
   nid = get_int(tb.open_elems, i, -1);
-  nd = dom_get_node(tb.arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = ts_node(tb.arena, nid);
   if nd.ns is #html && nd.tag == target_tag {
     done' = true;
     res' = true;
@@ -210,7 +214,7 @@ tb_stack_has_html(tb: TreeBuilder, tag: Utf8String) -> bool = loop {
   initial i = tb.open_elems.len - 1;
   initial .hit = false;
   while i >= 0 && !hit;
-  nd = dom_get_node(tb.arena, get_int(tb.open_elems, i, -1)) else #outOfBounds -> dom_dummy_node();
+  nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
   if nd.ns is #html && nd.tag == tag {
     hit' = true;
   } else {
@@ -225,7 +229,7 @@ tb_pop_until_html(tb: TreeBuilder, tag: Utf8String) -> TreeBuilder {
     initial .done = false;
     while stack.len > 0 && !done;
     nid = get_int(stack, stack.len - 1, -1);
-    nd = dom_get_node(tb.arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = ts_node(tb.arena, nid);
     stack' = stack.slice(0, stack.len - 1);
     if nd.ns is #html && nd.tag == tag {
       done' = true;
@@ -245,7 +249,7 @@ tb_close_implied(tb: TreeBuilder, except_tag: Utf8String) -> TreeBuilder {
     initial .stack = tb.open_elems;
     initial .done = false;
     while stack.len > 0 && !done;
-    nd = dom_get_node(tb.arena, get_int(stack, stack.len - 1, -1)) else #outOfBounds -> dom_dummy_node();
+    nd = ts_node(tb.arena, get_int(stack, stack.len - 1, -1));
     implied = nd.ns is #html
       && nd.tag != except_tag
       && (nd.tag == "dd"
@@ -339,7 +343,7 @@ tb_close_in_body_generic(tb: TreeBuilder, target_tag: Utf8String) -> TreeBuilder
     initial .pos = -1;
     initial .stop = false;
     while i >= 0 && !stop;
-    nd = dom_get_node(tb.arena, get_int(tb.open_elems, i, -1)) else #outOfBounds -> dom_dummy_node();
+    nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
     if nd.ns is #html && nd.tag == target_tag {
       pos' = i;
       stop' = true;
@@ -358,7 +362,7 @@ tb_in_foreign_content(
   tok_name: Utf8String,
   is_start_tag: bool,
 ) -> bool = if tb.open_elems.len == 0 { false } else {
-  cur_n = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+  cur_n = ts_node(tb.arena, tb_current_id(tb));
   if cur_n.ns is #html { false } else if is_mathml_text_ip(cur_n.tag, cur_n.ns) {
     is_start_tag && (tok_name == "mglyph" || tok_name == "malignmark")
   } else if cur_n.ns is #mathml && cur_n.tag == "annotation-xml" && is_start_tag && tok_name == "svg" {

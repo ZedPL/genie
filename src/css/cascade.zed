@@ -36,7 +36,7 @@ local empty_ints() -> [int] = [];
 /// Applies HTML User-Agent default presentation rules to base inherited [parent_st].
 ua_apply_defaults(a: DomArena, nid: int, parent_st: ComputedStyle, is_root: bool) -> ComputedStyle {
   base = if is_root { computed_style_initial() } else { computed_style_inherit(parent_st) };
-  nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+  nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
   if !(nd.kind is #element) { base } else {
     tag = str_to_ascii_lower(nd.tag);
     if tag == "head"
@@ -179,8 +179,8 @@ local sort_cascade_decls(xs: [CascadeDecl]) -> [CascadeDecl] {
           initial .acc = next;
           while l < mid || r < hi;
           if l < mid && r < hi {
-            dl = arr[l] else #outOfBounds -> dummy;
-            dr = arr[r] else #outOfBounds -> dummy;
+            dl = if l >= 0 && l < arr.len { arr[l] } else { dummy };
+            dr = if r >= 0 && r < arr.len { arr[r] } else { dummy };
             if !cascade_overrides(dl, dr) {
               acc' = acc.push(dr);
               r' = r + 1;
@@ -189,10 +189,10 @@ local sort_cascade_decls(xs: [CascadeDecl]) -> [CascadeDecl] {
               l' = l + 1;
             };
           } else if l < mid {
-            acc' = acc.push(arr[l] else #outOfBounds -> dummy);
+            acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy });
             l' = l + 1;
           } else {
-            acc' = acc.push(arr[r] else #outOfBounds -> dummy);
+            acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy });
             r' = r + 1;
           };
         }.acc;
@@ -236,7 +236,9 @@ local match_one_rule(
       && css_eval_supports_query(r.supports_query)
       && css_eval_media_query(r.container_query, env);
     if !cond_ok || r.sel_list_id >= sheet.sel_pool.lists.len { (keys0, decls0) } else {
-      cids = sheet.sel_pool.lists[r.sel_list_id] else #outOfBounds -> empty_ints();
+      slid = r.sel_list_id;
+      lists = sheet.sel_pool.lists;
+      cids = if slid < lists.len { lists[slid] } else { empty_ints() };
       best = loop ci {
         initial .hit = false;
         initial .best_sp = spec_zero();
@@ -341,7 +343,7 @@ local finish_cascade_element(
 ) -> (RuleTree, ComputedStyle) {
   base_st = ua_apply_defaults(a, eid, parent_st, is_root);
   (rt1, rnode_id) = rule_tree_insert_path(rt0, mkeys);
-  inline_decls = css_parse_inline_style(dom_get_attr(a, eid, "style") else #notFound -> "");
+  inline_decls = css_parse_inline_style(match dom_get_attr(a, eid, "style") { #notFound -> "", v -> v });
   all_decls = loop ii {
     initial .ds = mdecls;
     while ii < inline_decls.len;

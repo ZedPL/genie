@@ -24,10 +24,14 @@ type GridTrack = #px(v: f64) | #pct(v: f64) | #fr(v: f64) | #auto | #minmax(lo: 
 struct GridLayoutResult { placements: [(int, LayoutRect)], total_w: f64, total_h: f64 }
 
 /// Parses a single grid track atom (`100px`, `25%`, `1fr`, `auto`, `minmax(100px, 1fr)`).
+local tok_at(toks: [CssToken], i: int) -> CssToken = if i >= 0 && i < toks.len { toks[i] } else { #eof };
+
+local f64_at(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+
 local parse_track_atom(toks: [CssToken], lo: int, hi: int, env: CssEnv) -> (GridTrack, int) = if lo >= hi {
   (#auto, hi)
 } else {
-  tk = toks[lo] else #outOfBounds -> #eof;
+  tk = tok_at(toks, lo);
   match tk {
     #ident(val:) -> if str_eq_ascii_ci(val, "auto")
       || str_eq_ascii_ci(val, "min-content")
@@ -50,7 +54,7 @@ local parse_track_atom(toks: [CssToken], lo: int, hi: int, env: CssEnv) -> (Grid
         initial depth = 0;
         initial .hit = hi;
         while j < hi && hit == hi;
-        t = toks[j] else #outOfBounds -> #eof;
+        t = tok_at(toks, j);
         if t is #lParen || t is #function {
           depth' = depth + 1;
         } else if t is #rParen {
@@ -62,7 +66,7 @@ local parse_track_atom(toks: [CssToken], lo: int, hi: int, env: CssEnv) -> (Grid
         };
         j' = j + 1;
       }.hit;
-      min_px = match toks[lo + 1] else #outOfBounds -> #eof {
+      min_px = match tok_at(toks, lo + 1) {
         #dimension(val:, unit: _) -> val,
         #number(val:, is_int: _) -> val,
         _ -> 0.0,
@@ -88,10 +92,10 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
     initial i = 0;
     initial .out: [GridTrack] = [];
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = tok_at(toks, i);
     match tk {
       #function(name:) -> if str_eq_ascii_ci(name, "repeat") && i + 3 < toks.len {
-        rep_n = match toks[i + 1] else #outOfBounds -> #eof {
+        rep_n = match tok_at(toks, i + 1) {
           #number(val:, is_int: _) -> max(1, f64_to_int_trunc(val)),
           _ -> 1,
         };
@@ -100,7 +104,7 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
           initial depth = 0;
           initial .hit = toks.len;
           while j < toks.len && hit == toks.len;
-          t = toks[j] else #outOfBounds -> #eof;
+          t = tok_at(toks, j);
           if t is #lParen || t is #function {
             depth' = depth + 1;
           } else if t is #rParen {
@@ -116,7 +120,7 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
           initial j = i + 2;
           initial .hit = -1;
           while j < end_r && hit < 0;
-          if (toks[j] else #outOfBounds -> #eof) is #comma {
+          if tok_at(toks, j) is #comma {
             hit' = j + 1;
           } else {
             j' = j + 1;
@@ -207,7 +211,7 @@ local resolve_tracks(
     initial .fr_sum = 0.0;
     while i < count;
     tr = if i < tracks.len { tracks[i] } else { #auto };
-    intr = intrinsic_mins[i] else #outOfBounds -> 0.0;
+    intr = f64_at(intrinsic_mins, i);
     match tr {
       #px(v:) -> {
         sizes' = sizes.push(v);
@@ -237,7 +241,7 @@ local resolve_tracks(
   loop i {
     initial .out: [f64] = [];
     while i < count;
-    base = pass1.sizes[i] else #outOfBounds -> 0.0;
+    base = f64_at(pass1.sizes, i);
     tr = if i < tracks.len { tracks[i] } else { #auto };
     final_sz = if pass1.fr_sum > 0.0 {
       match tr {
@@ -253,7 +257,7 @@ local resolve_tracks(
 local sum_span_sizes(sizes: [f64], start: int, span: int, gap_px: f64) -> f64 = loop k {
   initial .s = if span > 1 { f64(span - 1) * gap_px } else { 0.0 };
   while k < span;
-  s' = s + (sizes[start + k] else #outOfBounds -> 0.0);
+  s' = s + f64_at(sizes, start + k);
 }.s;
 
 local prefix_offsets(sizes: [f64], gap_px: f64) -> [f64] = loop i {
@@ -286,7 +290,8 @@ grid_solve_container(
     initial .items: [(int, int, int, int, int, f64, f64)] = [];
     while i < child_sizes.len;
     (cid, cw, ch) = child_sizes[i];
-    cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+    bs = tree.boxes;
+    cb = if cid >= 0 && cid < bs.len { bs[cid] } else { dummy_layout_box() };
     cst = cb.style;
     cspan = min(cols, max(1, cst.grid_col_span));
     rspan = max(1, cst.grid_row_span);
@@ -367,8 +372,8 @@ grid_solve_container(
     initial .out: [(int, LayoutRect)] = [];
     while k < placed.items.len;
     (cid, ir, ic, irs, ics, _, _) = placed.items[k];
-    x = col_offs[ic] else #outOfBounds -> 0.0;
-    y = row_offs[ir] else #outOfBounds -> 0.0;
+    x = f64_at(col_offs, ic);
+    y = f64_at(row_offs, ir);
     w = sum_span_sizes(col_widths, ic, ics, st.gap_col);
     h = sum_span_sizes(row_heights, ir, irs, st.gap_row);
     out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));

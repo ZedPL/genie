@@ -15,9 +15,16 @@ struct TableLayoutResult {
 }
 
 /// Reads positive integer attribute `colspan` / `rowspan` from DOM node [dom_id].
+local box_or_dummy(t: LayoutBoxTree, id: int) -> LayoutBox {
+  bs = t.boxes;
+  if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
+}
+
+local f64_at(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
+
 local read_cell_span(a: DomArena, dom_id: int, attr_name: Utf8String) -> int {
   if dom_id < 0 { 1 } else {
-    raw = str_trim_ascii(dom_get_attr(a, dom_id, attr_name) else #notFound -> "");
+    raw = str_trim_ascii(match dom_get_attr(a, dom_id, attr_name) { #notFound -> "", v -> v });
     v = parse_dec_int(raw) else #invalidInt -> 1;
     max(1, v)
   }
@@ -28,7 +35,7 @@ local collect_table_rows(tree: LayoutBoxTree, table_box: LayoutBox) -> [int] = l
   initial .out: [int] = [];
   while i < table_box.children.len;
   cid = get_int(table_box.children, i, -1);
-  cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+  cb = box_or_dummy(tree, cid);
   if cb.kind is #tableRow {
     out' = out.push(cid);
   } else if cb.kind is #tableRowGroup {
@@ -36,7 +43,7 @@ local collect_table_rows(tree: LayoutBoxTree, table_box: LayoutBox) -> [int] = l
       initial .acc = out;
       while j < cb.children.len;
       rcid = get_int(cb.children, j, -1);
-      rcb = tree.boxes[rcid] else #outOfBounds -> dummy_layout_box();
+      rcb = box_or_dummy(tree, rcid);
       if rcb.kind is #tableRow {
         acc' = acc.push(rcid);
       };
@@ -52,7 +59,7 @@ table_collect_cell_ids(tree: LayoutBoxTree, table_bx: LayoutBox) -> [int] {
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 2;
     (rest_s, bid) = stack.pop();
-    cb = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
+    cb = box_or_dummy(tree, bid);
     if cb.kind is #tableCell {
       out' = out.push(bid);
       stack' = rest_s;
@@ -84,7 +91,7 @@ table_solve_container(
       initial .cells: [(int, int, int, int, int, f64, f64)] = [];
       while ri < row_ids.len;
       rid = get_int(row_ids, ri, -1);
-      rb = tree.boxes[rid] else #outOfBounds -> dummy_layout_box();
+      rb = box_or_dummy(tree, rid);
       next_st = loop ci {
         initial .c_col = 0;
         initial .c_occ = occ;
@@ -92,7 +99,7 @@ table_solve_container(
         initial .c_cells = cells;
         while ci < rb.children.len;
         cid = get_int(rb.children, ci, -1);
-        cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+        cb = box_or_dummy(tree, cid);
         if cb.kind is #tableCell {
           cspan = read_cell_span(a, cb.dom_id, "colspan");
           rspan = read_cell_span(a, cb.dom_id, "rowspan");
@@ -207,17 +214,17 @@ table_solve_container(
       initial .out: [(int, LayoutRect)] = [];
       while k < placed.cells.len;
       (cid, ir, ic, irs, ics, _, _) = placed.cells[k];
-      x = col_x.out[ic] else #outOfBounds -> 0.0;
-      y = row_y.out[ir] else #outOfBounds -> 0.0;
+      x = f64_at(col_x.out, ic);
+      y = f64_at(row_y.out, ir);
       w = loop sc {
         initial .s = 0.0;
         while sc < ics;
-        s' = s + (col_ws[ic + sc] else #outOfBounds -> 0.0);
+        s' = s + f64_at(col_ws, ic + sc);
       }.s;
       h = loop sr {
         initial .s = 0.0;
         while sr < irs;
-        s' = s + (row_hs[ir + sr] else #outOfBounds -> 0.0);
+        s' = s + f64_at(row_hs, ir + sr);
       }.s;
       out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
     }.out;
@@ -225,8 +232,8 @@ table_solve_container(
       initial .out: [(int, LayoutRect)] = [];
       while r < row_ids.len;
       rid = get_int(row_ids, r, -1);
-      ry = row_y.out[r] else #outOfBounds -> 0.0;
-      rh = row_hs[r] else #outOfBounds -> 0.0;
+      ry = f64_at(row_y.out, r);
+      rh = f64_at(row_hs, r);
       out' = out.push((rid, LayoutRect(x: 0.0, y: ry, w: col_x.ax, h: rh)));
     }.out;
     TableLayoutResult(cell_placements: c_rects, row_placements: r_rects, total_w: col_x.ax, total_h: row_y.ay)

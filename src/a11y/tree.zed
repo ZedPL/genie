@@ -22,7 +22,15 @@ import src.core.str_ops.{
   str_eq_ascii_ci,
   str_to_ascii_lower,
 };
-import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
+import src.dom.arena.{
+  DomNode,
+  DomArena,
+  dom_children,
+  dom_dummy_node,
+  dom_get_attr,
+  dom_get_node,
+  dom_has_attr,
+};
 import src.dom.arena_ops.{dom_get_element_by_id, dom_text_content};
 import src.layout.geom.{LayoutRect, rect_zero};
 
@@ -55,9 +63,23 @@ ax_dummy_node() -> AxNode = AxNode(
   bounds: rect_zero(),
 );
 
+local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+  arena,
+  nid,
+  k,
+) {
+  #notFound -> def,
+  v -> v,
+};
+
+local node_or_dummy(arena: DomArena, nid: int) -> DomNode = match dom_get_node(arena, nid) {
+  #outOfBounds -> dom_dummy_node(),
+  v -> v,
+};
+
 /// Returns `true` if DOM node [nid] should prune its entire subtree from the accessibility tree.
 local is_pruned_dom_node(arena: DomArena, nid: int) -> bool {
-  nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = node_or_dummy(arena, nid);
   if nd.kind is #comment || nd.kind is #docType { true } else if nd.kind is #element {
     tag = str_to_ascii_lower(nd.tag);
     tag == "script"
@@ -67,7 +89,7 @@ local is_pruned_dom_node(arena: DomArena, nid: int) -> bool {
       || tag == "link"
       || tag == "title"
       || dom_has_attr(arena, nid, "hidden")
-      || str_eq_ascii_ci(dom_get_attr(arena, nid, "aria-hidden") else #notFound -> "", "true")
+      || str_eq_ascii_ci(attr_or(arena, nid, "aria-hidden", ""), "true")
   } else { false }
 }
 
@@ -96,7 +118,7 @@ local svg_child_title(arena: DomArena, nid: int) -> Utf8String {
     initial .found = "";
     while i < kids.len && found == "";
     kid = kids[i];
-    knd = dom_get_node(arena, kid) else #outOfBounds -> dom_dummy_node();
+    knd = node_or_dummy(arena, kid);
     found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
       collapse_ascii_ws(dom_text_content(arena, kid))
     } else { found };
@@ -105,21 +127,21 @@ local svg_child_title(arena: DomArena, nid: int) -> Utf8String {
 
 /// Computes W3C AccName 1.2 accessible name for DOM node [nid] and resolved [role].
 ax_compute_name(arena: DomArena, nid: int, role: AriaRole) -> Utf8String {
-  nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = node_or_dummy(arena, nid);
   if nd.kind is #text { collapse_ascii_ws(nd.text) } else if !(nd.kind is #element) { "" } else {
-    lby = dom_get_attr(arena, nid, "aria-labelledby") else #notFound -> "";
+    lby = attr_or(arena, nid, "aria-labelledby", "");
     from_lby = if lby != "" { resolve_idrefs_text(arena, lby) } else { "" };
     if from_lby != "" { from_lby } else {
-      al = collapse_ascii_ws(dom_get_attr(arena, nid, "aria-label") else #notFound -> "");
+      al = collapse_ascii_ws(attr_or(arena, nid, "aria-label", ""));
       if al != "" { al } else {
         tag = str_to_ascii_lower(nd.tag);
         svg_t = if tag == "svg" { svg_child_title(arena, nid) } else { "" };
         if svg_t != "" { svg_t } else {
-          alt = collapse_ascii_ws(dom_get_attr(arena, nid, "alt") else #notFound -> "");
+          alt = collapse_ascii_ws(attr_or(arena, nid, "alt", ""));
           if alt != "" { alt } else {
-            ph = collapse_ascii_ws(dom_get_attr(arena, nid, "placeholder") else #notFound -> "");
+            ph = collapse_ascii_ws(attr_or(arena, nid, "placeholder", ""));
             if ph != "" { ph } else {
-              ti = collapse_ascii_ws(dom_get_attr(arena, nid, "title") else #notFound -> "");
+              ti = collapse_ascii_ws(attr_or(arena, nid, "title", ""));
               if ti != "" { ti } else if role is #ariaButton
                 || role is #ariaLink
                 || role is #ariaHeading
@@ -137,7 +159,7 @@ ax_compute_name(arena: DomArena, nid: int, role: AriaRole) -> Utf8String {
 
 /// Computes `aria-describedby` accessible description for DOM node [nid].
 ax_compute_description(arena: DomArena, nid: int) -> Utf8String {
-  dby = dom_get_attr(arena, nid, "aria-describedby") else #notFound -> "";
+  dby = attr_or(arena, nid, "aria-describedby", "");
   if dby == "" { "" } else { resolve_idrefs_text(arena, dby) }
 }
 
@@ -169,7 +191,7 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
     while dom_stack.len > 0;
     top_i = dom_stack.len - 1;
     nid = dom_stack[top_i];
-    par_ax = par_stack[top_i] else #outOfBounds -> -1;
+    par_ax = if top_i >= 0 && top_i < par_stack.len { par_stack[top_i] } else { -1 };
     pop_dom = loop j {
       initial .o: [int] = [];
       while j < top_i;
@@ -179,7 +201,7 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
     pop_par = loop j {
       initial .o: [int] = [];
       while j < top_i;
-      v = par_stack[j] else #outOfBounds -> -1;
+      v = if j < par_stack.len { par_stack[j] } else { -1 };
       o' = o.push(v);
     }.o;
     if is_pruned_dom_node(arena, nid) {
@@ -193,7 +215,7 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
       (nodes1, d2a1, foc1, next_par) = if do_emit {
         ax_id = nodes.len;
         desc_txt = ax_compute_description(arena, nid);
-        b = bounds_by_dom[nid] else #notFound -> rect_zero();
+        b = match bounds_by_dom.get(nid) { #notFound -> rect_zero(), v -> v };
         node = AxNode(
           ax_id:,
           dom_id: nid,
@@ -211,14 +233,15 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
         (n_linked, dom_to_ax.set(nid, ax_id), f_next, ax_id)
       } else { (nodes, dom_to_ax, focusable, par_ax) };
       // For leaf inline <svg>, stop descending into pure vector primitives once <svg> is emitted
-      nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+      nd = node_or_dummy(arena, nid);
       is_svg_leaf = nd.kind is #element && str_to_ascii_lower(nd.tag) == "svg";
       kids: [int] = if is_svg_leaf { [] } else { dom_children(arena, nid) };
       pushed = loop k {
         initial .ds = pop_dom;
         initial .ps = pop_par;
         while k < kids.len;
-        kid = kids[kids.len - 1 - k] else #outOfBounds -> -1;
+        rev_i = kids.len - 1 - k;
+        kid = if rev_i >= 0 && rev_i < kids.len { kids[rev_i] } else { -1 };
         ds' = ds.push(kid);
         ps' = ps.push(next_par);
       };

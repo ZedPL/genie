@@ -187,7 +187,9 @@ local corrupt_png_adler_with_valid_crc(png: [int]) -> [int] {
   idat_type_off = 37;
   idat_crc_off = png.len - 16;
   adler_last_off = idat_crc_off - 1;
-  mutated = png.set(adler_last_off, bitXor(b_at(png, adler_last_off), 1)) else #outOfBounds -> png;
+  mutated = if adler_last_off >= 0 && adler_last_off < png.len {
+    png.set(adler_last_off, bitXor(b_at(png, adler_last_off), 1))
+  } else { png };
   new_crc = crc32_slice(mutated, idat_type_off, idat_crc_off - idat_type_off);
   prefix = push_u32_be(mutated.slice(0, idat_crc_off), new_crc);
   tail = mutated.slice(idat_crc_off + 4, mutated.len);
@@ -206,8 +208,10 @@ test_fail_closed_checksum_and_budget_caps() -> bool {
   tight = DecodeLimits(max_width: 8, max_height: 8, max_pixels: 32);
   dyn_png = dynamic_huffman_png_bytes();
   // Flip one bit in PNG IDAT CRC-32 -> must fail closed with #corruptChecksum.
-  bad_crc_png = dyn_png.set(dyn_png.len - 13, bitXor(b_at(dyn_png, dyn_png.len - 13), 1))
-    else #outOfBounds -> dyn_png;
+  crc_off = dyn_png.len - 13;
+  bad_crc_png = if crc_off >= 0 && crc_off < dyn_png.len {
+    dyn_png.set(crc_off, bitXor(b_at(dyn_png, crc_off), 1))
+  } else { dyn_png };
   crc_ok = match png_decode(bad_crc_png, lim) { #corruptChecksum -> true, _ -> false };
   // Flip one bit in zlib Adler-32 (keeping valid PNG chunk CRC) -> must fail with #corruptChecksum.
   adler_ok = match png_decode(corrupt_png_adler_with_valid_crc(dyn_png), lim) {

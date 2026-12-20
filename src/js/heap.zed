@@ -66,13 +66,7 @@ struct JsHeap {
   live_objs: int[0..],
 }
 
-local empty_vals() -> [JsVal] = [];
-
 local empty_pairs() -> [(int, int)] = [];
-
-local empty_shapes() -> [JsShape] = [];
-
-local empty_objs() -> [JsObj] = [];
 
 /// Sentinel dummy [JsObj].
 dummy_js_obj() -> JsObj = JsObj(
@@ -139,7 +133,9 @@ js_alloc_obj(h0: JsHeap, kind: ObjKind, proto_id: int) -> (JsHeap, int[0..]) {
     top_idx = h0.free_objs.len - 1;
     reuse_id = max(0, get_int(h0.free_objs, top_idx, 0));
     next_free = h0.free_objs.slice(0, top_idx);
-    objs1: [JsObj] = h0.objs.set(reuse_id, obj_base with { id = reuse_id }) else #outOfBounds -> empty_objs();
+    objs1: [JsObj] = if reuse_id >= 0 && reuse_id < h0.objs.len {
+      h0.objs.set(reuse_id, obj_base with { id = reuse_id })
+    } else { h0.objs };
     (h0 with { objs = objs1, free_objs = next_free, live_objs = h0.live_objs + 1 }, reuse_id)
   } else {
     nid = h0.objs.len;
@@ -153,8 +149,10 @@ js_alloc_plain(h: JsHeap) -> (JsHeap, int[0..]) = js_alloc_obj(h, #okPlain, h.ob
 /// Allocates a JS Array object populated with [items].
 js_alloc_array(h: JsHeap, items: [JsVal]) -> (JsHeap, int[0..]) {
   (h1, oid) = js_alloc_obj(h, #okArray, h.arr_proto);
-  ob = h1.objs[oid] else #outOfBounds -> dummy_js_obj();
-  objs1: [JsObj] = h1.objs.set(oid, ob with { dense = items }) else #outOfBounds -> empty_objs();
+  ob = if oid >= 0 && oid < h1.objs.len { h1.objs[oid] } else { dummy_js_obj() };
+  objs1: [JsObj] = if oid >= 0 && oid < h1.objs.len { h1.objs.set(oid, ob with { dense = items }) } else {
+    h1.objs
+  };
   (h1 with { objs = objs1 }, oid)
 }
 
@@ -165,7 +163,9 @@ js_alloc_env(h0: JsHeap, parent_env: int) -> (JsHeap, int[0..]) {
     top_i = h0.free_envs.len - 1;
     rid = max(0, get_int(h0.free_envs, top_i, 0));
     nf = h0.free_envs.slice(0, top_i);
-    es1: [JsEnvFrame] = h0.envs.set(rid, base with { id = rid }) else #outOfBounds -> [];
+    es1: [JsEnvFrame] = if rid >= 0 && rid < h0.envs.len { h0.envs.set(rid, base with { id = rid }) } else {
+      h0.envs
+    };
     (h0 with { envs = es1, free_envs = nf }, rid)
   } else {
     eid = h0.envs.len;
@@ -214,23 +214,25 @@ js_env_set(h: JsHeap, env_id: int, atom_id: int, val: JsVal, create_here: bool) 
       };
     }.hit
   };
-  fr0 = h.envs[target_id] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+  fr0 = if target_id >= 0 && target_id < h.envs.len { h.envs[target_id] } else {
+    JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false)
+  };
   fr1 = fr0 with { bindings = fr0.bindings.set(atom_id, val) };
-  es1: [JsEnvFrame] = h.envs.set(target_id, fr1) else #outOfBounds -> [];
+  es1: [JsEnvFrame] = if target_id >= 0 && target_id < h.envs.len { h.envs.set(target_id, fr1) } else {
+    h.envs
+  };
   h with { envs = es1 }
 };
 
 /// Transitions shape [shape_id] by adding property [prop_atom], reusing cached child shape when present.
+local shape_at(shapes: [JsShape], sid: int) -> JsShape = if sid >= 0 && sid < shapes.len {
+  shapes[sid]
+} else {
+  JsShape(id: 0, parent: -1, prop_atom: -1, slot_count: 0, prop_map: Map(), transitions: empty_pairs())
+};
+
 local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, int[0..], int[0..]) {
-  sh = h.shapes[shape_id]
-    else #outOfBounds -> JsShape(
-      id: 0,
-      parent: -1,
-      prop_atom: -1,
-      slot_count: 0,
-      prop_map: Map(),
-      transitions: empty_pairs(),
-    );
+  sh = shape_at(h.shapes, shape_id);
   match sh.prop_map.get(prop_atom) {
     #notFound -> {
       cached_child = loop i {
@@ -242,8 +244,8 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
         };
       }.hit;
       if cached_child >= 0 {
-        new_sh = h.shapes[cached_child] else #outOfBounds -> sh;
-        slot = new_sh.prop_map.get(prop_atom) else #notFound -> max(0, new_sh.slot_count - 1);
+        new_sh = if cached_child >= 0 && cached_child < h.shapes.len { h.shapes[cached_child] } else { sh };
+        slot = match new_sh.prop_map.get(prop_atom) { #notFound -> max(0, new_sh.slot_count - 1), v -> v };
         (h, max(0, cached_child), max(0, slot))
       } else {
         new_sh_id = h.shapes.len;
@@ -257,7 +259,9 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
           transitions: [],
         );
         up_parent = sh with { transitions = sh.transitions.push((prop_atom, new_sh_id)) };
-        shapes1: [JsShape] = h.shapes.set(shape_id, up_parent) else #outOfBounds -> empty_shapes();
+        shapes1: [JsShape] = if shape_id >= 0 && shape_id < h.shapes.len {
+          h.shapes.set(shape_id, up_parent)
+        } else { h.shapes };
         (h with { shapes = shapes1.push(new_sh) }, new_sh_id, slot)
       }
     },
@@ -277,7 +281,7 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
     pname = js_atom_name(h.atoms, prop_atom);
     arr_idx = parse_dec_int(pname) else #invalidInt -> -1;
     if ob.kind is #okArray && pname == "length" { (#jsInt(v: ob.dense.len), ic) } else if ob.kind is #okArray
-      && arr_idx >= 0 { (ob.dense[arr_idx] else #outOfBounds -> #jsUndef, ic) } else {
+      && arr_idx >= 0 { (if arr_idx < ob.dense.len { ob.dense[arr_idx] } else { #jsUndef }, ic) } else {
       // Walk shape + prototype chain.
       res = loop {
         initial cur_id = obj_id;
@@ -287,22 +291,14 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
         initial guard = 0;
         while cur_id >= 0 && cur_id < h.objs.len && !done && guard <= h.objs.len + 2;
         co = h.objs[cur_id];
-        sh = h.shapes[co.shape_id]
-          else #outOfBounds -> JsShape(
-            id: 0,
-            parent: -1,
-            prop_atom: -1,
-            slot_count: 0,
-            prop_map: Map(),
-            transitions: [],
-          );
+        sh = shape_at(h.shapes, co.shape_id);
         match sh.prop_map.get(prop_atom) {
           #notFound -> {
             cur_id' = co.proto;
             guard' = guard + 1;
           },
           slot -> {
-            out_val' = co.slots[slot] else #outOfBounds -> #jsUndef;
+            out_val' = if slot >= 0 && slot < co.slots.len { co.slots[slot] } else { #jsUndef };
             if cur_id == obj_id {
               new_ic' = IcSlot(expected_shape: co.shape_id, slot_offset: slot, hits: ic.hits);
             };
@@ -336,7 +332,7 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
       while d.len <= arr_idx;
       d' = d.push(#jsUndef);
     }.d;
-    d2: [JsVal] = padded.set(arr_idx, val) else #outOfBounds -> empty_vals();
+    d2: [JsVal] = if arr_idx >= 0 && arr_idx < padded.len { padded.set(arr_idx, val) } else { padded };
     objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = d2 });
     h with { objs = objs1 }
   } else if ob.kind is #okArray && pname == "length" {
@@ -352,15 +348,16 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
     h with { objs = objs1 }
   } else {
     (h1, next_sh, slot) = shape_add_prop(h, ob.shape_id, prop_atom);
-    ob1 = h1.objs[obj_id] else #outOfBounds -> ob;
+    ob1 = if obj_id >= 0 && obj_id < h1.objs.len { h1.objs[obj_id] } else { ob };
     slots_pad = loop {
       initial .s = ob1.slots;
       while s.len <= slot;
       s' = s.push(#jsUndef);
     }.s;
-    slots2: [JsVal] = slots_pad.set(slot, val) else #outOfBounds -> empty_vals();
-    objs1: [JsObj] = h1.objs.set(obj_id, ob1 with { shape_id = next_sh, slots = slots2 })
-      else #outOfBounds -> empty_objs();
+    slots2: [JsVal] = if slot >= 0 && slot < slots_pad.len { slots_pad.set(slot, val) } else { slots_pad };
+    objs1: [JsObj] = if obj_id >= 0 && obj_id < h1.objs.len {
+      h1.objs.set(obj_id, ob1 with { shape_id = next_sh, slots = slots2 })
+    } else { h1.objs };
     h1 with { objs = objs1 }
   }
 };
@@ -384,15 +381,7 @@ js_has_prop_atom(h: JsHeap, obj_id: int, prop_atom: int) -> bool {
     if co.kind is #okArray && (pname == "length" || arr_idx >= 0 && arr_idx < co.dense.len) {
       hit' = true;
     } else {
-      sh = h.shapes[co.shape_id]
-        else #outOfBounds -> JsShape(
-          id: 0,
-          parent: -1,
-          prop_atom: -1,
-          slot_count: 0,
-          prop_map: Map(),
-          transitions: [],
-        );
+      sh = shape_at(h.shapes, co.shape_id);
       if sh.prop_map.contains(prop_atom) {
         hit' = true;
       } else {

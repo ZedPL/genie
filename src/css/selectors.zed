@@ -48,7 +48,9 @@ local parse_attr_sel(inner: [CssToken]) -> SimpleSel {
       out' = out.push(tk);
     };
   }.out;
-  aname = match no_ws[0] else #outOfBounds -> #eof { #ident(val:) -> str_to_ascii_lower(val), _ -> "" };
+  aname = if no_ws.len > 0 { match no_ws[0] { #ident(val:) -> str_to_ascii_lower(val), _ -> "" } } else {
+    ""
+  };
   if no_ws.len <= 1 { #attr(name: aname, op: #present, val: "", ci: false) } else {
     t1 = no_ws[1];
     (op, v_idx) = match t1 {
@@ -60,11 +62,9 @@ local parse_attr_sel(inner: [CssToken]) -> SimpleSel {
       } else { (#present, 2) },
       _ -> (#present, 2),
     };
-    aval = match no_ws[v_idx] else #outOfBounds -> #eof {
-      #string(val:) -> val,
-      #ident(val:) -> val,
-      _ -> "",
-    };
+    aval = if v_idx >= 0 && v_idx < no_ws.len {
+      match no_ws[v_idx] { #string(val:) -> val, #ident(val:) -> val, _ -> "" }
+    } else { "" };
     ci = if v_idx + 1 < no_ws.len {
       match no_ws[v_idx + 1] { #ident(val:) -> str_eq_ascii_ci(val, "i"), _ -> false }
     } else { false };
@@ -150,7 +150,8 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
         simples' = simples.push(#universal);
         i' = i + 1;
       } else if ch == "." && i + 1 < toks.len {
-        match toks[i + 1] else #outOfBounds -> #eof {
+        nxt_i = i + 1;
+        match if nxt_i >= 0 && nxt_i < toks.len { toks[nxt_i] } else { #eof } {
           #ident(val:) -> {
             simples' = simples.push(#class(name: val));
             cls_ks' = cls_ks.push(val);
@@ -185,11 +186,10 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
       },
       #colon -> {
         // Handle `::pseudo-element` or `:pseudo-class[(...)]`.
-        j0 = if i + 1 < toks.len && (toks[i + 1] else #outOfBounds -> #eof) is #colon { i + 2 } else {
-          i + 1
-        };
+        nxt_i = i + 1;
+        j0 = if nxt_i >= 0 && nxt_i < toks.len && toks[nxt_i] is #colon { i + 2 } else { i + 1 };
         is_pe = j0 == i + 2;
-        nxt_tk = toks[j0] else #outOfBounds -> #eof;
+        nxt_tk = if j0 >= 0 && j0 < toks.len { toks[j0] } else { #eof };
         match nxt_tk {
           #ident(val:) -> {
             pname = str_to_ascii_lower(val);

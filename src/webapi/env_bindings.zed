@@ -67,14 +67,23 @@ import src.webapi.globals_init.{install_props_table};
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_reg_js_cb, win_read_obj_id, wres};
 
 /// Reads binary byte sequence from a `Uint8Array`, `ArrayBuffer`, `Array`, or `Utf8String`.
+local arg_at(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
+local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
+  objs = h.objs;
+  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+}
+
 js_val_to_bytes(h: JsHeap, v: JsVal) -> [int] = match v {
   #jsStr(v: s) -> bytes_to_list(s.bytes()),
   #jsObj(id: oid) -> {
-    ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+    ob = obj_or_dummy(h, oid);
     match ob.kind {
       #okArrayBuf(bytes:) -> bytes,
       #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> {
-        bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+        bob = obj_or_dummy(h, buf_id);
         match bob.kind {
           #okArrayBuf(bytes:) -> bytes.slice(max(0, byte_off), min(bytes.len, max(0, byte_off + ta_len))),
           _ -> [],
@@ -151,9 +160,9 @@ local nav_sync_history(
 };
 
 local dispatch_storage_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
-  a2 = args[2] else #outOfBounds -> #jsUndef;
+  a0 = arg_at(args, 0);
+  a1 = arg_at(args, 1);
+  a2 = arg_at(args, 2);
   orig_k = origin_to_str(url_origin(w0.url));
   is_sess = is_session_storage(w0, this_v, a0);
   area = storage_pool_get_area(w0.storage, orig_k, is_sess);
@@ -187,17 +196,17 @@ local dispatch_storage_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, a
 }
 
 local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
-  a2 = args[2] else #outOfBounds -> #jsUndef;
+  a0 = arg_at(args, 0);
+  a1 = arg_at(args, 1);
+  a2 = arg_at(args, 2);
   if tag == "web.crypto.getRandomValues" {
     match a0 {
       #jsObj(id: oid) -> {
-        ob = w0.vm.heap.objs[oid] else #outOfBounds -> dummy_js_obj();
+        ob = obj_or_dummy(w0.vm.heap, oid);
         match ob.kind {
           #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> {
             (rng1, rnd) = crypto_random_bytes(w0.crypto_rng, max(0, ta_len));
-            bob = w0.vm.heap.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+            bob = obj_or_dummy(w0.vm.heap, buf_id);
             match bob.kind {
               #okArrayBuf(bytes:) -> {
                 next_bs = loop i {
@@ -209,8 +218,10 @@ local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) ->
                     bs' = b1;
                   };
                 }.bs;
-                os1: [JsObj] = w0.vm.heap.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: next_bs) })
-                  else #outOfBounds -> [];
+                objs = w0.vm.heap.objs;
+                os1: [JsObj] = if buf_id >= 0 && buf_id < objs.len {
+                  objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: next_bs) })
+                } else { objs };
                 wres(
                   w0 with { crypto_rng = rng1, vm = w0.vm with { heap = w0.vm.heap with { objs = os1 } } },
                   a0,
@@ -264,7 +275,7 @@ local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) ->
   } else if tag == "web.crypto.verify" {
     kid = win_read_obj_id(w0, a1);
     sig = js_val_to_bytes(w0.vm.heap, a2);
-    dat = js_val_to_bytes(w0.vm.heap, args[3] else #outOfBounds -> #jsUndef);
+    dat = js_val_to_bytes(w0.vm.heap, arg_at(args, 3));
     ok = subtle_verify(w0.key_store, kid, sig, dat);
     alloc_settled_promise(w0, 1, #jsBool(v: ok))
   } else if tag == "web.crypto.encrypt" || tag == "web.crypto.decrypt" {
@@ -300,8 +311,8 @@ local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) ->
 /// Dispatches `"web.env.*"`, `"web.crypto.*"`, `"web.proxy.loc.*"`, `"web.proxy.hist.*"`, and
 /// `"web.proxy.storage.*"` host calls.
 dispatch_env_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a0 = arg_at(args, 0);
+  a1 = arg_at(args, 1);
   if tag == "web.env.atob" {
     match web_atob(js_to_str(a0)) { #invalidCharacter -> wres(w0, #jsUndef), s -> wres(w0, #jsStr(v: s)) }
   } else if tag == "web.env.btoa" {
@@ -404,7 +415,7 @@ dispatch_env_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     }
   } else if tag == "web.proxy.loc.set" {
     p = js_to_str(a1);
-    sv = js_to_str(args[2] else #outOfBounds -> #jsUndef);
+    sv = js_to_str(arg_at(args, 2));
     if p == "hash" {
       nh = if sv == "" || sv.slice(0, 1) == "#" { sv } else { "#" ++ sv };
       wres(w0 with { url = w0.url with { hash = nh } }, #jsBool(v: true))

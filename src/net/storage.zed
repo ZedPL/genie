@@ -34,7 +34,10 @@ storage_area_key(area: StorageArea, idx: int) -> Utf8String | #none = if idx < 0
 /// Reads [key] from [area], returning `#none` if absent (`Storage.getItem`).
 storage_area_get(area: StorageArea, key: Utf8String) -> Utf8String | #none = match find_key_idx(area, key) {
   #notFound -> #none,
-  idx -> area.values[idx] else #outOfBounds -> #none,
+  idx -> {
+    vs = area.values;
+    if idx >= 0 && idx < vs.len { vs[idx] } else { #none }
+  },
 };
 
 /// Inserts or updates `key -> val` in [area] in place (`RC=1`), returning updated [StorageArea].
@@ -78,7 +81,7 @@ storage_pool_new() -> StoragePool = StoragePool(local_areas: Map(), session_area
 /// sessionStorage).
 storage_pool_get_area(pool: StoragePool, origin_key: Utf8String, is_session: bool) -> StorageArea {
   m = if is_session { pool.session_areas } else { pool.local_areas };
-  m.get(origin_key) else #notFound -> storage_area_new()
+  match m.get(origin_key) { #notFound -> storage_area_new(), v -> v }
 }
 
 /// Replaces the [StorageArea] for [origin_key].

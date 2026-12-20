@@ -39,10 +39,11 @@ local push_loop(c: JsFnCtx) -> JsFnCtx = c with {
 
 /// Pops top loop frame and patches all queued `break` and `continue` jump PCs.
 local pop_loop(c: JsFnCtx, break_pc: int[0..], cont_pc: int[0..]) -> JsFnCtx {
-  if c.loop_stack.len == 0 { c } else {
-    top_i = c.loop_stack.len - 1;
-    (_, brks, conts) = c.loop_stack[top_i] else #outOfBounds -> (0, empty_ints_c(), empty_ints_c());
-    rest = c.loop_stack.slice(0, top_i);
+  ls = c.loop_stack;
+  top_i = ls.len - 1;
+  if top_i >= 0 && top_i < ls.len {
+    (_, brks, conts) = ls[top_i];
+    rest = ls.slice(0, top_i);
     c1 = loop i {
       initial .cur = c with { loop_stack = rest };
       while i < brks.len;
@@ -53,19 +54,19 @@ local pop_loop(c: JsFnCtx, break_pc: int[0..], cont_pc: int[0..]) -> JsFnCtx {
       while i < conts.len;
       cur' = patch_jump(cur, get_int(conts, i, -1), cont_pc);
     }.cur
-  }
+  } else { c }
 }
 
 /// Emits a `break` or `continue` jump inside innermost active loop/switch frame.
 local emit_loop_jump(c0: JsFnCtx, is_break: bool) -> JsFnCtx {
   (c1, jpc) = emit_op(c0, #opJump(target: 0));
-  if c1.loop_stack.len == 0 { c1 } else {
-    idx = c1.loop_stack.len - 1;
-    (s_pc, brks, conts) = c1.loop_stack[idx] else #outOfBounds -> (0, empty_ints_c(), empty_ints_c());
+  ls = c1.loop_stack;
+  idx = ls.len - 1;
+  if idx >= 0 && idx < ls.len {
+    (s_pc, brks, conts) = ls[idx];
     nf = if is_break { (s_pc, brks.push(jpc), conts) } else { (s_pc, brks, conts.push(jpc)) };
-    ls1: [(int, [int], [int])] = c1.loop_stack.set(idx, nf) else #outOfBounds -> [];
-    c1 with { loop_stack = ls1 }
-  }
+    c1 with { loop_stack = ls.set(idx, nf) }
+  } else { c1 }
 }
 
 /// Hoists `function` declarations in statement list [stmts] prior to sequential execution.

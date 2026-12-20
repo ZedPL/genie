@@ -9,8 +9,6 @@ import src.js.heap.{JsEnvFrame, JsHeap, JsObj, ObjKind, dummy_js_obj};
 
 local empty_ints() -> [int] = [];
 
-local empty_objs() -> [JsObj] = [];
-
 local push_val_ref(v: JsVal, obj_stack: [int]) -> [int] = match v {
   #jsObj(id:) -> obj_stack.push(id),
   _ -> obj_stack,
@@ -107,11 +105,11 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
     initial .free = h.free_objs;
     initial .reclaimed = 0;
     initial .live: int[0..] = 0;
-    while i < n_obj;
-    ob = objs[i] else #outOfBounds -> dummy_js_obj();
+    while i < n_obj && i < objs.len;
+    ob = objs[i];
     if ob.alive && !get_bool(marked.mo, i, false) {
       cleared = ob with { alive = false, slots = [], dense = [], kind = #okPlain, proto = -1 };
-      objs1: [JsObj] = objs.set(i, cleared) else #outOfBounds -> empty_objs();
+      objs1: [JsObj] = objs.set(i, cleared);
       objs' = objs1;
       free' = free.push(i);
       reclaimed' = reclaimed + 1;
@@ -122,11 +120,10 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
   swept_e = loop i {
     initial .envs = h.envs;
     initial .free = h.free_envs;
-    while i < n_env;
-    fr = envs[i] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+    while i < n_env && i < envs.len;
+    fr = envs[i];
     if fr.alive && !get_bool(marked.me, i, false) {
-      es1: [JsEnvFrame] = envs.set(i, fr with { alive = false, bindings = Map(), parent = -1 })
-        else #outOfBounds -> [];
+      es1: [JsEnvFrame] = envs.set(i, fr with { alive = false, bindings = Map(), parent = -1 });
       envs' = es1;
       free' = free.push(i);
     };

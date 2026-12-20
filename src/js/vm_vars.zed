@@ -2,6 +2,7 @@
 
 import src.js.atoms_val.{JsVal, js_atom_name, js_to_str};
 import src.js.heap.{
+  JsObj,
   JsEnvFrame,
   JsHeap,
   dummy_js_obj,
@@ -24,9 +25,16 @@ import src.js.vm_ops.{
 };
 
 /// Writes virtual register [r] on the active top `#fkCode` frame.
+local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
+  objs = h.objs;
+  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+}
+
 vm_set_reg_vm(vm: JsVm, r: int, v: JsVal) -> JsVm {
-  if vm.frames.len == 0 { vm } else {
-    fr = vm.frames[vm.frames.len - 1] else #outOfBounds -> dummy_frame();
+  frs = vm.frames;
+  ti = frs.len - 1;
+  if ti < 0 || ti >= frs.len { vm } else {
+    fr = if ti >= 0 && ti < frs.len { frs[ti] } else { dummy_frame() };
     match fr {
       #fkCode(
         fn_id:,
@@ -134,13 +142,10 @@ step_get_prop(
   regs: [JsVal],
 ) -> JsVm {
   recv = vm_get_reg(regs, obj_r);
-  is_proxy = match recv {
-    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
-    _ -> false,
-  };
+  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
   if is_proxy {
     pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+    match obj_or_dummy(vm.heap, pid).kind {
       #okProxy(target:, handler:) -> {
         hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
         (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else { (vm.heap, #jsUndef) };
@@ -172,13 +177,10 @@ step_set_prop(
 ) -> JsVm {
   recv = vm_get_reg(regs, obj_r);
   val = vm_get_reg(regs, val_r);
-  is_proxy = match recv {
-    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
-    _ -> false,
-  };
+  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
   if is_proxy {
     pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+    match obj_or_dummy(vm.heap, pid).kind {
       #okProxy(target:, handler:) -> {
         hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
         (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else { (vm.heap, #jsUndef) };
@@ -210,13 +212,10 @@ step_get_elem(
 ) -> JsVm {
   recv = vm_get_reg(regs, obj_r);
   kval = vm_get_reg(regs, key_r);
-  is_proxy = match recv {
-    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
-    _ -> false,
-  };
+  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
   if is_proxy {
     pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+    match obj_or_dummy(vm.heap, pid).kind {
       #okProxy(target:, handler:) -> {
         hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
         (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else { (vm.heap, #jsUndef) };
@@ -248,13 +247,10 @@ step_set_elem(
   recv = vm_get_reg(regs, obj_r);
   kval = vm_get_reg(regs, key_r);
   val = vm_get_reg(regs, val_r);
-  is_proxy = match recv {
-    #jsObj(id: pid) -> (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind is #okProxy,
-    _ -> false,
-  };
+  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
   if is_proxy {
     pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match (vm.heap.objs[pid] else #outOfBounds -> dummy_js_obj()).kind {
+    match obj_or_dummy(vm.heap, pid).kind {
       #okProxy(target:, handler:) -> {
         hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
         (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else { (vm.heap, #jsUndef) };

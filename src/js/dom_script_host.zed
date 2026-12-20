@@ -45,7 +45,7 @@ local exec_one_op(
   match op {
     #opSetAttr(nid:, name:, val:) -> (dom_set_attr(a, nid, name, val), vars, svars, traces, pc + 1),
     #opGetAttr(nid:, name:, dst:) -> {
-      v = dom_get_attr(a, nid, name) else #notFound -> "";
+      v = match dom_get_attr(a, nid, name) { #notFound -> "", s -> s };
       (a, vars, svars.set(dst, v), traces, pc + 1)
     },
     #opAddClass(nid:, cls:) -> (dom_class_add(a, nid, cls), vars, svars, traces, pc + 1),
@@ -53,11 +53,11 @@ local exec_one_op(
     #opSetText(nid:, text:) -> (dom_set_text_content(a, nid, text), vars, svars, traces, pc + 1),
     #opSetVar(name:, val:) -> (a, vars.set(name, val), svars, traces, pc + 1),
     #opAddVar(dst:, lhs:, rhs:) -> {
-      lv = vars.get(lhs) else #notFound -> 0;
+      lv = match vars.get(lhs) { #notFound -> 0, x -> x };
       (a, vars.set(dst, lv + rhs), svars, traces, pc + 1)
     },
     #opBranchGt(var_name:, bound:, target_pc:) -> {
-      v = vars.get(var_name) else #notFound -> 0;
+      v = match vars.get(var_name) { #notFound -> 0, x -> x };
       nxt = if v > bound { target_pc } else { pc + 1 };
       (a, vars, svars, traces, nxt)
     },

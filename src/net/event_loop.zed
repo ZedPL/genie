@@ -141,11 +141,11 @@ loop_queue_microtask(el: EventLoop, kind: MicrotaskKind, cb_handle: int, payload
 
 /// Pops the oldest pending microtask in FIFO order or returns `#none`.
 loop_take_microtask(el: EventLoop) -> (EventLoop, MicrotaskItem | #none) {
-  if el.microtasks.len == 0 { (el, #none) } else {
-    first = el.microtasks[0] else #outOfBounds -> MicrotaskItem(kind: #mtUser, cb_handle: -1, payload: "");
+  if el.microtasks.len > 0 {
+    first = el.microtasks[0];
     rest = if el.microtasks.len > 1 { el.microtasks.slice(1, el.microtasks.len) } else { empty_mts() };
     (el with { microtasks = rest }, first)
-  }
+  } else { (el, #none) }
 }
 
 /// Pops the earliest non-canceled task whose `due_ms <= el.now_ms`; reschedules intervals automatically.
@@ -166,8 +166,8 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
     };
   };
   if best.best_i < 0 { (el, #none) } else {
-    chosen = el.tasks[best.best_i]
-      else #outOfBounds -> LoopTask(
+    chosen = if best.best_i >= 0 && best.best_i < el.tasks.len { el.tasks[best.best_i] } else {
+      LoopTask(
         id: 1,
         kind: #tkTimeout,
         cb_handle: -1,
@@ -176,7 +176,8 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
         order: 0,
         canceled: true,
         payload: "",
-      );
+      )
+    };
     next_tasks = loop j {
       initial .out = empty_tasks();
       while j < el.tasks.len;

@@ -39,12 +39,12 @@ struct ProtoActionReq {
 struct ProtoActionResp { ok: bool, cmd_wire: Utf8String, payload: Utf8String, err_code: ProtoErr }
 
 /// Forward lookup from [ProtoCmd] to its canonical wire string.
-proto_cmd_wire(cmd: ProtoCmd) -> Utf8String = PROTO_CMD_MAP[cmd] else #notFound -> "";
+proto_cmd_wire(cmd: ProtoCmd) -> Utf8String = match PROTO_CMD_MAP.get(cmd) { #notFound -> "", v -> v };
 
 /// Reverse lookup from wire string to [ProtoCmd] via `PROTO_CMD_MAP.inv`.
 proto_parse_cmd(wire: Utf8String) -> ProtoCmd | #unknownCmd {
   norm = str_to_ascii_lower(str_trim_ascii(wire));
-  PROTO_CMD_MAP.inv[norm] else #notFound -> #unknownCmd
+  match PROTO_CMD_MAP.inv.get(norm) { #notFound -> #unknownCmd, v -> v }
 }
 
 local resp_ok(cmd: ProtoCmd, payload: Utf8String) -> ProtoActionResp = ProtoActionResp(
@@ -105,7 +105,7 @@ proto_handle_typed_action(a: DomArena, listeners: [PureEventListener], req: Prot
   match proto_parse_cmd(req.wire_cmd) {
     #unknownCmd -> (a, resp_err(req.wire_cmd, #unknownCmd)),
     #cmdSnapshot -> {
-      root = dom_get_node(a, a.document_id) else #outOfBounds -> dom_dummy_node();
+      root = match dom_get_node(a, a.document_id) { #outOfBounds -> dom_dummy_node(), v -> v };
       (a, resp_ok(#cmdSnapshot, "nodes=" ++ int_to_dec(a.nodes.len) ++ ";root=" ++ root.tag))
     },
     #cmdQueryAttr -> match dom_get_attr(a, req.target_id, req.arg1) {

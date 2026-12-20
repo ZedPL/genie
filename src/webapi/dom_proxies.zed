@@ -125,7 +125,7 @@ local shadow_methods() -> [(Utf8String, Utf8String)] {
 wrap_dom_node(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) = if nid < 0 { (w, #jsNull) } else {
   match w.dom_node_proxies.get(nid) {
     #notFound -> {
-      ndk = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
+      ndk = match dom_get_node(w.arena, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
       ms = if nid == 0 || ndk.kind is #document || ndk.kind is #docFragment {
         doc_methods()
       } else if ndk.kind is #shadowRoot { shadow_methods() } else { elem_methods() };

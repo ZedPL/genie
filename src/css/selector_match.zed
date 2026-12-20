@@ -86,7 +86,7 @@ local match_attr_sel(
 
 /// Computes 1-based element index among parent's element children and total count `(pos_1based, total)`.
 local elem_sibling_pos(a: DomArena, eid: int) -> (int, int) {
-  en = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  en = if eid >= 0 && eid < a.nodes.len { a.nodes[eid] } else { dom_dummy_node() };
   if en.parent < 0 { (1, 1) } else {
     sibs = dom_child_elements(a, en.parent);
     pos = loop i {
@@ -114,7 +114,7 @@ local match_pseudo(
   sub_list: int,
   depth: int,
 ) -> bool = if name == "root" {
-  en = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  en = if eid >= 0 && eid < a.nodes.len { a.nodes[eid] } else { dom_dummy_node() };
   en.parent == a.document_id
 } else if name == "empty" { dom_children(a, eid).len == 0 } else if name == "first-child" {
   (pos, _) = elem_sibling_pos(a, eid);
@@ -132,7 +132,7 @@ local match_pseudo(
   (pos, tot) = elem_sibling_pos(a, eid);
   pos > 0 && css_nth_matches(nth_a, nth_b, tot - pos + 1)
 } else if name == "disabled" { dom_has_attr(a, eid, "disabled") } else if name == "enabled" {
-  en = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+  en = if eid >= 0 && eid < a.nodes.len { a.nodes[eid] } else { dom_dummy_node() };
   (en.tag == "input" || en.tag == "button" || en.tag == "select" || en.tag == "textarea")
     && !dom_has_attr(a, eid, "disabled")
 } else if name == "required" { dom_has_attr(a, eid, "required") } else if name == "optional" {
@@ -174,7 +174,9 @@ local match_compound_rec(
 ) -> bool = match dom_get_node(a, eid) {
   #outOfBounds -> false,
   node -> if !(node.kind is #element) { false } else {
-    cls_str = if comp.class_keys.len > 0 { dom_get_attr(a, eid, "class") else #notFound -> "" } else { "" };
+    cls_str = if comp.class_keys.len > 0 {
+      match dom_get_attr(a, eid, "class") { #notFound -> "", v -> v }
+    } else { "" };
     loop i {
       initial .ok = true;
       while i < comp.simples.len && ok;
@@ -208,7 +210,7 @@ local prev_elem_sibling(a: DomArena, eid: int) -> int = loop {
   initial .hit = -1;
   initial guard = 0;
   while cur >= 0 && hit < 0 && guard <= a.nodes.len;
-  cn = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+  cn = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { dom_dummy_node() };
   if cn.kind is #element {
     hit' = cur;
   } else {
@@ -229,12 +231,13 @@ local match_complex_from(
   ui: UiInteractionState,
   depth: int,
 ) -> bool = if comp_idx < 0 || eid < 0 { false } else {
-  comp = cx.compounds[comp_idx] else #outOfBounds -> dummy_compound();
+  comp = if comp_idx >= 0 && comp_idx < cx.compounds.len { cx.compounds[comp_idx] } else { dummy_compound() };
   if !match_compound_rec(pool, comp, a, eid, bloom, has_bloom, ui, depth) { false } else if comp_idx == 0 {
     true
   } else {
-    comb = cx.combinators[comp_idx - 1] else #outOfBounds -> #descendant;
-    en = dom_get_node(a, eid) else #outOfBounds -> dom_dummy_node();
+    comb_i = comp_idx - 1;
+    comb = if comb_i >= 0 && comb_i < cx.combinators.len { cx.combinators[comb_i] } else { #descendant };
+    en = if eid >= 0 && eid < a.nodes.len { a.nodes[eid] } else { dom_dummy_node() };
     match comb {
       #child -> if en.parent >= 0 {
         match_complex_from(pool, cx, comp_idx - 1, a, en.parent, bloom, false, ui, depth)

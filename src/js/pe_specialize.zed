@@ -7,13 +7,13 @@
 import src.js.atoms_val.{JsVal, js_strict_eq, js_to_bool, js_to_i32};
 import src.js.bytecode.{JsFuncProto, JsOp};
 
-local get_i_reg(regs: [int], r: int) -> int = regs[r] else #outOfBounds -> 0;
+local get_i_reg(regs: [int], r: int) -> int = if r >= 0 && r < regs.len { regs[r] } else { 0 };
 
 local set_i_reg(regs: [int], r: int, v: int) -> [int] = if r < 0 || r >= regs.len { regs } else {
   regs.set(r, v)
 };
 
-local get_v_reg(regs: [JsVal], r: int) -> JsVal = regs[r] else #outOfBounds -> #jsUndef;
+local get_v_reg(regs: [JsVal], r: int) -> JsVal = if r >= 0 && r < regs.len { regs[r] } else { #jsUndef };
 
 local set_v_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= regs.len { regs } else {
   regs.set(r, v)
@@ -65,7 +65,10 @@ js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
         regs' = set_i_reg(
           regs,
           dst,
-          if bv == 0 { 0 } else { get_i_reg(regs, a) mod bv else #divByZero -> 0 },
+          if bv > 0 { get_i_reg(regs, a) mod bv } else if bv < 0 {
+            av = get_i_reg(regs, a);
+            av - av / bv * bv
+          } else { 0 },
         );
         pc' = pc + 1;
       },
@@ -90,13 +93,15 @@ js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
         pc' = pc + 1;
       },
       #opGetProp(dst:, obj: _, atom:, ic_idx: _) -> {
-        sidx = if atom >= 0 { atom mod max(1, slots.len) } else { 0 };
-        regs' = set_i_reg(regs, dst, slots[sidx] else #outOfBounds -> 0);
+        slen = slots.len;
+        sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
+        regs' = set_i_reg(regs, dst, if sidx >= 0 && sidx < slots.len { slots[sidx] } else { 0 });
         pc' = pc + 1;
       },
       #opSetProp(obj: _, atom:, val:) -> {
-        sidx = if atom >= 0 { atom mod max(1, slots.len) } else { 0 };
-        s1: [int] = slots.set(sidx, get_i_reg(regs, val)) else #outOfBounds -> [];
+        slen = slots.len;
+        sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
+        s1: [int] = if sidx >= 0 && sidx < slots.len { slots.set(sidx, get_i_reg(regs, val)) } else { slots };
         slots' = s1;
         pc' = pc + 1;
       },
@@ -153,7 +158,7 @@ js_vm_exec_proto(fp: JsFuncProto, args: [JsVal], max_steps: int) -> JsVal {
         pc' = pc + 1;
       },
       #opLoadConst(dst:, idx:) -> {
-        regs' = set_v_reg(regs, dst, fp.consts[idx] else #outOfBounds -> #jsUndef);
+        regs' = set_v_reg(regs, dst, if idx >= 0 && idx < fp.consts.len { fp.consts[idx] } else { #jsUndef });
         pc' = pc + 1;
       },
       #opMov(dst:, src:) -> {
@@ -292,7 +297,8 @@ js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
       skip' = skip - 1;
     } else {
       op0 = fp.code[i];
-      op1 = fp.code[i + 1] else #outOfBounds -> #opNop;
+      nxt_i = i + 1;
+      op1 = if nxt_i >= 0 && nxt_i < fp.code.len { fp.code[nxt_i] } else { #opNop };
       fused = match (op0, op1) {
         (#opMul(dst: tmp, a:, b:), #opAdd(dst: acc, a: a2, b: b2)) -> {
           if a2 == tmp && b2 == acc || b2 == tmp && a2 == acc { (true, #spMulAddAcc(acc:, a:, b:)) } else {
@@ -318,11 +324,11 @@ js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
           #opMul(dst:, a:, b:) -> (#spMul(dst:, a:, b:), 0),
           #opJump(target:) -> (#spJump(target:), 0),
           #opGetProp(dst:, obj: _, atom: _, ic_idx:) -> {
-            bound = ic_slots[ic_idx] else #outOfBounds -> -1;
+            bound = if ic_idx >= 0 && ic_idx < ic_slots.len { ic_slots[ic_idx] } else { -1 };
             if bound >= 0 { (#spLoadSlot(dst:, slot: bound), 1) } else { (#spNop, 0) }
           },
           #opSetProp(obj: _, atom:, val:) -> {
-            bound = if atom >= 0 { ic_slots[atom] else #outOfBounds -> -1 } else { -1 };
+            bound = if atom >= 0 && atom < ic_slots.len { ic_slots[atom] } else { -1 };
             if bound >= 0 { (#spStoreSlot(slot: bound, src: val), 1) } else { (#spNop, 0) }
           },
           #opRet(src:) -> (#spRet(src:), 0),
@@ -395,7 +401,7 @@ js_run_spec_plan(plan: JsSpecPlan, arg0: int, arg1: int, max_steps: int) -> int 
         pc' = target;
       },
       #spLoadSlot(dst:, slot:) -> {
-        regs' = set_i_reg(regs, dst, slots[slot] else #outOfBounds -> 0);
+        regs' = set_i_reg(regs, dst, if slot >= 0 && slot < slots.len { slots[slot] } else { 0 });
         pc' = pc + 1;
       },
       #spStoreSlot(slot:, src:) -> {

@@ -186,7 +186,7 @@ local collect_parens_inner(toks: [CssToken], i0: int) -> ([CssToken], int) {
     initial .out: [CssToken] = [];
     initial done = false;
     while i < toks.len && !done;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
     match tk {
       #eof -> {
         done' = true;
@@ -263,7 +263,7 @@ css_resolve_var(raw_val: Utf8String, vars: Map(Utf8String, Utf8String), depth: i
     initial .i = 0;
     initial .out: [CssToken] = [];
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
     match tk {
       #function(name:) -> if str_eq_ascii_ci(name, "var") {
         (inner, nxt) = collect_parens_inner(toks, i + 1);
@@ -317,7 +317,7 @@ css_eval_media_query(query: Utf8String, env: CssEnv) -> bool = if str_trim_ascii
   loop i {
     initial .ok = true;
     while i < toks.len && ok;
-    tk = toks[i];
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
     if tk is #ident {
       val = match tk { #ident(val:) -> val };
       lv = str_to_ascii_lower(val);
@@ -328,7 +328,7 @@ css_eval_media_query(query: Utf8String, env: CssEnv) -> bool = if str_trim_ascii
           initial k = i + 1;
           initial .found: CssToken = #eof;
           while k < toks.len && found is #eof;
-          t = toks[k] else #outOfBounds -> #eof;
+          t = if k >= 0 && k < toks.len { toks[k] } else { #eof };
           if !(t is #colon || t is #ws) {
             found' = t;
           } else {

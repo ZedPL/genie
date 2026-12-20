@@ -14,30 +14,32 @@ import src.js.pe_specialize.{
   js_vm_run_fast,
 };
 
+local now_ns() -> int = match clockNow() { (_, m) -> m, _ -> 0 };
+
 main() -> Utf8String {
   iters = 20000;
   fp = hot_loop_proto_const();
   plan = hot_loop_spec_plan();
-  (_, m0) = clockNow() else _ -> (0, 0);
+  m0 = now_ns();
   sum_interp = loop k {
     initial .acc = 0;
     while k < iters;
     v = js_to_i32(js_vm_exec_proto(fp, [#jsInt(v: 100), #jsInt(v: 3)], 1000));
     acc' = acc + v;
   }.acc;
-  (_, m1) = clockNow() else _ -> (0, 0);
+  m1 = now_ns();
   sum_fast = loop k {
     initial .acc = 0;
     while k < iters;
     acc' = acc + js_vm_run_fast(fp, 100, 3, 1000);
   }.acc;
-  (_, m2) = clockNow() else _ -> (0, 0);
+  m2 = now_ns();
   sum_plan = loop k {
     initial .acc = 0;
     while k < iters;
     acc' = acc + js_run_spec_plan(plan, 100, 3, 1000);
   }.acc;
-  (_, m3) = clockNow() else _ -> (0, 0);
+  m3 = now_ns();
   us_interp = (m1 - m0) div 1000;
   us_fast = (m2 - m1) div 1000;
   us_plan = (m3 - m2) div 1000;

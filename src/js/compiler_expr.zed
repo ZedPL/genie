@@ -483,11 +483,16 @@ local compile_template(
   dst: int[0..],
 ) -> (JsFnCtx, JsCompMod) {
   st = loop i {
-    initial .c = emit_load_const_dst(c0, #jsStr(v: quasis[0] else #outOfBounds -> ""), dst);
+    initial .c = emit_load_const_dst(c0, #jsStr(v: if quasis.len > 0 { quasis[0] } else { "" }), dst);
     initial .m = m0;
     while i < exprs.len;
     (cb, ma, er) = compile_one_reg(c, m, ast, get_int(exprs, i, -1));
-    c' = emit_tpl_suffix(emit_u(cb, #opAdd(dst:, a: dst, b: er)), dst, quasis[i + 1] else #outOfBounds -> "");
+    qi = i + 1;
+    c' = emit_tpl_suffix(
+      emit_u(cb, #opAdd(dst:, a: dst, b: er)),
+      dst,
+      if qi < quasis.len { quasis[qi] } else { "" },
+    );
     m' = ma;
   };
   (st.c, st.m)

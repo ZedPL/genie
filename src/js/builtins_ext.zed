@@ -20,7 +20,14 @@ import src.js.heap.{
   js_set_prop_str,
 };
 
-local arg_ext(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_ext(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
+local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
+  objs = h.objs;
+  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+}
 
 local approx_exp(x: f64) -> f64 = if x != x { x } else if x > 709.0 { 1.0 / 0.0 } else if x < -709.0 {
   0.0
@@ -201,13 +208,13 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
     empty_vals_v: [JsVal] = [];
     (ks, vs) = match a0 {
       #jsObj(id: sid) -> {
-        sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+        sob = obj_or_dummy(h, sid);
         st_m = loop i {
           initial .ak = empty_vals_k;
           initial .av = empty_vals_v;
           while i < sob.dense.len;
           ent_id = match sob.dense[i] { #jsObj(id: k) -> k, _ -> -1 };
-          eob = h.objs[ent_id] else #outOfBounds -> dummy_js_obj();
+          eob = obj_or_dummy(h, ent_id);
           if eob.dense.len >= 2 {
             ak' = ak.push(eob.dense[0]);
             av' = av.push(eob.dense[1]);
@@ -222,7 +229,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
     empty_set_v: [JsVal] = [];
     its = match a0 {
       #jsObj(id: sid) -> {
-        sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+        sob = obj_or_dummy(h, sid);
         loop i {
           initial .acc = empty_set_v;
           while i < sob.dense.len;
@@ -259,7 +266,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
   buf_id = match a0 { #jsObj(id:) -> id, _ -> -1 };
   bo = max(0, js_to_i32(arg_ext(args, 1)));
   bl = if buf_id >= 0 {
-    ob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+    ob = obj_or_dummy(h, buf_id);
     match ob.kind { #okArrayBuf(bytes:) -> max(0, bytes.len - bo), _ -> 0 }
   } else { 0 };
   (h1, vid) = js_alloc_obj(h, #okTypedArray(elem_kind: 0, buf_id:, byte_off: bo, ta_len: bl), h.obj_proto);
@@ -270,7 +277,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
   a0 = arg_ext(args, 0);
   match a0 {
     #jsObj(id: src_id) -> {
-      sob = h.objs[src_id] else #outOfBounds -> dummy_js_obj();
+      sob = obj_or_dummy(h, src_id);
       match sob.kind {
         #okArrayBuf(bytes:) -> {
           (h1, tid) = js_alloc_obj(

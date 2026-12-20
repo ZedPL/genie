@@ -5,6 +5,7 @@ import src.core.str_ops.{str_contains, str_to_ascii_lower, str_to_ascii_upper};
 import src.css.restyle.{cssom_get_computed_style};
 import src.dom.arena.{
   DomArena,
+  DomNode,
   dom_attr_id,
   dom_child_elements,
   dom_children,
@@ -13,7 +14,6 @@ import src.dom.arena.{
   dom_dataset_set,
   dom_dummy_node,
   dom_get_attr,
-  dom_get_node,
   dom_remove_attr,
   dom_set_attr,
 };
@@ -127,8 +127,21 @@ local target_fallback_set(w: BrowserWindow, target: JsVal, prop: Utf8String, val
   }
 }
 
+local dp_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
+local dp_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = match dom_get_attr(a, nid, k) {
+  #notFound -> "",
+  v -> v,
+};
+
+local dp_arg(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
 local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8String) -> WinJsRes {
-  nd = dom_get_node(w0.arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = dp_node(w0.arena, nid);
   if prop == "nodeType" {
     nt = match nd.kind {
       #element -> 1,
@@ -156,7 +169,7 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
   } else if prop == "isConnected" { wres(w0, #jsBool(v: nd.connected)) } else if prop == "id" {
     wres(w0, #jsStr(v: dom_attr_id(w0.arena, nid)))
   } else if prop == "className" {
-    c = dom_get_attr(w0.arena, nid, "class") else #notFound -> "";
+    c = dp_attr(w0.arena, nid, "class");
     wres(w0, #jsStr(v: c))
   } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
     wres(
@@ -168,7 +181,7 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
   } else if prop == "innerHTML" { wres(w0, #jsStr(v: dom_serialize_inner_html(w0.arena, nid))) } else if prop
     == "outerHTML" { wres(w0, #jsStr(v: dom_serialize_outer_html(w0.arena, nid))) } else if prop
     == "parentNode" { wrap_win_node(w0, nd.parent) } else if prop == "parentElement" {
-    pn = dom_get_node(w0.arena, nd.parent) else #outOfBounds -> dom_dummy_node();
+    pn = dp_node(w0.arena, nd.parent);
     if nd.parent >= 0 && pn.kind is #element { wrap_win_node(w0, nd.parent) } else { wres(w0, #jsNull) }
   } else if prop == "firstChild" { wrap_win_node(w0, nd.first_child) } else if prop == "lastChild" {
     wrap_win_node(w0, nd.last_child)
@@ -190,7 +203,7 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
       initial cur = if fwd { nd.next_sibling } else { nd.prev_sibling };
       initial .found = -1;
       while cur >= 0 && found < 0;
-      cn = dom_get_node(w0.arena, cur) else #outOfBounds -> dom_dummy_node();
+      cn = dp_node(w0.arena, cur);
       if cn.kind is #element {
         found' = cur;
       } else {
@@ -305,11 +318,11 @@ local handle_dom_set_node(
   } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
     a1 = dom_distribute_slots(dom_set_text_content(w0.arena, nid, sv), max(0, nid));
     w1 = w0 with { arena = a1 };
-    nd = dom_get_node(a1, nid) else #outOfBounds -> dom_dummy_node();
+    nd = dp_node(a1, nid);
     w2 = if nd.tag == "style" { win_mark_sheet_dirty(w1) } else { win_mark_dom_dirty(w1) };
     wres(w2, #jsBool(v: true))
   } else if prop == "innerHTML" {
-    cur_nd = dom_get_node(w0.arena, nid) else #outOfBounds -> dom_dummy_node();
+    cur_nd = dp_node(w0.arena, nid);
     dist_id = if cur_nd.kind is #shadowRoot && cur_nd.parent >= 0 { cur_nd.parent } else { max(0, nid) };
     a1 = dom_distribute_slots(dom_set_inner_html(w0.arena, nid, sv), dist_id);
     w1 = if str_contains(str_to_ascii_lower(sv), "<style") {
@@ -336,9 +349,9 @@ local handle_dom_set_node(
 
 /// Dispatches `"web.proxy.*"`, `"web.css.*"`, and `"web.form.*"` property & CSSOM/Form host calls.
 dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
-  a2 = args[2] else #outOfBounds -> #jsUndef;
+  a0 = dp_arg(args, 0);
+  a1 = dp_arg(args, 1);
+  a2 = dp_arg(args, 2);
   if tag == "web.proxy.dom.get" {
     nid = win_read_obj_id(w0, a0);
     handle_dom_get_node(w0, nid, a0, js_to_str(a1))
@@ -350,14 +363,14 @@ dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: 
     prop = js_to_str(a1);
     fv = target_fallback_get(w0, a0, prop);
     if !(fv is #jsUndef) { wres(w0, fv) } else {
-      raw = dom_get_attr(w0.arena, nid, "style") else #notFound -> "";
+      raw = dp_attr(w0.arena, nid, "style");
       wres(w0, #jsStr(v: inline_style_get(raw, prop)))
     }
   } else if tag == "web.proxy.style.set" {
     nid = win_read_obj_id(w0, a0);
     prop = js_to_str(a1);
     val_s = js_to_str(a2);
-    raw = dom_get_attr(w0.arena, nid, "style") else #notFound -> "";
+    raw = dp_attr(w0.arena, nid, "style");
     ns = inline_style_set(raw, prop, val_s);
     a_next = if ns == "" { dom_remove_attr(w0.arena, nid, "style") } else {
       dom_set_attr(w0.arena, nid, "style", ns)
@@ -365,16 +378,16 @@ dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: 
     wres(win_mark_dom_dirty(w0 with { arena = a_next }), #jsBool(v: true))
   } else if tag == "web.css.styleGetProp" {
     nid = win_read_obj_id(w0, this_v);
-    raw = dom_get_attr(w0.arena, nid, "style") else #notFound -> "";
+    raw = dp_attr(w0.arena, nid, "style");
     wres(w0, #jsStr(v: inline_style_get(raw, js_to_str(a0))))
   } else if tag == "web.css.styleSetProp" {
     nid = win_read_obj_id(w0, this_v);
-    raw = dom_get_attr(w0.arena, nid, "style") else #notFound -> "";
+    raw = dp_attr(w0.arena, nid, "style");
     ns = inline_style_set(raw, js_to_str(a0), js_to_str(a1));
     wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }), #jsUndef)
   } else if tag == "web.css.styleRemoveProp" {
     nid = win_read_obj_id(w0, this_v);
-    raw = dom_get_attr(w0.arena, nid, "style") else #notFound -> "";
+    raw = dp_attr(w0.arena, nid, "style");
     old_v = inline_style_get(raw, js_to_str(a0));
     ns = inline_style_set(raw, js_to_str(a0), "");
     wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }), #jsStr(v: old_v))
@@ -391,7 +404,7 @@ dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: 
     nid = win_read_obj_id(w0, a0);
     p = js_to_str(a1);
     if p == "length" { wres(w0, #jsInt(v: dom_class_list(w0.arena, nid).len)) } else if p == "value" {
-      wres(w0, #jsStr(v: dom_get_attr(w0.arena, nid, "class") else #notFound -> ""))
+      wres(w0, #jsStr(v: dp_attr(w0.arena, nid, "class")))
     } else { wres(w0, target_fallback_get(w0, a0, p)) }
   } else if tag == "web.css.getBoundingClientRect" {
     w1 = win_ensure_layout(w0);

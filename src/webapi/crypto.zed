@@ -4,8 +4,6 @@ import src.core.str_ops.{concat_ints, join_strs};
 import src.webapi.aes_gcm.{aes_gcm_decrypt, aes_gcm_encrypt, gcm_ct_eq};
 import src.webapi.sha512.{hmac_sha512, sha512_bytes};
 
-local empty_ints_c() -> [int] = [];
-
 /// Pure deterministic signed-safe Xorshift32+Weyl CSPRNG state (`crypto.getRandomValues` & `randomUUID`).
 struct CryptoRng { s: int, w: int }
 
@@ -49,12 +47,14 @@ local hex_encode_u8(data: [int]) -> Utf8String {
 }
 
 /// Generates an RFC 4122 Version 4 UUID (`crypto.randomUUID()`).
+local int_at(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
+
 crypto_random_uuid(rng0: CryptoRng) -> (CryptoRng, Utf8String) {
   (rng1, bs0) = crypto_random_bytes(rng0, 16);
-  b6 = bitOr(bitAnd(bs0[6] else #outOfBounds -> 0, 15), 64);
-  b8 = bitOr(bitAnd(bs0[8] else #outOfBounds -> 0, 63), 128);
-  bs1: [int] = bs0.set(6, b6) else #outOfBounds -> empty_ints_c();
-  bs2: [int] = bs1.set(8, b8) else #outOfBounds -> empty_ints_c();
+  b6 = bitOr(bitAnd(int_at(bs0, 6), 15), 64);
+  b8 = bitOr(bitAnd(int_at(bs0, 8), 63), 128);
+  bs1: [int] = if 6 < bs0.len { bs0.set(6, b6) } else { bs0 };
+  bs2: [int] = if 8 < bs1.len { bs1.set(8, b8) } else { bs1 };
   hx = hex_encode_u8(bs2);
   u = hx.slice(0, 8)
     ++ "-"
@@ -169,27 +169,27 @@ local sha256_block(h: [int], blk: [int], ktbl: [int]) -> [int] {
     initial i = 16;
     initial .w = w0;
     while i < 64;
-    x0 = w[i - 15] else #outOfBounds -> 0;
-    x1 = w[i - 2] else #outOfBounds -> 0;
+    x0 = int_at(w, i - 15);
+    x1 = int_at(w, i - 2);
     s0 = bitXor(bitXor(rotr32(x0, 7), rotr32(x0, 18)), shr32(x0, 3));
     s1 = bitXor(bitXor(rotr32(x1, 17), rotr32(x1, 19)), shr32(x1, 10));
-    nw = u32((w[i - 16] else #outOfBounds -> 0) + s0 + (w[i - 7] else #outOfBounds -> 0) + s1);
+    nw = u32(int_at(w, i - 16) + s0 + int_at(w, i - 7) + s1);
     w' = w.push(nw);
     i' = i + 1;
   }.w;
   st = loop i {
-    initial .a = h[0] else #outOfBounds -> 0;
-    initial .b = h[1] else #outOfBounds -> 0;
-    initial .c = h[2] else #outOfBounds -> 0;
-    initial .d = h[3] else #outOfBounds -> 0;
-    initial .e = h[4] else #outOfBounds -> 0;
-    initial .f = h[5] else #outOfBounds -> 0;
-    initial .g = h[6] else #outOfBounds -> 0;
-    initial .hv = h[7] else #outOfBounds -> 0;
+    initial .a = int_at(h, 0);
+    initial .b = int_at(h, 1);
+    initial .c = int_at(h, 2);
+    initial .d = int_at(h, 3);
+    initial .e = int_at(h, 4);
+    initial .f = int_at(h, 5);
+    initial .g = int_at(h, 6);
+    initial .hv = int_at(h, 7);
     while i < 64;
     s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
     ch = bitXor(bitAnd(e, f), bitAnd(u32(bitXor(e, 4294967295)), g));
-    t1 = u32(hv + s1 + ch + (ktbl[i] else #outOfBounds -> 0) + (w64[i] else #outOfBounds -> 0));
+    t1 = u32(hv + s1 + ch + int_at(ktbl, i) + int_at(w64, i));
     s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
     maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
     t2 = u32(s0 + maj);
@@ -203,14 +203,14 @@ local sha256_block(h: [int], blk: [int], ktbl: [int]) -> [int] {
     a' = u32(t1 + t2);
   };
   [
-    u32((h[0] else #outOfBounds -> 0) + st.a),
-    u32((h[1] else #outOfBounds -> 0) + st.b),
-    u32((h[2] else #outOfBounds -> 0) + st.c),
-    u32((h[3] else #outOfBounds -> 0) + st.d),
-    u32((h[4] else #outOfBounds -> 0) + st.e),
-    u32((h[5] else #outOfBounds -> 0) + st.f),
-    u32((h[6] else #outOfBounds -> 0) + st.g),
-    u32((h[7] else #outOfBounds -> 0) + st.hv),
+    u32(int_at(h, 0) + st.a),
+    u32(int_at(h, 1) + st.b),
+    u32(int_at(h, 2) + st.c),
+    u32(int_at(h, 3) + st.d),
+    u32(int_at(h, 4) + st.e),
+    u32(int_at(h, 5) + st.f),
+    u32(int_at(h, 6) + st.g),
+    u32(int_at(h, 7) + st.hv),
   ]
 }
 
@@ -238,7 +238,7 @@ sha256_bytes(msg: [int]) -> [int] {
   loop wi {
     initial .out: [int] = [];
     while wi < 8;
-    w = hs[wi] else #outOfBounds -> 0;
+    w = int_at(hs, wi);
     out' = out
       .push(bitAnd(shr(w, 24), 255))
       .push(bitAnd(shr(w, 16), 255))

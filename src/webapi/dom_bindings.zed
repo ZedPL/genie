@@ -10,6 +10,7 @@ import src.css.tok.{css_tokenize};
 import src.dom.arena.{
   DomArena,
   DomNamespace,
+  DomNode,
   dom_class_add,
   dom_class_contains,
   dom_class_remove,
@@ -20,7 +21,6 @@ import src.dom.arena.{
   dom_create_text,
   dom_dummy_node,
   dom_get_attr,
-  dom_get_node,
   dom_has_attr,
   dom_is_ancestor_or_self,
   dom_remove_attr,
@@ -58,8 +58,16 @@ local parse_ns(ns_str: Utf8String) -> DomNamespace = if ns_str == "http://www.w3
   #svg
 } else if ns_str == "http://www.w3.org/1998/Math/MathML" { #mathml } else { #html };
 
+local db_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
+local db_arg(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
 local sync_host_slots(a0: DomArena, pid: int) -> DomArena {
-  pn = dom_get_node(a0, pid) else #outOfBounds -> dom_dummy_node();
+  pn = db_node(a0, pid);
   if pn.shadow_root >= 0 { dom_distribute_slots(a0, pid) } else { a0 }
 }
 
@@ -73,7 +81,7 @@ local qsa_subtree(w: BrowserWindow, root_nid: int, sel_text: Utf8String, first_o
     initial .out: [int] = [];
     while i < desc_ids.len && !(first_only && out.len > 0);
     nid = desc_ids[i];
-    nd = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = db_node(w.arena, nid);
     if nid >= 0 && nd.kind is #element {
       if sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
         out' = out.push(nid);
@@ -84,8 +92,8 @@ local qsa_subtree(w: BrowserWindow, root_nid: int, sel_text: Utf8String, first_o
 
 /// Dispatches `"web.dom.*"` DOM tree/attribute/selector/shadow/serializer calls onto [w0].
 dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a0 = db_arg(args, 0);
+  a1 = db_arg(args, 1);
   if tag == "web.dom.createElement" {
     t = str_to_ascii_lower(js_to_str(a0));
     (ar1, nid) = dom_create_element(w0.arena, t);
@@ -106,7 +114,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     pid = win_read_obj_id(w0, this_v);
     cid = win_read_obj_id(w0, a0);
     ar1 = sync_host_slots(dom_append_child(w0.arena, pid, cid), pid);
-    cn = dom_get_node(ar1, cid) else #outOfBounds -> dom_dummy_node();
+    cn = db_node(ar1, cid);
     w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
       win_mark_dom_dirty(w0 with { arena = ar1 })
     };
@@ -116,7 +124,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     cid = win_read_obj_id(w0, a0);
     rid = if a1 is #jsNull || a1 is #jsUndef { -1 } else { win_read_obj_id(w0, a1) };
     ar1 = sync_host_slots(dom_insert_before(w0.arena, pid, cid, rid), pid);
-    cn = dom_get_node(ar1, cid) else #outOfBounds -> dom_dummy_node();
+    cn = db_node(ar1, cid);
     w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
       win_mark_dom_dirty(w0 with { arena = ar1 })
     };
@@ -128,7 +136,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     wrap_win_node(win_mark_sheet_dirty(w0 with { arena = ar1 }), cid)
   } else if tag == "web.dom.remove" {
     cid = win_read_obj_id(w0, this_v);
-    cn = dom_get_node(w0.arena, cid) else #outOfBounds -> dom_dummy_node();
+    cn = db_node(w0.arena, cid);
     if cn.parent >= 0 {
       ar1 = sync_host_slots(dom_remove_child(w0.arena, cn.parent, cid), cn.parent);
       wres(win_mark_sheet_dirty(w0 with { arena = ar1 }), #jsUndef)
@@ -208,7 +216,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
       initial .hit = -1;
       initial guard = 0;
       while cur >= 0 && hit < 0 && guard <= w0.arena.nodes.len;
-      nd = dom_get_node(w0.arena, cur) else #outOfBounds -> dom_dummy_node();
+      nd = db_node(w0.arena, cur);
       if nd.kind is #element && sel_list_matches(sp, lid, w0.arena, cur, bl, false, ui) {
         hit' = cur;
       } else {
@@ -250,7 +258,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
         initial .out: [int] = [];
         while i < nodes.len;
         id1 = nodes[i];
-        nd = dom_get_node(w0.arena, id1) else #outOfBounds -> dom_dummy_node();
+        nd = db_node(w0.arena, id1);
         if nd.kind is #element {
           out' = out.push(id1);
         };

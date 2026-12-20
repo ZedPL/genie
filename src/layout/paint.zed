@@ -96,13 +96,15 @@ local effective_clip_for_box(
   box_id: int,
   viewport: LayoutRect,
 ) -> LayoutRect = loop {
-  initial cur = (tree.boxes[box_id] else #outOfBounds -> dummy_layout_box()).parent;
+  initial cur = if box_id >= 0 && box_id < tree.boxes.len { tree.boxes[box_id] } else {
+    dummy_layout_box()
+  }.parent;
   initial .clip = viewport;
   initial guard = 0;
   while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(clip) && guard <= tree.boxes.len;
   cb = tree.boxes[cur];
   if box_clips_overflow(cb.style) {
-    cf = frags[cur] else #outOfBounds -> dummy_fragment();
+    cf = if cur >= 0 && cur < frags.len { frags[cur] } else { dummy_fragment() };
     clip' = rect_intersect(clip, frag_padding_box(cf));
   };
   cur' = cb.parent;

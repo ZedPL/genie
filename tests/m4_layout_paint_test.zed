@@ -47,7 +47,7 @@ prop_paint_rect_clip_and_cull() -> bool {
   env = CssEnv(vp_w: 800.0, vp_h: 600.0, root_font_px: 16.0, dark_mode: false, cont_w: 800.0, cont_h: 600.0);
   sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
   (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
-  off_id = dom_get_element_by_id(doc, doc.document_id, "off") else #notFound -> -1;
+  off_id = match dom_get_element_by_id(doc, doc.document_id, "off") { #notFound -> -1, v -> v };
   no_off_cmd = loop i {
     initial .ok = true;
     while i < dl.cmds.len && ok;
@@ -102,8 +102,8 @@ prop_paint_zindex_stacking_and_hit_test() -> bool {
   env = css_env_default();
   sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
   (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
-  front_id = dom_get_element_by_id(doc, doc.document_id, "front") else #notFound -> -1;
-  back_id = dom_get_element_by_id(doc, doc.document_id, "back") else #notFound -> -1;
+  front_id = match dom_get_element_by_id(doc, doc.document_id, "front") { #notFound -> -1, v -> v };
+  back_id = match dom_get_element_by_id(doc, doc.document_id, "back") { #notFound -> -1, v -> v };
   hit_overlap = paint_hit_test(dl, 60.0, 60.0);
   hit_back_only = paint_hit_test(dl, 25.0, 25.0);
   hit_miss = paint_hit_test(dl, 700.0, 700.0);
@@ -120,7 +120,7 @@ prop_paint_overflow_hidden_clipping() -> bool {
   env = css_env_default();
   sm = restyle_document(doc, sh, env, ui_state_empty(), 1);
   (_, dl) = layout_and_paint_document(doc, sm, text_metrics_builtin(), env, 1);
-  wide_id = dom_get_element_by_id(doc, doc.document_id, "wide") else #notFound -> -1;
+  wide_id = match dom_get_element_by_id(doc, doc.document_id, "wide") { #notFound -> -1, v -> v };
   clipped_ok = loop i {
     initial .found = false;
     initial .ok = true;

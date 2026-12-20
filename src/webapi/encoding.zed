@@ -13,6 +13,10 @@ import src.js.heap.{
   js_set_prop_str,
 };
 
+local enc_byte(bs: [int], i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
+
+local enc_obj(os: [JsObj], id: int) -> JsObj = if id >= 0 && id < os.len { os[id] } else { dummy_js_obj() };
+
 local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
   initial sid = shape_id;
   initial .pairs: [(int, int)] = [];
@@ -44,8 +48,8 @@ local base64_encode_u8(bs: [int]) -> Utf8String {
     b0 = bitAnd(bs[i], 255);
     has1 = i + 1 < bs.len;
     has2 = i + 2 < bs.len;
-    b1 = if has1 { bitAnd(bs[i + 1] else #outOfBounds -> 0, 255) } else { 0 };
-    b2 = if has2 { bitAnd(bs[i + 2] else #outOfBounds -> 0, 255) } else { 0 };
+    b1 = if has1 { bitAnd(enc_byte(bs, i + 1), 255) } else { 0 };
+    b2 = if has2 { bitAnd(enc_byte(bs, i + 2), 255) } else { 0 };
     c0 = b64_ch(shr(b0, 2));
     c1 = b64_ch(bitOr(shl(bitAnd(b0, 3), 4), shr(b1, 4)));
     c2 = if has1 { b64_ch(bitOr(shl(bitAnd(b1, 15), 2), shr(b2, 6))) } else { "=" };
@@ -70,20 +74,20 @@ local base64_decode_u8(src0: [int]) -> [int] | #invalidB64 {
       initial .out: [int] = [];
       initial .bad = false;
       while i < n0 && !bad;
-      d0 = b64_val(src0[i] else #outOfBounds -> 0);
-      d1 = b64_val(src0[i + 1] else #outOfBounds -> 0);
+      d0 = b64_val(enc_byte(src0, i));
+      d1 = b64_val(enc_byte(src0, i + 1));
       if d0 < 0 || d1 < 0 {
         bad' = true;
       } else {
         out1 = out.push(bitOr(shl(d0, 2), shr(d1, 4)));
         if i + 2 < n0 {
-          d2 = b64_val(src0[i + 2] else #outOfBounds -> 0);
+          d2 = b64_val(enc_byte(src0, i + 2));
           if d2 < 0 {
             bad' = true;
           } else {
             out2 = out1.push(bitAnd(bitOr(shl(d1, 4), shr(d2, 2)), 255));
             if i + 3 < n0 {
-              d3 = b64_val(src0[i + 3] else #outOfBounds -> 0);
+              d3 = b64_val(enc_byte(src0, i + 3));
               if d3 < 0 {
                 bad' = true;
               } else {
@@ -181,7 +185,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
     #jsHost(kind: _, id: _) -> clone_err(h0, seen, "DataCloneError: Host handle cannot be cloned"),
     #jsObj(id: oid) -> match seen.get(oid) {
       #notFound -> {
-        ob = h0.objs[oid] else #outOfBounds -> dummy_js_obj();
+        ob = enc_obj(h0.objs, oid);
         match ob.kind {
           #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> clone_err(
             h0,
@@ -232,8 +236,10 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               err' = r1.err;
             };
             if elems_res.err != "" { clone_err(elems_res.hh, elems_res.ss, elems_res.err) } else {
-              cob = elems_res.hh.objs[cid] else #outOfBounds -> dummy_js_obj();
-              os1 = elems_res.hh.objs.set(cid, cob with { dense = elems_res.out }) else #outOfBounds -> [];
+              cob = enc_obj(elems_res.hh.objs, cid);
+              os1 = if cid >= 0 && cid < elems_res.hh.objs.len {
+                elems_res.hh.objs.set(cid, cob with { dense = elems_res.out })
+              } else { elems_res.hh.objs };
               clone_ok(elems_res.hh with { objs = os1 }, elems_res.ss, #jsObj(id: cid))
             }
           },
@@ -248,7 +254,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .err = "";
               while i < m_keys.len && err == "";
               mk = m_keys[i];
-              mv = m_vals[i] else #outOfBounds -> #jsUndef;
+              mv = if i >= 0 && i < m_vals.len { m_vals[i] } else { #jsUndef };
               rk = clone_rec(hh, mk, ss, depth + 1);
               if rk.err != "" {
                 hh' = rk.h;
@@ -264,9 +270,10 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               };
             };
             if mres.err != "" { clone_err(mres.hh, mres.ss, mres.err) } else {
-              cob = mres.hh.objs[cid] else #outOfBounds -> dummy_js_obj();
-              os1 = mres.hh.objs.set(cid, cob with { kind = #okMap(keys: mres.ckeys, vals: mres.cvals) })
-                else #outOfBounds -> [];
+              cob = enc_obj(mres.hh.objs, cid);
+              os1 = if cid >= 0 && cid < mres.hh.objs.len {
+                mres.hh.objs.set(cid, cob with { kind = #okMap(keys: mres.ckeys, vals: mres.cvals) })
+              } else { mres.hh.objs };
               clone_ok(mres.hh with { objs = os1 }, mres.ss, #jsObj(id: cid))
             }
           },
@@ -287,9 +294,10 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               err' = r1.err;
             };
             if sres.err != "" { clone_err(sres.hh, sres.ss, sres.err) } else {
-              cob = sres.hh.objs[cid] else #outOfBounds -> dummy_js_obj();
-              os1 = sres.hh.objs.set(cid, cob with { kind = #okSet(items: sres.out) })
-                else #outOfBounds -> [];
+              cob = enc_obj(sres.hh.objs, cid);
+              os1 = if cid >= 0 && cid < sres.hh.objs.len {
+                sres.hh.objs.set(cid, cob with { kind = #okSet(items: sres.out) })
+              } else { sres.hh.objs };
               clone_ok(sres.hh with { objs = os1 }, sres.ss, #jsObj(id: cid))
             }
           },
@@ -304,7 +312,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .err = "";
               while ri >= 0 && err == "";
               (aid, slot_i) = pairs[ri];
-              pv = ob.slots[slot_i] else #outOfBounds -> #jsUndef;
+              pv = if slot_i >= 0 && slot_i < ob.slots.len { ob.slots[slot_i] } else { #jsUndef };
               r1 = clone_rec(hh, pv, ss, depth + 1);
               if r1.err != "" {
                 hh' = r1.h;

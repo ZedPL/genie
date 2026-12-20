@@ -122,7 +122,7 @@ local normalize_cookie_domain(raw: Utf8String) -> Utf8String {
 /// Parses a `Set-Cookie` header value against [req_url] and [now_sec], returning `Cookie` or `#rejected`.
 cookie_parse_set_header(header: Utf8String, req_url: Url, now_sec: int) -> Cookie | #rejected {
   parts = header.split(";");
-  nv = str_trim_ascii(parts[0] else #outOfBounds -> "");
+  nv = str_trim_ascii(if parts.len > 0 { parts[0] } else { "" });
   match str_index_of_from(nv, "=", 0) {
     #notFound -> #rejected,
     eq -> {
@@ -316,8 +316,8 @@ local sort_cookies_rfc6265(xs: [Cookie]) -> [Cookie] {
           initial .acc = next;
           while l < mid || r < hi;
           if l < mid && r < hi {
-            a = arr[l] else #outOfBounds -> dummy_cookie();
-            b = arr[r] else #outOfBounds -> dummy_cookie();
+            a = if l >= 0 && l < arr.len { arr[l] } else { dummy_cookie() };
+            b = if r >= 0 && r < arr.len { arr[r] } else { dummy_cookie() };
             if cookie_before(a, b) {
               acc' = acc.push(a);
               l' = l + 1;
@@ -326,10 +326,10 @@ local sort_cookies_rfc6265(xs: [Cookie]) -> [Cookie] {
               r' = r + 1;
             };
           } else if l < mid {
-            acc' = acc.push(arr[l] else #outOfBounds -> dummy_cookie());
+            acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy_cookie() });
             l' = l + 1;
           } else {
-            acc' = acc.push(arr[r] else #outOfBounds -> dummy_cookie());
+            acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy_cookie() });
             r' = r + 1;
           };
         }.acc;

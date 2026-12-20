@@ -86,7 +86,7 @@ prop_webapi_events_forms_shadow_retarget() -> bool {
     ++ "inb.dispatchEvent(new Event('poke', { bubbles: true, composed: true }));"
     ++ "log.join(',') + '|cb=' + cb1.checked + ',' + cb2.checked + '|v=' + v0 + ',' + v1;";
   r0 = win_eval_js(w1, js);
-  btn_nid = dom_get_element_by_id(r0[0].arena, 0, "btn") else #notFound -> -1;
+  btn_nid = match dom_get_element_by_id(r0[0].arena, 0, "btn") { #notFound -> -1, v -> v };
   (w2, ok_evt) = win_dispatch_dom_event(r0[0], btn_nid, "click", true, true, true, #jsNull, 12.0, 24.0, true);
   got = js_to_str(r0[1]);
   log_fin = eval_str(w2, "log.join(',')");

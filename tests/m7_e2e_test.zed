@@ -57,7 +57,7 @@ prop_m7_full_captive_dashboard_e2e() -> bool {
   );
   (s9, r_ck) = bridge_handle_json(s8, "{\"op\":\"agentCmd\",\"cmd\":\"cookies\"}");
   (s10, r_st) = bridge_handle_json(s9, "{\"op\":\"agentCmd\",\"cmd\":\"storage local\"}");
-  nid_btn = dom_get_element_by_id(s10.agent.win.arena, 0, "sub") else #notFound -> -1;
+  nid_btn = match dom_get_element_by_id(s10.agent.win.arena, 0, "sub") { #notFound -> -1, v -> v };
   h_btn = handle_lookup_nid(s10.handles, nid_btn);
   (s11, r_met) = bridge_handle_json(
     s10,

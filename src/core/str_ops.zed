@@ -1,12 +1,14 @@
 //! Shared `RC=1` flat-arena helpers and fast ASCII/UTF-8 byte string operations for Genie (`PortCaps = []`).
 //!
 //! Avoids UTF-8 codepoint re-walking by slicing directly over `Utf8String.bytes` and keeps all array updates
-//! uniquely owned (`bounds check` before `.set(...) else #outOfBounds -> []`) for `$O(1)` Perceus reuse.
+//! uniquely owned (`bounds check` before `.set(...)`) for `$O(1)` Perceus reuse.
 
 import libzed.text.text.{join_str};
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
-get_int(xs: [int], idx: int, fallback: int) -> int = xs[idx] else #outOfBounds -> fallback;
+get_int(xs: [int], idx: int, fallback: int) -> int = if idx >= 0 && idx < xs.len { xs[idx] } else {
+  fallback
+};
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
 set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {
@@ -14,8 +16,9 @@ set_int(xs: [int], idx: int, val: int) -> [int] = if idx >= 0 && idx < xs.len { 
 };
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
-get_str(xs: [Utf8String], idx: int, fallback: Utf8String) -> Utf8String = xs[idx]
-  else #outOfBounds -> fallback;
+get_str(xs: [Utf8String], idx: int, fallback: Utf8String) -> Utf8String = if idx >= 0 && idx < xs.len {
+  xs[idx]
+} else { fallback };
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
 set_str(xs: [Utf8String], idx: int, val: Utf8String) -> [Utf8String] = if idx >= 0 && idx < xs.len {
@@ -23,7 +26,9 @@ set_str(xs: [Utf8String], idx: int, val: Utf8String) -> [Utf8String] = if idx >=
 } else { xs };
 
 /// Reads `xs[idx]` or returns [fallback] when out of bounds.
-get_bool(xs: [bool], idx: int, fallback: bool) -> bool = xs[idx] else #outOfBounds -> fallback;
+get_bool(xs: [bool], idx: int, fallback: bool) -> bool = if idx >= 0 && idx < xs.len { xs[idx] } else {
+  fallback
+};
 
 /// Updates `xs[idx]` in place (`RC=1`) when in bounds, returning [xs] unchanged otherwise.
 set_bool(xs: [bool], idx: int, val: bool) -> [bool] = if idx >= 0 && idx < xs.len { xs.set(idx, val) } else {
@@ -52,7 +57,7 @@ fill_bools(n: int, val: bool) -> [bool] = loop i {
 }.out;
 
 /// Reads raw byte at [pos] in [bs], returning `0` when out of bounds.
-b_get(bs: Bytes, pos: int) -> int[0..=255] = bs.get(pos) else #outOfBounds -> 0;
+b_get(bs: Bytes, pos: int) -> int[0..=255] = if pos >= 0 && pos < bs.len { bs[pos] } else { 0 };
 
 /// Decodes UTF-8 byte slice `bs[lo..hi]` into a `Utf8String`, returning `""` when empty or invalid.
 b_str(bs: Bytes, lo: int, hi: int) -> Utf8String {
@@ -478,5 +483,5 @@ bytes_concat_balanced(parts: [Bytes]) -> Bytes = if parts.len == 0 { Bytes() } e
       i' = i + 2;
     }.nxt;
   }.cur;
-  res[0] else #outOfBounds -> Bytes()
+  if res.len > 0 { res[0] } else { Bytes() }
 };

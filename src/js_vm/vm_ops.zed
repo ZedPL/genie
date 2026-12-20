@@ -129,8 +129,14 @@ exec_arith_cmp(vm: VmState, op: JsOp) -> VmState {
     },
     #opSub -> js_num(lhs.num - rhs.num),
     #opMul -> js_num(lhs.num * rhs.num),
-    #opDiv -> js_num(lhs.num / rhs.num else #divByZero -> 0),
-    #opMod -> js_num(lhs.num mod rhs.num else #divByZero -> 0),
+    #opDiv -> {
+      d = rhs.num;
+      js_num(if d > 0 { lhs.num / d } else if d < 0 { lhs.num / d } else { 0 })
+    },
+    #opMod -> {
+      d = rhs.num;
+      js_num(if d > 0 { lhs.num mod d } else if d < 0 { lhs.num - lhs.num / d * d } else { 0 })
+    },
     #opEq -> js_bool(js_strict_eq(lhs, rhs)),
     #opNeq -> js_bool(!js_strict_eq(lhs, rhs)),
     #opLt -> js_bool(lhs.num < rhs.num),

@@ -178,7 +178,7 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
     #jsNum(v: x) -> js_to_str(#jsNum(v: x)),
     #jsStr(v: s) -> escape_jstr(s),
     #jsObj(id:) -> {
-      ob = h.objs[id] else #outOfBounds -> dummy_js_obj();
+      ob = if id >= 0 && id < h.objs.len { h.objs[id] } else { dummy_js_obj() };
       if ob.kind is #okArray {
         parts = loop i {
           initial .acc: [Utf8String] = [];

@@ -22,6 +22,8 @@ bytes_from_list(xs: [int]) -> Bytes {
 /// Encodes [s] into UTF-8 bytes (`TextEncoder.prototype.encode`).
 text_encode_utf8(s: Utf8String) -> [int] = bytes_to_list(s.bytes());
 
+local u8_at(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { bitAnd(xs[i], 255) } else { 0 };
+
 /// Decodes UTF-8 [bytes] into string (`TextDecoder.prototype.decode`), handling BOM and invalid bytes.
 text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #decodingError {
   has_bom = !ignore_bom
@@ -35,12 +37,12 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
     initial .out: [int] = [];
     initial .bad = false;
     while i < bytes.len && !(fatal && bad);
-    b0 = bitAnd(bytes[i] else #outOfBounds -> 0, 255);
+    b0 = u8_at(bytes, i);
     if b0 < 128 {
       out' = out.push(b0);
       i' = i + 1;
     } else if b0 >= 194 && b0 <= 223 && i + 1 < bytes.len {
-      b1 = bitAnd(bytes[i + 1] else #outOfBounds -> 0, 255);
+      b1 = u8_at(bytes, i + 1);
       if b1 >= 128 && b1 <= 191 {
         out' = out.push(b0).push(b1);
         i' = i + 2;
@@ -50,8 +52,8 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
         i' = i + 1;
       };
     } else if b0 >= 224 && b0 <= 239 && i + 2 < bytes.len {
-      b1 = bitAnd(bytes[i + 1] else #outOfBounds -> 0, 255);
-      b2 = bitAnd(bytes[i + 2] else #outOfBounds -> 0, 255);
+      b1 = u8_at(bytes, i + 1);
+      b2 = u8_at(bytes, i + 2);
       ok2 = b1 >= 128
         && b1 <= 191
         && b2 >= 128
@@ -67,9 +69,9 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
         i' = i + 1;
       };
     } else if b0 >= 240 && b0 <= 244 && i + 3 < bytes.len {
-      b1 = bitAnd(bytes[i + 1] else #outOfBounds -> 0, 255);
-      b2 = bitAnd(bytes[i + 2] else #outOfBounds -> 0, 255);
-      b3 = bitAnd(bytes[i + 3] else #outOfBounds -> 0, 255);
+      b1 = u8_at(bytes, i + 1);
+      b2 = u8_at(bytes, i + 2);
+      b3 = u8_at(bytes, i + 3);
       ok4 = b1 >= 128
         && b1 <= 191
         && b2 >= 128

@@ -17,7 +17,13 @@ import src.js.heap.{
 };
 import src.js.json.{js_json_parse, js_json_stringify};
 
-local arg_at(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_at(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
+  #jsUndef
+};
+
+local obj_at(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
+  dummy_js_obj()
+};
 
 local empty_vals_b() -> [JsVal] = [];
 
@@ -195,10 +201,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
   (h, #jsStr(v: js_json_stringify(h, arg_at(args, 0), 0)), seed)
 } else if tag == "Date.now" || tag == "ctor.Date" { (h, #jsNum(v: now_ms), seed) } else if tag
   == "Array.isArray" {
-  is_a = match arg_at(args, 0) {
-    #jsObj(id:) -> (h.objs[id] else #outOfBounds -> dummy_js_obj()).kind is #okArray,
-    _ -> false,
-  };
+  is_a = match arg_at(args, 0) { #jsObj(id:) -> obj_at(h.objs, id).kind is #okArray, _ -> false };
   (h, #jsBool(v: is_a), seed)
 } else if tag == "Array.of" {
   (h1, aid) = js_alloc_array(h, args);
@@ -225,7 +228,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
         }.out
       },
       #jsObj(id:) -> {
-        ob = h.objs[id] else #outOfBounds -> dummy_js_obj();
+        ob = obj_at(h.objs, id);
         match ob.kind { #okSet(items: si) -> si, _ -> ob.dense }
       },
       _ -> empty_vals_b(),
@@ -304,21 +307,21 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
 } else if tag == "Object.fromEntries" {
   (h1, oid) = js_alloc_plain(h);
   src_id = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
-  ob = h1.objs[src_id] else #outOfBounds -> dummy_js_obj();
+  ob = obj_at(h1.objs, src_id);
   pairs = match ob.kind { #okMap(keys:, vals: _) -> ob.kind, _ -> ob.kind };
   h_out = match pairs {
     #okMap(keys:, vals:) -> loop i {
       initial .hc = h1;
       while i < keys.len;
       k = js_to_str(keys[i]);
-      v = vals[i] else #outOfBounds -> #jsUndef;
+      v = if i >= 0 && i < vals.len { vals[i] } else { #jsUndef };
       hc' = js_set_prop_str(hc, oid, k, v);
     }.hc,
     _ -> loop i {
       initial .hc = h1;
       while i < ob.dense.len;
       p_id = match ob.dense[i] { #jsObj(id:) -> id, _ -> -1 };
-      pob = hc.objs[p_id] else #outOfBounds -> dummy_js_obj();
+      pob = obj_at(hc.objs, p_id);
       if pob.dense.len >= 2 {
         k = js_to_str(pob.dense[0]);
         v = pob.dense[1];
@@ -330,10 +333,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
 } else if tag == "Object.is" {
   (h, #jsBool(v: js_same_value_zero(arg_at(args, 0), arg_at(args, 1))), seed)
 } else if tag == "Object.freeze" { (h, arg_at(args, 0), seed) } else if tag == "Object.getPrototypeOf" {
-  pid = match arg_at(args, 0) {
-    #jsObj(id:) -> (h.objs[id] else #outOfBounds -> dummy_js_obj()).proto,
-    _ -> -1,
-  };
+  pid = match arg_at(args, 0) { #jsObj(id:) -> obj_at(h.objs, id).proto, _ -> -1 };
   (h, if pid >= 0 { #jsObj(id: pid) } else { #jsNull }, seed)
 } else if tag == "Object.setPrototypeOf" {
   pid = match arg_at(args, 1) { #jsObj(id:) -> id, _ -> -1 };

@@ -87,6 +87,11 @@ local empty_vals_v() -> [JsVal] = [];
 
 local empty_objs_v() -> [JsObj] = [];
 
+local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
+  objs = h.objs;
+  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+}
+
 local empty_ics_v() -> [IcSlot] = [];
 
 /// Sentinel dummy bytecode call frame for safe bounds-checked stack reads.
@@ -190,7 +195,9 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
 } else if op_kind == 4 { js_num_val(js_to_number(a) / js_to_number(b)) } else if op_kind == 5 {
   match a {
     #jsInt(v: ia) -> match b {
-      #jsInt(v: ib) -> if ib != 0 { #jsInt(v: ia mod ib else #divByZero -> 0) } else { #jsNum(v: 0.0 / 0.0) },
+      #jsInt(v: ib) -> if ib > 0 { #jsInt(v: ia mod ib) } else if ib < 0 { #jsInt(v: 0) } else {
+        #jsNum(v: 0.0 / 0.0)
+      },
       _ -> js_num_val(fmod_ieee(f64(ia), js_to_number(b))),
     },
     _ -> js_num_val(fmod_ieee(js_to_number(a), js_to_number(b))),
@@ -259,7 +266,7 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
   hit = if target_proto < 0 { false } else {
     match a {
       #jsObj(id: oid) -> loop {
-        initial cur = (h.objs[oid] else #outOfBounds -> dummy_js_obj()).proto;
+        initial cur = obj_or_dummy(h, oid).proto;
         initial .found = false;
         initial guard = 0;
         while cur >= 0 && cur < h.objs.len && !found && guard <= h.objs.len;
@@ -281,8 +288,9 @@ vm_prop_get(vm: JsVm, recv: JsVal, prop_atom: int[0..], fn_id: int[0..], ic_idx:
   pname = js_atom_name(vm.heap.atoms, prop_atom);
   match recv {
     #jsObj(id: oid) -> {
-      ic_row = vm.ics[fn_id] else #outOfBounds -> empty_ics_v();
-      ic0 = ic_row[ic_idx] else #outOfBounds -> ic_slot_empty();
+      ics = vm.ics;
+      ic_row = if fn_id >= 0 && fn_id < ics.len { ics[fn_id] } else { empty_ics_v() };
+      ic0 = if ic_idx >= 0 && ic_idx < ic_row.len { ic_row[ic_idx] } else { ic_slot_empty() };
       (v, ic1) = js_get_prop_ic(vm.heap, oid, prop_atom, ic0);
       row1: [IcSlot] = if ic_idx < ic_row.len { ic_row.set(ic_idx, ic1) } else { ic_row };
       ics1: [[IcSlot]] = if fn_id < vm.ics.len { vm.ics.set(fn_id, row1) } else { vm.ics };
@@ -317,14 +325,14 @@ vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv 
     }
   },
   #jsObj(id: oid) -> {
-    ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+    ob = obj_or_dummy(h, oid);
     match key {
       #jsInt(v: idx) -> if ob.kind is #okArray {
         (h, if idx >= 0 && idx < ob.dense.len { ob.dense[idx] } else { #jsUndef })
       } else if ob.kind is #okTypedArray {
         match ob.kind {
           #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> if idx >= 0 && idx < ta_len {
-            bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+            bob = obj_or_dummy(h, buf_id);
             match bob.kind {
               #okArrayBuf(bytes:) -> (h, #jsInt(v: get_int(bytes, byte_off + idx, 0))),
               _ -> (h, #jsUndef),
@@ -361,7 +369,7 @@ vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv 
 /// Dynamic bracket element write `recv[key] = val`.
 vm_elem_set(h: JsHeap, recv: JsVal, key: JsVal, val: JsVal) -> JsHeap = match recv {
   #jsObj(id: oid) -> {
-    ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+    ob = obj_or_dummy(h, oid);
     match ob.kind {
       #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> {
         idx = js_to_i32(key);
@@ -403,7 +411,7 @@ vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
       }.out
     },
     #jsObj(id: oid) -> {
-      ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+      ob = obj_or_dummy(h, oid);
       if is_values {
         match ob.kind { #okSet(items:) -> items, #okMap(keys: _, vals:) -> vals, _ -> ob.dense }
       } else {
@@ -427,13 +435,12 @@ vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
     tob = h.objs[tid];
     if tob.kind is #okArray {
       (h1, iv) = vm_collect_iter(h, src, true);
-      src_elems = match iv {
-        #jsObj(id: aid) -> (h1.objs[aid] else #outOfBounds -> dummy_js_obj()).dense,
-        _ -> empty_vals_v(),
-      };
-      tob1 = h1.objs[tid] else #outOfBounds -> dummy_js_obj();
-      os1: [JsObj] = h1.objs.set(tid, tob1 with { dense = js_concat_vals(tob1.dense, src_elems) })
-        else #outOfBounds -> empty_objs_v();
+      src_elems = match iv { #jsObj(id: aid) -> obj_or_dummy(h1, aid).dense, _ -> empty_vals_v() };
+      tob1 = obj_or_dummy(h1, tid);
+      objs = h1.objs;
+      os1: [JsObj] = if tid >= 0 && tid < objs.len {
+        objs.set(tid, tob1 with { dense = js_concat_vals(tob1.dense, src_elems) })
+      } else { empty_objs_v() };
       h1 with { objs = os1 }
     } else {
       match src {

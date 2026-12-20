@@ -4,7 +4,7 @@
 //! parsing, implicit HTML5/SVG/Canvas element role mapping, and ARIA state extraction from [DomArena].
 
 import src.core.str_ops.{parse_dec_int, str_eq_ascii_ci, str_to_ascii_lower, str_trim_ascii};
-import src.dom.arena.{DomArena, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
+import src.dom.arena.{DomArena, DomNode, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
 
 /// Closed `#atom` WAI-ARIA 1.2 role discriminant.
 type AriaRole = #ariaDocument
@@ -166,7 +166,7 @@ aria_parse_live(raw: Utf8String) -> AriaLive {
 local implicit_tag_role(arena: DomArena, nid: int, tag: Utf8String) -> AriaRole = if tag == "button" {
   #ariaButton
 } else if tag == "a" && dom_has_attr(arena, nid, "href") { #ariaLink } else if tag == "input" {
-  t = str_to_ascii_lower(dom_get_attr(arena, nid, "type") else #notFound -> "text");
+  t = str_to_ascii_lower(attr_or(arena, nid, "type", "text"));
   if t == "checkbox" { #ariaCheckbox } else if t == "radio" { #ariaRadio } else if t == "range" {
     #ariaSlider
   } else if t == "button" || t == "submit" || t == "reset" { #ariaButton } else { #ariaTextbox }
@@ -188,11 +188,11 @@ local implicit_tag_role(arena: DomArena, nid: int, tag: Utf8String) -> AriaRole 
 
 /// Resolves the effective [AriaRole] for DOM node [nid] (explicit `role` overrides implicit tag role).
 aria_resolve_role(arena: DomArena, nid: int) -> AriaRole {
-  nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = node_or_dummy(arena, nid);
   if nd.kind is #document { #ariaDocument } else if nd.kind is #text {
     #ariaStaticText
   } else if !(nd.kind is #element) { #ariaGeneric } else {
-    explicit = dom_get_attr(arena, nid, "role") else #notFound -> "";
+    explicit = attr_or(arena, nid, "role", "");
     match aria_parse_role(explicit) {
       #unknownRole -> implicit_tag_role(arena, nid, str_to_ascii_lower(nd.tag)),
       r -> r,
@@ -201,9 +201,23 @@ aria_resolve_role(arena: DomArena, nid: int) -> AriaRole {
 }
 
 /// Returns heading level `1..=6` (or `0` if not a heading) for DOM node [nid].
+local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+  arena,
+  nid,
+  k,
+) {
+  #notFound -> def,
+  v -> v,
+};
+
+local node_or_dummy(arena: DomArena, nid: int) -> DomNode = match dom_get_node(arena, nid) {
+  #outOfBounds -> dom_dummy_node(),
+  v -> v,
+};
+
 local resolve_heading_level(arena: DomArena, nid: int, tag: Utf8String, role: AriaRole) -> int[0..=6] {
   if !(role is #ariaHeading) { 0 } else {
-    lv_attr = dom_get_attr(arena, nid, "aria-level") else #notFound -> "";
+    lv_attr = attr_or(arena, nid, "aria-level", "");
     parsed = parse_dec_int(str_trim_ascii(lv_attr)) else #invalidInt -> 0;
     if parsed >= 1 && parsed <= 6 { parsed } else if tag == "h1" { 1 } else if tag == "h2" { 2 } else if tag
       == "h3" { 3 } else if tag == "h4" { 4 } else if tag == "h5" { 5 } else if tag == "h6" { 6 } else { 2 }
@@ -212,24 +226,24 @@ local resolve_heading_level(arena: DomArena, nid: int, tag: Utf8String, role: Ar
 
 /// Extracts complete [AriaState] for DOM node [nid] and resolved [role].
 aria_extract_state(arena: DomArena, nid: int, role: AriaRole) -> AriaState {
-  nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+  nd = node_or_dummy(arena, nid);
   if !(nd.kind is #element) { aria_state_default() } else {
     tag = str_to_ascii_lower(nd.tag);
     disabled = dom_has_attr(arena, nid, "disabled")
-      || str_eq_ascii_ci(dom_get_attr(arena, nid, "aria-disabled") else #notFound -> "", "true");
+      || str_eq_ascii_ci(attr_or(arena, nid, "aria-disabled", ""), "true");
     hidden = dom_has_attr(arena, nid, "hidden")
-      || str_eq_ascii_ci(dom_get_attr(arena, nid, "aria-hidden") else #notFound -> "", "true");
-    checked_attr = aria_parse_tristate(dom_get_attr(arena, nid, "aria-checked") else #notFound -> "");
+      || str_eq_ascii_ci(attr_or(arena, nid, "aria-hidden", ""), "true");
+    checked_attr = aria_parse_tristate(attr_or(arena, nid, "aria-checked", ""));
     checked = if checked_attr is #triUnset && tag == "input" {
       if dom_has_attr(arena, nid, "checked") { #triTrue } else { #triUnset }
     } else { checked_attr };
-    expanded = aria_parse_tristate(dom_get_attr(arena, nid, "aria-expanded") else #notFound -> "");
-    pressed = aria_parse_tristate(dom_get_attr(arena, nid, "aria-pressed") else #notFound -> "");
-    selected = aria_parse_tristate(dom_get_attr(arena, nid, "aria-selected") else #notFound -> "");
-    invalid = str_eq_ascii_ci(dom_get_attr(arena, nid, "aria-invalid") else #notFound -> "", "true");
+    expanded = aria_parse_tristate(attr_or(arena, nid, "aria-expanded", ""));
+    pressed = aria_parse_tristate(attr_or(arena, nid, "aria-pressed", ""));
+    selected = aria_parse_tristate(attr_or(arena, nid, "aria-selected", ""));
+    invalid = str_eq_ascii_ci(attr_or(arena, nid, "aria-invalid", ""), "true");
     required = dom_has_attr(arena, nid, "required")
-      || str_eq_ascii_ci(dom_get_attr(arena, nid, "aria-required") else #notFound -> "", "true");
-    tab_raw = dom_get_attr(arena, nid, "tabindex") else #notFound -> "";
+      || str_eq_ascii_ci(attr_or(arena, nid, "aria-required", ""), "true");
+    tab_raw = attr_or(arena, nid, "tabindex", "");
     has_tab = tab_raw != "";
     tab_val = parse_dec_int(str_trim_ascii(tab_raw)) else #invalidInt -> -1;
     native_focus = tag == "button"
@@ -239,12 +253,14 @@ aria_extract_state(arena: DomArena, nid: int, role: AriaRole) -> AriaState {
       || tag == "a" && dom_has_attr(arena, nid, "href");
     focusable = !disabled && !hidden && if has_tab { tab_val >= 0 } else { native_focus };
     level = resolve_heading_level(arena, nid, tag, role);
-    live_raw = dom_get_attr(arena, nid, "aria-live") else #notFound -> "";
+    live_raw = attr_or(arena, nid, "aria-live", "");
     live = if live_raw != "" { aria_parse_live(live_raw) } else if role is #ariaAlert {
       #liveAssertive
     } else { #liveOff };
-    value_now = dom_get_attr(arena, nid, "aria-valuenow")
-      else #notFound -> (dom_get_attr(arena, nid, "value") else #notFound -> "");
+    value_now = match dom_get_attr(arena, nid, "aria-valuenow") {
+      #notFound -> attr_or(arena, nid, "value", ""),
+      v -> v,
+    };
     AriaState(
       disabled:,
       hidden:,

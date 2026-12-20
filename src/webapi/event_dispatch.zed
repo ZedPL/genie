@@ -6,7 +6,7 @@
 //! tags (`EventTag <-> Utf8String`).
 
 import src.core.str_ops.{get_int, str_to_ascii_lower, str_trim_ascii};
-import src.dom.arena.{DomArena, dom_dummy_node, dom_get_node};
+import src.dom.arena.{DomArena, dom_dummy_node};
 
 /// Closed `#atom` discriminant for canonical DOM event types.
 type EventTag = #evtClick
@@ -63,12 +63,12 @@ struct DispatchOutcome {
 }
 
 /// Maps typed [tag] to its canonical lowercase DOM event name via `EVENT_NAME_MAP`.
-event_tag_to_name(tag: EventTag) -> Utf8String = EVENT_NAME_MAP[tag] else #notFound -> "";
+event_tag_to_name(tag: EventTag) -> Utf8String = match EVENT_NAME_MAP.get(tag) { #notFound -> "", v -> v };
 
 /// Parses lowercase DOM event [name] via `EVENT_NAME_MAP.inv`, failing closed with `#unknownEvent`.
 event_name_to_tag(name: Utf8String) -> EventTag | #unknownEvent {
   norm = str_to_ascii_lower(str_trim_ascii(name));
-  EVENT_NAME_MAP.inv[norm] else #notFound -> #unknownEvent
+  match EVENT_NAME_MAP.inv.get(norm) { #notFound -> #unknownEvent, v -> v }
 }
 
 /// Computes root-to-target propagation path `[root, ..., parent, target_nid]` in `O(depth)`.
@@ -79,7 +79,7 @@ evt_compute_path(a: DomArena, target_nid: int) -> [int] {
     initial guard = 0;
     while cur >= 0 && cur < a.nodes.len && guard <= a.nodes.len;
     out' = out.push(cur);
-    nd = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+    nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { dom_dummy_node() };
     cur' = nd.parent;
     guard' = guard + 1;
   }.out;

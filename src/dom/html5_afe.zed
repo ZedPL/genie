@@ -2,11 +2,12 @@
 
 import src.core.str_ops.{get_int, set_int};
 import src.dom.arena.{
+  DomArena,
   DomAttr,
-  dom_create_element_ns,
+  DomNode,
   dom_children,
+  dom_create_element_ns,
   dom_dummy_node,
-  dom_get_node,
   dom_put_node,
 };
 import src.dom.arena_ops.{dom_append_child};
@@ -21,6 +22,10 @@ import src.dom.html5_tree_state.{
 };
 
 /// Removes [target_id] from `open_elems` without touching DOM parent links.
+local afe_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
 local stack_remove_id(xs: [int], target_id: int) -> [int] = loop i {
   initial .out: [int] = [];
   while i < xs.len;
@@ -71,7 +76,7 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
     initial idx = find.start;
     initial .cur = tb;
     while idx < cur.afe.len;
-    entry = cur.afe[idx] else #outOfBounds -> #marker;
+    entry = if idx >= 0 && idx < cur.afe.len { cur.afe[idx] } else { #marker };
     if !(entry is #marker) {
       cur' = match entry {
         #elem(node_id: _, tag:, attrs:) -> {
@@ -89,7 +94,7 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
 
 /// Executes WHATWG §13.2.6.4.7 Adoption Agency Algorithm for misnested formatting end tag [subject].
 tb_run_adoption_agency(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder {
-  top_n = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+  top_n = afe_node(tb.arena, tb_current_id(tb));
   if top_n.ns is #html && top_n.tag == subject {
     in_afe = loop i {
       initial .hit = false;
@@ -138,9 +143,9 @@ local tb_adoption_inner(cur: TreeBuilder, fe_nid: int, fe_open_pos: int, fb: int
         t' = t with { afe = afe_remove_idx(t.afe, afe_pos), open_elems = stack_remove_id(t.open_elems, nid) };
         node_pos' = next_pos;
       } else {
-        orig_n = dom_get_node(t.arena, nid) else #outOfBounds -> dom_dummy_node();
+        orig_n = afe_node(t.arena, nid);
         (t_a1, clone_id) = dom_create_element_ns(t.arena, #html, orig_n.tag);
-        cn0 = dom_get_node(t_a1, clone_id) else #outOfBounds -> dom_dummy_node();
+        cn0 = afe_node(t_a1, clone_id);
         t_a2 = dom_put_node(t_a1, clone_id, cn0 with { attrs = orig_n.attrs });
         t_a3 = dom_append_child(t_a2, clone_id, last_node);
         new_entry = #elem(node_id: clone_id, tag: orig_n.tag, attrs: orig_n.attrs);
@@ -206,7 +211,7 @@ local tb_adoption_loop(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder = lo
         initial k = fe_open_pos + 1;
         initial .pos = -1;
         while k < cur.open_elems.len && pos < 0;
-        nd = dom_get_node(cur.arena, get_int(cur.open_elems, k, -1)) else #outOfBounds -> dom_dummy_node();
+        nd = afe_node(cur.arena, get_int(cur.open_elems, k, -1));
         if is_special_tag(nd.tag) {
           pos' = k;
         } else {
@@ -225,7 +230,7 @@ local tb_adoption_loop(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder = lo
         (t1, last_node) = tb_adoption_inner(cur, fe.nid, fe_open_pos, fb, fb_id);
         a_ca = dom_append_child(t1.arena, ca_id, last_node);
         (a_new, new_fe_id) = dom_create_element_ns(a_ca, #html, fe.etag);
-        nfe = dom_get_node(a_new, new_fe_id) else #outOfBounds -> dom_dummy_node();
+        nfe = afe_node(a_new, new_fe_id);
         a_new2 = dom_put_node(a_new, new_fe_id, nfe with { attrs = fe.eattrs });
         fb_kids = dom_children(a_new2, fb_id);
         a_moved = loop mk {

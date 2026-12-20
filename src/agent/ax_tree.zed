@@ -10,15 +10,7 @@ import src.core.str_ops.{
   str_trim_ascii,
 };
 import src.css.restyle.{style_map_get};
-import src.dom.arena.{
-  DomArena,
-  DomNode,
-  dom_attr_id,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_get_node,
-  dom_has_attr,
-};
+import src.dom.arena.{DomArena, DomNode, dom_attr_id, dom_dummy_node, dom_get_attr, dom_has_attr};
 import src.dom.arena_ops.{dom_get_element_by_id, dom_get_elements_by_tag, dom_text_content};
 import src.dom.forms.{form_check_validity, form_control_checked, form_control_value};
 import src.dom.shadow.{dom_flattened_children};
@@ -94,6 +86,19 @@ ax_dummy_node() -> AxNode = AxNode(
   input_type: "",
 );
 
+local ax_dom_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+  dom_dummy_node()
+};
+
+local ax_attr(a: DomArena, nid: int, attr: Utf8String, fb: Utf8String) -> Utf8String = match dom_get_attr(
+  a,
+  nid,
+  attr,
+) {
+  #notFound -> fb,
+  v -> v,
+};
+
 local norm_ws(s: Utf8String) -> Utf8String = join_strs(split_ascii_ws(str_trim_ascii(s)), " ");
 
 local is_interactive_role(r: Utf8String) -> bool = r == "button"
@@ -136,8 +141,8 @@ local is_hidden_subtree_tag(tag: Utf8String) -> bool = tag == "head"
 
 local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
   t = str_to_ascii_lower(nd.tag);
-  itype = str_to_ascii_lower(dom_get_attr(a, nd.id, "type") else #notFound -> "");
-  explicit_raw = dom_get_attr(a, nd.id, "role") else #notFound -> "";
+  itype = str_to_ascii_lower(ax_attr(a, nd.id, "type", ""));
+  explicit_raw = ax_attr(a, nd.id, "role", "");
   exp_toks = split_ascii_ws(str_to_ascii_lower(explicit_raw));
   exp_r = if exp_toks.len > 0 { exp_toks[0] } else { "" };
   (imp_r, lvl): (Utf8String, int[0..]) = if t == "a" && dom_has_attr(a, nd.id, "href") {
@@ -153,7 +158,7 @@ local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
       ("textbox", 0)
     }
   } else if t == "select" {
-    sz = parse_dec_int(dom_get_attr(a, nd.id, "size") else #notFound -> "1") else #invalidInt -> 1;
+    sz = parse_dec_int(ax_attr(a, nd.id, "size", "1")) else #invalidInt -> 1;
     (if dom_has_attr(a, nd.id, "multiple") || sz > 1 { "listbox" } else { "combobox" }, 0)
   } else if t == "option" { ("option", 0) } else if t == "textarea" { ("textbox", 0) } else if t == "h1" {
     ("heading", 1)
@@ -175,9 +180,9 @@ local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
   final_r = if exp_r == "presentation" || exp_r == "none" { "presentation" } else if exp_r != "" {
     exp_r
   } else { imp_r };
-  ce_attr = dom_get_attr(a, nd.id, "contenteditable") else #notFound -> "__none__";
+  ce_attr = ax_attr(a, nd.id, "contenteditable", "__none__");
   is_ce = ce_attr == "" || str_eq_ascii_ci(ce_attr, "true");
-  ti_raw = dom_get_attr(a, nd.id, "tabindex") else #notFound -> "";
+  ti_raw = ax_attr(a, nd.id, "tabindex", "");
   has_ti = ti_raw != "" && (parse_dec_int(str_trim_ascii(ti_raw)) else #invalidInt -> -1) >= 0;
   inter = is_interactive_role(final_r) || is_ce || has_ti;
   (final_r, inter, lvl)
@@ -192,7 +197,7 @@ local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8Stri
         initial .found = "";
         while i < labels.len && found == "";
         lid = labels[i];
-        fattr = dom_get_attr(a, lid, "for") else #notFound -> "";
+        fattr = ax_attr(a, lid, "for", "");
         if fattr == eid {
           found' = norm_ws(dom_text_content(a, lid));
         };
@@ -201,11 +206,11 @@ local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8Stri
     if by_for != "" { by_for } else {
       // Check wrapping `<label>` ancestor
       loop {
-        initial cur = (dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node()).parent;
+        initial cur = ax_dom_node(a, nid).parent;
         initial .found = "";
         initial guard = 0;
         while cur >= 0 && found == "" && guard <= a.nodes.len;
-        pn = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+        pn = ax_dom_node(a, cur);
         if pn.kind is #element && str_to_ascii_lower(pn.tag) == "label" {
           found' = norm_ws(dom_text_content(a, cur));
         } else {
@@ -225,13 +230,13 @@ local compute_ax_name(
   allow_content_name: bool,
 ) -> Utf8String {
   // 1. aria-labelledby
-  lbl_by = norm_ws(dom_get_attr(a, nd.id, "aria-labelledby") else #notFound -> "");
+  lbl_by = norm_ws(ax_attr(a, nd.id, "aria-labelledby", ""));
   n1 = if lbl_by == "" { "" } else {
     ids = split_ascii_ws(lbl_by);
     parts = loop i {
       initial .out: [Utf8String] = [];
       while i < ids.len;
-      ref_id = dom_get_element_by_id(a, a.document_id, ids[i]) else #notFound -> -1;
+      ref_id = match dom_get_element_by_id(a, a.document_id, ids[i]) { #notFound -> -1, v -> v };
       if ref_id >= 0 && ref_id != nd.id {
         t = norm_ws(dom_text_content(a, ref_id));
         if t != "" {
@@ -243,32 +248,32 @@ local compute_ax_name(
   };
   if n1 != "" { n1 } else {
     // 2. aria-label
-    albl = norm_ws(dom_get_attr(a, nd.id, "aria-label") else #notFound -> "");
+    albl = norm_ws(ax_attr(a, nd.id, "aria-label", ""));
     if albl != "" { albl } else {
       t = str_to_ascii_lower(nd.tag);
       // 3. <label for=...> / wrapping <label>
       lbl_t = label_text_for_control(a, nd.id, t);
       if lbl_t != "" { lbl_t } else if t == "img" || t == "input" && itype == "image" {
-        alt = norm_ws(dom_get_attr(a, nd.id, "alt") else #notFound -> "");
-        if alt != "" { alt } else { norm_ws(dom_get_attr(a, nd.id, "title") else #notFound -> "") }
+        alt = norm_ws(ax_attr(a, nd.id, "alt", ""));
+        if alt != "" { alt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
       } else if t == "input" && (itype == "button" || itype == "submit" || itype == "reset") {
         v = norm_ws(form_control_value(a, nd.id));
         if v != "" { v } else if itype == "submit" { "Submit" } else if itype == "reset" { "Reset" } else {
           ""
         }
       } else if t == "input" || t == "textarea" {
-        ph = norm_ws(dom_get_attr(a, nd.id, "placeholder") else #notFound -> "");
-        if ph != "" { ph } else { norm_ws(dom_get_attr(a, nd.id, "title") else #notFound -> "") }
+        ph = norm_ws(ax_attr(a, nd.id, "placeholder", ""));
+        if ph != "" { ph } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
       } else if is_name_from_content_role(role) || allow_content_name {
         txt = norm_ws(dom_text_content(a, nd.id));
-        if txt != "" { txt } else { norm_ws(dom_get_attr(a, nd.id, "title") else #notFound -> "") }
-      } else { norm_ws(dom_get_attr(a, nd.id, "title") else #notFound -> "") }
+        if txt != "" { txt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
+      } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
     }
   }
 }
 
 local parse_tristate_attr(a: DomArena, nid: int, attr: Utf8String) -> int {
-  v = str_to_ascii_lower(str_trim_ascii(dom_get_attr(a, nid, attr) else #notFound -> ""));
+  v = str_to_ascii_lower(str_trim_ascii(ax_attr(a, nid, attr, "")));
   if v == "true" { 1 } else if v == "false" { 0 } else if v == "mixed" { 2 } else { -1 }
 }
 
@@ -287,7 +292,7 @@ local compute_ax_states_and_value(
       || itype == "button"
       || itype == "submit"
       || itype == "reset") { "" } else if is_ctrl { form_control_value(a, nd.id) } else {
-    dom_get_attr(a, nd.id, "aria-valuenow") else #notFound -> ""
+    ax_attr(a, nd.id, "aria-valuenow", "")
   };
   safe_val = if t == "input" && itype == "password" && raw_val != "" { "***" } else { raw_val };
   chk0 = parse_tristate_attr(a, nd.id, "aria-checked");
@@ -296,20 +301,17 @@ local compute_ax_states_and_value(
   } else { -1 };
   sel0 = parse_tristate_attr(a, nd.id, "aria-selected");
   sel = if sel0 >= 0 { sel0 } else if t == "option" && nd.parent >= 0 {
-    opt_v = dom_get_attr(a, nd.id, "value") else #notFound -> dom_text_content(a, nd.id);
+    opt_v = ax_attr(a, nd.id, "value", dom_text_content(a, nd.id));
     if form_control_value(a, nd.parent) == opt_v { 1 } else { 0 }
   } else { -1 };
   exp = parse_tristate_attr(a, nd.id, "aria-expanded");
   prs = parse_tristate_attr(a, nd.id, "aria-pressed");
-  dis = dom_has_attr(a, nd.id, "disabled")
-    || str_eq_ascii_ci(dom_get_attr(a, nd.id, "aria-disabled") else #notFound -> "", "true");
-  req = dom_has_attr(a, nd.id, "required")
-    || str_eq_ascii_ci(dom_get_attr(a, nd.id, "aria-required") else #notFound -> "", "true");
-  ro = dom_has_attr(a, nd.id, "readonly")
-    || str_eq_ascii_ci(dom_get_attr(a, nd.id, "aria-readonly") else #notFound -> "", "true");
-  aria_inv = str_eq_ascii_ci(dom_get_attr(a, nd.id, "aria-invalid") else #notFound -> "", "true");
+  dis = dom_has_attr(a, nd.id, "disabled") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-disabled", ""), "true");
+  req = dom_has_attr(a, nd.id, "required") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-required", ""), "true");
+  ro = dom_has_attr(a, nd.id, "readonly") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-readonly", ""), "true");
+  aria_inv = str_eq_ascii_ci(ax_attr(a, nd.id, "aria-invalid", ""), "true");
   ctrl_inv = is_ctrl && !form_check_validity(a, nd.id).valid;
-  aria_lvl = parse_dec_int(dom_get_attr(a, nd.id, "aria-level") else #notFound -> "0") else #invalidInt -> 0;
+  aria_lvl = parse_dec_int(ax_attr(a, nd.id, "aria-level", "0")) else #invalidInt -> 0;
   eff_lvl: int[0..] = if role == "heading" && aria_lvl >= 1 { aria_lvl } else { lvl };
   (
     AxStates(
@@ -350,7 +352,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
     (rest_s, item) = stack.pop();
     (nid, parent_ax, ancestor_ok) = item;
     guard' = guard + 1;
-    nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    nd = ax_dom_node(a, nid);
     tag_l = str_to_ascii_lower(nd.tag);
     // Prune non-rendered & explicitly hidden subtrees cleanly:
     subtree_hidden = nid < 0
@@ -361,7 +363,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
         && (is_hidden_subtree_tag(tag_l)
           || dom_has_attr(a, nid, "hidden")
           || dom_has_attr(a, nid, "inert")
-          || str_eq_ascii_ci(dom_get_attr(a, nid, "aria-hidden") else #notFound -> "", "true")
+          || str_eq_ascii_ci(ax_attr(a, nid, "aria-hidden", ""), "true")
           || tag_l == "dialog" && !dom_has_attr(a, nid, "open"));
     if subtree_hidden {
       stack' = rest_s;
@@ -377,8 +379,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
       }.s;
     } else {
       cs = style_map_get(w.styles, nid);
-      if cs.display == "none"
-        || tag_l == "input" && str_eq_ascii_ci(dom_get_attr(a, nid, "type") else #notFound -> "", "hidden") {
+      if cs.display == "none" || tag_l == "input" && str_eq_ascii_ci(ax_attr(a, nid, "type", ""), "hidden") {
         stack' = rest_s;
       } else {
         self_vis = if cs.visibility == "visible" { true } else if cs.visibility == "hidden"
@@ -392,14 +393,14 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
           rect.w <= 0.0 && rect.h <= 0.0 && !is_container_tag
         };
         (role, inter, lvl) = resolve_role(a, nd);
-        cur_ptr = cs.extra_props.get("cursor") else #notFound -> "";
+        cur_ptr = match cs.extra_props.get("cursor") { #notFound -> "", v -> v };
         c_inter = include_cursor
           && !inter
           && (cur_ptr == "pointer"
             || cur_ptr == "grab"
             || dom_has_attr(a, nid, "onclick")
             || dom_has_attr(a, nid, "onkeydown"));
-        itype = str_to_ascii_lower(dom_get_attr(a, nid, "type") else #notFound -> "");
+        itype = str_to_ascii_lower(ax_attr(a, nid, "type", ""));
         keep_self = self_vis
           && !box_zero
           && cs.opacity > 0.0
@@ -413,7 +414,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
           (states, val_s) = compute_ax_states_and_value(a, nd, role, itype, lvl);
           ax_id = nodes.len;
           rn_k = role ++ "|" ++ name;
-          nth = max(0, rn_counts.get(rn_k) else #notFound -> 0);
+          nth = max(0, match rn_counts.get(rn_k) { #notFound -> 0, v -> v });
           rn2 = rn_counts.set(rn_k, nth + 1);
           ax_n = AxNode(
             id: ax_id,
@@ -433,9 +434,9 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
             input_type: itype,
           );
           ns1 = nodes.push(ax_n);
-          ns2 = if parent_ax >= 0 {
-            old_kids = (ns1[parent_ax] else #outOfBounds -> ax_dummy_node()).children;
-            set_ax_children(ns1, max(0, parent_ax), old_kids.push(ax_id))
+          ns2 = if parent_ax >= 0 && parent_ax < ns1.len {
+            old_kids = ns1[parent_ax].children;
+            set_ax_children(ns1, parent_ax, old_kids.push(ax_id))
           } else { ns1 };
           rs1 = if parent_ax < 0 { roots.push(ax_id) } else { roots };
           (ax_id, ns2, rs1, dom_to_ax.set(nid, ax_id), rn2)
@@ -460,7 +461,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
     initial .out: [AxNode] = [];
     while i < st.nodes.len;
     an = st.nodes[i];
-    dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> 1);
+    dc = max(1, match st.rn_counts.get(an.role ++ "|" ++ an.name) { #notFound -> 1, v -> v });
     out' = out.push(an with { dup_count = dc });
   }.out;
   AxTree(nodes: final_nodes, roots: st.roots, dom_to_ax: st.dom_to_ax)

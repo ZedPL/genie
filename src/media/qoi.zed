@@ -86,10 +86,10 @@ local qoi_decode_opcode(
     tag = bitAnd(b1, QOI_CFG[#mask2]);
     if tag == QOI_CFG[#tagIndex] {
       idx = bitAnd(b1, 63);
-      nr = ir[idx] else #outOfBounds -> 0;
-      ng = ig[idx] else #outOfBounds -> 0;
-      nb = ib[idx] else #outOfBounds -> 0;
-      na = ia[idx] else #outOfBounds -> 0;
+      nr = if idx >= 0 && idx < ir.len { ir[idx] } else { 0 };
+      ng = if idx >= 0 && idx < ig.len { ig[idx] } else { 0 };
+      nb = if idx >= 0 && idx < ib.len { ib[idx] } else { 0 };
+      na = if idx >= 0 && idx < ia.len { ia[idx] } else { 0 };
       (nr, ng, nb, na, pos + 1, 0, false, false)
     } else if tag == QOI_CFG[#tagDiff] {
       dr = bitAnd(shr(b1, 4), 3) - 2;
@@ -168,10 +168,18 @@ local qoi_decode_pixels(data: [int], total_px: int, chunk_end: int) -> [int] | M
       } else {
         if upd {
           h = qoi_hash(nr, ng, nb, na);
-          ir' = ir.set(h, nr) else #outOfBounds -> [];
-          ig' = ig.set(h, ng) else #outOfBounds -> [];
-          ib' = ib.set(h, nb) else #outOfBounds -> [];
-          ia' = ia.set(h, na) else #outOfBounds -> [];
+          if h >= 0 && h < ir.len {
+            ir' = ir.set(h, nr);
+          };
+          if h >= 0 && h < ig.len {
+            ig' = ig.set(h, ng);
+          };
+          if h >= 0 && h < ib.len {
+            ib' = ib.set(h, nb);
+          };
+          if h >= 0 && h < ia.len {
+            ia' = ia.set(h, na);
+          };
         };
         r' = nr;
         g' = ng;
@@ -276,16 +284,25 @@ qoi_encode(width: int, height: int, channels: int, rgba: [int]) -> [int] | Media
         o0 = if run > 0 { out.push(bitOr(QOI_CFG[#tagRun], run - 1)) } else { out };
         run' = 0;
         h = qoi_hash(nr, ng, nb, na);
-        if (ir[h] else #outOfBounds -> -1) == nr
-          && (ig[h] else #outOfBounds -> -1) == ng
-          && (ib[h] else #outOfBounds -> -1) == nb
-          && (ia[h] else #outOfBounds -> -1) == na {
+        hr = if h >= 0 && h < ir.len { ir[h] } else { -1 };
+        hg = if h >= 0 && h < ig.len { ig[h] } else { -1 };
+        hb = if h >= 0 && h < ib.len { ib[h] } else { -1 };
+        ha = if h >= 0 && h < ia.len { ia[h] } else { -1 };
+        if hr == nr && hg == ng && hb == nb && ha == na {
           out' = o0.push(bitOr(QOI_CFG[#tagIndex], h));
         } else {
-          ir' = ir.set(h, nr) else #outOfBounds -> [];
-          ig' = ig.set(h, ng) else #outOfBounds -> [];
-          ib' = ib.set(h, nb) else #outOfBounds -> [];
-          ia' = ia.set(h, na) else #outOfBounds -> [];
+          if h >= 0 && h < ir.len {
+            ir' = ir.set(h, nr);
+          };
+          if h >= 0 && h < ig.len {
+            ig' = ig.set(h, ng);
+          };
+          if h >= 0 && h < ib.len {
+            ib' = ib.set(h, nb);
+          };
+          if h >= 0 && h < ia.len {
+            ia' = ia.set(h, na);
+          };
           out' = qoi_push_delta(o0, r, g, b, a, nr, ng, nb, na);
         };
         r' = nr;

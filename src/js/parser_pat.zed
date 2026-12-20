@@ -11,9 +11,11 @@ struct JsParser { toks: [JsTok], pos: int[0..], ast: JsAstArena, depth: int[0..]
 dummy_prop_def() -> JsPropDef = #propKv(key: "", val: 0);
 
 /// Returns current lookahead [JsTok] at `p.pos` (or `#tkEof`).
-p_peek(p: JsParser) -> JsTok = if p.pos >= p.toks.len { #tkEof } else {
-  p.toks[p.pos] else #outOfBounds -> #tkEof
-};
+p_peek(p: JsParser) -> JsTok {
+  toks = p.toks;
+  pos = p.pos;
+  if pos < toks.len { toks[pos] } else { #tkEof }
+}
 
 /// Returns lookahead [JsTok] at `p.pos + off`.
 p_peek_at(p: JsParser, off: int) -> JsTok {
@@ -155,7 +157,8 @@ looks_like_arrow_params(p: JsParser) -> bool = if !p_is_pun(p, "(") { false } el
     initial depth = 1;
     initial .hit = -1;
     while i < p.toks.len && depth > 0 && hit < 0;
-    tk = p.toks[i] else #outOfBounds -> #tkEof;
+    toks = p.toks;
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #tkEof };
     if tk is #tkEof {
       depth' = 0;
     } else if tk is #tkPun {
@@ -194,7 +197,8 @@ p_skip_brace_span(p0: JsParser) -> (JsParser, int[0..], int[0..]) {
     initial depth = 1;
     initial .hit = p1.toks.len;
     while i < p1.toks.len && depth > 0;
-    tk = p1.toks[i] else #outOfBounds -> #tkEof;
+    toks = p1.toks;
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #tkEof };
     if tk is #tkEof {
       hit' = i;
       depth' = 0;
