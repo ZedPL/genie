@@ -39,17 +39,11 @@ import src.layout.ifc.{
 import src.layout.table.{table_collect_cell_ids, table_solve_container};
 import src.layout.text_metrics.{TextMetricsProvider, text_measure_run};
 
-local empty_frags() -> [BoxFragment] = [];
-
-local empty_ints() -> [int] = [];
-
 local empty_rects() -> [LayoutRect] = [];
-
-local dummy_span() -> ChunkSpan = ChunkSpan(worker: 0, start: 0, end: 0);
 
 /// Sets fragment slot [box_id] cleanly in [frags].
 put_frag(frags: [BoxFragment], box_id: int, f: BoxFragment) -> [BoxFragment] = if box_id < 0
-  || box_id >= frags.len { frags } else { frags.set(box_id, f) else #outOfBounds -> empty_frags() };
+  || box_id >= frags.len { frags } else { frags.set(box_id, f) };
 
 /// Shifts [root_box_id] and its entire layout subtree by `(dx, dy)` iteratively.
 shift_box_subtree(
@@ -64,11 +58,11 @@ shift_box_subtree(
     initial .frags = frags0;
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 2;
-    (rest_s, bid) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+    (rest_s, bid) = stack.pop();
     if bid >= 0 && bid < frags.len && bid < tree.boxes.len {
-      f0 = frags[bid] else #outOfBounds -> dummy_fragment();
+      f0 = frags[bid];
       frags' = put_frag(frags, bid, frag_translate(f0, dx, dy));
-      bx = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
+      bx = tree.boxes[bid];
       stack' = concat_ints(rest_s, bx.children);
     } else {
       stack' = rest_s;
@@ -98,7 +92,7 @@ local layout_measure_children(
     initial .frags = frags0;
     initial .sizes: [(int, f64, f64)] = [];
     while ci < chunks.len;
-    sp = chunks[ci] else #outOfBounds -> dummy_span();
+    sp = chunks[ci];
     st = loop {
       initial k = sp.start;
       initial .cf = frags;
@@ -137,9 +131,9 @@ local apply_container_placements(
 ) -> [BoxFragment] = loop i {
   initial .cur = frags0;
   while i < placements.len;
-  (cid, target_r) = placements[i] else #outOfBounds -> (-1, rect_zero());
+  (cid, target_r) = placements[i];
   if cid >= 0 && cid < cur.len {
-    f0 = cur[cid] else #outOfBounds -> dummy_fragment();
+    f0 = cur[cid];
     need_relayout = fmax(f0.border_box.w - target_r.w, target_r.w - f0.border_box.w) > 0.5;
     c1 = if need_relayout {
       layout_box_rec(a, tree, cid, orig_w, orig_h, target_r.w, target_r.h, tm, env, cur, workers, depth + 1)
@@ -188,7 +182,7 @@ local layout_ifc_container(
     initial .cur = frags0;
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 2;
-    (rest_s, bid) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+    (rest_s, bid) = stack.pop();
     cb = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
     if cb.kind is #inlineBlock {
       cur' = layout_box_rec(a, tree, bid, avail_w, 0.0, -1.0, -1.0, tm, env, cur, workers, depth + 1);
@@ -206,11 +200,11 @@ local layout_ifc_container(
   f2 = loop i {
     initial .cur = f1;
     while i < res.piece_rects.len;
-    (pid, r) = res.piece_rects[i] else #outOfBounds -> (-1, rect_zero());
+    (pid, r) = res.piece_rects[i];
     if pid >= 0 && pid < cur.len {
       pb = tree.boxes[pid] else #outOfBounds -> dummy_layout_box();
       if pb.kind is #inlineBlock {
-        pf = cur[pid] else #outOfBounds -> dummy_fragment();
+        pf = cur[pid];
         cur' = shift_box_subtree(
           tree,
           cur,
@@ -219,7 +213,7 @@ local layout_ifc_container(
           r.y + pf.margin.top - pf.border_box.y,
         );
       } else {
-        pf = cur[pid] else #outOfBounds -> dummy_fragment();
+        pf = cur[pid];
         cur' = put_frag(
           cur,
           pid,
@@ -333,7 +327,7 @@ layout_box_rec(
   workers: int,
   depth: int,
 ) -> [BoxFragment] = if box_id < 0 || box_id >= tree.boxes.len || depth > 48 { frags0 } else {
-  bx = tree.boxes[box_id] else #outOfBounds -> dummy_layout_box();
+  bx = tree.boxes[box_id];
   st = bx.style;
   pad = resolve_padding(st);
   bdr = resolve_border(st);
@@ -474,7 +468,7 @@ layout_box_rec(
   shifted_lines = loop li {
     initial .out: [LayoutRect] = [];
     while li < lines.len;
-    lr = lines[li] else #outOfBounds -> rect_zero();
+    lr = lines[li];
     out' = out.push(lr with { x = lr.x + ox, y = lr.y + oy });
   }.out;
   frag = BoxFragment(

@@ -50,7 +50,7 @@ local push_entry_truncating_forward(h: SessionHistory, entry: HistoryEntry) -> S
   kept = loop i {
     initial .out: [HistoryEntry] = [];
     while i <= h.index && i < h.entries.len;
-    cur = h.entries[i] else #outOfBounds -> entry;
+    cur = h.entries[i];
     out' = out.push(cur);
   }.out;
   next_entries = kept.push(entry);
@@ -93,7 +93,7 @@ history_replace_state(h: SessionHistory, state_json: Utf8String, title: Utf8Stri
     } else {
       entry = cur with { url = target, state_json = state_json, title = title };
       if h.index >= 0 && h.index < h.entries.len {
-        next_entries = h.entries.set(h.index, entry) else #outOfBounds -> [];
+        next_entries = h.entries.set(h.index, entry);
         (h with { entries = next_entries }, #none)
       } else { (h, #none) }
     }
@@ -106,7 +106,7 @@ history_go(h: SessionHistory, delta: int) -> (SessionHistory, NavOutcome) {
     target_idx = h.index + delta;
     if target_idx < 0 || target_idx >= h.entries.len { (h, #none) } else {
       old_entry = history_current(h);
-      new_entry = h.entries[target_idx] else #outOfBounds -> old_entry;
+      new_entry = h.entries[target_idx];
       next_h = h with { index = max(0, target_idx) };
       same_doc_only_hash = old_entry.url.scheme == new_entry.url.scheme
         && old_entry.url.host == new_entry.url.host
@@ -140,7 +140,7 @@ history_navigate(h: SessionHistory, raw_url: Utf8String, replace: bool) -> (Sess
         && next_url.hash != "";
       entry = HistoryEntry(url: next_url, state_json: "null", title: "", scroll_x: 0, scroll_y: 0);
       next_h = if replace && h.index >= 0 && h.index < h.entries.len {
-        ne = h.entries.set(h.index, entry) else #outOfBounds -> [];
+        ne = h.entries.set(h.index, entry);
         h with { entries = ne }
       } else { push_entry_truncating_forward(h, entry) };
       ev = if same_doc_hash {

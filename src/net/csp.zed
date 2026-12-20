@@ -29,17 +29,17 @@ csp_parse(header: Utf8String) -> CspPolicy {
     dirs = loop i {
       initial .m: Map(Utf8String, [Utf8String]) = Map();
       while i < parts.len;
-      seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+      seg = str_trim_ascii(parts[i]);
       if seg != "" {
         toks = split_ascii_ws(seg);
         if toks.len > 0 {
-          name = str_to_ascii_lower(toks[0] else #outOfBounds -> "");
+          name = str_to_ascii_lower(toks[0]);
           if !m.contains(name) {
             srcs = loop {
               initial k = 1;
               initial .out: [Utf8String] = [];
               while k < toks.len;
-              out' = out.push(toks[k] else #outOfBounds -> "");
+              out' = out.push(toks[k]);
               k' = k + 1;
             }.out;
             m' = m.set(name, srcs);
@@ -97,7 +97,7 @@ csp_allows_url(
     srcs -> loop i {
       initial .ok = false;
       while i < srcs.len && !ok;
-      s = srcs[i] else #outOfBounds -> "";
+      s = srcs[i];
       if str_eq_ascii_ci(s, "'none'") {
         ok' = false;
       } else if source_matches_url(s, target_url, doc_url) {
@@ -120,7 +120,7 @@ csp_allows_inline(
       has_none = loop i {
         initial .found = false;
         while i < srcs.len && !found;
-        if str_eq_ascii_ci(srcs[i] else #outOfBounds -> "", "'none'") {
+        if str_eq_ascii_ci(srcs[i], "'none'") {
           found' = true;
         };
       }.found;
@@ -128,7 +128,7 @@ csp_allows_inline(
         loop i {
           initial .ok = false;
           while i < srcs.len && !ok;
-          s = srcs[i] else #outOfBounds -> "";
+          s = srcs[i];
           if str_eq_ascii_ci(s, "'unsafe-inline'") {
             ok' = true;
           } else if nonce != "" && s == "'nonce-" ++ nonce ++ "'" {
@@ -149,7 +149,7 @@ csp_allows_eval(pol: CspPolicy) -> bool = if !pol.active { true } else {
     srcs -> loop i {
       initial .ok = false;
       while i < srcs.len && !ok;
-      if str_eq_ascii_ci(srcs[i] else #outOfBounds -> "", "'unsafe-eval'") {
+      if str_eq_ascii_ci(srcs[i], "'unsafe-eval'") {
         ok' = true;
       };
     }.ok,

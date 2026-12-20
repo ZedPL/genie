@@ -84,16 +84,6 @@ local dummy_flex_item() -> FlexItemSpec = FlexItemSpec(
   max_main: 1000000.0,
 );
 
-local dummy_grid_item() -> GridItemSpec = GridItemSpec(
-  dom_id: -1,
-  col_start: 0,
-  col_span: 1,
-  row_start: 0,
-  row_span: 1,
-  intrinsic_w: 0.0,
-  intrinsic_h: 0.0,
-);
-
 local get_f64(xs: [f64], idx: int, fallback: f64) -> f64 = xs[idx] else #outOfBounds -> fallback;
 
 local mk_frag(box_id: int[0..], dom_id: int, r: LayoutRect) -> BoxFragment = BoxFragment(
@@ -143,7 +133,7 @@ local flex_break_lines(items: [FlexItemSpec], main_avail: f64, main_gap: f64, do
       initial .used = 0.0;
       initial .lcross = 0.0;
       while i < items.len;
-      it = items[i] else #outOfBounds -> dummy_flex_item();
+      it = items[i];
       add_gap = if i > lstart { main_gap } else { 0.0 };
       exceeds = do_wrap && i > lstart && used + add_gap + it.basis > main_avail;
       if exceeds {
@@ -284,7 +274,7 @@ flex_layout_m7(
     initial .ccur = 0.0;
     initial .max_main = 0.0;
     while li < lines.len;
-    (si, ei, lcross) = lines[li] else #outOfBounds -> (0, 0, 0.0);
+    (si, ei, lcross) = lines[li];
     (fs1, lmain) = flex_place_line(
       items,
       si,
@@ -317,7 +307,7 @@ grid_resolve_tracks(specs: [GridTrackSpec], avail: f64, gap: f64, auto_mins: [f6
       initial .fixed_sum = 0.0;
       initial .fr_sum = 0.0;
       while i < n;
-      sp = specs[i] else #outOfBounds -> #gtAuto;
+      sp = specs[i];
       (df, dfr) = match sp {
         #gtPx(v:) -> (fmax(0.0, v), 0.0),
         #gtAuto -> (fmax(0.0, get_f64(auto_mins, i, 0.0)), 0.0),
@@ -331,7 +321,7 @@ grid_resolve_tracks(specs: [GridTrackSpec], avail: f64, gap: f64, auto_mins: [f6
     loop i {
       initial .out: [f64] = [];
       while i < n;
-      sp = specs[i] else #outOfBounds -> #gtAuto;
+      sp = specs[i];
       sz = match sp {
         #gtPx(v:) -> fmax(0.0, v),
         #gtAuto -> fmax(0.0, get_f64(auto_mins, i, 0.0)),
@@ -375,7 +365,7 @@ local compute_auto_mins(count: int, items: [GridItemSpec], is_col: bool) -> [f64
   best = loop k {
     initial .m = 0.0;
     while k < items.len;
-    it = items[k] else #outOfBounds -> dummy_grid_item();
+    it = items[k];
     hit = if is_col { it.col_start == ti && it.col_span == 1 } else {
       it.row_start == ti && it.row_span == 1
     };
@@ -408,7 +398,7 @@ grid_layout_m7(
   frags = loop k {
     initial .out: [BoxFragment] = [];
     while k < items.len;
-    it = items[k] else #outOfBounds -> dummy_grid_item();
+    it = items[k];
     x = origin_x + get_f64(col_offs, it.col_start, 0.0);
     y = origin_y + get_f64(row_offs, it.row_start, 0.0);
     w = span_extent(col_sizes, it.col_start, it.col_span, col_gap);

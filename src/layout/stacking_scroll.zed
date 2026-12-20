@@ -206,7 +206,7 @@ stacking_build_scroll_display_list(
     initial .pushes = 0;
     initial .pops = 0;
     while i < ordered.len;
-    l = ordered[i] else #outOfBounds -> dummy_layer();
+    l = ordered[i];
     in_scroll = l.scroll_parent_id == sc.box_id;
     shifted = if in_scroll { LayoutRect(x: l.rect.x - sx, y: l.rect.y - sy, w: l.rect.w, h: l.rect.h) } else {
       l.rect

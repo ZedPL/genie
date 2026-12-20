@@ -86,11 +86,11 @@ url_normalize_path(raw_path: Utf8String) -> Utf8String = if raw_path == "" { "/"
   stack = loop i {
     initial .acc: [Utf8String] = [];
     while i < segs.len;
-    seg = segs[i] else #outOfBounds -> "";
+    seg = segs[i];
     if !(seg == "." || seg == "" && i == 0 && leading_slash) {
       if seg == ".." {
         if acc.len > 0 {
-          popped = acc.pop() else #empty -> (acc, "");
+          popped = acc.pop();
           acc' = popped[0];
         };
       } else {
@@ -303,8 +303,8 @@ url_registrable_domain(host: Utf8String) -> Utf8String {
   if h == "localhost" || !str_contains(h, ".") { h } else {
     segs = h.split(".");
     if segs.len <= 2 { h } else {
-      p1 = segs[segs.len - 2] else #outOfBounds -> "";
-      p2 = segs[segs.len - 1] else #outOfBounds -> "";
+      p1 = segs[segs.len - 2];
+      p2 = segs[segs.len - 1];
       p1 ++ "." ++ p2
     }
   }
@@ -391,7 +391,7 @@ search_params_parse(query: Utf8String) -> [SearchParam] {
     loop i {
       initial .out: [SearchParam] = [];
       while i < parts.len;
-      p = parts[i] else #outOfBounds -> "";
+      p = parts[i];
       if p != "" {
         entry = match str_index_of_from(p, "=", 0) {
           #notFound -> SearchParam(name: pct_decode(p, true), value: ""),
@@ -411,7 +411,7 @@ search_params_serialize(params: [SearchParam]) -> Utf8String {
   parts = loop i {
     initial .out: [Utf8String] = [];
     while i < params.len;
-    p = params[i] else #outOfBounds -> SearchParam(name: "", value: "");
+    p = params[i];
     out' = out.push(pct_encode(p.name, true) ++ "=" ++ pct_encode(p.value, true));
   }.out;
   join_strs(parts, "&")

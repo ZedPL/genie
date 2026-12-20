@@ -39,8 +39,6 @@ struct LayoutBoxTree { boxes: [LayoutBox], dom_to_box: [int], root_box: int }
 
 local empty_boxes() -> [LayoutBox] = [];
 
-local empty_pairs() -> [(int, int)] = [];
-
 /// Sentinel dummy [LayoutBox].
 dummy_layout_box() -> LayoutBox = LayoutBox(
   id: 0,
@@ -90,11 +88,10 @@ local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> Layo
   || parent_id >= t0.boxes.len
   || child_id < 0
   || child_id >= t0.boxes.len { t0 } else {
-  pb = t0.boxes[parent_id] else #outOfBounds -> dummy_layout_box();
-  cb = t0.boxes[child_id] else #outOfBounds -> dummy_layout_box();
-  b1: [LayoutBox] = t0.boxes.set(parent_id, pb with { children = pb.children.push(child_id) })
-    else #outOfBounds -> empty_boxes();
-  b2: [LayoutBox] = b1.set(child_id, cb with { parent = parent_id }) else #outOfBounds -> empty_boxes();
+  pb = t0.boxes[parent_id];
+  cb = t0.boxes[child_id];
+  b1: [LayoutBox] = t0.boxes.set(parent_id, pb with { children = pb.children.push(child_id) });
+  b2: [LayoutBox] = b1.set(child_id, cb with { parent = parent_id });
   t0 with { boxes = b2 }
 };
 
@@ -102,7 +99,7 @@ local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> Layo
 /// block siblings.
 local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if box_id < 0
   || box_id >= t0.boxes.len { t0 } else {
-  bx = t0.boxes[box_id] else #outOfBounds -> dummy_layout_box();
+  bx = t0.boxes[box_id];
   if !(bx.kind is #block || bx.kind is #anonBlock || bx.kind is #tableCell || bx.kind is #inlineBlock) {
     t0
   } else {
@@ -186,7 +183,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
       initial stack = init_st;
       initial guard = 0;
       while stack.len > 0 && guard <= a.nodes.len * 4;
-      (rest_s, frame) = match stack.pop() { #empty -> (empty_pairs(), (-1, -1)), p -> p };
+      (rest_s, frame) = stack.pop();
       (nid, pbox) = frame;
       nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
       if nd.kind is #text {

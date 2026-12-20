@@ -29,7 +29,7 @@ local find_key_idx(area: StorageArea, key: Utf8String) -> int[0..] | #notFound {
 /// Returns the key at 0-based [idx], or `#none` when out of range (`Storage.key(n)`).
 storage_area_key(area: StorageArea, idx: int) -> Utf8String | #none = if idx < 0 || idx >= area.keys.len {
   #none
-} else { area.keys[idx] else #outOfBounds -> #none };
+} else { area.keys[idx] };
 
 /// Reads [key] from [area], returning `#none` if absent (`Storage.getItem`).
 storage_area_get(area: StorageArea, key: Utf8String) -> Utf8String | #none = match find_key_idx(area, key) {

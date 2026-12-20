@@ -45,8 +45,6 @@ struct WsRecord {
 /// Pool holding all active WebSockets and outbound transport frames.
 struct WsPool { sockets: [WsRecord], outbox: [WsOutFrame] }
 
-local empty_ws_recs() -> [WsRecord] = [];
-
 local empty_ws_evts() -> [WsEvent] = [];
 
 local empty_ws_out() -> [WsOutFrame] = [];
@@ -112,12 +110,12 @@ ws_open(pool: WsPool, raw_url: Utf8String, protocol: Utf8String, base_url: Url |
 
 local ws_get_rec(pool: WsPool, wid: int) -> WsRecord = if wid < 1 || wid > pool.sockets.len {
   dummy_ws_rec()
-} else { pool.sockets[wid - 1] else #outOfBounds -> dummy_ws_rec() };
+} else { pool.sockets[wid - 1] };
 
 local ws_put_rec(pool: WsPool, rec: WsRecord) -> WsPool {
   idx = rec.id - 1;
   if idx < 0 || idx >= pool.sockets.len { pool } else {
-    ss1: [WsRecord] = pool.sockets.set(idx, rec) else #outOfBounds -> empty_ws_recs();
+    ss1: [WsRecord] = pool.sockets.set(idx, rec);
     pool with { sockets = ss1 }
   }
 }

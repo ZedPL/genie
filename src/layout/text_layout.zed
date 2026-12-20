@@ -126,18 +126,6 @@ local flush_line(
   (lines.push(sl), rects.push(rc))
 }
 
-local dummy_shaped_line() -> ShapedLine = ShapedLine(
-  line_index: 0,
-  text: "",
-  x: 0.0,
-  y: 0.0,
-  width: 0.0,
-  height: 0.0,
-  baseline: 0.0,
-  ascent: 0.0,
-  descent: 0.0,
-);
-
 local wrap_tokens_loop(
   tm: TextMetricsProvider,
   st: ComputedStyle,
@@ -159,7 +147,7 @@ local wrap_tokens_loop(
     initial .cur_y = origin_y;
     initial .max_w = 0.0;
     while ti < toks.len;
-    tok = toks[ti] else #outOfBounds -> "";
+    tok = toks[ti];
     if preserve_ws && tok == "\n" {
       (l1, r1) = flush_line(lines, rects, cur_parts, cur_w, origin_x, cur_y, lh, ascent, descent);
       lines' = l1;
@@ -224,9 +212,7 @@ shape_and_wrap_text(
     sample_m.ascent,
     sample_m.descent,
   );
-  first_bl = if f_lines.len > 0 { (f_lines[0] else #outOfBounds -> dummy_shaped_line()).baseline } else {
-    origin_y + sample_m.ascent
-  };
+  first_bl = if f_lines.len > 0 { f_lines[0].baseline } else { origin_y + sample_m.ascent };
   ShapedParagraph(
     lines: f_lines,
     total_width: f_max_w,
@@ -249,18 +235,7 @@ paint_shaped_paragraph(
     initial .cmds = dl0.cmds;
     initial .culled = dl0.culled_count;
     while i < para.lines.len;
-    ln = para.lines[i]
-      else #outOfBounds -> ShapedLine(
-        line_index: 0,
-        text: "",
-        x: 0.0,
-        y: 0.0,
-        width: 0.0,
-        height: 0.0,
-        baseline: 0.0,
-        ascent: 0.0,
-        descent: 0.0,
-      );
+    ln = para.lines[i];
     rc = rect_intersect(LayoutRect(x: ln.x, y: ln.y, w: ln.width, h: ln.height), vp);
     if ln.text == "" || rect_is_empty(rc) {
       culled' = culled + 1;

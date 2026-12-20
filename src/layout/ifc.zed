@@ -35,7 +35,7 @@ float_band_at(floats: [FloatBox], y: f64, h: f64, cb_w: f64) -> (f64, f64) {
     initial .lx = 0.0;
     initial .rx = cb_w;
     while i < floats.len;
-    fb = floats[i] else #outOfBounds -> FloatBox(is_right: false, rect: rect_zero());
+    fb = floats[i];
     fy0 = fb.rect.y;
     fy1 = fb.rect.y + fb.rect.h;
     if fy1 > y && fy0 < y_end {
@@ -55,7 +55,7 @@ float_clear_y(floats: [FloatBox], cur_y: f64, clear_mode: Utf8String) -> f64 = i
   loop i {
     initial .y = cur_y;
     while i < floats.len;
-    fb = floats[i] else #outOfBounds -> FloatBox(is_right: false, rect: rect_zero());
+    fb = floats[i];
     applies = clear_mode == "both"
       || clear_mode == "left" && !fb.is_right
       || clear_mode == "right" && fb.is_right;
@@ -85,7 +85,7 @@ ifc_collect_pieces(
     initial .out: [InlinePiece] = [];
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 4;
-    (rest_s, bid) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+    (rest_s, bid) = stack.pop();
     bx = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
     match bx.kind {
       #textRun -> {
@@ -96,7 +96,7 @@ ifc_collect_pieces(
         out' = loop ti {
           initial .p = out;
           while ti < toks.len;
-          tk = toks[ti] else #outOfBounds -> "";
+          tk = toks[ti];
           if tk == "\n" {
             p' = p.push(
               InlinePiece(
@@ -172,8 +172,6 @@ ifc_collect_pieces(
   }.out
 }
 
-local empty_ints() -> [int] = [];
-
 local dummy_frag_local() -> BoxFragment = BoxFragment(
   box_id: 0,
   dom_id: -1,
@@ -209,19 +207,7 @@ local commit_line(
     next_pieces = loop i {
       initial .acc = pieces_in;
       while i < line.len;
-      (pc, rel_x) = line[i]
-        else #outOfBounds -> (
-          InlinePiece(
-            box_id: 0,
-            dom_id: -1,
-            width: 0.0,
-            height: 0.0,
-            is_space: false,
-            is_newline: false,
-            is_inline_block: false,
-          ),
-          0.0,
-        );
+      (pc, rel_x) = line[i];
       acc' = acc.push((pc.box_id, LayoutRect(x: band_x + dx + rel_x, y: cur_y, w: pc.width, h: pc.height)));
     }.acc;
     (lines_in.push(lrect), next_pieces)
@@ -250,16 +236,7 @@ ifc_layout_lines(
     initial .lrects: [LayoutRect] = [];
     initial .prects: [(int, LayoutRect)] = [];
     while i < pieces.len;
-    pc = pieces[i]
-      else #outOfBounds -> InlinePiece(
-        box_id: 0,
-        dom_id: -1,
-        width: 0.0,
-        height: 0.0,
-        is_space: false,
-        is_newline: false,
-        is_inline_block: false,
-      );
+    pc = pieces[i];
     if pc.is_newline {
       lh_eff = fmax(def_lh, line_h);
       (lr1, pr1) = commit_line(
@@ -342,7 +319,7 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
   initial idx = tree.boxes.len - 1;
   initial .cur = frags0;
   while idx >= 0;
-  ibx = tree.boxes[idx] else #outOfBounds -> dummy_layout_box();
+  ibx = tree.boxes[idx];
   if ibx.kind is #inlineBox && ibx.children.len > 0 && ibx.parent >= 0 {
     agg = loop k {
       initial .ls: [LayoutRect] = [];
@@ -362,7 +339,7 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
           loop r_i {
             initial .acc_r = ls;
             while r_i < cf.line_rects.len;
-            acc_r' = acc_r.push(cf.line_rects[r_i] else #outOfBounds -> rect_zero());
+            acc_r' = acc_r.push(cf.line_rects[r_i]);
           }.acc_r
         } else { ls.push(cf.border_box) };
         has_any' = true;

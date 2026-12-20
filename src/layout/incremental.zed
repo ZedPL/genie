@@ -38,7 +38,7 @@ local classify_incremental_boxes(box_tree: LayoutBoxTree, prev: LayoutTree, df: 
     initial .reused: int[0..] = 0;
     initial .recomp: int[0..] = 0;
     while i < box_tree.boxes.len;
-    bx = box_tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    bx = box_tree.boxes[i];
     ok = can_reuse_box(prev, df, bx.dom_id);
     reusable' = reusable.push(ok);
     if ok {
@@ -68,12 +68,10 @@ local try_patch_dirty_subtrees(
       initial .ok = true;
       while i < box_tree.boxes.len && ok;
       is_clean = reusable[i] else #outOfBounds -> false;
-      bx = box_tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+      bx = box_tree.boxes[i];
       if !is_clean && dirty_is_layout(df, bx.dom_id) {
         old_f = fs[i] else #outOfBounds -> dummy_fragment();
-        pf = if bx.parent >= 0 && bx.parent < fs.len {
-          fs[bx.parent] else #outOfBounds -> dummy_fragment()
-        } else { dummy_fragment() };
+        pf = if bx.parent >= 0 && bx.parent < fs.len { fs[bx.parent] } else { dummy_fragment() };
         cb_w = if bx.parent >= 0 { pf.content_box.w } else { env.vp_w };
         cb_h = if bx.parent >= 0 { pf.content_box.h } else { env.vp_h };
         f1 = layout_box_rec(a, box_tree, bx.id, cb_w, cb_h, -1.0, -1.0, tm, env, fs, workers, 1);

@@ -181,7 +181,7 @@ frag_translate(f: BoxFragment, dx: f64, dy: f64) -> BoxFragment {
   shifted_lines = loop i {
     initial .out: [LayoutRect] = [];
     while i < f.line_rects.len;
-    lr = f.line_rects[i] else #outOfBounds -> rect_zero();
+    lr = f.line_rects[i];
     out' = out.push(lr with { x = lr.x + dx, y = lr.y + dy });
   }.out;
   f with {

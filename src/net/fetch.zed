@@ -101,7 +101,7 @@ headers_set(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders 
     kept = loop i {
       initial .out = empty_hdrs();
       while i < h.entries.len;
-      (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+      (ek, ev) = h.entries[i];
       if ek != k {
         out' = out.push((ek, ev));
       };
@@ -117,7 +117,7 @@ headers_delete(h: HttpHeaders, name: Utf8String) -> HttpHeaders {
     kept = loop i {
       initial .out = empty_hdrs();
       while i < h.entries.len;
-      (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+      (ek, ev) = h.entries[i];
       if ek != k {
         out' = out.push((ek, ev));
       };
@@ -132,7 +132,7 @@ headers_get(h: HttpHeaders, name: Utf8String) -> Utf8String | #notFound {
   vals = loop i {
     initial .out = empty_strs_f();
     while i < h.entries.len;
-    (ek, ev) = h.entries[i] else #outOfBounds -> ("", "");
+    (ek, ev) = h.entries[i];
     if ek == k {
       out' = out.push(ev);
     };
@@ -277,11 +277,11 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
             kept_hdrs = loop i {
               initial .out = headers_new(#hgResponse);
               while i < resp.headers.entries.len;
-              (hk, hv) = resp.headers.entries[i] else #outOfBounds -> ("", "");
+              (hk, hv) = resp.headers.entries[i];
               in_exp = loop j {
                 initial .hit = false;
                 while j < exposed_list.len && !hit;
-                cand = str_to_ascii_lower(str_trim_ascii(exposed_list[j] else #outOfBounds -> ""));
+                cand = str_to_ascii_lower(str_trim_ascii(exposed_list[j]));
                 if cand == hk && cand != "" {
                   hit' = true;
                 };

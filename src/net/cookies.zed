@@ -98,14 +98,14 @@ cookie_parse_http_date(raw: Utf8String) -> int | #badDate {
   };
   parts = after_comma.split(" ");
   if parts.len < 4 { #badDate } else {
-    day = parse_dec_int(parts[0] else #outOfBounds -> "") else #invalidInt -> -1;
-    mon = parse_month(parts[1] else #outOfBounds -> "");
-    yr = parse_dec_int(parts[2] else #outOfBounds -> "") else #invalidInt -> -1;
-    hms = (parts[3] else #outOfBounds -> "").split(":");
+    day = parse_dec_int(parts[0]) else #invalidInt -> -1;
+    mon = parse_month(parts[1]);
+    yr = parse_dec_int(parts[2]) else #invalidInt -> -1;
+    hms = parts[3].split(":");
     if day < 1 || day > 31 || mon < 1 || mon > 12 || yr < 1601 || hms.len != 3 { #badDate } else {
-      hh = parse_dec_int(hms[0] else #outOfBounds -> "") else #invalidInt -> -1;
-      mm = parse_dec_int(hms[1] else #outOfBounds -> "") else #invalidInt -> -1;
-      ss = parse_dec_int(hms[2] else #outOfBounds -> "") else #invalidInt -> -1;
+      hh = parse_dec_int(hms[0]) else #invalidInt -> -1;
+      mm = parse_dec_int(hms[1]) else #invalidInt -> -1;
+      ss = parse_dec_int(hms[2]) else #invalidInt -> -1;
       if hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 { #badDate } else {
         days_from_civil(yr, mon, day) * 86400 + hh * 3600 + mm * 60 + ss
       }
@@ -142,7 +142,7 @@ cookie_parse_set_header(header: Utf8String, req_url: Url, now_sec: int) -> Cooki
           initial .has_expires = false;
           initial .expires_val = 0;
           while i < parts.len;
-          av = str_trim_ascii(parts[i] else #outOfBounds -> "");
+          av = str_trim_ascii(parts[i]);
           match str_index_of_from(av, "=", 0) {
             #notFound -> {
               if str_eq_ascii_ci(av, "secure") {
@@ -221,7 +221,7 @@ cookie_jar_store(jar: CookieJar, c: Cookie, now_sec: int) -> CookieJar {
     initial .out: [Cookie] = [];
     initial .prev_seq = jar.next_seq;
     while i < jar.cookies.len;
-    cur = jar.cookies[i] else #outOfBounds -> c;
+    cur = jar.cookies[i];
     cur_exp = cur.persistent && cur.expires_at_sec <= now_sec;
     same_key = cur.name == c.name && cur.domain == c.domain && cur.path == c.path;
     if same_key {
@@ -260,7 +260,7 @@ cookie_jar_set_document(
     blocked = loop i {
       initial .hit = false;
       while i < jar.cookies.len && !hit;
-      cur = jar.cookies[i] else #outOfBounds -> dummy_cookie();
+      cur = jar.cookies[i];
       if cur.http_only && cur.name == c.name && cur.domain == c.domain && cur.path == c.path {
         hit' = true;
       };
@@ -293,8 +293,8 @@ local sort_cookies_rfc6265(xs: [Cookie]) -> [Cookie] {
   already_sorted = loop i {
     initial .ok = true;
     while i + 1 < n && ok;
-    a = xs[i] else #outOfBounds -> dummy_cookie();
-    b = xs[i + 1] else #outOfBounds -> dummy_cookie();
+    a = xs[i];
+    b = xs[i + 1];
     if !cookie_before(a, b) {
       ok' = false;
     };
@@ -354,20 +354,7 @@ local collect_matching(
   raw = loop i {
     initial .out: [Cookie] = [];
     while i < jar.cookies.len;
-    c = jar.cookies[i]
-      else #outOfBounds -> Cookie(
-        name: "",
-        value: "",
-        domain: "",
-        path: "",
-        host_only: true,
-        secure: false,
-        http_only: false,
-        same_site: #lax,
-        persistent: false,
-        expires_at_sec: 0,
-        creation_seq: 0,
-      );
+    c = jar.cookies[i];
     expired = c.persistent && c.expires_at_sec <= now_sec;
     ss_ok = match c.same_site { #none -> true, #strict -> same_site, #lax -> same_site || is_top_level_nav };
     if !expired
@@ -388,20 +375,7 @@ cookie_jar_get_document_cookie(jar: CookieJar, doc_url: Url, now_sec: int) -> Ut
   pairs = loop i {
     initial .out: [Utf8String] = [];
     while i < matched.len;
-    c = matched[i]
-      else #outOfBounds -> Cookie(
-        name: "",
-        value: "",
-        domain: "",
-        path: "",
-        host_only: true,
-        secure: false,
-        http_only: false,
-        same_site: #lax,
-        persistent: false,
-        expires_at_sec: 0,
-        creation_seq: 0,
-      );
+    c = matched[i];
     out' = out.push(c.name ++ "=" ++ c.value);
   }.out;
   join_strs(pairs, "; ")
@@ -419,20 +393,7 @@ cookie_jar_get_http_header(
   pairs = loop i {
     initial .out: [Utf8String] = [];
     while i < matched.len;
-    c = matched[i]
-      else #outOfBounds -> Cookie(
-        name: "",
-        value: "",
-        domain: "",
-        path: "",
-        host_only: true,
-        secure: false,
-        http_only: false,
-        same_site: #lax,
-        persistent: false,
-        expires_at_sec: 0,
-        creation_seq: 0,
-      );
+    c = matched[i];
     out' = out.push(c.name ++ "=" ++ c.value);
   }.out;
   join_strs(pairs, "; ")

@@ -100,7 +100,7 @@ local effective_clip_for_box(
   initial .clip = viewport;
   initial guard = 0;
   while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(clip) && guard <= tree.boxes.len;
-  cb = tree.boxes[cur] else #outOfBounds -> dummy_layout_box();
+  cb = tree.boxes[cur];
   if box_clips_overflow(cb.style) {
     cf = frags[cur] else #outOfBounds -> dummy_fragment();
     clip' = rect_intersect(clip, frag_padding_box(cf));
@@ -186,8 +186,8 @@ paint_build_display_list(
     while i < order.len;
     bid = get_int(order, i, -1);
     if bid >= 0 && bid < layout.frags.len && bid < box_tree.boxes.len {
-      f = layout.frags[bid] else #outOfBounds -> dummy_fragment();
-      bx = box_tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
+      f = layout.frags[bid];
+      bx = box_tree.boxes[bid];
       if bx.style.visibility == "hidden" || bx.style.opacity <= 0.0 || rect_is_empty(f.border_box) {
         culled' = culled + 1;
       } else {
@@ -219,7 +219,7 @@ paint_hit_test(dl: PaintDisplayList, x: f64, y: f64) -> int = loop {
   initial i = dl.cmds.len - 1;
   initial .hit = -1;
   while i >= 0 && hit < 0;
-  cmd = dl.cmds[i] else #outOfBounds -> #paintPopClip(box_id: -1);
+  cmd = dl.cmds[i];
   matched = match cmd {
     #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id >= 0
       && rect_contains_pt(rect, x, y) { dom_id } else { -1 },

@@ -79,7 +79,7 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
   toks = loop i {
     initial .out: [CssToken] = [];
     while i < raw_t.len;
-    t = raw_t[i] else #outOfBounds -> #eof;
+    t = raw_t[i];
     if !(t is #ws || t is #eof) {
       out' = out.push(t);
     };
@@ -138,7 +138,7 @@ grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_asc
           acc' = loop pi {
             initial .a2 = acc;
             while pi < pat.len;
-            a2' = a2.push(pat[pi] else #outOfBounds -> #auto);
+            a2' = a2.push(pat[pi]);
           }.a2;
         }.acc;
         i' = min(toks.len, end_r + 1);
@@ -206,7 +206,7 @@ local resolve_tracks(
     initial .used = gaps;
     initial .fr_sum = 0.0;
     while i < count;
-    tr = if i < tracks.len { tracks[i] else #outOfBounds -> #auto } else { #auto };
+    tr = if i < tracks.len { tracks[i] } else { #auto };
     intr = intrinsic_mins[i] else #outOfBounds -> 0.0;
     match tr {
       #px(v:) -> {
@@ -238,7 +238,7 @@ local resolve_tracks(
     initial .out: [f64] = [];
     while i < count;
     base = pass1.sizes[i] else #outOfBounds -> 0.0;
-    tr = if i < tracks.len { tracks[i] else #outOfBounds -> #auto } else { #auto };
+    tr = if i < tracks.len { tracks[i] } else { #auto };
     final_sz = if pass1.fr_sum > 0.0 {
       match tr {
         #fr(v:) -> free_fr * (v / pass1.fr_sum),
@@ -261,7 +261,7 @@ local prefix_offsets(sizes: [f64], gap_px: f64) -> [f64] = loop i {
   initial .offs: [f64] = [];
   while i < sizes.len;
   offs' = offs.push(acc);
-  acc' = acc + (sizes[i] else #outOfBounds -> 0.0) + gap_px;
+  acc' = acc + sizes[i] + gap_px;
 }.offs;
 
 /// Solves CSS Grid track sizing & item placement for [box] given pre-measured children `(box_id, w, h)`.
@@ -285,7 +285,7 @@ grid_solve_container(
     initial .max_r = 1;
     initial .items: [(int, int, int, int, int, f64, f64)] = [];
     while i < child_sizes.len;
-    (cid, cw, ch) = child_sizes[i] else #outOfBounds -> (-1, 0.0, 0.0);
+    (cid, cw, ch) = child_sizes[i];
     cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
     cst = cb.style;
     cspan = min(cols, max(1, cst.grid_col_span));
@@ -337,7 +337,7 @@ grid_solve_container(
     mx = loop k {
       initial .m = 0.0;
       while k < placed.items.len;
-      (_, _, ic, _, ics, cw, _) = placed.items[k] else #outOfBounds -> (0, 0, 0, 1, 1, 0.0, 0.0);
+      (_, _, ic, _, ics, cw, _) = placed.items[k];
       if ic == c && ics == 1 {
         m' = fmax(m, cw);
       };
@@ -350,7 +350,7 @@ grid_solve_container(
     mx = loop k {
       initial .m = 0.0;
       while k < placed.items.len;
-      (_, ir, _, irs, _, _, ch) = placed.items[k] else #outOfBounds -> (0, 0, 0, 1, 1, 0.0, 0.0);
+      (_, ir, _, irs, _, _, ch) = placed.items[k];
       if ir == r && irs == 1 {
         m' = fmax(m, ch);
       };
@@ -366,7 +366,7 @@ grid_solve_container(
   rects = loop k {
     initial .out: [(int, LayoutRect)] = [];
     while k < placed.items.len;
-    (cid, ir, ic, irs, ics, _, _) = placed.items[k] else #outOfBounds -> (0, 0, 0, 1, 1, 0.0, 0.0);
+    (cid, ir, ic, irs, ics, _, _) = placed.items[k];
     x = col_offs[ic] else #outOfBounds -> 0.0;
     y = row_offs[ir] else #outOfBounds -> 0.0;
     w = sum_span_sizes(col_widths, ic, ics, st.gap_col);

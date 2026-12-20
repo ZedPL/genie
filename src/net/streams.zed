@@ -14,7 +14,7 @@ bytes_from_list(xs: [int]) -> Bytes {
   chunks = loop i {
     initial .out: [Bytes] = [];
     while i < xs.len;
-    out' = out.push(Bytes(bitAnd(xs[i] else #outOfBounds -> 0, 255)));
+    out' = out.push(Bytes(bitAnd(xs[i], 255)));
   }.out;
   bytes_concat_balanced(chunks)
 }
@@ -26,9 +26,9 @@ text_encode_utf8(s: Utf8String) -> [int] = bytes_to_list(s.bytes());
 text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #decodingError {
   has_bom = !ignore_bom
     && bytes.len >= 3
-    && bitAnd(bytes[0] else #outOfBounds -> 0, 255) == 239
-    && bitAnd(bytes[1] else #outOfBounds -> 0, 255) == 187
-    && bitAnd(bytes[2] else #outOfBounds -> 0, 255) == 191;
+    && bitAnd(bytes[0], 255) == 239
+    && bitAnd(bytes[1], 255) == 187
+    && bitAnd(bytes[2], 255) == 191;
   start_i = if has_bom { 3 } else { 0 };
   res = loop {
     initial i = start_i;
@@ -176,10 +176,6 @@ type ReadResult = #rrValue(chunk: StreamChunk) | #rrDone | #rrEmpty | #rrError(m
 /// Pool holding active streams and blobs for synchronous/async JS binding (`PortCaps = []`).
 struct StreamPool { readables: [ReadableStreamRec], writables: [WritableStreamRec], blobs: [BlobData] }
 
-local empty_rs() -> [ReadableStreamRec] = [];
-
-local empty_ws() -> [WritableStreamRec] = [];
-
 local empty_chunks() -> [StreamChunk] = [];
 
 local dummy_rs() -> ReadableStreamRec = ReadableStreamRec(
@@ -218,7 +214,7 @@ stream_pool_add_blob(
 
 /// Looks up a [BlobData] by [blob_id].
 stream_pool_get_blob(pool: StreamPool, blob_id: int) -> BlobData | #notFound = if blob_id < 1
-  || blob_id > pool.blobs.len { #notFound } else { pool.blobs[blob_id - 1] else #outOfBounds -> #notFound };
+  || blob_id > pool.blobs.len { #notFound } else { pool.blobs[blob_id - 1] };
 
 /// Creates a new `ReadableStream` and returns `(pool, stream_id)`.
 rs_new(pool: StreamPool) -> (StreamPool, int[1..]) {
@@ -236,12 +232,12 @@ rs_new(pool: StreamPool) -> (StreamPool, int[1..]) {
 
 local rs_get(pool: StreamPool, sid: int) -> ReadableStreamRec = if sid < 1 || sid > pool.readables.len {
   dummy_rs()
-} else { pool.readables[sid - 1] else #outOfBounds -> dummy_rs() };
+} else { pool.readables[sid - 1] };
 
 local rs_put(pool: StreamPool, rec: ReadableStreamRec) -> StreamPool {
   idx = rec.id - 1;
   if idx < 0 || idx >= pool.readables.len { pool } else {
-    rs1: [ReadableStreamRec] = pool.readables.set(idx, rec) else #outOfBounds -> empty_rs();
+    rs1: [ReadableStreamRec] = pool.readables.set(idx, rec);
     pool with { readables = rs1 }
   }
 }
@@ -285,7 +281,7 @@ rs_read(pool: StreamPool, sid: int) -> (StreamPool, ReadResult) {
   if sid < 1 || sid > pool.readables.len { (pool, #rrDone) } else {
     r = rs_get(pool, sid);
     if r.queue.len > 0 {
-      first = r.queue[0] else #outOfBounds -> #scStr(v: "");
+      first = r.queue[0];
       rest = if r.queue.len > 1 { r.queue.slice(1, r.queue.len) } else { empty_chunks() };
       (rs_put(pool, r with { queue = rest }), #rrValue(chunk: first))
     } else {
@@ -317,7 +313,7 @@ rs_tee(pool0: StreamPool, sid: int) -> (StreamPool, int[1..], int[1..]) {
   p3 = loop i {
     initial .p = p2;
     while i < src.queue.len;
-    ck = src.queue[i] else #outOfBounds -> #scStr(v: "");
+    ck = src.queue[i];
     pa = rs_enqueue(p, b1, ck);
     p' = rs_enqueue(pa, b2, ck);
   }.p;
@@ -339,12 +335,12 @@ ws_new(pool: StreamPool) -> (StreamPool, int[1..]) {
 
 local ws_get(pool: StreamPool, wid: int) -> WritableStreamRec = if wid < 1 || wid > pool.writables.len {
   dummy_ws()
-} else { pool.writables[wid - 1] else #outOfBounds -> dummy_ws() };
+} else { pool.writables[wid - 1] };
 
 local ws_put(pool: StreamPool, rec: WritableStreamRec) -> StreamPool {
   idx = rec.id - 1;
   if idx < 0 || idx >= pool.writables.len { pool } else {
-    ws1: [WritableStreamRec] = pool.writables.set(idx, rec) else #outOfBounds -> empty_ws();
+    ws1: [WritableStreamRec] = pool.writables.set(idx, rec);
     pool with { writables = ws1 }
   }
 }
@@ -377,7 +373,7 @@ stream_pipe_to(pool0: StreamPool, rid: int, wid: int, close_dest: bool) -> Strea
   p1 = loop i {
     initial .p = pool0;
     while i < r.queue.len;
-    ck = r.queue[i] else #outOfBounds -> #scStr(v: "");
+    ck = r.queue[i];
     (p', _) = ws_write(p, wid, ck);
   }.p;
   p2 = rs_cancel(p1, rid, "piped");
@@ -390,7 +386,7 @@ ws_collect_text(pool: StreamPool, wid: int) -> Utf8String {
   parts = loop i {
     initial .ps: [Utf8String] = [];
     while i < w.written.len;
-    ck = w.written[i] else #outOfBounds -> #scStr(v: "");
+    ck = w.written[i];
     part = match ck {
       #scStr(v:) -> v,
       #scBytes(v:) -> match text_decode_utf8(v, false, false) { #decodingError -> "", s -> s },

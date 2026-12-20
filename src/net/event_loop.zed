@@ -125,17 +125,7 @@ loop_clear_timer(el: EventLoop, timer_id: int) -> EventLoop {
   ts = loop i {
     initial .out = empty_tasks();
     while i < el.tasks.len;
-    t = el.tasks[i]
-      else #outOfBounds -> LoopTask(
-        id: 1,
-        kind: #tkTimeout,
-        cb_handle: -1,
-        due_ms: 0.0,
-        interval_ms: 0.0,
-        order: 0,
-        canceled: true,
-        payload: "",
-      );
+    t = el.tasks[i];
     t1 = if t.id == timer_id { t with { canceled = true } } else { t };
     if !t1.canceled {
       out' = out.push(t1);
@@ -165,17 +155,7 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
     initial best_due = 0.0;
     initial best_ord = 0;
     while i < el.tasks.len;
-    t = el.tasks[i]
-      else #outOfBounds -> LoopTask(
-        id: 1,
-        kind: #tkTimeout,
-        cb_handle: -1,
-        due_ms: 0.0,
-        interval_ms: 0.0,
-        order: 0,
-        canceled: true,
-        payload: "",
-      );
+    t = el.tasks[i];
     if !t.canceled && t.due_ms <= el.now_ms {
       better = best_i < 0 || t.due_ms < best_due || t.due_ms == best_due && t.order < best_ord;
       if better {
@@ -200,17 +180,7 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
     next_tasks = loop j {
       initial .out = empty_tasks();
       while j < el.tasks.len;
-      t = el.tasks[j]
-        else #outOfBounds -> LoopTask(
-          id: 1,
-          kind: #tkTimeout,
-          cb_handle: -1,
-          due_ms: 0.0,
-          interval_ms: 0.0,
-          order: 0,
-          canceled: true,
-          payload: "",
-        );
+      t = el.tasks[j];
       if j == best.best_i {
         if t.kind is #tkInterval {
           next_due = fmax(el.now_ms + t.interval_ms, t.due_ms + t.interval_ms);
@@ -228,17 +198,7 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
 loop_next_wake_ms(el: EventLoop) -> f64 = loop i {
   initial .best = -1.0;
   while i < el.tasks.len;
-  t = el.tasks[i]
-    else #outOfBounds -> LoopTask(
-      id: 1,
-      kind: #tkTimeout,
-      cb_handle: -1,
-      due_ms: 0.0,
-      interval_ms: 0.0,
-      order: 0,
-      canceled: true,
-      payload: "",
-    );
+  t = el.tasks[i];
   if !t.canceled && (best < 0.0 || t.due_ms < best) {
     best' = t.due_ms;
   };
@@ -268,7 +228,7 @@ loop_cancel_animation_frame(el: EventLoop, raf_id: int) -> EventLoop {
   rs = loop i {
     initial .out = empty_rafs();
     while i < el.rafs.len;
-    r = el.rafs[i] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    r = el.rafs[i];
     r1 = if r.id == raf_id { r with { canceled = true } } else { r };
     if !r1.canceled {
       out' = out.push(r1);
@@ -282,7 +242,7 @@ loop_take_raf_batch(el: EventLoop) -> (EventLoop, [RafEntry]) {
   batch = loop i {
     initial .out = empty_rafs();
     while i < el.rafs.len;
-    r = el.rafs[i] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    r = el.rafs[i];
     if !r.canceled {
       out' = out.push(r);
     };
@@ -318,7 +278,7 @@ perf_measure(el: EventLoop, name: Utf8String, start_mark: Utf8String, end_mark: 
 perf_get_entries(el: EventLoop, name: Utf8String, entry_type: Utf8String) -> [PerfEntry] = loop i {
   initial .out = empty_perf();
   while i < el.entries.len;
-  e = el.entries[i] else #outOfBounds -> PerfEntry(name: "", entry_type: "", start_time: 0.0, duration: 0.0);
+  e = el.entries[i];
   match_n = name == "" || e.name == name;
   match_t = entry_type == "" || e.entry_type == entry_type;
   if match_n && match_t {

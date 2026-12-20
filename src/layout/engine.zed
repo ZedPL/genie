@@ -36,7 +36,7 @@ local find_positioned_ancestor_box(tree: LayoutBoxTree, box_id: int) -> int = lo
   initial .done = false;
   initial guard = 0;
   while cur >= 0 && cur < tree.boxes.len && !done && guard <= tree.boxes.len;
-  cb = tree.boxes[cur] else #outOfBounds -> dummy_layout_box();
+  cb = tree.boxes[cur];
   if cb.style.position != "static" || cur == tree.root_box {
     hit' = cur;
     done' = true;
@@ -60,7 +60,7 @@ local apply_positioning_pass(
   f_abs = loop i {
     initial .cur = frags0;
     while i < tree.boxes.len;
-    bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    bx = tree.boxes[i];
     pos = bx.style.position;
     if pos == "absolute" || pos == "fixed" {
       (cb_x, cb_y, cb_w, cb_h) = if pos == "fixed" { (0.0, 0.0, env.vp_w, env.vp_h) } else {
@@ -100,7 +100,7 @@ local apply_positioning_pass(
   loop i {
     initial .cur = f_abs;
     while i < tree.boxes.len;
-    bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+    bx = tree.boxes[i];
     st = bx.style;
     if st.position == "relative" {
       pf = cur[max(0, bx.parent)] else #outOfBounds -> dummy_fragment();
@@ -130,7 +130,7 @@ local update_scroll_extents(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxF
   initial i = tree.boxes.len - 1;
   initial .cur = frags0;
   while i >= 0;
-  bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+  bx = tree.boxes[i];
   f0 = cur[i] else #outOfBounds -> dummy_fragment();
   ext = loop k {
     initial .mw = f0.border_box.w - edges_horiz(f0.border);
@@ -182,7 +182,7 @@ local build_stacking_order(frags: [BoxFragment]) -> [int] {
     initial .sorted = true;
     initial prev_z = 0;
     while i < n;
-    z = (frags[i] else #outOfBounds -> dummy_fragment()).z_index;
+    z = frags[i].z_index;
     if i > 0 && z < prev_z {
       sorted' = false;
     };
@@ -232,7 +232,7 @@ layout_document_at_scroll(
     init_frags = loop i {
       initial .out: [BoxFragment] = [];
       while i < tree.boxes.len;
-      bx = tree.boxes[i] else #outOfBounds -> dummy_layout_box();
+      bx = tree.boxes[i];
       out' = out.push(dummy_fragment() with { box_id = i, dom_id = bx.dom_id });
     }.out;
     f_flow = layout_box_rec(
@@ -275,9 +275,7 @@ layout_document(a: DomArena, sm: StyleMap, tm: TextMetricsProvider, env: CssEnv,
 layout_frag_for_dom(lt: LayoutTree, dom_id: int) -> (BoxFragment, bool) = if dom_id < 0
   || dom_id >= lt.dom_to_frag.len { (dummy_fragment(), false) } else {
   bid = get_int(lt.dom_to_frag, dom_id, -1);
-  if bid < 0 || bid >= lt.frags.len { (dummy_fragment(), false) } else {
-    (lt.frags[bid] else #outOfBounds -> dummy_fragment(), true)
-  }
+  if bid < 0 || bid >= lt.frags.len { (dummy_fragment(), false) } else { (lt.frags[bid], true) }
 };
 
 /// Implements `element.getBoundingClientRect()`.
