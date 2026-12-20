@@ -33,17 +33,7 @@ mut_records_to_js(w0: BrowserWindow, recs: [MutationRecord]) -> WinJsRes {
     initial .w = w0;
     initial .out: [JsVal] = [];
     while i < recs.len;
-    rec = recs[i]
-      else #outOfBounds -> MutationRecord(
-        kind: #childList,
-        target_id: -1,
-        added_ids: [],
-        removed_ids: [],
-        prev_sibling_id: -1,
-        next_sibling_id: -1,
-        attr_name: "",
-        old_value: "",
-      );
+    rec = recs[i];
     (w1, tgt_v) = wrap_dom_node(w, rec.target_id);
     (w2, add_v) = wrap_dom_list(w1, rec.added_ids);
     (w3, rem_v) = wrap_dom_list(w2, rec.removed_ids);
@@ -182,18 +172,7 @@ dispatch_obs_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     kept = loop i {
       initial .out: [MutationObserverEntry] = [];
       while i < w0.mut_reg.observers.len;
-      e = w0.mut_reg.observers[i]
-        else #outOfBounds -> MutationObserverEntry(
-          id: 0,
-          target_id: -1,
-          child_list: false,
-          attributes: false,
-          character_data: false,
-          subtree: false,
-          attribute_old_value: false,
-          char_old_value: false,
-          pending: [],
-        );
+      e = w0.mut_reg.observers[i];
       if e.id != oid {
         out' = out.push(e);
       };
@@ -337,7 +316,7 @@ dispatch_evt_non_reentrant(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, ar
       initial .w = w0;
       initial .out: [JsVal] = [];
       while i < ids.len;
-      nid = ids[i] else #outOfBounds -> -1;
+      nid = ids[i];
       if nid < 0 {
         out' = out.push(#jsObj(id: w.vm.heap.global_obj));
       } else {

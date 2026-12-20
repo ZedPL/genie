@@ -18,10 +18,6 @@ struct JsFnCtx {
 /// Wrapper struct avoiding inline type aliases on tuple return.
 struct JsModPair { m: JsCompMod }
 
-local empty_ops() -> [JsOp] = [];
-
-local empty_funcs() -> [JsFuncProto] = [];
-
 /// Initializes an empty [JsCompMod].
 js_comp_mod_new() -> JsCompMod = JsCompMod(funcs: [], atoms: js_atoms_new(), pending_fns: []);
 
@@ -67,7 +63,7 @@ emit_u2(c: JsFnCtx, a: JsOp, b: JsOp) -> JsFnCtx = emit_u(emit_u(c, a), b);
 /// Patches jump instruction at [pc] to target [target_pc].
 patch_jump(c: JsFnCtx, pc: int, target_pc: int) -> JsFnCtx = if pc < 0 || pc >= c.code.len { c } else {
   tpc = if target_pc < 0 { 0 } else { target_pc };
-  op0 = c.code[pc] else #outOfBounds -> #opPopTry;
+  op0 = c.code[pc];
   patched = match op0 {
     #opJump(target: _) -> #opJump(target: tpc),
     #opJumpFalse(cond:, target: _) -> #opJumpFalse(cond:, target: tpc),
@@ -76,7 +72,7 @@ patch_jump(c: JsFnCtx, pc: int, target_pc: int) -> JsFnCtx = if pc < 0 || pc >= 
     #opPushTry(catch_pc: _, err_reg:) -> #opPushTry(catch_pc: tpc, err_reg:),
     _ -> op0,
   };
-  c1: [JsOp] = c.code.set(pc, patched) else #outOfBounds -> empty_ops();
+  c1: [JsOp] = c.code.set(pc, patched);
   c with { code = c1 }
 };
 
@@ -88,7 +84,7 @@ comp_reserve_fn(m: JsCompMod, name: Utf8String) -> (JsCompMod, int[0..]) {
 
 /// Stores compiled [fp] into `m.funcs[fp.id]`.
 comp_commit_fn(m: JsCompMod, fp: JsFuncProto) -> JsCompMod = if fp.id < 0 || fp.id >= m.funcs.len { m } else {
-  fs1: [JsFuncProto] = m.funcs.set(fp.id, fp) else #outOfBounds -> empty_funcs();
+  fs1: [JsFuncProto] = m.funcs.set(fp.id, fp);
   m with { funcs = fs1 }
 };
 

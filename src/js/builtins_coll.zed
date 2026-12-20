@@ -24,7 +24,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         idx = loop i {
           initial .hit = -1;
           while i < keys.len && hit < 0;
-          if js_same_value_zero(keys[i] else #outOfBounds -> #jsUndef, k0) {
+          if js_same_value_zero(keys[i], k0) {
             hit' = i;
           };
         }.hit;
@@ -64,7 +64,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         idx = loop i {
           initial .hit = -1;
           while i < items.len && hit < 0;
-          if js_same_value_zero(items[i] else #outOfBounds -> #jsUndef, v0) {
+          if js_same_value_zero(items[i], v0) {
             hit' = i;
           };
         }.hit;
@@ -99,7 +99,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         idx = loop i {
           initial .hit = -1;
           while i < entries.len && hit < 0;
-          (ek, _) = entries[i] else #outOfBounds -> (-2, #jsUndef);
+          (ek, _) = entries[i];
           if ek == key_id {
             hit' = i;
           };
@@ -123,7 +123,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             while i < entries.len;
             if i != idx {
               if i > idx {
-                out' = out.push(entries[i] else #outOfBounds -> (-1, #jsUndef));
+                out' = out.push(entries[i]);
               };
             };
           }.out;
@@ -141,7 +141,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         idx = loop i {
           initial .hit = -1;
           while i < ids.len && hit < 0;
-          if (ids[i] else #outOfBounds -> -2) == key_id {
+          if ids[i] == key_id {
             hit' = i;
           };
         }.hit;
@@ -195,7 +195,7 @@ js_call_ta_byte(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> (Js
       match bob.kind {
         #okArrayBuf(bytes:) -> if tag == "ta.getUint8" { (h, #jsInt(v: get_int(bytes, idx, 0))) } else if idx
           < bytes.len {
-          b1 = bytes.set(idx, bitAnd(js_to_i32(arg_c(args, 1)), 255)) else #outOfBounds -> [];
+          b1 = bytes.set(idx, bitAnd(js_to_i32(arg_c(args, 1)), 255));
           os1: [JsObj] = h.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: b1) })
             else #outOfBounds -> empty_objs_c();
           (h with { objs = os1 }, #jsUndef)

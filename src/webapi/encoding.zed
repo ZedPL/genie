@@ -18,15 +18,7 @@ local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
   initial .pairs: [(int, int)] = [];
   initial guard = 0;
   while sid > 0 && sid < h.shapes.len && guard < h.shapes.len;
-  sh = h.shapes[sid]
-    else #outOfBounds -> JsShape(
-      id: 0,
-      parent: -1,
-      prop_atom: -1,
-      slot_count: 0,
-      prop_map: Map(),
-      transitions: [],
-    );
+  sh = h.shapes[sid];
   if sh.prop_atom >= 0 {
     idx = match sh.prop_map.get(sh.prop_atom) { #notFound -> -1, x -> x };
     if idx >= 0 {
@@ -49,7 +41,7 @@ local base64_encode_u8(bs: [int]) -> Utf8String {
     initial i = 0;
     initial .out: [Utf8String] = [];
     while i < bs.len;
-    b0 = bitAnd(bs[i] else #outOfBounds -> 0, 255);
+    b0 = bitAnd(bs[i], 255);
     has1 = i + 1 < bs.len;
     has2 = i + 2 < bs.len;
     b1 = if has1 { bitAnd(bs[i + 1] else #outOfBounds -> 0, 255) } else { 0 };
@@ -69,10 +61,9 @@ local b64_val(b: int) -> int = if b >= 65 && b <= 90 { b - 65 } else if b >= 97 
 } else if b >= 48 && b <= 57 { b + 4 } else if b == 43 { 62 } else if b == 47 { 63 } else { -1 };
 
 local base64_decode_u8(src0: [int]) -> [int] | #invalidB64 {
-  n0 = if src0.len >= 2
-    && (src0[src0.len - 1] else #outOfBounds -> 0) == 61
-    && (src0[src0.len - 2] else #outOfBounds -> 0) == 61 { src0.len - 2 } else if src0.len >= 1
-    && (src0[src0.len - 1] else #outOfBounds -> 0) == 61 { src0.len - 1 } else { src0.len };
+  n0 = if src0.len >= 2 && src0[src0.len - 1] == 61 && src0[src0.len - 2] == 61 {
+    src0.len - 2
+  } else if src0.len >= 1 && src0[src0.len - 1] == 61 { src0.len - 1 } else { src0.len };
   if n0 mod 4 == 1 { #invalidB64 } else {
     st = loop {
       initial i = 0;
@@ -160,7 +151,7 @@ web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
       parts = loop i {
         initial .ps: [Utf8String] = [];
         while i < raw_bytes.len;
-        v = bitAnd(raw_bytes[i] else #outOfBounds -> 0, 255);
+        v = bitAnd(raw_bytes[i], 255);
         ps' = ps.push(from_codepoint(v));
       }.ps;
       parts.concat("")
@@ -233,7 +224,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .out: [JsVal] = [];
               initial .err = "";
               while i < ob.dense.len && err == "";
-              ev = ob.dense[i] else #outOfBounds -> #jsUndef;
+              ev = ob.dense[i];
               r1 = clone_rec(hh, ev, ss, depth + 1);
               hh' = r1.h;
               ss' = r1.seen;
@@ -256,7 +247,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .cvals: [JsVal] = [];
               initial .err = "";
               while i < m_keys.len && err == "";
-              mk = m_keys[i] else #outOfBounds -> #jsUndef;
+              mk = m_keys[i];
               mv = m_vals[i] else #outOfBounds -> #jsUndef;
               rk = clone_rec(hh, mk, ss, depth + 1);
               if rk.err != "" {
@@ -288,7 +279,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .out: [JsVal] = [];
               initial .err = "";
               while i < s_items.len && err == "";
-              sv = s_items[i] else #outOfBounds -> #jsUndef;
+              sv = s_items[i];
               r1 = clone_rec(hh, sv, ss, depth + 1);
               hh' = r1.h;
               ss' = r1.seen;
@@ -312,7 +303,7 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
               initial .ss = s1;
               initial .err = "";
               while ri >= 0 && err == "";
-              (aid, slot_i) = pairs[ri] else #outOfBounds -> (0, 0);
+              (aid, slot_i) = pairs[ri];
               pv = ob.slots[slot_i] else #outOfBounds -> #jsUndef;
               r1 = clone_rec(hh, pv, ss, depth + 1);
               if r1.err != "" {

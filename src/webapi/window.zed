@@ -182,7 +182,7 @@ win_pump_core(
     while hi < hops3.len;
     cur_ev = evt_get(cur_w.evt_reg, evt_id);
     if !cur_ev.prop_stopped {
-      (pidx, want_cap, ph_val) = hops3[hi] else #outOfBounds -> (0, false, 2);
+      (pidx, want_cap, ph_val) = hops3[hi];
       cnid = path[pidx] else #outOfBounds -> -1;
       rtgt = retgts[pidx] else #outOfBounds -> evt_tgt;
       cur_w1 = cur_w with {
@@ -201,18 +201,7 @@ win_pump_core(
         while li < ls.len;
         ev_now = evt_get(lw.evt_reg, evt_id);
         if !ev_now.imm_stopped {
-          l = ls[li]
-            else #outOfBounds -> EventListenerRec(
-              id: 1,
-              target_nid: -1,
-              etype: "",
-              cb: #jsUndef,
-              capture: false,
-              once: false,
-              passive: false,
-              signal_id: -1,
-              removed: true,
-            );
+          l = ls[li];
           lw1 = lw with { evt_reg = evt_put(lw.evt_reg, ev_now with { passive_now = l.passive }) };
           lw2 = if l.once { lw1 with { evt_reg = evt_mark_removed(lw1.evt_reg, l.id) } } else { lw1 };
           (lw3, _) = win_pump_core(lw2, 200, l.cb, c_v, [evt_proxy], -1, 1, #jsUndef, 1, depth + 1);
@@ -395,18 +384,7 @@ win_pump_core(
       w_m = loop oi {
         initial .mw = w1 with { arena = ar1, mut_reg = reg1 };
         while oi < reg1.observers.len;
-        obs = reg1.observers[oi]
-          else #outOfBounds -> MutationObserverEntry(
-            id: 0,
-            target_id: -1,
-            child_list: false,
-            attributes: false,
-            character_data: false,
-            subtree: false,
-            attribute_old_value: false,
-            char_old_value: false,
-            pending: [],
-          );
+        obs = reg1.observers[oi];
         (recs, reg_next) = mutation_take_records(mw.mut_reg, obs.id);
         if recs.len > 0 {
           mw1 = mw with { mut_reg = reg_next };

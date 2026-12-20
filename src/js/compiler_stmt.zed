@@ -221,7 +221,7 @@ local compile_switch_stmt(
     initial .j_pcs: [int] = [];
     initial .def_idx = -1;
     while i < cases.len;
-    arm = cases[i] else #outOfBounds -> JsSwitchCase(test_expr: -1, body_stmts: empty_ints_c());
+    arm = cases[i];
     if arm.test_expr < 0 {
       def_idx' = i;
       j_pcs' = j_pcs.push(-1);
@@ -248,7 +248,7 @@ local compile_switch_stmt(
     if i == disp.def_idx {
       def_pc' = arm_pc;
     };
-    arm = cases[i] else #outOfBounds -> JsSwitchCase(test_expr: -1, body_stmts: empty_ints_c());
+    arm = cases[i];
     (cb, mp) = compile_stmt_list(ca, m, ast, arm.body_stmts, -1);
     c' = cb;
     m' = mp.m;
@@ -312,7 +312,7 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
         initial .c = c0;
         initial .m = m0;
         while i < decls.len;
-        d = decls[i] else #outOfBounds -> JsVarDeclarator(pat: #patIdent(name: "_"), init_expr: -1);
+        d = decls[i];
         (ca, vr) = alloc_reg(c);
         (cb, ma) = if d.init_expr >= 0 { compile_expr(ca, m, ast, d.init_expr, vr) } else {
           (emit_u(ca, #opLoadUndef(dst: vr)), m)
@@ -414,7 +414,7 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
           #stVar(kind: _, decls:) -> loop k {
             initial .out: [Utf8String] = empty_n;
             while k < decls.len;
-            d = decls[k] else #outOfBounds -> JsVarDeclarator(pat: #patIdent(name: "_"), init_expr: -1);
+            d = decls[k];
             out' = match d.pat { #patIdent(name:) -> out.push(name), _ -> out };
           }.out,
           _ -> empty_n,
@@ -423,7 +423,7 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
           initial .cc = c1;
           initial .mm = mp1.m;
           while k < export_names.len;
-          nm = export_names[k] else #outOfBounds -> "";
+          nm = export_names[k];
           if nm != "" {
             (ma, la) = comp_intern(mm, nm);
             (mb, ga) = comp_intern(ma, if is_default { "__default_export" } else { nm });
@@ -462,7 +462,7 @@ local compile_import(c0: JsFnCtx, m0: JsCompMod, specs: [JsImportSpec], source: 
     initial .c = c5;
     initial .m = m3;
     while i < specs.len;
-    sp = specs[i] else #outOfBounds -> #impNamespace(local_name: "_");
+    sp = specs[i];
     match sp {
       #impDefault(local_name:) -> {
         (ma, la) = comp_intern(m, local_name);

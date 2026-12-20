@@ -148,7 +148,7 @@ dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [J
         loop i {
           initial .acc: [int] = [];
           while i < pob.dense.len;
-          acc' = concat_ints(acc, js_val_to_bytes(w0.vm.heap, pob.dense[i] else #outOfBounds -> #jsUndef));
+          acc' = concat_ints(acc, js_val_to_bytes(w0.vm.heap, pob.dense[i]));
         }.acc
       },
       _ -> [],
@@ -203,7 +203,7 @@ dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [J
             sp2 = loop i {
               initial .sp = w2.streams;
               while i < cob.dense.len;
-              sp' = rs_enqueue(sp, sid, #scStr(v: js_to_str(cob.dense[i] else #outOfBounds -> #jsUndef)));
+              sp' = rs_enqueue(sp, sid, #scStr(v: js_to_str(cob.dense[i])));
             }.sp;
             w2 with { streams = rs_close(sp2, sid) }
           },

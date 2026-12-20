@@ -32,8 +32,6 @@ struct ScriptState {
   halted: ScriptHalt,
 }
 
-local dummy_op() -> ScriptOp = #opSetVar(name: "", val: 0);
-
 /// Executes one bytecode instruction [op], returning updated `(arena, vars, str_vars, traces, next_pc)`.
 local exec_one_op(
   a: DomArena,
@@ -87,7 +85,7 @@ js_dom_script_run(
     initial .steps: int[0..] = 0;
     initial .halt: ScriptHalt = #ok;
     while pc >= 0 && pc < ops.len && steps < max_fuel && halt is #ok;
-    op = ops[pc] else #outOfBounds -> dummy_op();
+    op = ops[pc];
     (a1, v1, s1, tr1, npc) = exec_one_op(cur_a, listeners, cur_v, cur_s, cur_tr, pc, op);
     cur_a' = a1;
     cur_v' = v1;

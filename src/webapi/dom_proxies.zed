@@ -18,7 +18,7 @@ import src.webapi.window_state.{BrowserWindow};
 install_method_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, Utf8String)]) -> JsHeap = loop i {
   initial .h = h0;
   while i < pairs.len;
-  (mname, mtag) = pairs[i] else #outOfBounds -> ("", "");
+  (mname, mtag) = pairs[i];
   h' = js_set_prop_str(h, oid, mname, #jsNativeFn(tag: mtag, name: mname));
 }.h;
 
@@ -117,7 +117,7 @@ local shadow_methods() -> [(Utf8String, Utf8String)] {
   loop i {
     initial .out = d;
     while i < e.len;
-    out' = out.push(e[i] else #outOfBounds -> ("", ""));
+    out' = out.push(e[i]);
   }.out
 }
 
@@ -217,7 +217,7 @@ inline_style_get(raw: Utf8String, prop_name: Utf8String) -> Utf8String {
   loop i {
     initial .found = "";
     while i < parts.len;
-    seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+    seg = str_trim_ascii(parts[i]);
     found' = match str_index_of_from(seg, ":", 0) {
       #notFound -> found,
       c -> {
@@ -235,7 +235,7 @@ inline_style_set(raw: Utf8String, prop_name: Utf8String, val: Utf8String) -> Utf
   kept = loop i {
     initial .out: [Utf8String] = [];
     while i < parts.len;
-    seg = str_trim_ascii(parts[i] else #outOfBounds -> "");
+    seg = str_trim_ascii(parts[i]);
     if seg != "" {
       pk = match str_index_of_from(seg, ":", 0) {
         #notFound -> "",

@@ -43,7 +43,7 @@ local hex_encode_u8(data: [int]) -> Utf8String {
   parts = loop i {
     initial .acc: [Utf8String] = [];
     while i < data.len;
-    acc' = acc.push(byte_to_hex(bitAnd(data[i] else #outOfBounds -> 0, 255)));
+    acc' = acc.push(byte_to_hex(bitAnd(data[i], 255)));
   }.acc;
   join_strs(parts, "")
 }
@@ -74,9 +74,7 @@ local rotr32(x: int, n: int[0..=31]) -> int = u32(bitOr(shr(u32(x), n), shl(u32(
 
 local shr32(x: int, n: int[0..=31]) -> int = shr(u32(x), n);
 
-local b_u8(xs: [int], i: int) -> int = if i >= 0 && i < xs.len {
-  bitAnd(xs[i] else #outOfBounds -> 0, 255)
-} else { 0 };
+local b_u8(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { bitAnd(xs[i], 255) } else { 0 };
 
 local sha256_iv() -> [int] = [
   1779033703,
@@ -303,7 +301,7 @@ subtle_import_raw(
 
 /// Looks up [CryptoKeyStore] key [kid].
 subtle_get_key(store: CryptoKeyStore, kid: int) -> SubtleKey | #notFound = if kid < 1
-  || kid > store.keys.len { #notFound } else { store.keys[kid - 1] else #outOfBounds -> #notFound };
+  || kid > store.keys.len { #notFound } else { store.keys[kid - 1] };
 
 /// Computes `crypto.subtle.digest(algo, data)` supporting `"SHA-256"` and `"SHA-512"`.
 subtle_digest(algo: Utf8String, data: [int]) -> [int] | #cryptoErr = if algo == "SHA-256" {

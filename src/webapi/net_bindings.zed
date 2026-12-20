@@ -327,12 +327,8 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     xid = win_read_obj_id(w0, this_v);
     (_, _, _, hid, _, _, _) = w0.xhr_list[xid] else #outOfBounds -> empty_xhr_rec();
     if hid >= 0 && hid < w0.headers_list.len {
-      hr1 = headers_append(
-        w0.headers_list[hid] else #outOfBounds -> headers_new(#hgRequest),
-        js_to_str(a0),
-        js_to_str(a1),
-      );
-      hl1 = w0.headers_list.set(hid, hr1) else #outOfBounds -> [];
+      hr1 = headers_append(w0.headers_list[hid], js_to_str(a0), js_to_str(a1));
+      hl1 = w0.headers_list.set(hid, hr1);
       wres(w0 with { headers_list = hl1 }, #jsUndef)
     } else { wres(w0, #jsUndef) }
   } else if tag == "web.net.xhrSend" {

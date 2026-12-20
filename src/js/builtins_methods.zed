@@ -234,7 +234,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
     loop i {
       initial .out = empty_vals_m();
       while i < ps.len;
-      out' = out.push(#jsStr(v: ps[i] else #outOfBounds -> ""));
+      out' = out.push(#jsStr(v: ps[i]));
     }.out
   };
   (h1, aid) = js_alloc_array(h, parts);
@@ -279,7 +279,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
     vs = loop i {
       initial .out = empty_vals_m();
       while i < caps.len;
-      out' = out.push(#jsStr(v: caps[i] else #outOfBounds -> ""));
+      out' = out.push(#jsStr(v: caps[i]));
     }.out;
     (h1, aid) = js_alloc_array(h, vs);
     (h1, #jsObj(id: aid))
@@ -336,7 +336,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     s = loop i {
       initial .out: [Utf8String] = [];
       while i < ob.dense.len;
-      el = ob.dense[i] else #outOfBounds -> #jsUndef;
+      el = ob.dense[i];
       piece = if el is #jsNull || el is #jsUndef { "" } else { js_to_str(el) };
       out' = out.push(piece);
     }.out.concat(sep);
@@ -361,7 +361,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     hit = loop i {
       initial .pos = -1;
       while i < ob.dense.len && pos < 0;
-      el = ob.dense[i] else #outOfBounds -> #jsUndef;
+      el = ob.dense[i];
       ok = if op == "includes" { js_same_value_zero(el, tgt) } else { js_strict_eq(el, tgt) };
       if ok {
         pos' = i;
@@ -379,12 +379,12 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
   } else if op == "at" {
     idx = js_to_i32(arg_m(args, 0));
     pos = if idx < 0 { ob.dense.len + idx } else { idx };
-    (h, if pos >= 0 && pos < ob.dense.len { ob.dense[pos] else #outOfBounds -> #jsUndef } else { #jsUndef })
+    (h, if pos >= 0 && pos < ob.dense.len { ob.dense[pos] } else { #jsUndef })
   } else if op == "flat" {
     nd = loop i {
       initial .acc = empty_vals_m();
       while i < ob.dense.len;
-      el = ob.dense[i] else #outOfBounds -> #jsUndef;
+      el = ob.dense[i];
       acc' = match el {
         #jsObj(id: sid) -> {
           sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
@@ -442,7 +442,7 @@ js_call_instance_method(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]
         vs = loop i {
           initial .out = empty_vals_m();
           while i < caps.len;
-          out' = out.push(#jsStr(v: caps[i] else #outOfBounds -> ""));
+          out' = out.push(#jsStr(v: caps[i]));
         }.out;
         (h1, aid) = js_alloc_array(h, vs);
         (js_set_prop_str(h1, aid, "index", #jsInt(v: en)), #jsObj(id: aid))

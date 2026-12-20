@@ -72,7 +72,7 @@ local qsa_subtree(w: BrowserWindow, root_nid: int, sel_text: Utf8String, first_o
   loop i {
     initial .out: [int] = [];
     while i < desc_ids.len && !(first_only && out.len > 0);
-    nid = desc_ids[i] else #outOfBounds -> -1;
+    nid = desc_ids[i];
     nd = dom_get_node(w.arena, nid) else #outOfBounds -> dom_dummy_node();
     if nid >= 0 && nd.kind is #element {
       if sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
@@ -190,7 +190,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
   } else if tag == "web.dom.querySelector" {
     root_id = max(0, win_read_obj_id(w0, this_v));
     hits = qsa_subtree(w0, root_id, js_to_str(a0), true);
-    if hits.len > 0 { wrap_win_node(w0, hits[0] else #outOfBounds -> -1) } else { wres(w0, #jsNull) }
+    if hits.len > 0 { wrap_win_node(w0, hits[0]) } else { wres(w0, #jsNull) }
   } else if tag == "web.dom.querySelectorAll" {
     root_id = max(0, win_read_obj_id(w0, this_v));
     wrap_win_list(w0, qsa_subtree(w0, root_id, js_to_str(a0), false))
@@ -249,7 +249,7 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
       loop i {
         initial .out: [int] = [];
         while i < nodes.len;
-        id1 = nodes[i] else #outOfBounds -> -1;
+        id1 = nodes[i];
         nd = dom_get_node(w0.arena, id1) else #outOfBounds -> dom_dummy_node();
         if nd.kind is #element {
           out' = out.push(id1);
@@ -269,14 +269,14 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
       ar1 = loop i {
         initial .a = w0.arena;
         while i < args.len;
-        a' = dom_class_add(a, nid, js_to_str(args[i] else #outOfBounds -> #jsUndef));
+        a' = dom_class_add(a, nid, js_to_str(args[i]));
       }.a;
       wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
     } else if tag == "web.dom.classRemove" {
       ar1 = loop i {
         initial .a = w0.arena;
         while i < args.len;
-        a' = dom_class_remove(a, nid, js_to_str(args[i] else #outOfBounds -> #jsUndef));
+        a' = dom_class_remove(a, nid, js_to_str(args[i]));
       }.a;
       wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
     } else {

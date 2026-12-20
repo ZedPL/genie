@@ -81,7 +81,7 @@ win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> Browse
   csp1 = loop i {
     initial .pol = w0.csp;
     while i < metas.len;
-    mid = metas[i] else #outOfBounds -> -1;
+    mid = metas[i];
     eq = dom_get_attr(ar, mid, "http-equiv") else #notFound -> "";
     if str_eq_ascii_ci(eq, "content-security-policy") {
       pol' = csp_parse(dom_get_attr(ar, mid, "content") else #notFound -> "");
@@ -97,7 +97,7 @@ win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> Browse
     loop si {
       initial .cur = w2;
       while si < scripts.len;
-      sid = scripts[si] else #outOfBounds -> -1;
+      sid = scripts[si];
       stype = str_trim_ascii(dom_get_attr(cur.arena, sid, "type") else #notFound -> "");
       is_js = stype == ""
         || str_eq_ascii_ci(stype, "text/javascript")
@@ -145,7 +145,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
   w3 = loop ri {
     initial .w = w2 with { event_loop = el_raf };
     while ri < raf_batch.len;
-    r = raf_batch[ri] else #outOfBounds -> RafEntry(id: 1, cb_handle: -1, canceled: true);
+    r = raf_batch[ri];
     w' = match w.js_cbs.get(r.cb_handle) {
       #notFound -> w,
       cb -> {
@@ -159,7 +159,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
   w5 = loop i {
     initial .w = w4 with { obs_pool = op1 };
     while i < res_delivs.len;
-    d = res_delivs[i] else #outOfBounds -> ResizeDelivery(cb: #jsUndef, nid: 0, width: 0.0, height: 0.0);
+    d = res_delivs[i];
     r0 = rect_to_js_obj(w, LayoutRect(x: 0.0, y: 0.0, w: d.width, h: d.height));
     (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
     (h1, eoid) = js_alloc_plain(w_t.vm.heap);
@@ -188,14 +188,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
   loop i {
     initial .w = w5 with { obs_pool = op2 };
     while i < int_delivs.len;
-    d = int_delivs[i]
-      else #outOfBounds -> IntersectDelivery(
-        cb: #jsUndef,
-        nid: 0,
-        is_intersecting: false,
-        ratio: 0.0,
-        rect: LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
-      );
+    d = int_delivs[i];
     r0 = rect_to_js_obj(w, d.rect);
     (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
     (h1, eoid) = js_alloc_plain(w_t.vm.heap);
@@ -272,7 +265,7 @@ win_deliver_ws_event(
   loop i {
     initial .w = w2;
     while i < evs.len;
-    e = evs[i] else #outOfBounds -> #wsEvtOpen;
+    e = evs[i];
     (etype, msg_d) = match e {
       #wsEvtOpen -> ("open", ""),
       #wsEvtMessage(data: d, is_binary: _) -> ("message", d),
@@ -308,10 +301,10 @@ win_deliver_ws_event(
 win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserWindow {
   idx = es_id - 1;
   if idx < 0 || idx >= w0.sse_clients.len { w0 } else {
-    st0 = w0.sse_clients[idx] else #outOfBounds -> sse_new(1, "", false);
+    st0 = w0.sse_clients[idx];
     st1 = sse_feed_chunk(st0, chunk);
     (st2, evs) = sse_take_events(st1);
-    scs1 = w0.sse_clients.set(idx, st2) else #outOfBounds -> [];
+    scs1 = w0.sse_clients.set(idx, st2);
     w1 = match w0.es_js_objs.get(es_id) {
       #notFound -> w0 with { sse_clients = scs1 },
       #jsObj(id: oid) -> w0 with {
@@ -323,7 +316,7 @@ win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserW
     loop i {
       initial .w = w1;
       while i < evs.len;
-      se = evs[i] else #outOfBounds -> SseEvent(event_type: "message", data: "", last_event_id: "");
+      se = evs[i];
       (reg1, eid) = evt_alloc(
         w.evt_reg,
         se.event_type,

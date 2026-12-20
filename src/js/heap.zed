@@ -180,7 +180,7 @@ js_env_get(h: JsHeap, env_id: int, atom_id: int) -> JsVal = loop {
   initial .done = false;
   initial guard = 0;
   while cur >= 0 && cur < h.envs.len && !done && guard <= h.envs.len + 2;
-  fr = h.envs[cur] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+  fr = h.envs[cur];
   match fr.bindings.get(atom_id) {
     #notFound -> {
       cur' = fr.parent;
@@ -204,7 +204,7 @@ js_env_set(h: JsHeap, env_id: int, atom_id: int, val: JsVal, create_here: bool) 
       initial .done = false;
       initial guard = 0;
       while cur >= 0 && cur < h.envs.len && !done && guard <= h.envs.len + 2;
-      fr = h.envs[cur] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+      fr = h.envs[cur];
       if fr.bindings.contains(atom_id) {
         hit' = cur;
         done' = true;
@@ -236,7 +236,7 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
       cached_child = loop i {
         initial .hit = -1;
         while i < sh.transitions.len && hit < 0;
-        (a, cid) = sh.transitions[i] else #outOfBounds -> (-1, -1);
+        (a, cid) = sh.transitions[i];
         if a == prop_atom {
           hit' = cid;
         };
@@ -268,10 +268,10 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
 /// Fast-path property load by atom ID using monomorphic inline cache [ic] `(value, updated_ic)`.
 js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, IcSlot) = if obj_id < 0
   || obj_id >= h.objs.len { (#jsUndef, ic) } else {
-  ob = h.objs[obj_id] else #outOfBounds -> dummy_js_obj();
+  ob = h.objs[obj_id];
   // IC fast hit: single shape check -> O(1) dense slot vector load!
   if ob.shape_id == ic.expected_shape && ic.slot_offset >= 0 && ic.slot_offset < ob.slots.len {
-    (ob.slots[ic.slot_offset] else #outOfBounds -> #jsUndef, ic with { hits = ic.hits + 1 })
+    (ob.slots[ic.slot_offset], ic with { hits = ic.hits + 1 })
   } else {
     // Handle intrinsic array/string/typedArray `.length` and numeric element indexing cleanly.
     pname = js_atom_name(h.atoms, prop_atom);
@@ -286,7 +286,7 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
         initial .done = false;
         initial guard = 0;
         while cur_id >= 0 && cur_id < h.objs.len && !done && guard <= h.objs.len + 2;
-        co = h.objs[cur_id] else #outOfBounds -> dummy_js_obj();
+        co = h.objs[cur_id];
         sh = h.shapes[co.shape_id]
           else #outOfBounds -> JsShape(
             id: 0,
@@ -327,7 +327,7 @@ js_get_prop_str(h: JsHeap, obj_id: int, key: Utf8String) -> (JsHeap, JsVal) {
 /// update.
 js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap = if obj_id < 0
   || obj_id >= h.objs.len { h } else {
-  ob = h.objs[obj_id] else #outOfBounds -> dummy_js_obj();
+  ob = h.objs[obj_id];
   pname = js_atom_name(h.atoms, prop_atom);
   arr_idx = parse_dec_int(pname) else #invalidInt -> -1;
   if ob.kind is #okArray && arr_idx >= 0 {
@@ -337,7 +337,7 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
       d' = d.push(#jsUndef);
     }.d;
     d2: [JsVal] = padded.set(arr_idx, val) else #outOfBounds -> empty_vals();
-    objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = d2 }) else #outOfBounds -> empty_objs();
+    objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = d2 });
     h with { objs = objs1 }
   } else if ob.kind is #okArray && pname == "length" {
     new_len = max(0, match val { #jsInt(v: n) -> n, #jsNum(v: x) -> f64_to_int_trunc(x), _ -> 0 });
@@ -348,7 +348,7 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
         d' = d.push(#jsUndef);
       }.d
     };
-    objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = next_d }) else #outOfBounds -> empty_objs();
+    objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = next_d });
     h with { objs = objs1 }
   } else {
     (h1, next_sh, slot) = shape_add_prop(h, ob.shape_id, prop_atom);
@@ -380,7 +380,7 @@ js_has_prop_atom(h: JsHeap, obj_id: int, prop_atom: int) -> bool {
     initial .hit = false;
     initial guard = 0;
     while cur_id >= 0 && cur_id < h.objs.len && !hit && guard <= h.objs.len + 2;
-    co = h.objs[cur_id] else #outOfBounds -> dummy_js_obj();
+    co = h.objs[cur_id];
     if co.kind is #okArray && (pname == "length" || arr_idx >= 0 && arr_idx < co.dense.len) {
       hit' = true;
     } else {
@@ -405,7 +405,7 @@ js_has_prop_atom(h: JsHeap, obj_id: int, prop_atom: int) -> bool {
 
 /// Collects own enumerable string property keys of [obj_id] (`Object.keys`).
 js_own_keys(h: JsHeap, obj_id: int) -> [Utf8String] = if obj_id < 0 || obj_id >= h.objs.len { [] } else {
-  ob = h.objs[obj_id] else #outOfBounds -> dummy_js_obj();
+  ob = h.objs[obj_id];
   arr_keys = if ob.kind is #okArray {
     loop i {
       initial .ks: [Utf8String] = [];
@@ -419,15 +419,7 @@ js_own_keys(h: JsHeap, obj_id: int) -> [Utf8String] = if obj_id < 0 || obj_id >=
     initial .as0: [int] = [];
     initial guard = 0;
     while cur_sh > 0 && cur_sh < h.shapes.len && guard <= h.shapes.len;
-    sh = h.shapes[cur_sh]
-      else #outOfBounds -> JsShape(
-        id: 0,
-        parent: -1,
-        prop_atom: -1,
-        slot_count: 0,
-        prop_map: Map(),
-        transitions: [],
-      );
+    sh = h.shapes[cur_sh];
     if sh.prop_atom >= 0 {
       as0' = as0.push(sh.prop_atom);
     };

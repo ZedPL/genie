@@ -19,7 +19,7 @@ local push_val_ref(v: JsVal, obj_stack: [int]) -> [int] = match v {
 local push_vals_refs(vs: [JsVal], obj_stack: [int]) -> [int] = loop i {
   initial .s = obj_stack;
   while i < vs.len;
-  s' = push_val_ref(vs[i] else #outOfBounds -> #jsUndef, s);
+  s' = push_val_ref(vs[i], s);
 }.s;
 
 /// Runs iterative tri-color mark-sweep cycle collection from permanent runtime roots (`0..=3`) plus
@@ -47,9 +47,9 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
     initial guard = 0;
     while (obj_q.len > 0 || env_q.len > 0) && guard <= (n_obj + n_env) * 8 + 64;
     if obj_q.len > 0 {
-      (rest_o, oid) = match obj_q.pop() { #empty -> (empty_ints(), -1), p -> p };
+      (rest_o, oid) = obj_q.pop();
       if oid >= 0 && oid < n_obj && !get_bool(mo, oid, false) {
-        ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+        ob = h.objs[oid];
         if ob.alive {
           mo' = set_bool(mo, oid, true);
           oq1 = push_vals_refs(ob.dense, push_vals_refs(ob.slots, rest_o));
@@ -86,7 +86,7 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
     } else {
       (rest_e, eid) = match env_q.pop() { #empty -> (empty_ints(), -1), p -> p };
       if eid >= 0 && eid < n_env && !get_bool(me, eid, false) {
-        fr = h.envs[eid] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+        fr = h.envs[eid];
         if fr.alive {
           me' = set_bool(me, eid, true);
           eq1 = if fr.parent >= 0 { rest_e.push(fr.parent) } else { rest_e };

@@ -206,11 +206,11 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
           initial .ak = empty_vals_k;
           initial .av = empty_vals_v;
           while i < sob.dense.len;
-          ent_id = match sob.dense[i] else #outOfBounds -> #jsUndef { #jsObj(id: k) -> k, _ -> -1 };
+          ent_id = match sob.dense[i] { #jsObj(id: k) -> k, _ -> -1 };
           eob = h.objs[ent_id] else #outOfBounds -> dummy_js_obj();
           if eob.dense.len >= 2 {
-            ak' = ak.push(eob.dense[0] else #outOfBounds -> #jsUndef);
-            av' = av.push(eob.dense[1] else #outOfBounds -> #jsUndef);
+            ak' = ak.push(eob.dense[0]);
+            av' = av.push(eob.dense[1]);
           };
         };
         (st_m.ak, st_m.av)
@@ -226,11 +226,11 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
         loop i {
           initial .acc = empty_set_v;
           while i < sob.dense.len;
-          el = sob.dense[i] else #outOfBounds -> #jsUndef;
+          el = sob.dense[i];
           seen = loop j {
             initial .hit = false;
             while j < acc.len && !hit;
-            if js_same_value_zero(acc[j] else #outOfBounds -> #jsUndef, el) {
+            if js_same_value_zero(acc[j], el) {
               hit' = true;
             };
           }.hit;
@@ -286,7 +286,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
             loop i {
               initial .out: [int] = [];
               while i < tlen;
-              ev = sob.dense[i] else #outOfBounds -> #jsUndef;
+              ev = sob.dense[i];
               out' = out.push(bitAnd(js_to_i32(ev), 255));
             }.out
           } else {

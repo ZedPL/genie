@@ -37,7 +37,7 @@ local compile_fn_item(
     initial .m = m0;
     initial .pa = empty_ints_cm();
     while i < params.len;
-    pat = params[i] else #outOfBounds -> #patIdent(name: "_");
+    pat = params[i];
     match pat {
       #patIdent(name: pn) -> {
         (ma, aid) = comp_intern(m, pn);
@@ -101,7 +101,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
             #stVar(kind: _, decls:) -> loop j {
               initial .a: [(Utf8String, int)] = out0;
               while j < decls.len;
-              d = decls[j] else #outOfBounds -> JsVarDeclarator(pat: #patIdent(name: "_"), init_expr: -1);
+              d = decls[j];
               a' = match d.pat { #patIdent(name:) -> a.push((name, 1)), _ -> a };
             }.a,
             _ -> out0,
@@ -110,7 +110,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
         loop k {
           initial .a: [(Utf8String, int)] = out1;
           while k < names.len;
-          (_, en) = names[k] else #outOfBounds -> ("", "");
+          (_, en) = names[k];
           a' = a.push((en, 1));
         }.a
       },
@@ -137,7 +137,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
   m_fin = loop idx {
     initial .m = m2;
     while idx < m.pending_fns.len && idx < 4096;
-    (fid, ref_id) = m.pending_fns[idx] else #outOfBounds -> (-1, -1);
+    (fid, ref_id) = m.pending_fns[idx];
     if fid >= 0 {
       m' = if ref_id == -1 {
         compile_fn_item(m, ast, fid, "<ctor>", [], "", [], -1, false, false)

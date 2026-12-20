@@ -54,18 +54,6 @@ local empty_ls() -> [EventListenerRec] = [];
 
 local empty_ids_e() -> [int] = [];
 
-local dummy_listener() -> EventListenerRec = EventListenerRec(
-  id: 1,
-  target_nid: -1,
-  etype: "",
-  cb: #jsUndef,
-  capture: false,
-  once: false,
-  passive: false,
-  signal_id: -1,
-  removed: true,
-);
-
 local dummy_event() -> EventDispatchState = EventDispatchState(
   id: 1,
   etype: "",
@@ -119,7 +107,7 @@ evt_add_listener(
     dup = loop i {
       initial .found = false;
       while i < reg.listeners.len && !found;
-      l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+      l = reg.listeners[i];
       if !l.removed
         && l.target_nid == target_nid
         && l.etype == etype
@@ -157,7 +145,7 @@ evt_remove_listener(
   next_ls = loop i {
     initial .out = empty_ls();
     while i < reg.listeners.len;
-    l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+    l = reg.listeners[i];
     hit = !l.removed
       && l.target_nid == target_nid
       && l.etype == etype
@@ -172,9 +160,8 @@ evt_remove_listener(
 evt_mark_removed(reg: EventRegistry, lid: int) -> EventRegistry {
   idx = lid - 1;
   if idx < 0 || idx >= reg.listeners.len { reg } else {
-    l = reg.listeners[idx] else #outOfBounds -> dummy_listener();
-    ls1: [EventListenerRec] = reg.listeners.set(idx, l with { removed = true })
-      else #outOfBounds -> empty_ls();
+    l = reg.listeners[idx];
+    ls1: [EventListenerRec] = reg.listeners.set(idx, l with { removed = true });
     reg with { listeners = ls1 }
   }
 }
@@ -271,13 +258,13 @@ evt_alloc(
 /// Looks up [EventDispatchState] by [eid].
 evt_get(reg: EventRegistry, eid: int) -> EventDispatchState = if eid < 1 || eid > reg.events.len {
   dummy_event()
-} else { reg.events[eid - 1] else #outOfBounds -> dummy_event() };
+} else { reg.events[eid - 1] };
 
 /// Updates [EventDispatchState] [ev] inside [reg].
 evt_put(reg: EventRegistry, ev: EventDispatchState) -> EventRegistry {
   idx = ev.id - 1;
   if idx < 0 || idx >= reg.events.len { reg } else {
-    evs1: [EventDispatchState] = reg.events.set(idx, ev) else #outOfBounds -> [];
+    evs1: [EventDispatchState] = reg.events.set(idx, ev);
     reg with { events = evs1 }
   }
 }
@@ -289,7 +276,7 @@ evt_composed_path_for_viewer(a: DomArena, ev: EventDispatchState) -> [int] {
   loop i {
     initial .out = empty_ids_e();
     while i < ev.full_path.len;
-    nid = ev.full_path[i] else #outOfBounds -> -1;
+    nid = ev.full_path[i];
     nd = if nid >= 0 { dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node() } else { dom_dummy_node() };
     is_closed_sr = nid >= 0 && nd.kind is #shadowRoot && nd.shadow_mode is #closed;
     if is_closed_sr {
@@ -310,7 +297,7 @@ evt_matching_listeners(
 ) -> [EventListenerRec] = loop i {
   initial .out = empty_ls();
   while i < reg.listeners.len;
-  l = reg.listeners[i] else #outOfBounds -> dummy_listener();
+  l = reg.listeners[i];
   if !l.removed && l.target_nid == target_nid && l.etype == etype && l.capture == want_capture {
     out' = out.push(l);
   };

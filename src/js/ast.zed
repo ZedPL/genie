@@ -122,22 +122,20 @@ ast_add_pending_body(
   tok_hi: int[0..],
 ) -> JsAstArena = a with { pending_bodies = a.pending_bodies.push((fn_expr_id, tok_lo, tok_hi)) };
 
-local empty_exprs() -> [JsExpr] = [];
-
 /// Overwrites expression node [id] in [a] (used when attaching resolved deferred function bodies).
 ast_set_expr(a: JsAstArena, id: int, e: JsExpr) -> JsAstArena = if id < 0 || id >= a.exprs.len { a } else {
-  e1: [JsExpr] = a.exprs.set(id, e) else #outOfBounds -> empty_exprs();
+  e1: [JsExpr] = a.exprs.set(id, e);
   a with { exprs = e1 }
 };
 
 /// Safely reads expression node [id].
 ast_get_expr(a: JsAstArena, id: int) -> JsExpr = if id < 0 || id >= a.exprs.len { #exUndef } else {
-  a.exprs[id] else #outOfBounds -> #exUndef
+  a.exprs[id]
 };
 
 /// Safely reads statement node [id].
 ast_get_stmt(a: JsAstArena, id: int) -> JsStmt = if id < 0 || id >= a.stmts.len { #stEmpty } else {
-  a.stmts[id] else #outOfBounds -> #stEmpty
+  a.stmts[id]
 };
 
 /// Returns `true` when any AST index in [eids] references an `#exSpread` node.

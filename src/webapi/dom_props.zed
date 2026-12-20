@@ -79,7 +79,7 @@ wrap_dom_list(w0: BrowserWindow, nids: [int]) -> (BrowserWindow, JsVal) {
     initial .w = w0;
     initial .arr: [JsVal] = [];
     while i < nids.len;
-    (w1, v) = wrap_dom_node(w, nids[i] else #outOfBounds -> -1);
+    (w1, v) = wrap_dom_node(w, nids[i]);
     w' = w1;
     arr' = arr.push(v);
   };
@@ -109,7 +109,7 @@ rect_to_js_obj(w: BrowserWindow, r: LayoutRect) -> WinJsRes {
 
 local first_tag_id(a: DomArena, tag: Utf8String) -> int {
   hits = dom_get_elements_by_tag(a, 0, tag);
-  if hits.len > 0 { hits[0] else #outOfBounds -> -1 } else { -1 }
+  if hits.len > 0 { hits[0] } else { -1 }
 }
 
 local target_fallback_get(w: BrowserWindow, target: JsVal, prop: Utf8String) -> JsVal = match target {
@@ -178,10 +178,10 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
     == "children" { wrap_win_list(w0, dom_child_elements(w0.arena, nid)) } else if prop
     == "firstElementChild" {
     ek = dom_child_elements(w0.arena, nid);
-    wrap_win_node(w0, if ek.len > 0 { ek[0] else #outOfBounds -> -1 } else { -1 })
+    wrap_win_node(w0, if ek.len > 0 { ek[0] } else { -1 })
   } else if prop == "lastElementChild" {
     ek = dom_child_elements(w0.arena, nid);
-    wrap_win_node(w0, if ek.len > 0 { ek[ek.len - 1] else #outOfBounds -> -1 } else { -1 })
+    wrap_win_node(w0, if ek.len > 0 { ek[ek.len - 1] } else { -1 })
   } else if prop == "childElementCount" {
     wres(w0, #jsInt(v: dom_child_elements(w0.arena, nid).len))
   } else if prop == "nextElementSibling" || prop == "previousElementSibling" {
@@ -405,7 +405,7 @@ dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: 
       initial .w = w1;
       initial .out: [JsVal] = [];
       while i < rs.len;
-      rr = rect_to_js_obj(w, rs[i] else #outOfBounds -> LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0));
+      rr = rect_to_js_obj(w, rs[i]);
       w' = rr.w;
       out' = out.push(rr.val);
     };

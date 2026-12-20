@@ -83,8 +83,7 @@ resize_obs_observe(p: ObserverPool, obs_id: int[1..], nid: int[0..]) -> Observer
   has = loop i {
     initial .found = false;
     while i < p.resize_watches.len && !found;
-    w = p.resize_watches[i]
-      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    w = p.resize_watches[i];
     if w.obs_id == obs_id && w.nid == nid {
       found' = true;
     };
@@ -100,8 +99,7 @@ resize_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> ObserverPoo
   kept = loop i {
     initial .out = empty_rw();
     while i < p.resize_watches.len;
-    w = p.resize_watches[i]
-      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    w = p.resize_watches[i];
     drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
     if !drop {
       out' = out.push(w);
@@ -116,8 +114,7 @@ resize_obs_evaluate(p: ObserverPool, lt: LayoutTree) -> (ObserverPool, [ResizeDe
     initial .ws: [ResizeWatch] = empty_rw();
     initial .delivs = empty_rd();
     while i < p.resize_watches.len;
-    w = p.resize_watches[i]
-      else #outOfBounds -> ResizeWatch(obs_id: 1, nid: 0, last_w: 0.0, last_h: 0.0, has_prev: false);
+    w = p.resize_watches[i];
     ob = p.resize_obs[w.obs_id - 1] else #outOfBounds -> dummy_robs();
     r = cssom_get_bounding_client_rect(lt, w.nid);
     changed = !ob.disconnected && (!w.has_prev || r.w != w.last_w || r.h != w.last_h);
@@ -158,16 +155,7 @@ intersect_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> Observer
   kept = loop i {
     initial .out = empty_iw();
     while i < p.intersect_watches.len;
-    w = p.intersect_watches[i]
-      else #outOfBounds -> IntersectWatch(
-        obs_id: 1,
-        nid: 0,
-        root_nid: -1,
-        threshold: 0.0,
-        last_intersecting: false,
-        last_ratio: -1.0,
-        has_prev: false,
-      );
+    w = p.intersect_watches[i];
     drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
     if !drop {
       out' = out.push(w);
@@ -189,16 +177,7 @@ intersect_obs_evaluate(p: ObserverPool, lt: LayoutTree, vp_w: f64, vp_h: f64) ->
     initial .ws = empty_iw();
     initial .delivs = empty_id();
     while i < p.intersect_watches.len;
-    w = p.intersect_watches[i]
-      else #outOfBounds -> IntersectWatch(
-        obs_id: 1,
-        nid: 0,
-        root_nid: -1,
-        threshold: 0.0,
-        last_intersecting: false,
-        last_ratio: -1.0,
-        has_prev: false,
-      );
+    w = p.intersect_watches[i];
     ob = p.intersect_obs[w.obs_id - 1] else #outOfBounds -> dummy_iobs();
     tr = cssom_get_bounding_client_rect(lt, w.nid);
     root_r = if w.root_nid < 0 { LayoutRect(x: 0.0, y: 0.0, w: vp_w, h: vp_h) } else {

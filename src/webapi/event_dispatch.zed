@@ -62,17 +62,6 @@ struct DispatchOutcome {
   removed_once_ids: [int],
 }
 
-local dummy_pure_listener() -> PureEventListener = PureEventListener(
-  id: 1,
-  target_nid: -1,
-  tag: #evtCustom,
-  capture: false,
-  once: false,
-  passive: false,
-  action: #actNone,
-  label: "",
-);
-
 /// Maps typed [tag] to its canonical lowercase DOM event name via `EVENT_NAME_MAP`.
 event_tag_to_name(tag: EventTag) -> Utf8String = EVENT_NAME_MAP[tag] else #notFound -> "";
 
@@ -117,7 +106,7 @@ local deliver_on_node(
     initial .is_ = false;
     initial .rem = out0.removed_once_ids;
     while li < listeners.len && !is_;
-    ls = listeners[li] else #outOfBounds -> dummy_pure_listener();
+    ls = listeners[li];
     phase_ok = match phase {
       #phaseCapture -> ls.capture,
       #phaseTarget -> true,

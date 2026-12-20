@@ -79,7 +79,7 @@ compile_pat_assign(
       initial .c = c0;
       initial .m = m0;
       while i < fields.len;
-      (kname, sub_pat) = fields[i] else #outOfBounds -> ("_", #patIdent(name: "_"));
+      (kname, sub_pat) = fields[i];
       (ca, ma, vr) = emit_pat_obj_field(c, m, val_reg, kname);
       (cd, mp) = compile_pat_assign(ca, ma, ast, sub_pat, vr, is_decl);
       c' = cd;
@@ -92,7 +92,7 @@ compile_pat_assign(
       initial .c = c0;
       initial .m = m0;
       while i < elems.len;
-      sub_p = elems[i] else #outOfBounds -> #patIdent(name: "_");
+      sub_p = elems[i];
       (ca, vr) = emit_pat_arr_slot(c, val_reg, i);
       (cd, mp) = compile_pat_assign(ca, m, ast, sub_p, vr, is_decl);
       c' = cd;
@@ -185,7 +185,7 @@ local compile_object_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, props: [J
     initial .c = c1;
     initial .m = m0;
     while i < props.len;
-    pr = props[i] else #outOfBounds -> #propSpread(expr: 0);
+    pr = props[i];
     match pr {
       #propKv(key:, val:) -> {
         (cb, ma, vr) = compile_one_reg(c, m, ast, val);
@@ -280,7 +280,7 @@ compile_class_expr(
     initial .c = c5;
     initial .m = m3;
     while i < methods.len;
-    md = methods[i] else #outOfBounds -> JsMethodDef(name: "m", is_static: false, fn_expr: 0);
+    md = methods[i];
     (cb, ma, mr) = compile_one_reg(c, m, ast, md.fn_expr);
     (cc, mb) = emit_set_prop_name(cb, ma, if md.is_static { dst } else { proto_r }, md.name, mr);
     c' = cc;

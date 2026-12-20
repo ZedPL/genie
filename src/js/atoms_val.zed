@@ -72,7 +72,7 @@ js_atoms_new() -> JsAtomTable {
   loop i {
     initial .t = JsAtomTable(names: empty_s, lookup: Map());
     while i < seeds.len;
-    s = seeds[i] else #outOfBounds -> "";
+    s = seeds[i];
     t' = JsAtomTable(names: t.names.push(s), lookup: t.lookup.set(s, i));
   }.t
 }
@@ -89,7 +89,7 @@ js_atom_intern(t: JsAtomTable, s: Utf8String) -> (JsAtomTable, int[0..]) = match
 /// Resolves [atom_id] back to string name.
 js_atom_name(t: JsAtomTable, atom_id: int) -> Utf8String = if atom_id < 0 || atom_id >= t.names.len {
   ""
-} else { t.names[atom_id] else #outOfBounds -> "" };
+} else { t.names[atom_id] };
 
 /// Implements JS `typeof x`.
 js_typeof(v: JsVal, callable_obj: bool) -> Utf8String = match v {
@@ -309,5 +309,5 @@ js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
 js_concat_vals(a: [JsVal], b: [JsVal]) -> [JsVal] = loop i {
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> #jsUndef);
+  out' = out.push(b[i]);
 }.out;

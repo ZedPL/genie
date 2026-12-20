@@ -16,7 +16,7 @@ import src.webapi.window_state.{BrowserWindow};
 install_props_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, JsVal)]) -> JsHeap = loop i {
   initial .h = h0;
   while i < pairs.len;
-  (k, v) = pairs[i] else #outOfBounds -> ("", #jsUndef);
+  (k, v) = pairs[i];
   h' = js_set_prop_str(h, oid, k, v);
 }.h;
 
@@ -49,7 +49,7 @@ local install_ctors(
 ) -> JsHeap = loop i {
   initial .h = h0;
   while i < pairs.len;
-  (name, tag, st) = pairs[i] else #outOfBounds -> ("", "", []);
+  (name, tag, st) = pairs[i];
   h' = install_ctor(h, goid, name, tag, st);
 }.h;
 
@@ -251,7 +251,7 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
     initial .hh = h12;
     initial .out: [JsVal] = [];
     while i < nv.brands.len;
-    br = nv.brands[i] else #outOfBounds -> UaBrand(brand: "", version: "");
+    br = nv.brands[i];
     (hn, boid) = js_alloc_plain(hh);
     hn2 = install_props_table(hn, boid, [("brand", #jsStr(v: br.brand)), ("version", #jsStr(v: br.version))]);
     hh' = hn2;

@@ -21,15 +21,13 @@ local arg_at(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> 
 
 local empty_vals_b() -> [JsVal] = [];
 
-local empty_objs_b() -> [JsObj] = [];
-
 local empty_strs_b() -> [Utf8String] = [];
 
 /// Registers a batch of native functions `(prop_name, tag)` onto object [oid].
 local install_methods(h0: JsHeap, oid: int[0..], prefix: Utf8String, names: [Utf8String]) -> JsHeap = loop i {
   initial .h = h0;
   while i < names.len;
-  nm = names[i] else #outOfBounds -> "";
+  nm = names[i];
   h' = js_set_prop_str(h, oid, nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
 }.h;
 
@@ -252,7 +250,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
     vs = loop i {
       initial .out = empty_vals_b();
       while i < ks.len;
-      out' = out.push(#jsStr(v: ks[i] else #outOfBounds -> ""));
+      out' = out.push(#jsStr(v: ks[i]));
     }.out;
     (h1, aid) = js_alloc_array(h, vs);
     (h1, #jsObj(id: aid), seed)
@@ -261,7 +259,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
       initial .hc = h;
       initial .out = empty_vals_b();
       while i < ks.len;
-      (hc1, v) = js_get_prop_str(hc, oid, ks[i] else #outOfBounds -> "");
+      (hc1, v) = js_get_prop_str(hc, oid, ks[i]);
       hc' = hc1;
       out' = out.push(v);
     };
@@ -272,7 +270,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
       initial .hc = h;
       initial .out = empty_vals_b();
       while i < ks.len;
-      k = ks[i] else #outOfBounds -> "";
+      k = ks[i];
       (hc1, v) = js_get_prop_str(hc, oid, k);
       (hc2, pair_id) = js_alloc_array(hc1, [#jsStr(v: k), v]);
       hc' = hc2;
@@ -294,7 +292,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
         hc' = loop k {
           initial .h2 = hc;
           while k < ks.len;
-          key = ks[k] else #outOfBounds -> "";
+          key = ks[k];
           (h3, v) = js_get_prop_str(h2, src_oid, key);
           h2' = js_set_prop_str(h3, t_oid, key, v);
         }.h2;
@@ -312,18 +310,18 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
     #okMap(keys:, vals:) -> loop i {
       initial .hc = h1;
       while i < keys.len;
-      k = js_to_str(keys[i] else #outOfBounds -> #jsUndef);
+      k = js_to_str(keys[i]);
       v = vals[i] else #outOfBounds -> #jsUndef;
       hc' = js_set_prop_str(hc, oid, k, v);
     }.hc,
     _ -> loop i {
       initial .hc = h1;
       while i < ob.dense.len;
-      p_id = match ob.dense[i] else #outOfBounds -> #jsUndef { #jsObj(id:) -> id, _ -> -1 };
+      p_id = match ob.dense[i] { #jsObj(id:) -> id, _ -> -1 };
       pob = hc.objs[p_id] else #outOfBounds -> dummy_js_obj();
       if pob.dense.len >= 2 {
-        k = js_to_str(pob.dense[0] else #outOfBounds -> #jsUndef);
-        v = pob.dense[1] else #outOfBounds -> #jsUndef;
+        k = js_to_str(pob.dense[0]);
+        v = pob.dense[1];
         hc' = js_set_prop_str(hc, oid, k, v);
       };
     }.hc,
@@ -341,8 +339,8 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
   pid = match arg_at(args, 1) { #jsObj(id:) -> id, _ -> -1 };
   match arg_at(args, 0) {
     #jsObj(id: oid) -> if oid < h.objs.len {
-      ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
-      os1: [JsObj] = h.objs.set(oid, ob with { proto = pid }) else #outOfBounds -> empty_objs_b();
+      ob = h.objs[oid];
+      os1: [JsObj] = h.objs.set(oid, ob with { proto = pid });
       (h with { objs = os1 }, #jsObj(id: oid), seed)
     } else { (h, #jsObj(id: oid), seed) },
     other -> (h, other, seed),
@@ -365,9 +363,8 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
   (_, log_v) = js_get_prop_str(h, h.global_obj, "__console_logs");
   lid = match log_v { #jsObj(id:) -> id, _ -> -1 };
   if lid >= 0 && lid < h.objs.len {
-    ob = h.objs[lid] else #outOfBounds -> dummy_js_obj();
-    os1: [JsObj] = h.objs.set(lid, ob with { dense = ob.dense.push(#jsStr(v: line)) })
-      else #outOfBounds -> empty_objs_b();
+    ob = h.objs[lid];
+    os1: [JsObj] = h.objs.set(lid, ob with { dense = ob.dense.push(#jsStr(v: line)) });
     (h with { objs = os1 }, #jsUndef, seed)
   } else { (h, #jsUndef, seed) }
 } else { js_call_pure_builtin_ext(h, tag, args, seed) };
