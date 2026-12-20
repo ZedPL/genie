@@ -16,7 +16,7 @@ import src.dom.arena.{DomArena};
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
 import src.dom.html5_parse.{dom_parse_html};
 import src.layout.engine.{layout_document_at_scroll};
-import src.layout.geom.{BoxFragment, LayoutRect, LayoutTree, edges_zero, rect_zero};
+import src.layout.geom.{BoxFragment, LayoutRect, LayoutTree};
 import src.layout.stacking_scroll.{
   ScrollContainer,
   StackingLayer,
@@ -164,28 +164,12 @@ pipeline_extract_title(dom: DomArena) -> Utf8String {
   }
 }
 
-local dummy_frag() -> BoxFragment = BoxFragment(
-  box_id: 0,
-  dom_id: -1,
-  border_box: rect_zero(),
-  content_box: rect_zero(),
-  margin: edges_zero(),
-  padding: edges_zero(),
-  border: edges_zero(),
-  baseline: 0.0,
-  z_index: 0,
-  creates_stacking: false,
-  scroll_w: 0.0,
-  scroll_h: 0.0,
-  line_rects: [],
-);
-
 /// Builds CSS 2.1 paint-order [StackingLayer]s from layout [frags] and computed [sm].
 pipeline_build_stacking_layers(frags: [BoxFragment], sm: StyleMap) -> [StackingLayer] {
   unsorted = loop i {
     initial .out: [StackingLayer] = [];
     while i < frags.len;
-    f = frags[i] else #outOfBounds -> dummy_frag();
+    f = frags[i];
     if f.dom_id >= 0 && f.border_box.w > 0.0 && f.border_box.h > 0.0 {
       st = style_map_get(sm, f.dom_id);
       if st.display != "none" && st.visibility != "hidden" {
@@ -209,25 +193,12 @@ pipeline_build_stacking_layers(frags: [BoxFragment], sm: StyleMap) -> [StackingL
   stacking_sort_layers(unsorted)
 }
 
-local dummy_layer_p() -> StackingLayer = StackingLayer(
-  box_id: 0,
-  dom_id: -1,
-  z_index: 0,
-  tree_order: 0,
-  is_positioned: false,
-  creates_context: false,
-  rect: rect_zero(),
-  color: "transparent",
-  opacity: 0.0,
-  scroll_parent_id: -1,
-);
-
 /// Encodes visible painted [layers] into M9 [CanvasCmd] primitives.
 pipeline_encode_paint_cmds(layers: [StackingLayer]) -> [CanvasCmd] {
   enc = loop i {
     initial .e = canvas_encoder_new();
     while i < layers.len;
-    l = layers[i] else #outOfBounds -> dummy_layer_p();
+    l = layers[i];
     rgba = pipeline_parse_css_color(l.color, l.opacity);
     if rgba.a > 0 && l.rect.w > 0.0 && l.rect.h > 0.0 {
       e' = canvas_fill_rect(e, l.rect, rgba);
@@ -249,7 +220,7 @@ local build_root_scroll_container(
     initial .cw = vp_w;
     initial .ch = vp_h;
     while i < frags.len;
-    f = frags[i] else #outOfBounds -> dummy_frag();
+    f = frags[i];
     rx = f.border_box.x + f.border_box.w;
     ry = f.border_box.y + f.border_box.h;
     if rx > cw {
@@ -322,8 +293,6 @@ pipeline_render_session(s: BrowserSession, cfg: PipelineConfig) -> RenderedDocum
   pipeline_render_html(session_current_url(s), s.current_html, s.current_css, cfg1)
 }
 
-local dummy_cmd_p() -> CanvasCmd = #cmdPopClip;
-
 /// Performs an incremental dirty-rect tile repaint on [doc] with additional overlay [extra_cmds].
 pipeline_repaint_dirty(doc: RenderedDocument, dirty_rect: LayoutRect, extra_cmds: [CanvasCmd]) -> (
   RenderedDocument,
@@ -332,7 +301,7 @@ pipeline_repaint_dirty(doc: RenderedDocument, dirty_rect: LayoutRect, extra_cmds
   all_cmds = loop i {
     initial .out = doc.paint_cmds;
     while i < extra_cmds.len;
-    c = extra_cmds[i] else #outOfBounds -> dummy_cmd_p();
+    c = extra_cmds[i];
     out' = out.push(c);
   }.out;
   grid1 = tile_grid_invalidate_rect(doc.tiles, dirty_rect);

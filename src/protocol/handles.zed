@@ -233,7 +233,7 @@ patches_to_json(ops: [PatchOp]) -> Utf8String {
   parts = loop i {
     initial .out: [Utf8String] = [];
     while i < ops.len;
-    op = ops[i] else #outOfBounds -> #poReset;
+    op = ops[i];
     out' = out.push(patch_to_json(op));
   }.out;
   "[" ++ join_strs(parts, ",") ++ "]"

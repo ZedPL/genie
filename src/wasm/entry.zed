@@ -13,7 +13,7 @@ main(m: MainArgs) -> int {
       initial i = 1;
       initial .s = s0;
       while i < m.args.len;
-      req = m.args[i] else #outOfBounds -> "";
+      req = m.args[i];
       out_line = if req != "" {
         (s', resp) = bridge_handle_json(s, req);
         resp ++ "\n"

@@ -260,7 +260,7 @@ session_save_scroll(s: BrowserSession, sx: int, sy: int) -> BrowserSession {
   cur = history_current(s.history);
   upd = cur with { scroll_x = sx, scroll_y = sy };
   entries1 = if s.history.index >= 0 && s.history.index < s.history.entries.len {
-    s.history.entries.set(s.history.index, upd) else #outOfBounds -> s.history.entries
+    s.history.entries.set(s.history.index, upd)
   } else { s.history.entries };
   s with { history = s.history with { entries = entries1 }, scroll_x = sx, scroll_y = sy }
 }

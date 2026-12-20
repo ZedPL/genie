@@ -105,7 +105,7 @@ local find_pending_req(reqs: [FetchRequest], req_id: int) -> FetchRequest {
     );
     initial .hit = false;
     while i < reqs.len && !hit;
-    r = reqs[i] else #outOfBounds -> found;
+    r = reqs[i];
     if r.id == req_id {
       found' = r;
       hit' = true;
@@ -122,7 +122,7 @@ local parse_resp_headers(h: JsHeap, v: JsVal) -> HttpHeaders {
       loop i {
         initial .hs = base;
         while i < ob.dense.len;
-        row = ob.dense[i] else #outOfBounds -> #jsNull;
+        row = ob.dense[i];
         hs' = match row {
           #jsObj(id: rid) -> {
             rob = h.objs[rid] else #outOfBounds -> dummy_js_obj();
@@ -142,18 +142,7 @@ local encode_pending_fetch(w: BrowserWindow) -> Utf8String {
   ps = loop i {
     initial .out: [Utf8String] = [];
     while i < w.net.pending.len;
-    r = w.net.pending[i]
-      else #outOfBounds -> FetchRequest(
-        id: 1,
-        method: "GET",
-        url: "",
-        headers: headers_new(#hgNone),
-        body: "",
-        mode: "cors",
-        credentials: "same-origin",
-        redirect: "follow",
-        signal_id: -1,
-      );
+    r = w.net.pending[i];
     out' = out.push(
       "{\"id\":"
         ++ int_to_dec(r.id)

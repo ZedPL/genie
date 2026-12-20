@@ -10,7 +10,7 @@ import src.core.str_ops.{
   str_trim_ascii,
 };
 import src.css.restyle.{cssom_get_computed_style};
-import src.dom.arena.{DomArena, DomAttr, DomNamespace, dom_dummy_node, dom_get_node};
+import src.dom.arena.{DomArena, DomNamespace, dom_dummy_node, dom_get_node};
 import src.dom.arena_ops.{dom_descendants_preorder, dom_get_elements_by_tag, dom_text_content};
 import src.dom.forms.{form_control_checked, form_control_value};
 import src.dom.shadow.{dom_flattened_children};
@@ -85,7 +85,7 @@ local attr_find(pairs: [(Utf8String, Utf8String)], k: Utf8String) -> (bool, Utf8
     initial .hit = false;
     initial .v = "";
     while i < pairs.len && !hit;
-    p = pairs[i] else #outOfBounds -> ("", "");
+    p = pairs[i];
     if p[0] == k {
       hit' = true;
       v' = p[1];
@@ -114,8 +114,6 @@ struct LiveMirrorNode { nid: int, parent_nid: int, next_sib_nid: int }
 
 local empty_live_nodes() -> [LiveMirrorNode] = [];
 
-local empty_pair_stack() -> [(int, int, int)] = [];
-
 local should_mirror_node(a: DomArena, nid: int) -> bool = match dom_get_node(a, nid) {
   #outOfBounds -> false,
   nd -> match nd.kind {
@@ -136,7 +134,7 @@ local collect_live_mirror_nodes(a: DomArena) -> [LiveMirrorNode] {
     initial .out = empty_live_nodes();
     initial .guard = 0;
     while stack.len > 0 && guard <= a.nodes.len * 4;
-    (rest, top) = match stack.pop() { #empty -> (empty_pair_stack(), (-1, -1, -1)), p -> p };
+    (rest, top) = stack.pop();
     (nid, pid, sib) = top;
     out' = out.push(LiveMirrorNode(nid:, parent_nid: pid, next_sib_nid: sib));
     kids0 = dom_flattened_children(a, nid);
@@ -168,7 +166,7 @@ local build_sanitized_attrs(w: BrowserWindow, nid: int) -> ([(Utf8String, Utf8St
     initial .ps = empty_attr_pairs();
     initial .style_v = "";
     while i < nd.attrs.len;
-    at = nd.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+    at = nd.attrs[i];
     ln = str_to_ascii_lower(at.name);
     if ln == "style" {
       style_v' = at.value;
@@ -191,7 +189,7 @@ local mirror_node_set(arr: [DomNodeMirror], h: int, m: DomNodeMirror) -> [DomNod
       a' = a.push(dummy_node_mirror());
     }.a
   };
-  if h >= 0 && h < padded.len { padded.set(h, m) else #outOfBounds -> [] } else { padded }
+  if h >= 0 && h < padded.len { padded.set(h, m) } else { padded }
 }
 
 local diff_attrs(
@@ -203,7 +201,7 @@ local diff_attrs(
   ops1 = loop i {
     initial .ops = ops0;
     while i < old_ps.len;
-    op = old_ps[i] else #outOfBounds -> ("", "");
+    op = old_ps[i];
     (still, _) = attr_find(new_ps, op[0]);
     if !still {
       ops' = ops.push(#poRemoveAttr(handle: h, name: op[0]));
@@ -212,7 +210,7 @@ local diff_attrs(
   loop i {
     initial .ops = ops1;
     while i < new_ps.len;
-    np = new_ps[i] else #outOfBounds -> ("", "");
+    np = new_ps[i];
     (had, old_v) = attr_find(old_ps, np[0]);
     if !had || old_v != np[1] {
       ops' = ops.push(#poSetAttr(handle: h, name: np[0], value: np[1]));
@@ -238,7 +236,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     initial .ht = ht0;
     initial .out: [int] = [];
     while i < live.len;
-    item = live[i] else #outOfBounds -> LiveMirrorNode(nid: -1, parent_nid: -1, next_sib_nid: -1);
+    item = live[i];
     (ht', h) = handle_assign(ht, w.arena, item.nid);
     out' = out.push(h);
   };
@@ -260,7 +258,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     initial .ops: [PatchOp] = ops2;
     initial .seen = seen0;
     while i < live.len;
-    item = live[i] else #outOfBounds -> LiveMirrorNode(nid: -1, parent_nid: -1, next_sib_nid: -1);
+    item = live[i];
     h = get_int(live_hs, i, 0);
     seen' = set_int(seen, h, 1);
     if item.nid > 0 && h >= 1 {
@@ -281,7 +279,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     initial .ops: [PatchOp] = p1.ops;
     initial .mir = m_base.nodes_by_h;
     while i < live.len;
-    item = live[i] else #outOfBounds -> LiveMirrorNode(nid: -1, parent_nid: -1, next_sib_nid: -1);
+    item = live[i];
     h = get_int(live_hs, i, 0);
     if item.nid == 0 && h >= 1 {
       mir' = mirror_node_set(mir, h, dummy_node_mirror() with { active = true, gen = 1, kind_elem = true });
@@ -350,7 +348,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     initial .ops: [PatchOp] = p2.ops;
     initial .mir = p2.mir;
     while h_i < mir.len;
-    old = mir[h_i] else #outOfBounds -> dummy_node_mirror();
+    old = mir[h_i];
     if old.active && get_int(p1.seen, h_i, 0) == 0 {
       ops' = push_op(ops, #poRemoveNode(handle: h_i));
       mir' = mirror_node_set(mir, h_i, dummy_node_mirror());
