@@ -125,7 +125,7 @@ dom_get_node(a: DomArena, nid: int) -> DomNode | #outOfBounds = if nid < 0 || ni
 
 /// Updates node [nid] in place (`RC=1`) inside [a].
 dom_put_node(a: DomArena, nid: int, node: DomNode) -> DomArena = if nid >= 0 && nid < a.nodes.len {
-  next_nodes = a.nodes.set(nid, node) else #outOfBounds -> [];
+  next_nodes = a.nodes.set(nid, node);
   a with { nodes = next_nodes }
 } else { a };
 
@@ -223,7 +223,7 @@ dom_child_elements(a: DomArena, pid: int) -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < all.len;
-    cid = all[i] else #outOfBounds -> -1;
+    cid = all[i];
     cn = dom_get_node(a, cid) else #outOfBounds -> dom_dummy_node();
     if cn.kind is #element {
       out' = out.push(cid);
@@ -259,7 +259,7 @@ dom_get_attr(a: DomArena, eid: int, name: Utf8String) -> Utf8String | #notFound 
       initial .found = false;
       initial .val = "";
       while i < node.attrs.len && !found;
-      attr = node.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+      attr = node.attrs[i];
       hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
       if hit {
         found' = true;
@@ -286,7 +286,7 @@ dom_set_attr(a: DomArena, eid: int, name: Utf8String, value: Utf8String) -> DomA
       initial .idx = -1;
       initial .old_v = "";
       while i < node.attrs.len && idx < 0;
-      attr = node.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+      attr = node.attrs[i];
       hit = if ci { str_eq_ascii_ci(attr.name, cname) } else { attr.name == cname };
       if hit {
         idx' = i;
@@ -296,7 +296,7 @@ dom_set_attr(a: DomArena, eid: int, name: Utf8String, value: Utf8String) -> DomA
       }
     };
     next_attrs = if st.idx >= 0 && st.idx < node.attrs.len {
-      node.attrs.set(st.idx, DomAttr(ns: node.ns, name: cname, value:)) else #outOfBounds -> []
+      node.attrs.set(st.idx, DomAttr(ns: node.ns, name: cname, value:))
     } else { node.attrs.push(DomAttr(ns: node.ns, name: cname, value:)) };
     rec = MutationRecord(
       kind: #attributes,
@@ -323,7 +323,7 @@ dom_remove_attr(a: DomArena, eid: int, name: Utf8String) -> DomArena = match dom
       initial .removed = false;
       initial .old_v = "";
       while i < node.attrs.len;
-      attr = node.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+      attr = node.attrs[i];
       hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
       if hit {
         removed' = true;
@@ -370,7 +370,7 @@ dom_class_contains(a: DomArena, eid: int, token: Utf8String) -> bool {
   loop i {
     initial .hit = false;
     while i < xs.len && !hit;
-    if (xs[i] else #outOfBounds -> "") == token {
+    if xs[i] == token {
       hit' = true;
     };
   }.hit
@@ -390,7 +390,7 @@ dom_class_remove(a: DomArena, eid: int, token: Utf8String) -> DomArena {
     initial .out: [Utf8String] = [];
     initial .changed = false;
     while i < xs.len;
-    t = xs[i] else #outOfBounds -> "";
+    t = xs[i];
     if t == token {
       changed' = true;
     } else {

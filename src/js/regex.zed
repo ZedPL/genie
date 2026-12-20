@@ -19,7 +19,7 @@ local rx_char_matches(prog: RxProg, nd: RxNode, b: int[0..=255]) -> bool = match
     hit_r = loop i {
       initial .ok = false;
       while i < ranges.len && !ok;
-      (lo, hi) = ranges[i] else #outOfBounds -> (1, 0);
+      (lo, hi) = ranges[i];
       if prog.ignore_case {
         lb = ascii_lower_b(b);
         ok' = lb >= fold_lo(lo) && lb <= fold_lo(hi);
@@ -40,12 +40,12 @@ local rx_char_matches(prog: RxProg, nd: RxNode, b: int[0..=255]) -> bool = match
 };
 
 local set_cap_slot(caps: [(int, int)], cid: int, lo: int, hi: int) -> [(int, int)] = if cid < 0
-  || cid >= caps.len { caps } else { caps.set(cid, (lo, hi)) else #outOfBounds -> [] };
+  || cid >= caps.len { caps } else { caps.set(cid, (lo, hi)) };
 
 local concat_work(a: [RxWork], b: [RxWork]) -> [RxWork] = loop i {
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> #wNode(nid: -1));
+  out' = out.push(b[i]);
 }.out;
 
 local prepend_nodes(ns: [int], rest: [RxWork]) -> [RxWork] = concat_work(
@@ -74,9 +74,7 @@ local rx_run(
   n = bs.len;
   match top {
     #wCapStart(cid:) -> {
-      cs1 = if cid >= 0 && cid < cstarts.len { cstarts.set(cid, pos) else #outOfBounds -> [] } else {
-        cstarts
-      };
+      cs1 = if cid >= 0 && cid < cstarts.len { cstarts.set(cid, pos) } else { cstarts };
       rx_run(prog, bs, pos, rest, cs1, caps, depth + 1)
     },
     #wCapEnd(cid:) -> {
@@ -209,7 +207,7 @@ js_regex_exec(pat: Utf8String, flags: Utf8String, input: Utf8String, start_pos: 
     texts = loop i {
       initial .out: [Utf8String] = [];
       while i < hit.mc.len;
-      (lo, hi) = hit.mc[i] else #outOfBounds -> (-1, -1);
+      (lo, hi) = hit.mc[i];
       out' = out.push(if lo >= 0 && hi >= lo && hi <= bs.len { b_str(bs, lo, hi) } else { "" });
     }.out;
     (true, hit.ms, hit.me, texts)

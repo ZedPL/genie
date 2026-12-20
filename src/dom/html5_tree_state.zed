@@ -272,8 +272,8 @@ local attrs_eq(a: [DomAttr], b: [DomAttr]) -> bool = if a.len != b.len { false }
   loop i {
     initial .eq = true;
     while i < a.len && eq;
-    aa = a[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
-    ab = b[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+    aa = a[i];
+    ab = b[i];
     eq' = aa.ns == ab.ns && aa.name == ab.name && aa.value == ab.value;
   }.eq
 };
@@ -286,7 +286,7 @@ tb_push_afe(tb: TreeBuilder, nid: int, tag: Utf8String, attrs: [DomAttr]) -> Tre
     initial .earliest = -1;
     initial .done = false;
     while i >= 0 && !done;
-    entry = tb.afe[i] else #outOfBounds -> #marker;
+    entry = tb.afe[i];
     match entry {
       #marker -> {
         done' = true;
@@ -305,7 +305,7 @@ tb_push_afe(tb: TreeBuilder, nid: int, tag: Utf8String, attrs: [DomAttr]) -> Tre
       initial .out: [AfeEntry] = [];
       while k < tb.afe.len;
       if k != scan.earliest {
-        out' = out.push(tb.afe[k] else #outOfBounds -> #marker);
+        out' = out.push(tb.afe[k]);
       };
     }.out
   } else { tb.afe };
@@ -318,7 +318,7 @@ tb_clear_afe_to_marker(tb: TreeBuilder) -> TreeBuilder {
     initial i = tb.afe.len - 1;
     initial .hit = -1;
     while i >= 0 && hit < 0;
-    match tb.afe[i] else #outOfBounds -> #marker {
+    match tb.afe[i] {
       #marker -> {
         hit' = i;
       },

@@ -102,11 +102,11 @@ tb_merge_html_attrs(tb: TreeBuilder, attrs: [DomAttr]) -> TreeBuilder {
     merged = loop i {
       initial .cur = hn.attrs;
       while i < attrs.len;
-      cand = attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+      cand = attrs[i];
       has = loop j {
         initial .h = false;
         while j < cur.len && !h;
-        if (cur[j] else #outOfBounds -> cand).name == cand.name {
+        if cur[j].name == cand.name {
           h' = true;
         };
       }.h;

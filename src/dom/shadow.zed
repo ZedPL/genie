@@ -194,7 +194,7 @@ ce_enqueue_attr_changed(
     obs = loop i {
       initial .hit = false;
       while i < def.observed_attrs.len && !hit;
-      if (def.observed_attrs[i] else #outOfBounds -> "") == attr {
+      if def.observed_attrs[i] == attr {
         hit' = true;
       };
     }.hit;

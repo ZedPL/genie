@@ -225,9 +225,7 @@ local exec_core_op(vm: VmState, inst: JsInstr, proto: JsFuncProto, fr: CallFrame
     (vm1, v) = vm_pop(vm);
     if vm1.status != #ok { vm1 } else {
       slot = fr.base_local + inst.a;
-      locs1 = if slot >= 0 && slot < vm1.locals.len { vm1.locals.set(slot, v) else #outOfBounds -> [] } else {
-        vm1.locals
-      };
+      locs1 = if slot >= 0 && slot < vm1.locals.len { vm1.locals.set(slot, v) } else { vm1.locals };
       VmState(
         prog: vm1.prog,
         heap: vm1.heap,
@@ -343,7 +341,7 @@ local run_loop(vm: VmState) -> (VmState, JsVal) {
         out' = rv;
         done' = fin;
       } else {
-        inst = proto.code[fr.pc] else #outOfBounds -> JsInstr(op: #opRet, a: 0, b: 0, s: "");
+        inst = proto.code[fr.pc];
         c_adv = set_top_pc(cur1, fr.pc + 1);
         (c2, rv, fin) = exec_instr(c_adv, inst, proto, fr);
         cur' = c2;
@@ -489,7 +487,7 @@ vm_dispatch_event(vm: VmState, target_id: int, event_type: Utf8String, bubbles: 
   res = loop i {
     initial cur = vm0;
     while i < plan.len;
-    step = plan[i] else #outOfBounds -> DispatchStep(node_id: -1, phase: 0, closure_id: -1);
+    step = plan[i];
     if cur.status == #ok && !cur.bridge.active_event.stopped {
       cur' = dispatch_one_step(cur, step);
     };

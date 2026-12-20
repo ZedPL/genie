@@ -132,7 +132,7 @@ local resolve_labelledby_name(a: DomArena, raw_ids: Utf8String) -> Utf8String {
   parts = loop i {
     initial .out: [Utf8String] = [];
     while i < toks.len;
-    id_tok = toks[i] else #outOfBounds -> "";
+    id_tok = toks[i];
     if id_tok != "" {
       tid = dom_get_element_by_id(a, a.document_id, id_tok) else #notFound -> -1;
       if tid >= 0 {
@@ -200,7 +200,7 @@ a11y_is_focusable(a: DomArena, sm: StyleMap, nid: int) -> bool {
 local index_frags_by_dom(frags: [BoxFragment]) -> Map(int, BoxFragment) = loop i {
   initial .mp: Map(int, BoxFragment) = Map();
   while i < frags.len;
-  f = frags[i] else #outOfBounds -> dummy_fragment();
+  f = frags[i];
   if f.dom_id >= 0 {
     mp' = mp.set(f.dom_id, f);
   };
@@ -234,7 +234,7 @@ local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
   cmap = loop i {
     initial .mp: Map(int, [int]) = Map();
     while i < nodes.len;
-    nd = nodes[i] else #outOfBounds -> a11y_dummy_node();
+    nd = nodes[i];
     if nd.parent_a11y_id >= 0 {
       prev: [int] = mp.get(nd.parent_a11y_id) else #notFound -> [];
       mp' = mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
@@ -243,7 +243,7 @@ local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
   loop i {
     initial .out: [A11yNode] = [];
     while i < nodes.len;
-    nd = nodes[i] else #outOfBounds -> a11y_dummy_node();
+    nd = nodes[i];
     kids = cmap.get(nd.a11y_id) else #notFound -> [];
     out' = out.push(nd with { child_a11y_ids = kids });
   }.out

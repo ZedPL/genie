@@ -22,7 +22,7 @@ dom_parse_html(html: Utf8String) -> DomArena {
   tb = loop i {
     initial .cur = tb_new(dom_new(), false);
     while i < toks.len;
-    cur' = tb_step_token(cur, toks[i] else #outOfBounds -> #eof);
+    cur' = tb_step_token(cur, toks[i]);
   }.cur;
   tb.arena
 }
@@ -49,7 +49,7 @@ dom_parse_html_fragment(a: DomArena, html: Utf8String, ctx_tag: Utf8String, ctx_
   tb1 = loop i {
     initial .cur = tb0;
     while i < toks.len;
-    cur' = tb_step_token(cur, toks[i] else #outOfBounds -> #eof);
+    cur' = tb_step_token(cur, toks[i]);
   }.cur;
   kids = dom_children(tb1.arena, ctx_id);
   a_clean = loop i {

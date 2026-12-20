@@ -234,7 +234,7 @@ local parse_import_stmt(p0: JsParser) -> (JsParser, int[0..]) {
           merged_specs = loop i {
             initial .out = specs;
             while i < st_n.ns.len;
-            out' = out.push(st_n.ns[i] else #outOfBounds -> #impNamed(imported: "", local_name: ""));
+            out' = out.push(st_n.ns[i]);
           }.out;
           (st_n.q, merged_specs, true)
         } else if p_is_pun(p, "*") {
@@ -378,7 +378,7 @@ parse_stmt(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
 local resolve_pending_bodies(ast0: JsAstArena, toks: [JsTok]) -> JsAstArena = loop idx {
   initial .ast = ast0;
   while idx < ast.pending_bodies.len && idx < 4096;
-  (fn_id, lo, hi) = ast.pending_bodies[idx] else #outOfBounds -> (-1, 0, 0);
+  (fn_id, lo, hi) = ast.pending_bodies[idx];
   if fn_id >= 0 && lo >= 0 && hi >= lo && hi <= toks.len {
     sub_toks = toks.slice(lo, hi).push(#tkEof);
     sub_st = loop {

@@ -18,7 +18,7 @@ p_peek(p: JsParser) -> JsTok = if p.pos >= p.toks.len { #tkEof } else {
 /// Returns lookahead [JsTok] at `p.pos + off`.
 p_peek_at(p: JsParser, off: int) -> JsTok {
   idx = p.pos + off;
-  if idx < 0 || idx >= p.toks.len { #tkEof } else { p.toks[idx] else #outOfBounds -> #tkEof }
+  if idx < 0 || idx >= p.toks.len { #tkEof } else { p.toks[idx] }
 }
 
 /// Advances parser cursor by 1 token.
@@ -116,7 +116,7 @@ expr_to_pat(ast: JsAstArena, expr_id: int, depth: int) -> JsPat = if depth > 12 
         initial .ps: [JsPat] = [];
         initial .rest = "";
         while i < elems.len;
-        eid = elems[i] else #outOfBounds -> 0;
+        eid = elems[i];
         ex = ast_get_expr(ast, eid);
         if ex is #exSpread {
           match ex {
@@ -137,7 +137,7 @@ expr_to_pat(ast: JsAstArena, expr_id: int, depth: int) -> JsPat = if depth > 12 
       fs = loop i {
         initial .out: [(Utf8String, JsPat)] = [];
         while i < props.len;
-        pr = props[i] else #outOfBounds -> dummy_prop_def();
+        pr = props[i];
         if pr is #propKv {
           out' = match pr { #propKv(key:, val:) -> out.push((key, expr_to_pat(ast, val, depth + 1))) };
         };
@@ -172,7 +172,7 @@ looks_like_arrow_params(p: JsParser) -> bool = if !p_is_pun(p, "(") { false } el
     i' = i + 1;
   }.hit;
   if end_i < 0 { false } else {
-    nxt = if end_i + 1 < p.toks.len { p.toks[end_i + 1] else #outOfBounds -> #tkEof } else { #tkEof };
+    nxt = if end_i + 1 < p.toks.len { p.toks[end_i + 1] } else { #tkEof };
     match nxt { #tkPun(op:) -> op == "=>", _ -> false }
   }
 };

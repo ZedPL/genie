@@ -377,9 +377,7 @@ js_tokenize(src: Utf8String) -> [JsTok] {
         };
       }.k;
       i' = if end_c == i + 2 && !(b_str(bs, i, min(bs.len, i + 4)) == "/**/") { bs.len } else { end_c };
-    } else if b == 125
-      && tpl_braces.len > 0
-      && (tpl_braces[tpl_braces.len - 1] else #outOfBounds -> -1) == brace_depth {
+    } else if b == 125 && tpl_braces.len > 0 && tpl_braces[tpl_braces.len - 1] == brace_depth {
       // Closing `}` returns to template literal string scanning!
       rest_tb = tpl_braces.slice(0, tpl_braces.len - 1);
       (seg, has_expr, nxt) = scan_template_seg(bs, i + 1);

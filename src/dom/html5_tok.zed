@@ -187,7 +187,7 @@ local parse_tag_attrs(bs: Bytes, pos0: int) -> ([DomAttr], bool, int) {
           seen = loop k {
             initial .dup = false;
             while k < attrs.len && !dup;
-            if (attrs[k] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "")).name == raw_name {
+            if attrs[k].name == raw_name {
               dup' = true;
             };
           }.dup;

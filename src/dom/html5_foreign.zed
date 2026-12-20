@@ -56,7 +56,7 @@ adjust_foreign_attrs(ns: DomNamespace, attrs: [DomAttr]) -> [DomAttr] = if ns is
   loop i {
     initial .out: [DomAttr] = [];
     while i < attrs.len;
-    at = attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+    at = attrs[i];
     adj_name = if ns is #svg { svg_adjust_attr_name(at.name) } else if at.name == "definitionurl" {
       "definitionURL"
     } else { at.name };

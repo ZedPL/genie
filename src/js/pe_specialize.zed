@@ -10,13 +10,13 @@ import src.js.bytecode.{JsFuncProto, JsOp};
 local get_i_reg(regs: [int], r: int) -> int = regs[r] else #outOfBounds -> 0;
 
 local set_i_reg(regs: [int], r: int, v: int) -> [int] = if r < 0 || r >= regs.len { regs } else {
-  regs.set(r, v) else #outOfBounds -> []
+  regs.set(r, v)
 };
 
 local get_v_reg(regs: [JsVal], r: int) -> JsVal = regs[r] else #outOfBounds -> #jsUndef;
 
 local set_v_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= regs.len { regs } else {
-  regs.set(r, v) else #outOfBounds -> []
+  regs.set(r, v)
 };
 
 /// Fast specialized numeric/branch/property-slot kernel over static `JsFuncProto` (ideal for `mix`).
@@ -34,7 +34,7 @@ js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
     initial .done = false;
     initial .ret = 0;
     while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
-    op = fp.code[pc] else #outOfBounds -> #opRet(src: 0);
+    op = fp.code[pc];
     match op {
       #opLoadInt(dst:, v:) -> {
         regs' = set_i_reg(regs, dst, v);
@@ -126,9 +126,7 @@ js_vm_exec_proto(fp: JsFuncProto, args: [JsVal], max_steps: int) -> JsVal {
   init_regs = loop i {
     initial .out: [JsVal] = [];
     while i < max(4, fp.reg_count);
-    out' = out.push(
-      if i > 0 && i - 1 < args.len { args[i - 1] else #outOfBounds -> #jsUndef } else { #jsUndef },
-    );
+    out' = out.push(if i > 0 && i - 1 < args.len { args[i - 1] } else { #jsUndef });
   }.out;
   st = loop step {
     initial .pc: int = 0;
@@ -136,7 +134,7 @@ js_vm_exec_proto(fp: JsFuncProto, args: [JsVal], max_steps: int) -> JsVal {
     initial .done = false;
     initial .ret: JsVal = #jsUndef;
     while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
-    op = fp.code[pc] else #outOfBounds -> #opRet(src: 0);
+    op = fp.code[pc];
     match op {
       #opLoadUndef(dst:) -> {
         regs' = set_v_reg(regs, dst, #jsUndef);
@@ -277,7 +275,7 @@ type JsSpecOp = #spLoadInt(dst: int, v: int)
 struct JsSpecPlan { ops: [JsSpecOp], pc_map: [int], reg_count: int, ic_bound_count: int }
 
 local map_spec_target(pc_map: [int], raw_pc: int, fallback: int) -> int = if raw_pc < 0
-  || raw_pc >= pc_map.len { fallback } else { pc_map[raw_pc] else #outOfBounds -> fallback };
+  || raw_pc >= pc_map.len { fallback } else { pc_map[raw_pc] };
 
 /// Specializes a `JsFuncProto` + static IC offsets into a fused `JsSpecPlan` (Futamura-1 trace).
 js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
@@ -293,7 +291,7 @@ js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
       pc_map' = pc_map.push(raw_ops.len);
       skip' = skip - 1;
     } else {
-      op0 = fp.code[i] else #outOfBounds -> #opNop;
+      op0 = fp.code[i];
       op1 = fp.code[i + 1] else #outOfBounds -> #opNop;
       fused = match (op0, op1) {
         (#opMul(dst: tmp, a:, b:), #opAdd(dst: acc, a: a2, b: b2)) -> {
@@ -339,7 +337,7 @@ js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
   remapped = loop j {
     initial .out: [JsSpecOp] = [];
     while j < p1.raw_ops.len;
-    sop = p1.raw_ops[j] else #outOfBounds -> #spNop;
+    sop = p1.raw_ops[j];
     fixed = match sop {
       #spJump(target:) -> #spJump(target: map_spec_target(p1.pc_map, target, p1.raw_ops.len)),
       #spLtJumpFalse(a:, b:, target:) -> #spLtJumpFalse(
@@ -368,7 +366,7 @@ js_run_spec_plan(plan: JsSpecPlan, arg0: int, arg1: int, max_steps: int) -> int 
     initial .done = false;
     initial .ret = 0;
     while step < max_steps && !done && pc >= 0 && pc < plan.ops.len;
-    sop = plan.ops[pc] else #outOfBounds -> #spRet(src: 0);
+    sop = plan.ops[pc];
     match sop {
       #spLoadInt(dst:, v:) -> {
         regs' = set_i_reg(regs, dst, v);

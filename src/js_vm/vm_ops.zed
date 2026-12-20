@@ -267,7 +267,7 @@ local push_dom_id_array(vm: VmState, ids: [int]) -> VmState {
       elems = loop i {
         initial acc: [JsVal] = [];
         while i < ids.len;
-        nid = ids[i] else #outOfBounds -> -1;
+        nid = ids[i];
         acc' = acc.push(js_dom_ref(nid));
         acc'
       };

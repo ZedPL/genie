@@ -65,7 +65,7 @@ env_find_var(h: JsHeap, env_id: int, atom: int) -> (JsVal, bool) {
     initial .out = #jsUndef;
     initial guard = 0;
     while cur >= 0 && cur < h.envs.len && !found && guard <= h.envs.len + 2;
-    fr = h.envs[cur] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+    fr = h.envs[cur];
     match fr.bindings.get(atom) {
       #notFound -> {
         cur' = fr.parent;
@@ -111,7 +111,7 @@ vm_set_var(h: JsHeap, env_id: int, atom: int[0..], val: JsVal, create: bool) -> 
     initial .hit = -1;
     initial guard = 0;
     while cur >= 0 && cur < h.envs.len && hit < 0 && guard <= h.envs.len + 2;
-    fr = h.envs[cur] else #outOfBounds -> JsEnvFrame(id: 0, parent: -1, bindings: Map(), alive: false);
+    fr = h.envs[cur];
     if fr.bindings.contains(atom) {
       hit' = cur;
     } else {

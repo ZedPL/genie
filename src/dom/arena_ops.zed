@@ -19,12 +19,6 @@ import src.dom.arena.{
   dom_valid_id,
 };
 
-/// Typed empty `[int]` helper avoiding `[never]` inference in `stack.pop()` fallbacks.
-local empty_ints() -> [int] = [];
-
-/// Typed empty `[(int, int)]` helper for iterative cloning stacks.
-local empty_pairs() -> [(int, int)] = [];
-
 /// Propagates `connected` state iteratively across the subtree rooted at [root_id].
 local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = if !dom_valid_id(a, root_id) {
   a
@@ -34,7 +28,7 @@ local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = i
     initial stack: [int] = [root_id];
     initial guard = 0;
     while stack.len > 0 && guard <= a.nodes.len * 2;
-    (rest_s, nid) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+    (rest_s, nid) = stack.pop();
     n = dom_get_node(cur, nid) else #outOfBounds -> dom_dummy_node();
     cur' = dom_put_node(cur, nid, n with { connected = conn });
     kids = dom_children(cur', nid);
@@ -137,7 +131,7 @@ dom_insert_before(a: DomArena, parent_id: int, new_id: int, ref_id: int) -> DomA
       a1 = loop i {
         initial .cur = a;
         while i < kids.len;
-        cur' = link_single_before(cur, parent_id, kids[i] else #outOfBounds -> -1, ref_id);
+        cur' = link_single_before(cur, parent_id, kids[i], ref_id);
       }.cur;
       rec = MutationRecord(
         kind: #childList,
@@ -217,7 +211,7 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
         initial j = init_kids.len - 1;
         initial .ps: [(int, int)] = [];
         while j >= 0;
-        ps' = ps.push((init_kids[j] else #outOfBounds -> -1, cid));
+        ps' = ps.push((init_kids[j], cid));
         j' = j - 1;
       }.ps;
       final_a = loop {
@@ -225,7 +219,7 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
         initial stack = init_pairs;
         initial guard = 0;
         while stack.len > 0 && guard <= a.nodes.len * 4;
-        popped = stack.pop() else #empty -> (empty_pairs(), (-1, -1));
+        popped = stack.pop();
         (src_id, dst_par) = popped[1];
         sn = dom_get_node(cur, src_id) else #outOfBounds -> dom_dummy_node();
         (c1, dup_id) = dom_alloc_node(cur, sn.kind, sn.ns, sn.tag, sn.text);
@@ -247,7 +241,7 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
           initial j = skids.len - 1;
           initial .st: [(int, int)] = popped[0];
           while j >= 0;
-          st' = st.push((skids[j] else #outOfBounds -> -1, dup_id));
+          st' = st.push((skids[j], dup_id));
           j' = j - 1;
         }.st;
         cur' = c3;
@@ -270,7 +264,7 @@ dom_text_content(a: DomArena, nid: int) -> Utf8String = match dom_get_node(a, ni
       initial .out: [Utf8String] = [];
       initial guard = 0;
       while stack.len > 0 && guard <= a.nodes.len * 2;
-      (rest_s, cur_id) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+      (rest_s, cur_id) = stack.pop();
       cn = dom_get_node(a, cur_id) else #outOfBounds -> dom_dummy_node();
       if cn.kind is #text {
         out' = out.push(cn.text);
@@ -281,7 +275,7 @@ dom_text_content(a: DomArena, nid: int) -> Utf8String = match dom_get_node(a, ni
           initial j = kids.len - 1;
           initial .s: [int] = rest_s;
           while j >= 0;
-          s' = s.push(kids[j] else #outOfBounds -> -1);
+          s' = s.push(kids[j]);
           j' = j - 1;
         }.s;
         stack' = next_st;
@@ -313,7 +307,7 @@ dom_set_text_content(a: DomArena, nid: int, txt: Utf8String) -> DomArena = match
     a1 = loop i {
       initial .cur = a;
       while i < kids.len;
-      cur' = dom_remove_child(cur, nid, kids[i] else #outOfBounds -> -1);
+      cur' = dom_remove_child(cur, nid, kids[i]);
     }.cur;
     if txt == "" { a1 } else {
       (a2, tid) = dom_alloc_node(a1, #text, #html, "#text", txt);
@@ -332,14 +326,14 @@ dom_descendants_preorder(a: DomArena, root_id: int, include_root: bool) -> [int]
     initial .out: [int] = [];
     initial guard = 0;
     while stack.len > 0 && guard <= a.nodes.len * 2;
-    (rest_s, cid) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+    (rest_s, cid) = stack.pop();
     out' = out.push(cid);
     kids = dom_children(a, cid);
     stack' = loop {
       initial j = kids.len - 1;
       initial .s: [int] = rest_s;
       while j >= 0;
-      s' = s.push(kids[j] else #outOfBounds -> -1);
+      s' = s.push(kids[j]);
       j' = j - 1;
     }.s;
     guard' = guard + 1;
@@ -354,7 +348,7 @@ dom_get_element_by_id(a: DomArena, root_id: int, target_id: Utf8String) -> int |
     initial i = 0;
     initial .hit = -1;
     while i < nodes.len && hit < 0;
-    nid = nodes[i] else #outOfBounds -> -1;
+    nid = nodes[i];
     n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
     if n.kind is #element && dom_attr_id(a, nid) == target_id {
       hit' = nid;
@@ -372,7 +366,7 @@ dom_get_elements_by_tag(a: DomArena, root_id: int, tag: Utf8String) -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < nodes.len;
-    nid = nodes[i] else #outOfBounds -> -1;
+    nid = nodes[i];
     n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
     if n.kind is #element && (wildcard || str_eq_ascii_ci(n.tag, tag)) {
       out' = out.push(nid);
@@ -386,7 +380,7 @@ dom_get_elements_by_class(a: DomArena, root_id: int, cls: Utf8String) -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < nodes.len;
-    nid = nodes[i] else #outOfBounds -> -1;
+    nid = nodes[i];
     n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
     if n.kind is #element && dom_class_contains(a, nid, cls) {
       out' = out.push(nid);

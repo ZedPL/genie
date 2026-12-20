@@ -110,13 +110,11 @@ vm_alloc_regs(n: int) -> [JsVal] = loop i {
 }.out;
 
 /// Reads virtual register [r] from [regs].
-vm_get_reg(regs: [JsVal], r: int) -> JsVal = if r < 0 || r >= regs.len { #jsUndef } else {
-  regs[r] else #outOfBounds -> #jsUndef
-};
+vm_get_reg(regs: [JsVal], r: int) -> JsVal = if r < 0 || r >= regs.len { #jsUndef } else { regs[r] };
 
 /// Writes [v] into virtual register [r] of [regs] (`RC == 1` in-place).
 vm_set_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= regs.len { regs } else {
-  regs.set(r, v) else #outOfBounds -> empty_vals_v()
+  regs.set(r, v)
 };
 
 /// Initializes a fresh [JsVm] pre-loaded with built-in globals and pre-sized monomorphic IC tables.
@@ -128,7 +126,7 @@ js_vm_new(code: JsModuleCode) -> JsVm {
   ics = loop fi {
     initial .out: [[IcSlot]] = [];
     while fi < code.funcs.len;
-    fp = code.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    fp = code.funcs[fi];
     row = loop k {
       initial .cs = empty_ics_v();
       while k < max(1, fp.ic_count);
@@ -268,7 +266,7 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
         if cur == target_proto {
           found' = true;
         } else {
-          cur' = (h.objs[cur] else #outOfBounds -> dummy_js_obj()).proto;
+          cur' = h.objs[cur].proto;
         };
         guard' = guard + 1;
       }.found,
@@ -286,12 +284,8 @@ vm_prop_get(vm: JsVm, recv: JsVal, prop_atom: int[0..], fn_id: int[0..], ic_idx:
       ic_row = vm.ics[fn_id] else #outOfBounds -> empty_ics_v();
       ic0 = ic_row[ic_idx] else #outOfBounds -> ic_slot_empty();
       (v, ic1) = js_get_prop_ic(vm.heap, oid, prop_atom, ic0);
-      row1: [IcSlot] = if ic_idx < ic_row.len {
-        ic_row.set(ic_idx, ic1) else #outOfBounds -> empty_ics_v()
-      } else { ic_row };
-      ics1: [[IcSlot]] = if fn_id < vm.ics.len { vm.ics.set(fn_id, row1) else #outOfBounds -> [] } else {
-        vm.ics
-      };
+      row1: [IcSlot] = if ic_idx < ic_row.len { ic_row.set(ic_idx, ic1) } else { ic_row };
+      ics1: [[IcSlot]] = if fn_id < vm.ics.len { vm.ics.set(fn_id, row1) } else { vm.ics };
       vm1 = vm with { ics = ics1 };
       if !(v is #jsUndef) { (vm1, v) } else {
         (iv, _) = js_lookup_intrinsic_prop(vm1.heap, recv, pname);
@@ -326,10 +320,7 @@ vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv 
     ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
     match key {
       #jsInt(v: idx) -> if ob.kind is #okArray {
-        (
-          h,
-          if idx >= 0 && idx < ob.dense.len { ob.dense[idx] else #outOfBounds -> #jsUndef } else { #jsUndef },
-        )
+        (h, if idx >= 0 && idx < ob.dense.len { ob.dense[idx] } else { #jsUndef })
       } else if ob.kind is #okTypedArray {
         match ob.kind {
           #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> if idx >= 0 && idx < ta_len {
@@ -351,7 +342,7 @@ vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv 
         ks = js_to_str(key);
         arr_i = parse_dec_int(ks) else #invalidInt -> -1;
         if ob.kind is #okArray && arr_i >= 0 && ks == int_to_dec(arr_i) {
-          (h, if arr_i < ob.dense.len { ob.dense[arr_i] else #outOfBounds -> #jsUndef } else { #jsUndef })
+          (h, if arr_i < ob.dense.len { ob.dense[arr_i] } else { #jsUndef })
         } else {
           (a1, aid) = js_atom_intern(h.atoms, ks);
           h1 = h with { atoms = a1 };
@@ -375,14 +366,13 @@ vm_elem_set(h: JsHeap, recv: JsVal, key: JsVal, val: JsVal) -> JsHeap = match re
       #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len:) -> {
         idx = js_to_i32(key);
         if idx >= 0 && idx < ta_len && buf_id >= 0 && buf_id < h.objs.len {
-          bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+          bob = h.objs[buf_id];
           match bob.kind {
             #okArrayBuf(bytes:) -> {
               bpos = byte_off + idx;
               if bpos >= 0 && bpos < bytes.len {
                 b1 = set_int(bytes, bpos, bitAnd(js_to_i32(val), 255));
-                os1: [JsObj] = h.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: b1) })
-                  else #outOfBounds -> empty_objs_v();
+                os1: [JsObj] = h.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: b1) });
                 h with { objs = os1 }
               } else { h }
             },
@@ -421,7 +411,7 @@ vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
         loop i {
           initial .out = empty_vals_v();
           while i < ks.len;
-          out' = out.push(#jsStr(v: ks[i] else #outOfBounds -> ""));
+          out' = out.push(#jsStr(v: ks[i]));
         }.out
       }
     },
@@ -434,7 +424,7 @@ vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
 /// Spreads iterable values into Array or own enumerable properties into Plain Object (`{ ...a }` / `[...a]`).
 vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
   #jsObj(id: tid) -> if tid < h.objs.len {
-    tob = h.objs[tid] else #outOfBounds -> dummy_js_obj();
+    tob = h.objs[tid];
     if tob.kind is #okArray {
       (h1, iv) = vm_collect_iter(h, src, true);
       src_elems = match iv {
@@ -452,7 +442,7 @@ vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
           loop i {
             initial .hc = h;
             while i < ks.len;
-            k = ks[i] else #outOfBounds -> "";
+            k = ks[i];
             (hc1, v) = js_get_prop_str(hc, sid, k);
             hc' = js_set_prop_str(hc1, tid, k, v);
           }.hc

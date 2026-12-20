@@ -12,18 +12,16 @@ import src.js.vm_calls.{vm_advance_hof, vm_call_value};
 import src.js.vm_ops.{JsFrame, JsVm, dummy_frame, js_host_req_none, js_vm_new};
 import src.js.vm_step.{vm_step_one};
 
-local empty_frames_m() -> [JsFrame] = [];
-
 local concat_funcs(a: [JsFuncProto], b: [JsFuncProto]) -> [JsFuncProto] = loop i {
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> dummy_func_proto());
+  out' = out.push(b[i]);
 }.out;
 
 local concat_ics(a: [[IcSlot]], b: [[IcSlot]]) -> [[IcSlot]] = loop i {
   initial .out = a;
   while i < b.len;
-  out' = out.push(b[i] else #outOfBounds -> []);
+  out' = out.push(b[i]);
 }.out;
 
 /// Drains active call frames and pending Promise microtask reactions up to [step_budget] steps.
@@ -40,7 +38,7 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
       vm' = v1;
     };
   } else if !vm.host_req.active && !vm.threw && vm.microtasks.len > 0 {
-    (cb, arg_v, tgt_oid) = vm.microtasks[0] else #outOfBounds -> (#jsUndef, #jsUndef, -1);
+    (cb, arg_v, tgt_oid) = vm.microtasks[0];
     rest_mt = vm.microtasks.slice(1, vm.microtasks.len);
     vm_d = vm with { microtasks = rest_mt, halted = false };
     prom_tag = match cb { #jsNativeFn(tag:, name: _) -> tag, _ -> "" };
@@ -58,7 +56,7 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
       vm_c = vm_call_value(vm_d, cb, #jsUndef, [arg_v], -1, false);
       vm' = if tgt_oid >= 0 && vm_c.frames.len > 0 {
         top_i = vm_c.frames.len - 1;
-        match vm_c.frames[top_i] else #outOfBounds -> dummy_frame() {
+        match vm_c.frames[top_i] {
           #fkCode(
             fn_id:,
             pc:,
@@ -83,8 +81,7 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
                 ctor_this:,
                 gen_oid: 0 - tgt_oid - 100,
               ),
-            )
-              else #outOfBounds -> empty_frames_m();
+            );
             vm_c with { frames = fs1 }
           } else { vm_c },
           _ -> vm_c,
@@ -97,7 +94,7 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
 }.vm;
 
 local map_atom_id(map_tbl: [int], aid: int) -> int = if aid < 0 || aid >= map_tbl.len { aid } else {
-  map_tbl[aid] else #outOfBounds -> aid
+  map_tbl[aid]
 };
 
 local map_atom_nn(map_tbl: [int], aid: int[0..]) -> int[0..] {
@@ -132,16 +129,16 @@ local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModul
   new_funcs = loop fi {
     initial .out: [JsFuncProto] = [];
     while fi < code.funcs.len;
-    fp = code.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    fp = code.funcs[fi];
     ps1 = loop pi {
       initial .ps: [int] = [];
       while pi < fp.params.len;
-      ps' = ps.push(map_atom_id(st.map_ids, fp.params[pi] else #outOfBounds -> -1));
+      ps' = ps.push(map_atom_id(st.map_ids, fp.params[pi]));
     }.ps;
     c1 = loop ci {
       initial .cs: [JsOp] = [];
       while ci < fp.code.len;
-      cs' = cs.push(remap_op_atoms(st.map_ids, fn_off, fp.code[ci] else #outOfBounds -> #opPopTry));
+      cs' = cs.push(remap_op_atoms(st.map_ids, fn_off, fp.code[ci]));
     }.cs;
     rp = if fp.rest_param < 0 { -1 } else { map_atom_id(st.map_ids, fp.rest_param) };
     out' = out.push(fp with { id = fp.id + fn_off, params = ps1, rest_param = rp, code = c1 });
@@ -158,7 +155,7 @@ js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
   new_ics = loop fi {
     initial .out: [[IcSlot]] = [];
     while fi < shifted.funcs.len;
-    fp = shifted.funcs[fi] else #outOfBounds -> dummy_func_proto();
+    fp = shifted.funcs[fi];
     row = loop k {
       initial .cs: [IcSlot] = [];
       while k < max(1, fp.ic_count);
@@ -192,7 +189,7 @@ js_vm_eval_module(vm0: JsVm, mod_spec: Utf8String, src: Utf8String) -> JsVm {
   h3 = loop i {
     initial .h = h2;
     while i < code.exports.len;
-    (en, _) = code.exports[i] else #outOfBounds -> ("", 0);
+    (en, _) = code.exports[i];
     if en != "default" {
       (h_a, ev) = js_get_prop_str(h, h.global_obj, en);
       h' = js_set_prop_str(h_a, mod_obj, en, ev);
@@ -210,7 +207,7 @@ js_vm_resume_host(vm: JsVm, ret_v: JsVal) -> JsVm = if !vm.host_req.active { vm 
   v0 = vm with { halted = false, host_req = js_host_req_none() };
   if rd == -2 && v0.frames.len > 0 {
     top_i = v0.frames.len - 1;
-    match v0.frames[top_i] else #outOfBounds -> dummy_frame() {
+    match v0.frames[top_i] {
       #fkArrHof(
         op:,
         src_arr_oid:,

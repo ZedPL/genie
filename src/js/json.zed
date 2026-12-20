@@ -183,7 +183,7 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
         parts = loop i {
           initial .acc: [Utf8String] = [];
           while i < ob.dense.len;
-          el = ob.dense[i] else #outOfBounds -> #jsNull;
+          el = ob.dense[i];
           s = if el is #jsUndef || el is #jsSym { "null" } else { js_json_stringify(h, el, depth + 1) };
           acc' = acc.push(s);
         }.acc;
@@ -193,7 +193,7 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
         parts = loop i {
           initial .acc: [Utf8String] = [];
           while i < ks.len;
-          k = ks[i] else #outOfBounds -> "";
+          k = ks[i];
           (_, pv) = js_get_prop_str(h, id, k);
           if !(pv is #jsUndef || pv is #jsNativeFn || pv is #jsSym) {
             entry = escape_jstr(k) ++ ":" ++ js_json_stringify(h, pv, depth + 1);

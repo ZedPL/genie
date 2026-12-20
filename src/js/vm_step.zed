@@ -266,7 +266,7 @@ local step_code_op(
       yv = vm_get_reg(regs, src);
       vm1 = vm with { frames = vm.frames.slice(0, vm.frames.len - 1) };
       vm2 = if gen_oid >= 0 && gen_oid < vm1.heap.objs.len {
-        gob = vm1.heap.objs[gen_oid] else #outOfBounds -> dummy_js_obj();
+        gob = vm1.heap.objs[gen_oid];
         os1: [JsObj] = vm1.heap.objs.set(
           gen_oid,
           gob with {
@@ -278,8 +278,7 @@ local step_code_op(
               state: 1,
             ),
           },
-        )
-          else #outOfBounds -> empty_objs_s();
+        );
         vm1 with { heap = vm1.heap with { objs = os1 } }
       } else { vm1 };
       (h2, res_obj) = js_alloc_plain(vm2.heap);
@@ -394,9 +393,7 @@ vm_step_one(vm: JsVm) -> JsVm = if vm.frames.len == 0 { vm with { halted = true 
       pending_phase: _,
     ) -> vm_advance_hof(vm, fr, #jsUndef),
     #fkCode(fn_id:, pc:, env_id:, regs:, try_stack:, ret_dst:, is_ctor:, ctor_this:, gen_oid:) -> {
-      fp = if fn_id < vm.mod_code.funcs.len {
-        vm.mod_code.funcs[fn_id] else #outOfBounds -> dummy_func_proto()
-      } else { dummy_func_proto() };
+      fp = if fn_id < vm.mod_code.funcs.len { vm.mod_code.funcs[fn_id] } else { dummy_func_proto() };
       if pc >= fp.code.len {
         vm1 = vm with { frames = vm.frames.slice(0, vm.frames.len - 1) };
         vm_finish_return(vm1, #jsUndef, fr)

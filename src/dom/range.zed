@@ -221,14 +221,14 @@ mutation_observe(
     initial i = 0;
     initial .hit = -1;
     while i < reg.observers.len && hit < 0;
-    if (reg.observers[i] else #outOfBounds -> entry).id == obs_id {
+    if reg.observers[i].id == obs_id {
       hit' = i;
     } else {
       i' = i + 1;
     }
   }.hit;
   if idx >= 0 && idx < reg.observers.len {
-    next_obs = reg.observers.set(idx, entry) else #outOfBounds -> [];
+    next_obs = reg.observers.set(idx, entry);
     reg with { observers = next_obs }
   } else { reg with { observers = reg.observers.push(entry), next_id = max(reg.next_id, obs_id + 1) } }
 }
@@ -251,32 +251,11 @@ mutation_deliver(a: DomArena, reg: MutationRegistry) -> (DomArena, MutationRegis
     next_obs = loop i {
       initial .out: [MutationObserverEntry] = [];
       while i < reg.observers.len;
-      obs = reg.observers[i]
-        else #outOfBounds -> MutationObserverEntry(
-          id: 0,
-          target_id: -1,
-          child_list: false,
-          attributes: false,
-          character_data: false,
-          subtree: false,
-          attribute_old_value: false,
-          char_old_value: false,
-          pending: [],
-        );
+      obs = reg.observers[i];
       matched = loop j {
         initial .p: [MutationRecord] = obs.pending;
         while j < a.mutations.len;
-        rec = a.mutations[j]
-          else #outOfBounds -> MutationRecord(
-            kind: #childList,
-            target_id: -1,
-            added_ids: [],
-            removed_ids: [],
-            prev_sibling_id: -1,
-            next_sibling_id: -1,
-            attr_name: "",
-            old_value: "",
-          );
+        rec = a.mutations[j];
         if observer_matches_record(a, obs, rec) {
           keep_old = match rec.kind {
             #attributes -> obs.attribute_old_value,
@@ -298,18 +277,7 @@ mutation_take_records(reg: MutationRegistry, obs_id: int[0..]) -> ([MutationReco
     initial .out: [MutationObserverEntry] = [];
     initial .taken: [MutationRecord] = [];
     while i < reg.observers.len;
-    obs = reg.observers[i]
-      else #outOfBounds -> MutationObserverEntry(
-        id: 0,
-        target_id: -1,
-        child_list: false,
-        attributes: false,
-        character_data: false,
-        subtree: false,
-        attribute_old_value: false,
-        char_old_value: false,
-        pending: [],
-      );
+    obs = reg.observers[i];
     if obs.id == obs_id {
       taken' = obs.pending;
       out' = out.push(obs with { pending = [] });

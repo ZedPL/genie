@@ -227,7 +227,7 @@ vm_advance_hof(vm0: JsVm, hfr: JsFrame, cb_res: JsVal) -> JsVm = match hfr {
         == "every" { (vm0, #jsBool(v: true)) } else { (vm0, #jsUndef) };
       finish_hof_exit(vm1, hfr, fin, ret_dst)
     } else {
-      el = items[idx] else #outOfBounds -> #jsUndef;
+      el = items[idx];
       call_args = if op == "reduce" { [val_acc, el, #jsInt(v: idx), #jsObj(id: src_arr_oid)] } else {
         [el, #jsInt(v: idx), #jsObj(id: src_arr_oid)]
       };

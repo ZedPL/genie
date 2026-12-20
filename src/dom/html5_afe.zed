@@ -35,7 +35,7 @@ local afe_remove_idx(xs: [AfeEntry], idx: int) -> [AfeEntry] = loop i {
   initial .out: [AfeEntry] = [];
   while i < xs.len;
   if i != idx {
-    out' = out.push(xs[i] else #outOfBounds -> #marker);
+    out' = out.push(xs[i]);
   };
 }.out;
 
@@ -46,7 +46,7 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
     initial .start = tb.afe.len;
     initial .done = false;
     while i >= 0 && !done;
-    match tb.afe[i] else #outOfBounds -> #marker {
+    match tb.afe[i] {
       #marker -> {
         done' = true;
       },
@@ -77,7 +77,7 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
         #elem(node_id: _, tag:, attrs:) -> {
           (t1, new_id) = tb_insert_element(cur, #html, tag, attrs, true);
           next_afe = if idx >= 0 && idx < t1.afe.len {
-            t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:)) else #outOfBounds -> []
+            t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:))
           } else { t1.afe };
           t1 with { afe = next_afe }
         },
@@ -94,10 +94,7 @@ tb_run_adoption_agency(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder {
     in_afe = loop i {
       initial .hit = false;
       while i < tb.afe.len && !hit;
-      is_hit = match tb.afe[i] else #outOfBounds -> #marker {
-        #elem(node_id:, tag: _, attrs: _) -> node_id == top_n.id,
-        _ -> false,
-      };
+      is_hit = match tb.afe[i] { #elem(node_id:, tag: _, attrs: _) -> node_id == top_n.id, _ -> false };
       if is_hit {
         hit' = true;
       };
@@ -127,10 +124,7 @@ local tb_adoption_inner(cur: TreeBuilder, fe_nid: int, fe_open_pos: int, fb: int
         initial ai = t.afe.len - 1;
         initial .hit = -1;
         while ai >= 0 && hit < 0;
-        is_hit = match t.afe[ai] else #outOfBounds -> #marker {
-          #elem(node_id:, tag: _, attrs: _) -> node_id == nid,
-          _ -> false,
-        };
+        is_hit = match t.afe[ai] { #elem(node_id:, tag: _, attrs: _) -> node_id == nid, _ -> false };
         if is_hit {
           hit' = ai;
         } else {
@@ -150,9 +144,7 @@ local tb_adoption_inner(cur: TreeBuilder, fe_nid: int, fe_open_pos: int, fb: int
         t_a2 = dom_put_node(t_a1, clone_id, cn0 with { attrs = orig_n.attrs });
         t_a3 = dom_append_child(t_a2, clone_id, last_node);
         new_entry = #elem(node_id: clone_id, tag: orig_n.tag, attrs: orig_n.attrs);
-        n_afe = if afe_pos >= 0 && afe_pos < t.afe.len {
-          t.afe.set(afe_pos, new_entry) else #outOfBounds -> []
-        } else { t.afe };
+        n_afe = if afe_pos >= 0 && afe_pos < t.afe.len { t.afe.set(afe_pos, new_entry) } else { t.afe };
         n_stack = set_int(t.open_elems, next_pos, clone_id);
         t' = t with { arena = t_a3, afe = n_afe, open_elems = n_stack };
         last_node' = clone_id;
@@ -176,7 +168,7 @@ local tb_adoption_loop(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder = lo
     initial .eattrs: [DomAttr] = [];
     initial .stop = false;
     while i >= 0 && !stop;
-    match cur.afe[i] else #outOfBounds -> #marker {
+    match cur.afe[i] {
       #marker -> {
         stop' = true;
       },

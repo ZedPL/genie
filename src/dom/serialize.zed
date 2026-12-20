@@ -15,9 +15,6 @@ import src.dom.arena.{
   dom_valid_id,
 };
 
-/// Typed empty `[(bool, int, DomNamespace)]` helper for iterative serializer stacks.
-local empty_frames() -> [(bool, int, DomNamespace)] = [];
-
 local same_ns(a: DomNamespace, b: DomNamespace) -> bool = match a {
   #html -> b is #html,
   #svg -> b is #svg,
@@ -54,7 +51,7 @@ local fmt_open_tag(node: DomNode, parent_ns: DomNamespace, xml_mode: bool, self_
   attrs_s = loop i {
     initial .out: [Utf8String] = [];
     while i < node.attrs.len;
-    at = node.attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "");
+    at = node.attrs[i];
     out' = out.push(" " ++ at.name ++ "=\"" ++ dom_escape_text(at.value, true, xml_mode) ++ "\"");
   }.out;
   needs_xmlns = xml_mode
@@ -71,7 +68,7 @@ local fmt_open_tag(node: DomNode, parent_ns: DomNamespace, xml_mode: bool, self_
 local has_xmlns_attr(attrs: [DomAttr]) -> bool = loop i {
   initial .hit = false;
   while i < attrs.len && !hit;
-  if (attrs[i] else #outOfBounds -> DomAttr(ns: #html, name: "", value: "")).name == "xmlns" {
+  if attrs[i].name == "xmlns" {
     hit' = true;
   };
 }.hit;
@@ -85,7 +82,7 @@ local push_children_rev(s0: [(bool, int, DomNamespace)], kids: [int], parent_ns:
   initial j = kids.len - 1;
   initial .s: [(bool, int, DomNamespace)] = s0;
   while j >= 0;
-  s' = s.push((false, kids[j] else #outOfBounds -> -1, parent_ns));
+  s' = s.push((false, kids[j], parent_ns));
   j' = j - 1;
 }.s;
 
@@ -105,7 +102,7 @@ local serialize_dom_iter(
     initial .out: [Utf8String] = [];
     initial guard = 0;
     while stack.len > 0 && guard <= a.nodes.len * 4;
-    (rest_s, frame) = match stack.pop() { #empty -> (empty_frames(), (false, -1, #html)), p -> p };
+    (rest_s, frame) = stack.pop();
     (is_close, nid, parent_ns) = frame;
     n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
     if is_close {
