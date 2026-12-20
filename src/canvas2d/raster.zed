@@ -43,7 +43,7 @@ fb_clear(fb: Framebuffer, bg: Rgba) -> Framebuffer {
   pxs = loop i {
     initial .buf = fb.pixels;
     while i < n;
-    buf' = if i < buf.len { buf.set(i, packed) else #outOfBounds -> [] } else { buf };
+    buf' = if i < buf.len { buf.set(i, packed) } else { buf };
   }.buf;
   Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: bg)
 }
@@ -82,17 +82,17 @@ local clip_bounds_i(w: int, h: int, state: CanvasState) -> (int, int, int, int) 
 
 /// Blends one pixel at `(x, y)` in place (`RC == 1`) with Porter-Duff source-over.
 local blend_px(pxs: [int], w: int, idx: int, src: Rgba, src_packed: int) -> [int] = if idx < 0
-  || idx >= pxs.len { pxs } else if src.a == 255 {
-  pxs.set(idx, src_packed) else #outOfBounds -> []
-} else if src.a == 0 { pxs } else {
+  || idx >= pxs.len { pxs } else if src.a == 255 { pxs.set(idx, src_packed) } else if src.a == 0 {
+  pxs
+} else {
   dst = rgba_unpack(get_int(pxs, idx, 0));
   blended = rgba_pack(rgba_blend_over(dst, src));
-  pxs.set(idx, blended) else #outOfBounds -> []
+  pxs.set(idx, blended)
 };
 
 /// Overwrites one pixel at `(x, y)` in place (used by `clearRect`).
 local write_px(pxs: [int], idx: int, packed: int) -> [int] = if idx < 0 || idx >= pxs.len { pxs } else {
-  pxs.set(idx, packed) else #outOfBounds -> []
+  pxs.set(idx, packed)
 };
 
 /// Clears an axis-aligned world-space rectangle in [fb] to [clear_c] (`RC == 1`).
@@ -137,7 +137,7 @@ raster_fill_edges(
       initial .max_x = f64(cx0);
       initial .max_y = f64(cy0);
       while i < edges.len;
-      e = edges[i] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+      e = edges[i];
       min_x' = fmin(min_x, fmin(e.x0, e.x1));
       min_y' = fmin(min_y, fmin(e.y0, e.y1));
       max_x' = fmax(max_x, fmax(e.x0, e.x1));
@@ -162,7 +162,7 @@ raster_fill_edges(
             wind = loop ei {
               initial .w_acc = 0;
               while ei < edges.len;
-              e = edges[ei] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+              e = edges[ei];
               up = e.y0 <= sy && e.y1 > sy;
               dn = e.y1 <= sy && e.y0 > sy;
               w_acc' = if up || dn {
@@ -279,7 +279,7 @@ flatten_path_edges(segs: [PathSeg], state: CanvasState, close_open: bool) -> [Po
     initial .sy = 0.0;
     initial .has_sub = false;
     while i < segs.len;
-    seg = segs[i] else #outOfBounds -> #segClose;
+    seg = segs[i];
     (out', cx', cy', sx', sy', has_sub') = match seg {
       #segMove(x:, y:) -> {
         (wx, wy) = mat2d_apply(state.transform, x, y);
@@ -352,7 +352,7 @@ raster_stroke_path(fb: Framebuffer, state: CanvasState, segs: [PathSeg]) -> Fram
   loop i {
     initial .cur = fb;
     while i < edges.len;
-    e = edges[i] else #outOfBounds -> PolyEdge(x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0);
+    e = edges[i];
     cur' = raster_line_world(cur, state, e.x0, e.y0, e.x1, e.y1, c, lw);
   }.cur
 }

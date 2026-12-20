@@ -70,7 +70,7 @@ grid_frame_checksum(tiles: [RasterTile]) -> int {
     initial .h1 = 16909253;
     initial .h2 = 18751813;
     while i < tiles.len;
-    t = tiles[i] else #outOfBounds -> dummy_tile();
+    t = tiles[i];
     c_lo = bitAnd(t.checksum, 1073741823);
     c_hi = bitAnd(t.checksum div 1073741824, 1073741823);
     h1' = bitAnd(bitXor(h1, c_lo) * 16777619, 1073741823);
@@ -132,7 +132,7 @@ tile_grid_invalidate_rect(grid: TileGrid, dirty_rect: LayoutRect) -> TileGrid {
   tiles1 = loop i {
     initial .out: [RasterTile] = [];
     while i < grid.tiles.len;
-    t = grid.tiles[i] else #outOfBounds -> dummy_tile();
+    t = grid.tiles[i];
     hit = !rect_is_empty(dirty_rect) && rect_intersects(tile_bounds(t), dirty_rect);
     out' = out.push(if hit { t with { dirty = true } } else { t });
   }.out;
@@ -144,7 +144,7 @@ tile_grid_invalidate_all(grid: TileGrid) -> TileGrid {
   tiles1 = loop i {
     initial .out: [RasterTile] = [];
     while i < grid.tiles.len;
-    t = grid.tiles[i] else #outOfBounds -> dummy_tile();
+    t = grid.tiles[i];
     out' = out.push(t with { dirty = true });
   }.out;
   grid with { tiles = tiles1 }
@@ -212,7 +212,7 @@ local pop_clip_stack(stack: [LayoutRect], fallback: LayoutRect) -> ([LayoutRect]
     rest = loop i {
       initial .out: [LayoutRect] = [];
       while i < n - 1;
-      r = stack[i] else #outOfBounds -> fallback;
+      r = stack[i];
       out' = out.push(r);
     }.out;
     top = rest[rest.len - 1] else #outOfBounds -> fallback;
@@ -243,7 +243,7 @@ local collect_tile_cmds(cmds: [CanvasCmd], tb: LayoutRect) -> [(CanvasCmd, Layou
   initial .cur_clip = tb;
   initial .active: [(CanvasCmd, LayoutRect)] = [];
   while i < cmds.len;
-  cmd = cmds[i] else #outOfBounds -> #cmdPopClip;
+  cmd = cmds[i];
   match cmd {
     #cmdPushClip(rect:) -> {
       nxt = rect_intersect(cur_clip, rect);
@@ -278,8 +278,8 @@ local rasterize_one_tile(t: RasterTile, cmds: [CanvasCmd], bg: Rgba8) -> RasterT
       c_out = loop ci {
         initial .col = bg;
         while ci < active.len;
-        (cmd, clip) = active[ci] else #outOfBounds -> (#cmdPopClip, tb);
-        (hit, src) = eval_cmd_pixel(cmd, wx, wy, clip) else #divByZero -> (false, bg);
+        (cmd, clip) = active[ci];
+        (hit, src) = eval_cmd_pixel(cmd, wx, wy, clip);
         if hit {
           col' = rgba8_blend_over(col, src);
         };
@@ -299,7 +299,7 @@ tile_grid_render(grid: TileGrid, cmds: [CanvasCmd]) -> (TileGrid, RasterStats) {
     initial .rendered: int[0..] = 0;
     initial .skipped: int[0..] = 0;
     while i < grid.tiles.len;
-    t = grid.tiles[i] else #outOfBounds -> dummy_tile();
+    t = grid.tiles[i];
     if t.dirty {
       t1 = rasterize_one_tile(t, cmds, grid.bg);
       out' = out.push(t1);

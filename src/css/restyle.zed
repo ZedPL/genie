@@ -32,13 +32,7 @@ struct StyleMap {
 /// Statistics returned by incremental cutoff restyle traversal.
 struct RestyleStats { recomputed: int[0..], cutoff_skipped: int[0..] }
 
-local empty_styles() -> [ComputedStyle] = [];
-
 local empty_blooms() -> [AncestorBloom] = [];
-
-local empty_pairs_bool() -> [(int, bool)] = [];
-
-local dummy_span() -> ChunkSpan = ChunkSpan(worker: 0, start: 0, end: 0);
 
 /// Computes a fast FNV-1a signature of layout/inherited fields on [st] for cutoff detection.
 css_style_signature(st: ComputedStyle) -> int {
@@ -113,11 +107,11 @@ css_extract_document_stylesheet(a: DomArena, base_sheet: CssStylesheet) -> CssSt
 /// Safely reads [ComputedStyle] for node [nid] (falls back to initial if missing).
 style_map_get(sm: StyleMap, nid: int) -> ComputedStyle = if nid < 0 || nid >= sm.styles.len {
   computed_style_initial()
-} else { sm.styles[nid] else #outOfBounds -> computed_style_initial() };
+} else { sm.styles[nid] };
 
 local set_style_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap = if nid < 0
   || nid >= sm.styles.len { sm } else {
-  sts1: [ComputedStyle] = sm.styles.set(nid, st) else #outOfBounds -> empty_styles();
+  sts1: [ComputedStyle] = sm.styles.set(nid, st);
   bs1: [AncestorBloom] = sm.blooms.set(nid, b) else #outOfBounds -> empty_blooms();
   hs1 = set_int(sm.hashes, nid, css_style_signature(st));
   has1 = set_bool(sm.has_style, nid, true);
@@ -140,7 +134,7 @@ local restyle_wave_chunked(
     initial .next_wave: [(int, int)] = [];
     initial .cnt = 0;
     while ci < chunks.len;
-    span = chunks[ci] else #outOfBounds -> dummy_span();
+    span = chunks[ci];
     step_st = loop {
       initial cur_i = span.start;
       initial .cur_sm = sm;
@@ -152,7 +146,7 @@ local restyle_wave_chunked(
       is_root = pid < 0 || pid == a.document_id;
       parent_st = if is_root { computed_style_initial() } else { style_map_get(cur_sm, pid) };
       parent_b = if is_root || pid < 0 || pid >= cur_sm.blooms.len { bloom_new() } else {
-        cur_sm.blooms[pid] else #outOfBounds -> bloom_new()
+        cur_sm.blooms[pid]
       };
       if nd.kind is #element {
         (rt1, st1) = css_cascade_element(
@@ -253,16 +247,14 @@ restyle_incremental(
     initial .skipped: int[0..] = 0;
     initial guard = 0;
     while queue.len > 0 && guard <= a.nodes.len * 2;
-    (rest_q, item) = match queue.pop() { #empty -> (empty_pairs_bool(), (-1, false)), p -> p };
+    (rest_q, item) = queue.pop();
     (nid, forced) = item;
     nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
     if nd.kind is #element && nid >= 0 && nid < sm.styles.len {
       pid = nd.parent;
       is_root = pid < 0 || pid == a.document_id;
       parent_st = if is_root { computed_style_initial() } else { style_map_get(sm, pid) };
-      parent_b = if is_root || pid < 0 || pid >= sm.blooms.len { bloom_new() } else {
-        sm.blooms[pid] else #outOfBounds -> bloom_new()
-      };
+      parent_b = if is_root || pid < 0 || pid >= sm.blooms.len { bloom_new() } else { sm.blooms[pid] };
       old_hash = get_int(sm.hashes, nid, 0);
       had = get_bool(sm.has_style, nid, false);
       (rt1, st1) = css_cascade_element(sheet, a, nid, parent_st, is_root, parent_b, sm.rule_tree, env, ui);

@@ -100,10 +100,10 @@ svg_parse_numbers(raw: Utf8String) -> [f64] {
 svg_parse_viewbox(raw: Utf8String) -> (LayoutRect, bool) {
   nums = svg_parse_numbers(raw);
   if nums.len < 4 { (LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0), false) } else {
-    vx = nums[0] else #outOfBounds -> 0.0;
-    vy = nums[1] else #outOfBounds -> 0.0;
-    vw = nums[2] else #outOfBounds -> 0.0;
-    vh = nums[3] else #outOfBounds -> 0.0;
+    vx = nums[0];
+    vy = nums[1];
+    vw = nums[2];
+    vh = nums[3];
     if vw > 0.0 && vh > 0.0 { (LayoutRect(x: vx, y: vy, w: vw, h: vh), true) } else {
       (LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0), false)
     }
@@ -162,20 +162,20 @@ svg_parse_transform(raw: Utf8String) -> Mat2D {
         fn_name = str_slice_bytes(low, p_name, p_lparen);
         args = svg_parse_numbers(str_slice_bytes(low, p_lparen + 1, p_rparen));
         step_m = if fn_name == "translate" && args.len >= 1 {
-          tx = args[0] else #outOfBounds -> 0.0;
-          ty = if args.len >= 2 { args[1] else #outOfBounds -> 0.0 } else { 0.0 };
+          tx = args[0];
+          ty = if args.len >= 2 { args[1] } else { 0.0 };
           mat2d_translate(tx, ty)
         } else if fn_name == "scale" && args.len >= 1 {
-          sx = args[0] else #outOfBounds -> 1.0;
-          sy = if args.len >= 2 { args[1] else #outOfBounds -> sx } else { sx };
+          sx = args[0];
+          sy = if args.len >= 2 { args[1] } else { sx };
           mat2d_scale(sx, sy)
         } else if fn_name == "matrix" && args.len >= 6 {
-          a = args[0] else #outOfBounds -> 1.0;
-          b = args[1] else #outOfBounds -> 0.0;
-          c = args[2] else #outOfBounds -> 0.0;
-          d = args[3] else #outOfBounds -> 1.0;
-          e = args[4] else #outOfBounds -> 0.0;
-          f = args[5] else #outOfBounds -> 0.0;
+          a = args[0];
+          b = args[1];
+          c = args[2];
+          d = args[3];
+          e = args[4];
+          f = args[5];
           Mat2D(a:, b:, c:, d:, e:, f:)
         } else { mat2d_identity() };
         mat' = mat2d_mul(mat, step_m);

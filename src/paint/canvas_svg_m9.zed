@@ -161,11 +161,11 @@ canvas_save(enc: CanvasEncoder) -> CanvasEncoder = enc with {
 canvas_restore(enc: CanvasEncoder) -> CanvasEncoder {
   n = enc.xform_stack.len;
   if n == 0 { enc } else {
-    top = enc.xform_stack[n - 1] else #outOfBounds -> affine_identity();
+    top = enc.xform_stack[n - 1];
     rest = loop i {
       initial .out: [Affine2D] = [];
       while i < n - 1;
-      m = enc.xform_stack[i] else #outOfBounds -> affine_identity();
+      m = enc.xform_stack[i];
       out' = out.push(m);
     }.out;
     enc with { xform_stack = rest, cur_xform = top }

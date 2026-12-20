@@ -11,7 +11,7 @@ css_eval_calc_toks(toks: [CssToken], env: CssEnv, em_px: f64, pct_base: f64, dep
     non_ws = loop i {
       initial .out: [CssToken] = [];
       while i < toks.len;
-      tk = toks[i] else #outOfBounds -> #eof;
+      tk = toks[i];
       if !(tk is #ws || tk is #eof) {
         out' = out.push(tk);
       };
@@ -132,14 +132,14 @@ local parse_atom_expr(
       fn_name = str_to_ascii_lower(name);
       args = split_top_commas(toks, lo + 1, max(lo + 1, hi - 1));
       if fn_name == "calc" && args.len >= 1 {
-        (a0, b0) = args[0] else #outOfBounds -> (lo + 1, hi - 1);
+        (a0, b0) = args[0];
         parse_add_expr(toks, a0, b0, env, em_px, pct_base, depth + 1)
       } else if fn_name == "min" && args.len >= 1 {
         loop i {
           initial .best = 0.0;
           initial has = false;
           while i < args.len;
-          (a0, b0) = args[i] else #outOfBounds -> (0, 0);
+          (a0, b0) = args[i];
           v = parse_add_expr(toks, a0, b0, env, em_px, pct_base, depth + 1);
           best' = if !has || v < best { v } else { best };
           has' = true;
@@ -149,15 +149,15 @@ local parse_atom_expr(
           initial .best = 0.0;
           initial has = false;
           while i < args.len;
-          (a0, b0) = args[i] else #outOfBounds -> (0, 0);
+          (a0, b0) = args[i];
           v = parse_add_expr(toks, a0, b0, env, em_px, pct_base, depth + 1);
           best' = if !has || v > best { v } else { best };
           has' = true;
         }.best
       } else if fn_name == "clamp" && args.len >= 3 {
-        (la, lb) = args[0] else #outOfBounds -> (0, 0);
-        (va, vb) = args[1] else #outOfBounds -> (0, 0);
-        (ha, hb) = args[2] else #outOfBounds -> (0, 0);
+        (la, lb) = args[0];
+        (va, vb) = args[1];
+        (ha, hb) = args[2];
         lo_v = parse_add_expr(toks, la, lb, env, em_px, pct_base, depth + 1);
         mid_v = parse_add_expr(toks, va, vb, env, em_px, pct_base, depth + 1);
         hi_v = parse_add_expr(toks, ha, hb, env, em_px, pct_base, depth + 1);
@@ -178,7 +178,7 @@ css_parse_len(raw: Utf8String, env: CssEnv, em_px: f64) -> CssLen {
     toks = loop i {
       initial .out: [CssToken] = [];
       while i < raw_toks.len;
-      tk = raw_toks[i] else #outOfBounds -> #eof;
+      tk = raw_toks[i];
       if !(tk is #ws || tk is #eof) {
         out' = out.push(tk);
       };
@@ -210,7 +210,7 @@ css_parse_grid_placement(raw: Utf8String) -> (int, int) {
   span_v = if str_starts_with(str_to_ascii_lower(p0), "span ") {
     max(1, parse_dec_int(str_trim_ascii(p0.slice(5, p0.byte_len))) else #invalidInt -> 1)
   } else if parts.len >= 2 {
-    p1 = str_trim_ascii(parts[1] else #outOfBounds -> "");
+    p1 = str_trim_ascii(parts[1]);
     if str_starts_with(str_to_ascii_lower(p1), "span ") {
       max(1, parse_dec_int(str_trim_ascii(p1.slice(5, p1.byte_len))) else #invalidInt -> 1)
     } else {

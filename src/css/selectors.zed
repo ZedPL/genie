@@ -18,24 +18,16 @@ import src.css.selectors_ir.{
 };
 import src.css.tok.{CssToken, css_tokenize};
 
-local empty_ints() -> [int] = [];
-
 /// Computes maximum specificity across all complex selectors in selector list [list_id].
 local list_max_spec(pool: SelPool, list_id: int) -> Specificity = if list_id < 0
   || list_id >= pool.lists.len { spec_zero() } else {
-  cids = pool.lists[list_id] else #outOfBounds -> empty_ints();
+  cids = pool.lists[list_id];
   loop i {
     initial .best = spec_zero();
     while i < cids.len;
-    cid = cids[i] else #outOfBounds -> -1;
+    cid = cids[i];
     if cid >= 0 && cid < pool.complexes.len {
-      cx = pool.complexes[cid]
-        else #outOfBounds -> ComplexSel(
-          compounds: [],
-          combinators: [],
-          spec: spec_zero(),
-          ancestor_hashes: [],
-        );
+      cx = pool.complexes[cid];
       best' = spec_max(best, cx.spec);
     };
   }.best
@@ -51,14 +43,14 @@ local parse_attr_sel(inner: [CssToken]) -> SimpleSel {
   no_ws = loop i {
     initial .out: [CssToken] = [];
     while i < inner.len;
-    tk = inner[i] else #outOfBounds -> #eof;
+    tk = inner[i];
     if !(tk is #ws) {
       out' = out.push(tk);
     };
   }.out;
   aname = match no_ws[0] else #outOfBounds -> #eof { #ident(val:) -> str_to_ascii_lower(val), _ -> "" };
   if no_ws.len <= 1 { #attr(name: aname, op: #present, val: "", ci: false) } else {
-    t1 = no_ws[1] else #outOfBounds -> #eof;
+    t1 = no_ws[1];
     (op, v_idx) = match t1 {
       #delim(ch:) -> if ch == "=" { (#eq, 2) } else if no_ws.len > 2 {
         next_op: AttrOp = if ch == "~" { #includes } else if ch == "|" { #dashMatch } else if ch == "^" {
@@ -74,10 +66,7 @@ local parse_attr_sel(inner: [CssToken]) -> SimpleSel {
       _ -> "",
     };
     ci = if v_idx + 1 < no_ws.len {
-      match no_ws[v_idx + 1] else #outOfBounds -> #eof {
-        #ident(val:) -> str_eq_ascii_ci(val, "i"),
-        _ -> false,
-      }
+      match no_ws[v_idx + 1] { #ident(val:) -> str_eq_ascii_ci(val, "i"), _ -> false }
     } else { false };
     #attr(name: aname, op:, val: aval, ci:)
   }
@@ -90,7 +79,7 @@ local split_top_level_commas(toks: [CssToken]) -> [[CssToken]] {
     initial .cur: [CssToken] = [];
     initial .groups: [[CssToken]] = [];
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     if !(tk is #eof) {
       match tk {
         #lParen -> {
@@ -155,7 +144,7 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
     initial .sp = spec_zero();
     initial done = false;
     while i < toks.len && !done;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     match tk {
       #delim(ch:) -> if ch == "*" {
         simples' = simples.push(#universal);
@@ -245,7 +234,7 @@ local parse_nth_from_toks(toks: [CssToken]) -> (int, int) {
   raw = loop i {
     initial .out: [Utf8String] = [];
     while i < toks.len;
-    piece = match toks[i] else #outOfBounds -> #eof {
+    piece = match toks[i] {
       #ident(val:) -> val,
       #number(val:, is_int: _) -> int_to_dec(f64_to_int_trunc(val)),
       #dimension(val:, unit:) -> int_to_dec(f64_to_int_trunc(val)) ++ unit,
@@ -278,8 +267,7 @@ local append_compound_step(
   (p1, comp, c_sp, nxt) = parse_compound(pool0, toks, i, depth);
   if comp.simples.len == 0 { (p1, comps0, combs0, sp0, ah0, i, true) } else {
     (next_combs, next_ah) = if comps0.len > 0 {
-      prev_c = comps0[comps0.len - 1]
-        else #outOfBounds -> CompoundSel(simples: [], tag_key: "", id_key: "", class_keys: []);
+      prev_c = comps0[comps0.len - 1];
       ah1 = if comb is #descendant || comb is #child { collect_comp_hashes(ah0, prev_c) } else { ah0 };
       c1 = combs0.push(
         match comb {
@@ -308,7 +296,7 @@ local parse_complex(pool0: SelPool, toks: [CssToken], depth: int) -> (SelPool, C
     initial .pending_comb: int = -1;
     initial done = false;
     while i < toks.len && !done;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     match tk {
       #ws -> {
         if pending_comb < 0 && comps.len > 0 {
@@ -391,7 +379,7 @@ local collect_comp_hashes(acc0: [int], c: CompoundSel) -> [int] {
   loop i {
     initial .out = a2;
     while i < c.class_keys.len;
-    out' = out.push(bloom_key_hash(2, c.class_keys[i] else #outOfBounds -> ""));
+    out' = out.push(bloom_key_hash(2, c.class_keys[i]));
   }.out
 }
 
@@ -402,7 +390,7 @@ local sel_parse_tokens_rec(pool0: SelPool, toks: [CssToken], depth: int) -> (Sel
     initial .p = pool0;
     initial .cids: [int] = [];
     while i < groups.len;
-    grp = groups[i] else #outOfBounds -> [];
+    grp = groups[i];
     (p1, cx) = parse_complex(p, grp, depth);
     if cx.compounds.len > 0 {
       cid = p1.complexes.len;

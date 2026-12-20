@@ -31,8 +31,6 @@ struct CascadeDecl {
   is_inline: bool,
 }
 
-local empty_css_decls() -> [CssDecl] = [];
-
 local empty_ints() -> [int] = [];
 
 /// Applies HTML User-Agent default presentation rules to base inherited [parent_st].
@@ -158,8 +156,8 @@ local sort_cascade_decls(xs: [CascadeDecl]) -> [CascadeDecl] {
   already_sorted = loop i {
     initial .ok = true;
     while i + 1 < n && ok;
-    da = xs[i] else #outOfBounds -> dummy;
-    db = xs[i + 1] else #outOfBounds -> dummy;
+    da = xs[i];
+    db = xs[i + 1];
     if !cascade_overrides(da, db) {
       ok' = false;
     };
@@ -221,25 +219,6 @@ local copy_inherited_prop(
   cur with { height = parent_st.height }
 } else { cur };
 
-local dummy_css_rule() -> CssRule = CssRule(
-  id: 0,
-  sel_list_id: 0,
-  decls: empty_css_decls(),
-  origin: 2,
-  layer_name: "",
-  media_query: "",
-  supports_query: "",
-  container_query: "",
-  order: 0,
-);
-
-local dummy_complex_sel() -> ComplexSel = ComplexSel(
-  compounds: [],
-  combinators: [],
-  spec: spec_zero(),
-  ancestor_hashes: [],
-);
-
 local match_one_rule(
   sheet: CssStylesheet,
   a: DomArena,
@@ -252,7 +231,7 @@ local match_one_rule(
   decls0: [CascadeDecl],
 ) -> ([MatchedRuleKey], [CascadeDecl]) {
   if ri < 0 || ri >= sheet.rules.len { (keys0, decls0) } else {
-    r = sheet.rules[ri] else #outOfBounds -> dummy_css_rule();
+    r = sheet.rules[ri];
     cond_ok = css_eval_media_query(r.media_query, env)
       && css_eval_supports_query(r.supports_query)
       && css_eval_media_query(r.container_query, env);
@@ -262,9 +241,9 @@ local match_one_rule(
         initial .hit = false;
         initial .best_sp = spec_zero();
         while ci < cids.len;
-        cid = cids[ci] else #outOfBounds -> -1;
+        cid = cids[ci];
         if cid >= 0 && cid < sheet.sel_pool.complexes.len {
-          cx = sheet.sel_pool.complexes[cid] else #outOfBounds -> dummy_complex_sel();
+          cx = sheet.sel_pool.complexes[cid];
           if complex_sel_matches(sheet.sel_pool, cx, a, eid, bloom, true, ui, 0) {
             if !hit || spec_cmp(cx.spec, best_sp) > 0 {
               hit' = true;
@@ -287,8 +266,7 @@ local match_one_rule(
         d1 = loop di {
           initial .ds = decls0;
           while di < r.decls.len;
-          d = r.decls[di]
-            else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
+          d = r.decls[di];
           ds' = ds.push(
             CascadeDecl(
               prop: d.prop,
@@ -343,7 +321,7 @@ local collect_matched_rule_subset(
     initial .keys: [MatchedRuleKey] = [];
     initial .decls: [CascadeDecl] = [];
     while ci < cand_ids.len;
-    ri = cand_ids[ci] else #outOfBounds -> -1;
+    ri = cand_ids[ci];
     (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, keys, decls);
     keys' = k1;
     decls' = d1;
@@ -367,8 +345,7 @@ local finish_cascade_element(
   all_decls = loop ii {
     initial .ds = mdecls;
     while ii < inline_decls.len;
-    d = inline_decls[ii]
-      else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
+    d = inline_decls[ii];
     ds' = ds.push(
       CascadeDecl(
         prop: d.prop,
@@ -384,21 +361,10 @@ local finish_cascade_element(
     );
   }.ds;
   sorted = sort_cascade_decls(all_decls);
-  dummy_cd = CascadeDecl(
-    prop: "",
-    raw_val: "",
-    important: false,
-    origin: 0,
-    layer_rank: 0,
-    spec: spec_zero(),
-    order: 0,
-    decl_order: 0,
-    is_inline: false,
-  );
   vars_final = loop vi {
     initial .m = base_st.custom_vars;
     while vi < sorted.len;
-    cd = sorted[vi] else #outOfBounds -> dummy_cd;
+    cd = sorted[vi];
     if str_starts_with(cd.prop, "--") {
       m' = m.set(cd.prop, css_resolve_var(cd.raw_val, m, 0));
     };
@@ -407,7 +373,7 @@ local finish_cascade_element(
   st_final = loop pi {
     initial .cur = st_vars;
     while pi < sorted.len;
-    cd = sorted[pi] else #outOfBounds -> dummy_cd;
+    cd = sorted[pi];
     if !str_starts_with(cd.prop, "--") {
       exp_v = css_resolve_var(cd.raw_val, cur.custom_vars, 0);
       cur' = if str_trim_ascii(exp_v) == "inherit" { copy_inherited_prop(cur, parent_st, cd.prop) } else {

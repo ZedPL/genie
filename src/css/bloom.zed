@@ -64,7 +64,7 @@ bloom_element_hashes(a: DomArena, eid: int) -> [int] = match dom_get_node(a, eid
     loop i {
       initial .out: [int] = h1;
       while i < clss.len;
-      c = clss[i] else #outOfBounds -> "";
+      c = clss[i];
       if c != "" {
         out' = out.push(bloom_key_hash(2, c));
       };
@@ -150,7 +150,7 @@ local rule_tree_step(rt: RuleTree, node_id: int[0..], mk: MatchedRuleKey) -> (Ru
   hit = loop i {
     initial .cid = -1;
     while i < nd.children.len && cid < 0;
-    ed = nd.children[i] else #outOfBounds -> RuleEdge(rule_id: -1, origin: 0, layer_rank: 0, child_node: -1);
+    ed = nd.children[i];
     if ed.rule_id == mk.rule_id && ed.origin == mk.origin && ed.layer_rank == mk.layer_rank {
       cid' = ed.child_node;
     };
@@ -180,8 +180,7 @@ rule_tree_insert_path(rt: RuleTree, path: [MatchedRuleKey]) -> (RuleTree, int[0.
     initial .cur_rt = rt;
     initial .cur_node: int[0..] = 0;
     while i < path.len;
-    mk = path[i]
-      else #outOfBounds -> MatchedRuleKey(rule_id: -1, origin: 0, layer_rank: 0, spec: spec_zero(), order: 0);
+    mk = path[i];
     if mk.rule_id >= 0 {
       (nxt_rt, nxt_id) = rule_tree_step(cur_rt, cur_node, mk);
       cur_rt' = nxt_rt;
@@ -198,7 +197,7 @@ rule_tree_collect_chain(rt: RuleTree, rule_node_id: int) -> [RuleNode] {
     initial .out: [RuleNode] = [];
     initial guard = 0;
     while cur > 0 && cur < rt.nodes.len && guard <= rt.nodes.len;
-    nd = rt.nodes[cur] else #outOfBounds -> dummy_rule_node();
+    nd = rt.nodes[cur];
     out' = out.push(nd);
     cur' = nd.parent;
     guard' = guard + 1;
@@ -207,7 +206,7 @@ rule_tree_collect_chain(rt: RuleTree, rule_node_id: int) -> [RuleNode] {
     initial j = rev.len - 1;
     initial .out: [RuleNode] = [];
     while j >= 0;
-    out' = out.push(rev[j] else #outOfBounds -> dummy_rule_node());
+    out' = out.push(rev[j]);
     j' = j - 1;
   }.out
 }

@@ -28,8 +28,6 @@ struct StyleShareStats { shared_hits: int[0..], cascaded: int[0..], candidates_c
 
 local empty_ints() -> [int] = [];
 
-local dummy_attr() -> DomAttr = DomAttr(ns: #html, name: "", value: "");
-
 local dummy_rule() -> CssRule = CssRule(
   id: 0,
   sel_list_id: 0,
@@ -41,15 +39,6 @@ local dummy_rule() -> CssRule = CssRule(
   container_query: "",
   order: 0,
 );
-
-local dummy_complex() -> ComplexSel = ComplexSel(
-  compounds: [],
-  combinators: [],
-  spec: spec_zero(),
-  ancestor_hashes: [],
-);
-
-local dummy_compound() -> CompoundSel = CompoundSel(simples: [], tag_key: "", id_key: "", class_keys: []);
 
 local push_unique_int(xs: [int], v: int) -> [int] {
   has = loop i {
@@ -77,13 +66,13 @@ local index_one_rule(sheet: CssStylesheet, idx: SelectorIndex, ri: int) -> Selec
       while ci < cids.len;
       cid = get_int(cids, ci, -1);
       if cid >= 0 && cid < sheet.sel_pool.complexes.len {
-        cx = sheet.sel_pool.complexes[cid] else #outOfBounds -> dummy_complex();
+        cx = sheet.sel_pool.complexes[cid];
         if cx.compounds.len > 0 {
-          rm = cx.compounds[cx.compounds.len - 1] else #outOfBounds -> dummy_compound();
+          rm = cx.compounds[cx.compounds.len - 1];
           if rm.id_key != "" {
             cur' = cur with { by_id = bucket_insert(cur.by_id, str_to_ascii_lower(rm.id_key), ri) };
           } else if rm.class_keys.len > 0 {
-            ck = str_to_ascii_lower(rm.class_keys[0] else #outOfBounds -> "");
+            ck = str_to_ascii_lower(rm.class_keys[0]);
             cur' = cur with { by_class = bucket_insert(cur.by_class, ck, ri) };
           } else if rm.tag_key != "" {
             cur' = cur with { by_tag = bucket_insert(cur.by_tag, str_to_ascii_lower(rm.tag_key), ri) };
@@ -135,7 +124,7 @@ css_index_candidates(idx: SelectorIndex, a: DomArena, eid: int) -> [int] {
       loop ti {
         initial .out = c2;
         while ti < toks.len;
-        tk = str_to_ascii_lower(toks[ti] else #outOfBounds -> "");
+        tk = str_to_ascii_lower(toks[ti]);
         if tk != "" {
           out' = append_unique_bucket(out, idx.by_class.get(tk) else #notFound -> empty_ints());
         };
@@ -152,7 +141,7 @@ css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
     eligible = loop i {
       initial .ok = true;
       while i < nd.attrs.len && ok;
-      an = str_to_ascii_lower((nd.attrs[i] else #outOfBounds -> dummy_attr()).name);
+      an = str_to_ascii_lower(nd.attrs[i].name);
       if an != "class" {
         ok' = false;
       };
@@ -166,7 +155,7 @@ css_style_share_key(a: DomArena, eid: int, parent_sig: int) -> Utf8String {
 
 local set_sm_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap {
   if nid < 0 || nid >= sm.styles.len { sm } else {
-    sts1 = sm.styles.set(nid, st) else #outOfBounds -> [];
+    sts1 = sm.styles.set(nid, st);
     hs1 = sm.hashes.set(nid, css_style_signature(st)) else #outOfBounds -> [];
     has1 = sm.has_style.set(nid, true) else #outOfBounds -> [];
     bs1 = sm.blooms.set(nid, b) else #outOfBounds -> [];

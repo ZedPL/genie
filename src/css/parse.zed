@@ -53,8 +53,6 @@ stylesheet_new() -> CssStylesheet = CssStylesheet(
   next_order: 1,
 );
 
-local empty_css_toks() -> [CssToken] = [];
-
 local clamp01(x: f64) -> f64 = if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x };
 
 /// Registers a `@layer` name in `sheet.layer_order` if not already declared (first-declared wins).
@@ -62,7 +60,7 @@ local register_layer(layers: [Utf8String], name: Utf8String) -> [Utf8String] = i
   exists = loop i {
     initial .hit = false;
     while i < layers.len && !hit;
-    if (layers[i] else #outOfBounds -> "") == name {
+    if layers[i] == name {
       hit' = true;
     };
   }.hit;
@@ -76,7 +74,7 @@ stylesheet_layer_rank(sheet: CssStylesheet, layer_name: Utf8String) -> int = if 
   loop i {
     initial .rank = sheet.layer_order.len;
     while i < sheet.layer_order.len && rank == sheet.layer_order.len;
-    if (sheet.layer_order[i] else #outOfBounds -> "") == layer_name {
+    if sheet.layer_order[i] == layer_name {
       rank' = i;
     };
   }.rank
@@ -87,7 +85,7 @@ css_tokens_to_text(toks: [CssToken]) -> Utf8String {
   s = loop i {
     initial .out: [Utf8String] = [];
     while i < toks.len;
-    piece = match toks[i] else #outOfBounds -> #eof {
+    piece = match toks[i] {
       #ident(val:) -> val,
       #function(name:) -> name ++ "(",
       #atKeyword(name:) -> "@" ++ name,
@@ -128,7 +126,7 @@ local split_decls_tokens(toks: [CssToken]) -> [[CssToken]] {
     initial .cur: [CssToken] = [];
     initial .groups: [[CssToken]] = [];
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     if !(tk is #eof) {
       match tk {
         #lParen -> {
@@ -173,7 +171,7 @@ local strip_important(vtoks: [CssToken]) -> ([CssToken], bool) {
   clean = loop i {
     initial .out: [CssToken] = [];
     while i < vtoks.len;
-    tk = vtoks[i] else #outOfBounds -> #eof;
+    tk = vtoks[i];
     if !(tk is #ws && (i == 0 || i == vtoks.len - 1)) {
       out' = out.push(tk);
     };
@@ -183,14 +181,14 @@ local strip_important(vtoks: [CssToken]) -> ([CssToken], bool) {
     initial j = clean.len - 1;
     initial .idxs: [int] = [];
     while j >= 0 && idxs.len < 2;
-    if !((clean[j] else #outOfBounds -> #eof) is #ws) {
+    if !(clean[j] is #ws) {
       idxs' = idxs.push(j);
     };
     j' = j - 1;
   }.idxs;
   if non_ws_idx.len == 2 {
-    i_last = non_ws_idx[0] else #outOfBounds -> -1;
-    i_prev = non_ws_idx[1] else #outOfBounds -> -1;
+    i_last = non_ws_idx[0];
+    i_prev = non_ws_idx[1];
     is_bang = match clean[i_prev] else #outOfBounds -> #eof { #delim(ch:) -> ch == "!", _ -> false };
     is_imp = match clean[i_last] else #outOfBounds -> #eof {
       #ident(val:) -> str_eq_ascii_ci(val, "important"),
@@ -206,12 +204,12 @@ css_parse_decl_list_toks(toks: [CssToken], base_order: int) -> [CssDecl] {
   loop i {
     initial .out: [CssDecl] = [];
     while i < chunks.len;
-    chunk: [CssToken] = chunks[i] else #outOfBounds -> empty_css_toks();
+    chunk: [CssToken] = chunks[i];
     // Find first top-level `#colon`.
     cpos = loop j {
       initial .hit = -1;
       while j < chunk.len && hit < 0;
-      if (chunk[j] else #outOfBounds -> #eof) is #colon {
+      if chunk[j] is #colon {
         hit' = j;
       };
     }.hit;
@@ -238,7 +236,7 @@ local parse_keyframes_body(toks: [CssToken]) -> [KeyframeStop] {
     initial i = 0;
     initial .stops: [KeyframeStop] = [];
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     if tk is #eof {
       i' = toks.len;
     } else if tk is #ws {
@@ -265,7 +263,7 @@ local parse_keyframes_body(toks: [CssToken]) -> [KeyframeStop] {
         stops' = loop p {
           initial .s0 = stops;
           while p < prelude.len;
-          pt = prelude[p] else #outOfBounds -> #eof;
+          pt = prelude[p];
           s0' = match pt {
             #ident(val:) -> if str_eq_ascii_ci(val, "from") {
               s0.push(KeyframeStop(offset: 0.0, decls:))
@@ -312,7 +310,7 @@ local parse_rules_rec(
     initial .i = skip_css_ws(toks, 0);
     initial .sh = sheet0;
     while i < toks.len;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     if tk is #eof {
       i' = toks.len;
     } else if tk is #ws || tk is #semicolon {
@@ -344,7 +342,7 @@ local parse_rules_rec(
               layers1 = loop li {
                 initial .ls = sh.layer_order;
                 while li < names_raw.len;
-                ls' = register_layer(ls, str_trim_ascii(names_raw[li] else #outOfBounds -> ""));
+                ls' = register_layer(ls, str_trim_ascii(names_raw[li]));
               }.ls;
               sh' = sh with { layer_order = layers1 };
             };

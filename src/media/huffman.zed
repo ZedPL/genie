@@ -64,7 +64,7 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
     initial .mx = 0;
     initial .bad = false;
     while i < n && !bad;
-    l = lengths[i] else #outOfBounds -> 0;
+    l = lengths[i];
     if l < 0 || l > 15 {
       bad' = true;
     } else if l > 0 {
@@ -94,7 +94,7 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
         initial .offs = off_res.offs;
         initial .out = fill_ints(off_res.acc, 0);
         while i < n;
-        l = lengths[i] else #outOfBounds -> 0;
+        l = lengths[i];
         if l > 0 {
           p = offs[l] else #outOfBounds -> 0;
           out' = out.set(p, i) else #outOfBounds -> [];

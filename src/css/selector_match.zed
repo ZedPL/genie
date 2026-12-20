@@ -43,19 +43,8 @@ struct UiInteractionState { hover_id: int, focus_id: int, active_id: int }
 /// Default empty [UiInteractionState].
 ui_state_empty() -> UiInteractionState = UiInteractionState(hover_id: -1, focus_id: -1, active_id: -1);
 
-/// Typed empty `[int]` helper.
-local empty_ints() -> [int] = [];
-
 /// Sentinel empty [CompoundSel].
 local dummy_compound() -> CompoundSel = CompoundSel(simples: [], tag_key: "", id_key: "", class_keys: []);
-
-/// Sentinel empty [ComplexSel].
-local dummy_complex() -> ComplexSel = ComplexSel(
-  compounds: [],
-  combinators: [],
-  spec: spec_zero(),
-  ancestor_hashes: [],
-);
 
 /// Checks if whitespace-delimited [hay] contains exact word [needle].
 local space_list_has(hay: Utf8String, needle: Utf8String, ci: bool) -> bool = if needle == "" { false } else {
@@ -63,7 +52,7 @@ local space_list_has(hay: Utf8String, needle: Utf8String, ci: bool) -> bool = if
   loop i {
     initial .hit = false;
     while i < ws.len && !hit;
-    w = ws[i] else #outOfBounds -> "";
+    w = ws[i];
     if if ci { str_eq_ascii_ci(w, needle) } else { w == needle } {
       hit' = true;
     };
@@ -103,7 +92,7 @@ local elem_sibling_pos(a: DomArena, eid: int) -> (int, int) {
     pos = loop i {
       initial .hit = 0;
       while i < sibs.len && hit == 0;
-      if (sibs[i] else #outOfBounds -> -1) == eid {
+      if sibs[i] == eid {
         hit' = i + 1;
       };
     }.hit;
@@ -163,7 +152,7 @@ local match_pseudo(
   loop i {
     initial .hit = false;
     while i < descs.len && !hit;
-    did = descs[i] else #outOfBounds -> -1;
+    did = descs[i];
     if did >= 0 {
       if sel_list_matches_rec(pool, sub_list, a, did, bloom, false, ui, depth + 1) {
         hit' = true;
@@ -189,7 +178,7 @@ local match_compound_rec(
     loop i {
       initial .ok = true;
       while i < comp.simples.len && ok;
-      ok' = match comp.simples[i] else #outOfBounds -> #universal {
+      ok' = match comp.simples[i] {
         #universal -> true,
         #type(tag:) -> str_eq_ascii_ci(node.tag, tag),
         #id(name:) -> dom_attr_id(a, eid) == name,
@@ -311,13 +300,13 @@ local sel_list_matches_rec(
   ui: UiInteractionState,
   depth: int,
 ) -> bool = if list_id < 0 || list_id >= pool.lists.len || depth > 8 { false } else {
-  cids = pool.lists[list_id] else #outOfBounds -> empty_ints();
+  cids = pool.lists[list_id];
   loop i {
     initial .hit = false;
     while i < cids.len && !hit;
-    cid = cids[i] else #outOfBounds -> -1;
+    cid = cids[i];
     if cid >= 0 && cid < pool.complexes.len {
-      cx = pool.complexes[cid] else #outOfBounds -> dummy_complex();
+      cx = pool.complexes[cid];
       hit' = complex_sel_matches(pool, cx, a, eid, bloom, has_bloom, ui, depth);
     };
   }.hit

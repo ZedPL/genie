@@ -18,11 +18,11 @@ local parse_four_lens(raw: Utf8String, env: CssEnv, em_px: f64) -> (CssLen, CssL
   ps = split_ascii_ws(str_trim_ascii(raw));
   l0 = css_parse_len(ps[0] else #outOfBounds -> "0px", env, em_px);
   if ps.len == 1 { (l0, l0, l0, l0) } else if ps.len == 2 {
-    l1 = css_parse_len(ps[1] else #outOfBounds -> "0px", env, em_px);
+    l1 = css_parse_len(ps[1], env, em_px);
     (l0, l1, l0, l1)
   } else if ps.len == 3 {
-    l1 = css_parse_len(ps[1] else #outOfBounds -> "0px", env, em_px);
-    l2 = css_parse_len(ps[2] else #outOfBounds -> "0px", env, em_px);
+    l1 = css_parse_len(ps[1], env, em_px);
+    l2 = css_parse_len(ps[2], env, em_px);
     (l0, l1, l2, l1)
   } else {
     l1 = css_parse_len(ps[1] else #outOfBounds -> "0px", env, em_px);
@@ -114,19 +114,17 @@ local apply_flex_grid_typo_prop(
     ps = split_ascii_ws(v);
     if lv == "none" { st with { flex_grow = 0.0, flex_shrink = 0.0, flex_basis = #auto } } else if ps.len
       == 1 {
-      fg = match css_parse_len(ps[0] else #outOfBounds -> "0", env, em) { #px(v: x) -> x, _ -> 1.0 };
+      fg = match css_parse_len(ps[0], env, em) { #px(v: x) -> x, _ -> 1.0 };
       st with { flex_grow = max_f(0.0, fg), flex_shrink = 1.0, flex_basis = #px(v: 0.0) }
     } else {
       fg = match css_parse_len(ps[0] else #outOfBounds -> "0", env, em) { #px(v: x) -> x, _ -> 0.0 };
-      fb = if ps.len >= 3 { css_parse_len(ps[2] else #outOfBounds -> "auto", env, em) } else { #px(v: 0.0) };
+      fb = if ps.len >= 3 { css_parse_len(ps[2], env, em) } else { #px(v: 0.0) };
       st with { flex_grow = max_f(0.0, fg), flex_basis = fb }
     }
   } else if prop == "order" { st with { order = css_parse_int_or(v, 0) } } else if prop == "gap" {
     ps = split_ascii_ws(v);
     r_px = css_len_to_px(css_parse_len(ps[0] else #outOfBounds -> "0px", env, em), 0.0, 0.0);
-    c_px = if ps.len >= 2 {
-      css_len_to_px(css_parse_len(ps[1] else #outOfBounds -> "0px", env, em), 0.0, 0.0)
-    } else { r_px };
+    c_px = if ps.len >= 2 { css_len_to_px(css_parse_len(ps[1], env, em), 0.0, 0.0) } else { r_px };
     st with { gap_row = r_px, gap_col = c_px }
   } else if prop == "row-gap" {
     st with { gap_row = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
@@ -175,7 +173,7 @@ local empty_stops() -> [KeyframeStop] = [];
 local apply_stop_decls(base: ComputedStyle, decls: [CssDecl], env: CssEnv) -> ComputedStyle = loop i {
   initial .cur = base;
   while i < decls.len;
-  d = decls[i] else #outOfBounds -> CssDecl(prop: "", raw_val: "", tokens: [], important: false, order: 0);
+  d = decls[i];
   cur' = css_apply_property(cur, d.prop, css_resolve_var(d.raw_val, cur.custom_vars, 0), env);
 }.cur;
 
@@ -191,7 +189,7 @@ css_sample_keyframes(
   kf_idx = loop i {
     initial .hit = -1;
     while i < sheet.keyframes.len && hit < 0;
-    kf = sheet.keyframes[i] else #outOfBounds -> CssKeyframes(name: "", stops: empty_stops());
+    kf = sheet.keyframes[i];
     if kf.name == anim_name {
       hit' = i;
     };
@@ -206,7 +204,7 @@ css_sample_keyframes(
         initial .lo_off = -1.0;
         initial .hi_off = 2.0;
         while i < kf.stops.len;
-        st = kf.stops[i] else #outOfBounds -> dummy_stop;
+        st = kf.stops[i];
         if st.offset <= tt && st.offset >= lo_off {
           lo_i' = i;
           lo_off' = st.offset;

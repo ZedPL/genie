@@ -166,12 +166,12 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
     initial .count: int[0..] = 0;
     while id_stack.len > 0;
     top_i = id_stack.len - 1;
-    nid = id_stack[top_i] else #outOfBounds -> -1;
+    nid = id_stack[top_i];
     p_st = st_stack[top_i] else #outOfBounds -> root_style;
     popped_ids = loop j {
       initial .o: [int] = [];
       while j < top_i;
-      v = id_stack[j] else #outOfBounds -> -1;
+      v = id_stack[j];
       o' = o.push(v);
     }.o;
     popped_sts = loop j {
@@ -280,7 +280,7 @@ local render_svg_segs(ctx: Canvas2D, segs: [PathSeg], st: SvgStyle) -> Canvas2D 
   c1 = loop i {
     initial .cur = c0;
     while i < segs.len;
-    seg = segs[i] else #outOfBounds -> #segClose;
+    seg = segs[i];
     cur' = match seg {
       #segMove(x:, y:) -> c2d_move_to(cur, x, y),
       #segLine(x:, y:) -> c2d_line_to(cur, x, y),
@@ -304,8 +304,7 @@ svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
   c2 = loop i {
     initial .cur = c1;
     while i < scene.nodes.len;
-    node = scene.nodes[i]
-      else #outOfBounds -> #svgLine(x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, style: svg_default_style());
+    node = scene.nodes[i];
     cur' = match node {
       #svgRect(x:, y:, w:, h:, style:) -> {
         s0 = c2d_save(cur);

@@ -54,11 +54,11 @@ c2d_save(ctx: Canvas2D) -> Canvas2D = ctx with { state_stack = ctx.state_stack.p
 c2d_restore(ctx: Canvas2D) -> Canvas2D {
   n = ctx.state_stack.len;
   if n == 0 { ctx } else {
-    top = ctx.state_stack[n - 1] else #outOfBounds -> canvas_state_default(ctx.fb.width, ctx.fb.height);
+    top = ctx.state_stack[n - 1];
     rest = loop i {
       initial .out: [CanvasState] = [];
       while i < n - 1;
-      s = ctx.state_stack[i] else #outOfBounds -> top;
+      s = ctx.state_stack[i];
       out' = out.push(s);
     }.out;
     ctx with { state = top, state_stack = rest }

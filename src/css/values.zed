@@ -224,7 +224,7 @@ local split_var_args(inner: [CssToken]) -> (Utf8String, [CssToken]) {
     initial depth = 0;
     initial .hit = -1;
     while j < inner.len && hit < 0;
-    tk = inner[j] else #outOfBounds -> #eof;
+    tk = inner[j];
     match tk {
       #lParen -> {
         depth' = depth + 1;
@@ -278,7 +278,7 @@ css_resolve_var(raw_val: Utf8String, vars: Map(Utf8String, Utf8String), depth: i
         out' = loop k {
           initial .acc = out;
           while k < rep_toks.len;
-          rt = rep_toks[k] else #outOfBounds -> #eof;
+          rt = rep_toks[k];
           if !(rt is #eof) {
             acc' = acc.push(rt);
           };
@@ -317,7 +317,7 @@ css_eval_media_query(query: Utf8String, env: CssEnv) -> bool = if str_trim_ascii
   loop i {
     initial .ok = true;
     while i < toks.len && ok;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = toks[i];
     if tk is #ident {
       val = match tk { #ident(val:) -> val };
       lv = str_to_ascii_lower(val);
