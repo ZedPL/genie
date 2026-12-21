@@ -3,26 +3,26 @@
 
 import src.core.str_ops.{get_int, parse_dec_int, str_contains, str_eq_ascii_ci, str_trim_ascii};
 import src.dom.arena.{
-  DomArena,
-  DomNode,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_get_node,
-  dom_has_attr,
-  dom_put_node,
+    DomArena,
+    DomNode,
+    dom_dummy_node,
+    dom_get_attr,
+    dom_get_node,
+    dom_has_attr,
+    dom_put_node,
 };
 import src.dom.arena_ops.{dom_descendants_preorder, dom_text_content};
 
 /// HTML5 Constraint Validation `ValidityState` flags.
 struct ValidityState {
-  value_missing: bool,
-  type_mismatch: bool,
-  too_short: bool,
-  too_long: bool,
-  range_underflow: bool,
-  range_overflow: bool,
-  custom_error: bool,
-  valid: bool,
+    value_missing: bool,
+    type_mismatch: bool,
+    too_short: bool,
+    too_long: bool,
+    range_underflow: bool,
+    range_overflow: bool,
+    custom_error: bool,
+    valid: bool,
 }
 
 /// Single `(name, value)` entry emitted by `FormData` collection.
@@ -30,174 +30,174 @@ struct FormFieldEntry { name: Utf8String, value: Utf8String }
 
 /// Returns current value of `<input>` or `<textarea>` (honoring `form_dirty_value` flag).
 local fm_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local fm_attr(a: DomArena, nid: int, k: Utf8String, fb: Utf8String) -> Utf8String = dom_get_attr(a, nid, k)
-  else #notFound -> @sentinel fb;
+    else #notFound -> @sentinel fb;
 
 form_control_value(a: DomArena, eid: int) -> Utf8String = match dom_get_node(a, eid) {
-  #outOfBounds -> "",
-  node -> if node.tag == "textarea" {
-    if node.form_dirty_value { node.form_value } else { dom_text_content(a, eid) }
-  } else if node.tag == "select" {
-    if node.form_dirty_value { node.form_value } else {
-      // First `<option selected>`, or first `<option>` value/text.
-      opts = dom_descendants_preorder(a, eid, false);
-      st = loop i {
-        initial .first_v = "";
-        initial .has_first = false;
-        initial .sel_v = "";
-        initial .has_sel = false;
-        while i < opts.len && !has_sel;
-        oid = get_int(opts, i, -1);
-        onode = fm_node(a, oid);
-        if onode.kind is #element && onode.tag == "option" {
-          ov = fm_attr(a, oid, "value", dom_text_content(a, oid));
-          if !has_first {
-            first_v' = ov;
-            has_first' = true;
-          };
-          if dom_has_attr(a, oid, "selected") {
-            sel_v' = ov;
-            has_sel' = true;
-          };
-        };
-      };
-      if st.has_sel { st.sel_v } else { st.first_v }
-    }
-  } else { if node.form_dirty_value { node.form_value } else { fm_attr(a, eid, "value", "") } },
+    #outOfBounds -> "",
+    node -> if node.tag == "textarea" {
+        if node.form_dirty_value { node.form_value } else { dom_text_content(a, eid) }
+    } else if node.tag == "select" {
+        if node.form_dirty_value { node.form_value } else {
+            // First `<option selected>`, or first `<option>` value/text.
+            opts = dom_descendants_preorder(a, eid, false);
+            st = loop i {
+                initial .first_v = "";
+                initial .has_first = false;
+                initial .sel_v = "";
+                initial .has_sel = false;
+                while i < opts.len && !has_sel;
+                oid = get_int(opts, i, -1);
+                onode = fm_node(a, oid);
+                if onode.kind is #element && onode.tag == "option" {
+                    ov = fm_attr(a, oid, "value", dom_text_content(a, oid));
+                    if !has_first {
+                        first_v' = ov;
+                        has_first' = true;
+                    };
+                    if dom_has_attr(a, oid, "selected") {
+                        sel_v' = ov;
+                        has_sel' = true;
+                    };
+                };
+            };
+            if st.has_sel { st.sel_v } else { st.first_v }
+        }
+    } else { if node.form_dirty_value { node.form_value } else { fm_attr(a, eid, "value", "") } },
 };
 
 /// Updates runtime `.value` of an input/textarea/select control (`form_dirty_value = true`).
 form_set_control_value(a: DomArena, eid: int, val: Utf8String) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  node -> dom_put_node(a, eid, node with { form_value = val, form_dirty_value = true }),
+    #outOfBounds -> a,
+    node -> dom_put_node(a, eid, node with { form_value = val, form_dirty_value = true }),
 };
 
 /// Returns current `.checked` state of a checkbox or radio input.
 form_control_checked(a: DomArena, eid: int) -> bool = match dom_get_node(a, eid) {
-  #outOfBounds -> false,
-  node -> if node.form_dirty_checked { node.form_checked } else { dom_has_attr(a, eid, "checked") },
+    #outOfBounds -> false,
+    node -> if node.form_dirty_checked { node.form_checked } else { dom_has_attr(a, eid, "checked") },
 };
 
 /// Updates runtime `.checked` of a checkbox/radio control.
 form_set_control_checked(a: DomArena, eid: int, chk: bool) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  node -> dom_put_node(a, eid, node with { form_checked = chk, form_dirty_checked = true }),
+    #outOfBounds -> a,
+    node -> dom_put_node(a, eid, node with { form_checked = chk, form_dirty_checked = true }),
 };
 
 /// Sets `setCustomValidity(msg)` on control [eid].
 form_set_custom_validity(a: DomArena, eid: int, msg: Utf8String) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  node -> dom_put_node(a, eid, node with { custom_validity = msg }),
+    #outOfBounds -> a,
+    node -> dom_put_node(a, eid, node with { custom_validity = msg }),
 };
 
 /// Basic email syntax validation (`local@domain.tld`).
 local looks_like_email(v: Utf8String) -> bool = if v == "" { true } else {
-  str_contains(v, "@") && str_contains(v, ".") && !str_contains(v, " ")
+    str_contains(v, "@") && str_contains(v, ".") && !str_contains(v, " ")
 };
 
 /// Evaluates WHATWG Constraint Validation [ValidityState] for control [eid].
 form_check_validity(a: DomArena, eid: int) -> ValidityState = match dom_get_node(a, eid) {
-  #outOfBounds -> ValidityState(
-    value_missing: false,
-    type_mismatch: false,
-    too_short: false,
-    too_long: false,
-    range_underflow: false,
-    range_overflow: false,
-    custom_error: false,
-    valid: true,
-  ),
-  node -> if dom_has_attr(a, eid, "disabled") {
-    ValidityState(
-      value_missing: false,
-      type_mismatch: false,
-      too_short: false,
-      too_long: false,
-      range_underflow: false,
-      range_overflow: false,
-      custom_error: false,
-      valid: true,
-    )
-  } else {
-    itype = fm_attr(a, eid, "type", "text");
-    val = form_control_value(a, eid);
-    req = dom_has_attr(a, eid, "required");
-    val_missing = if !req { false } else if str_eq_ascii_ci(itype, "checkbox") {
-      !form_control_checked(a, eid)
-    } else { val == "" };
-    type_mis = if val == "" { false } else if str_eq_ascii_ci(itype, "email") {
-      !looks_like_email(val)
-    } else if str_eq_ascii_ci(itype, "url") { !str_contains(val, "://") } else if str_eq_ascii_ci(
-      itype,
-      "number",
-    ) { parse_dec_int(str_trim_ascii(val)) is #invalidInt } else { false };
-    minl = parse_dec_int(fm_attr(a, eid, "minlength", "")) else #invalidInt -> @sentinel -1;
-    maxl = parse_dec_int(fm_attr(a, eid, "maxlength", "")) else #invalidInt -> @sentinel -1;
-    t_short = minl > 0 && val.len > 0 && val.len < minl;
-    t_long = maxl >= 0 && val.len > maxl;
-    min_n = parse_dec_int(fm_attr(a, eid, "min", "")) else #invalidInt -> @sentinel 0;
-    max_n = parse_dec_int(fm_attr(a, eid, "max", "")) else #invalidInt -> @sentinel 0;
-    has_min = dom_has_attr(a, eid, "min") && str_eq_ascii_ci(itype, "number") && val != "";
-    has_max = dom_has_attr(a, eid, "max") && str_eq_ascii_ci(itype, "number") && val != "";
-    num_v = parse_dec_int(str_trim_ascii(val)) else #invalidInt -> @sentinel 0;
-    r_under = has_min && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v < min_n;
-    r_over = has_max && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v > max_n;
-    cust_err = node.custom_validity != "";
-    ok = !val_missing && !type_mis && !t_short && !t_long && !r_under && !r_over && !cust_err;
-    ValidityState(
-      value_missing: val_missing,
-      type_mismatch: type_mis,
-      too_short: t_short,
-      too_long: t_long,
-      range_underflow: r_under,
-      range_overflow: r_over,
-      custom_error: cust_err,
-      valid: ok,
-    )
-  },
+    #outOfBounds -> ValidityState(
+        value_missing: false,
+        type_mismatch: false,
+        too_short: false,
+        too_long: false,
+        range_underflow: false,
+        range_overflow: false,
+        custom_error: false,
+        valid: true,
+    ),
+    node -> if dom_has_attr(a, eid, "disabled") {
+        ValidityState(
+            value_missing: false,
+            type_mismatch: false,
+            too_short: false,
+            too_long: false,
+            range_underflow: false,
+            range_overflow: false,
+            custom_error: false,
+            valid: true,
+        )
+    } else {
+        itype = fm_attr(a, eid, "type", "text");
+        val = form_control_value(a, eid);
+        req = dom_has_attr(a, eid, "required");
+        val_missing = if !req { false } else if str_eq_ascii_ci(itype, "checkbox") {
+            !form_control_checked(a, eid)
+        } else { val == "" };
+        type_mis = if val == "" { false } else if str_eq_ascii_ci(itype, "email") {
+            !looks_like_email(val)
+        } else if str_eq_ascii_ci(itype, "url") { !str_contains(val, "://") } else if str_eq_ascii_ci(
+            itype,
+            "number",
+        ) { parse_dec_int(str_trim_ascii(val)) is #invalidInt } else { false };
+        minl = parse_dec_int(fm_attr(a, eid, "minlength", "")) else #invalidInt -> @sentinel -1;
+        maxl = parse_dec_int(fm_attr(a, eid, "maxlength", "")) else #invalidInt -> @sentinel -1;
+        t_short = minl > 0 && val.len > 0 && val.len < minl;
+        t_long = maxl >= 0 && val.len > maxl;
+        min_n = parse_dec_int(fm_attr(a, eid, "min", "")) else #invalidInt -> @sentinel 0;
+        max_n = parse_dec_int(fm_attr(a, eid, "max", "")) else #invalidInt -> @sentinel 0;
+        has_min = dom_has_attr(a, eid, "min") && str_eq_ascii_ci(itype, "number") && val != "";
+        has_max = dom_has_attr(a, eid, "max") && str_eq_ascii_ci(itype, "number") && val != "";
+        num_v = parse_dec_int(str_trim_ascii(val)) else #invalidInt -> @sentinel 0;
+        r_under = has_min && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v < min_n;
+        r_over = has_max && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v > max_n;
+        cust_err = node.custom_validity != "";
+        ok = !val_missing && !type_mis && !t_short && !t_long && !r_under && !r_over && !cust_err;
+        ValidityState(
+            value_missing: val_missing,
+            type_mismatch: type_mis,
+            too_short: t_short,
+            too_long: t_long,
+            range_underflow: r_under,
+            range_overflow: r_over,
+            custom_error: cust_err,
+            valid: ok,
+        )
+    },
 };
 
 /// Returns `true` when all submittable controls inside `<form>` [form_id] satisfy constraint validation.
 form_is_valid(a: DomArena, form_id: int) -> bool {
-  descs = dom_descendants_preorder(a, form_id, false);
-  loop i {
-    initial .ok = true;
-    while i < descs.len && ok;
-    cid = get_int(descs, i, -1);
-    cn = fm_node(a, cid);
-    if cn.kind is #element && (cn.tag == "input" || cn.tag == "select" || cn.tag == "textarea") {
-      ok' = form_check_validity(a, cid).valid;
-    };
-  }.ok
+    descs = dom_descendants_preorder(a, form_id, false);
+    loop i {
+        initial .ok = true;
+        while i < descs.len && ok;
+        cid = get_int(descs, i, -1);
+        cn = fm_node(a, cid);
+        if cn.kind is #element && (cn.tag == "input" || cn.tag == "select" || cn.tag == "textarea") {
+            ok' = form_check_validity(a, cid).valid;
+        };
+    }.ok
 }
 
 /// Collects submittable `(name, value)` entries for `<form>` [form_id] (`new FormData(form)`).
 form_collect_data(a: DomArena, form_id: int) -> [FormFieldEntry] {
-  descs = dom_descendants_preorder(a, form_id, false);
-  loop i {
-    initial .out: [FormFieldEntry] = [];
-    while i < descs.len;
-    cid = get_int(descs, i, -1);
-    cn = fm_node(a, cid);
-    if cn.kind is #element && !dom_has_attr(a, cid, "disabled") {
-      fname = fm_attr(a, cid, "name", "");
-      if fname != "" && (cn.tag == "input" || cn.tag == "select" || cn.tag == "textarea") {
-        itype = fm_attr(a, cid, "type", "text");
-        include = if cn.tag == "input"
-          && (str_eq_ascii_ci(itype, "checkbox") || str_eq_ascii_ci(itype, "radio")) {
-          form_control_checked(a, cid)
-        } else { !str_eq_ascii_ci(itype, "submit") && !str_eq_ascii_ci(itype, "button") };
-        if include {
-          v = if cn.tag == "input"
-            && (str_eq_ascii_ci(itype, "checkbox") || str_eq_ascii_ci(itype, "radio")) {
-            fm_attr(a, cid, "value", "on")
-          } else { form_control_value(a, cid) };
-          out' = out.push(FormFieldEntry(name: fname, value: v));
+    descs = dom_descendants_preorder(a, form_id, false);
+    loop i {
+        initial .out: [FormFieldEntry] = [];
+        while i < descs.len;
+        cid = get_int(descs, i, -1);
+        cn = fm_node(a, cid);
+        if cn.kind is #element && !dom_has_attr(a, cid, "disabled") {
+            fname = fm_attr(a, cid, "name", "");
+            if fname != "" && (cn.tag == "input" || cn.tag == "select" || cn.tag == "textarea") {
+                itype = fm_attr(a, cid, "type", "text");
+                include = if cn.tag == "input"
+                    && (str_eq_ascii_ci(itype, "checkbox") || str_eq_ascii_ci(itype, "radio")) {
+                    form_control_checked(a, cid)
+                } else { !str_eq_ascii_ci(itype, "submit") && !str_eq_ascii_ci(itype, "button") };
+                if include {
+                    v = if cn.tag == "input"
+                        && (str_eq_ascii_ci(itype, "checkbox") || str_eq_ascii_ci(itype, "radio")) {
+                        fm_attr(a, cid, "value", "on")
+                    } else { form_control_value(a, cid) };
+                    out' = out.push(FormFieldEntry(name: fname, value: v));
+                };
+            };
         };
-      };
-    };
-  }.out
+    }.out
 }

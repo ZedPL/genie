@@ -3,13 +3,13 @@
 
 import src.core.str_ops.{get_int};
 import src.dom.arena.{
-  DomArena,
-  DomNamespace,
-  dom_children,
-  dom_create_element_ns,
-  dom_dummy_node,
-  dom_get_node,
-  dom_new,
+    DomArena,
+    DomNamespace,
+    dom_children,
+    dom_create_element_ns,
+    dom_dummy_node,
+    dom_get_node,
+    dom_new,
 };
 import src.dom.arena_ops.{dom_append_child, dom_insert_before, dom_remove_child};
 import src.dom.html5_tok.{html5_tokenize};
@@ -18,113 +18,112 @@ import src.dom.html5_tree_state.{InsertionMode, tb_new};
 
 /// Parses a complete HTML5 document string into a [DomArena].
 dom_parse_html(html: Utf8String) -> DomArena {
-  toks = html5_tokenize(html);
-  tb = loop i {
-    initial .cur = tb_new(dom_new(), false);
-    while i < toks.len;
-    cur' = tb_step_token(cur, toks[i]);
-  }.cur;
-  tb.arena
+    toks = html5_tokenize(html);
+    tb = loop i {
+        initial .cur = tb_new(dom_new(), false);
+        while i < toks.len;
+        cur' = tb_step_token(cur, toks[i]);
+    }.cur;
+    tb.arena
 }
 
 /// Parses an HTML fragment inside [a] using context `(ctx_tag, ctx_ns)`, returning detached child IDs.
 dom_parse_html_fragment(a: DomArena, html: Utf8String, ctx_tag: Utf8String, ctx_ns: DomNamespace) -> (
-  DomArena,
-  [int],
+    DomArena,
+    [int],
 ) {
-  (a1, root_html) = dom_create_element_ns(a, #html, "html");
-  (a2, ctx_id) = if ctx_tag == "html" { (a1, root_html) } else {
-    (ax, cid) = dom_create_element_ns(a1, ctx_ns, ctx_tag);
-    (dom_append_child(ax, root_html, cid), cid)
-  };
-  init_mode: InsertionMode = if ctx_tag == "table" { #inTable } else if ctx_tag == "tbody"
-    || ctx_tag == "thead"
-    || ctx_tag == "tfoot" { #inTableBody } else if ctx_tag == "tr" { #inRow } else if ctx_tag == "td"
-    || ctx_tag == "th" { #inCell } else if ctx_tag == "caption" { #inCaption } else if ctx_tag == "select" {
-    #inSelect
-  } else if ctx_tag == "template" { #inTemplate } else { #inBody };
-  init_open = if ctx_tag == "html" { [root_html] } else { [root_html, ctx_id] };
-  tb0 = tb_new(a2, true) with { mode = init_mode, open_elems = init_open };
-  toks = html5_tokenize(html);
-  tb1 = loop i {
-    initial .cur = tb0;
-    while i < toks.len;
-    cur' = tb_step_token(cur, toks[i]);
-  }.cur;
-  kids = dom_children(tb1.arena, ctx_id);
-  a_clean = loop i {
-    initial .cur = tb1.arena;
-    while i < kids.len;
-    cur' = dom_remove_child(cur, ctx_id, get_int(kids, i, -1));
-  }.cur;
-  (a_clean, kids)
+    (a1, root_html) = dom_create_element_ns(a, #html, "html");
+    (a2, ctx_id) = if ctx_tag == "html" { (a1, root_html) } else {
+        (ax, cid) = dom_create_element_ns(a1, ctx_ns, ctx_tag);
+        (dom_append_child(ax, root_html, cid), cid)
+    };
+    init_mode: InsertionMode = if ctx_tag == "table" { #inTable } else if ctx_tag == "tbody"
+        || ctx_tag == "thead"
+        || ctx_tag == "tfoot" { #inTableBody } else if ctx_tag == "tr" { #inRow } else if ctx_tag == "td"
+        || ctx_tag == "th" { #inCell } else if ctx_tag == "caption" { #inCaption } else if ctx_tag
+        == "select" { #inSelect } else if ctx_tag == "template" { #inTemplate } else { #inBody };
+    init_open = if ctx_tag == "html" { [root_html] } else { [root_html, ctx_id] };
+    tb0 = tb_new(a2, true) with { mode = init_mode, open_elems = init_open };
+    toks = html5_tokenize(html);
+    tb1 = loop i {
+        initial .cur = tb0;
+        while i < toks.len;
+        cur' = tb_step_token(cur, toks[i]);
+    }.cur;
+    kids = dom_children(tb1.arena, ctx_id);
+    a_clean = loop i {
+        initial .cur = tb1.arena;
+        while i < kids.len;
+        cur' = dom_remove_child(cur, ctx_id, get_int(kids, i, -1));
+    }.cur;
+    (a_clean, kids)
 }
 
 /// Sets `element.innerHTML = html`.
 dom_set_inner_html(a: DomArena, eid: int, html: Utf8String) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  enode -> {
-    target = if enode.ns is #html && enode.tag == "template" && enode.template_content >= 0 {
-      enode.template_content
-    } else { eid };
-    old_kids = dom_children(a, target);
-    a1 = loop i {
-      initial .cur = a;
-      while i < old_kids.len;
-      cur' = dom_remove_child(cur, target, get_int(old_kids, i, -1));
-    }.cur;
-    (a2, new_kids) = dom_parse_html_fragment(a1, html, enode.tag, enode.ns);
-    loop i {
-      initial .cur = a2;
-      while i < new_kids.len;
-      cur' = dom_append_child(cur, target, get_int(new_kids, i, -1));
-    }.cur
-  },
+    #outOfBounds -> a,
+    enode -> {
+        target = if enode.ns is #html && enode.tag == "template" && enode.template_content >= 0 {
+            enode.template_content
+        } else { eid };
+        old_kids = dom_children(a, target);
+        a1 = loop i {
+            initial .cur = a;
+            while i < old_kids.len;
+            cur' = dom_remove_child(cur, target, get_int(old_kids, i, -1));
+        }.cur;
+        (a2, new_kids) = dom_parse_html_fragment(a1, html, enode.tag, enode.ns);
+        loop i {
+            initial .cur = a2;
+            while i < new_kids.len;
+            cur' = dom_append_child(cur, target, get_int(new_kids, i, -1));
+        }.cur
+    },
 };
 
 /// Sets `element.outerHTML = html`.
 dom_set_outer_html(a: DomArena, eid: int, html: Utf8String) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  enode -> if enode.parent < 0 { a } else {
-    par_id = enode.parent;
-    pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
-    (a1, new_kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
-    a2 = loop i {
-      initial .cur = a1;
-      while i < new_kids.len;
-      cur' = dom_insert_before(cur, par_id, get_int(new_kids, i, -1), eid);
-    }.cur;
-    dom_remove_child(a2, par_id, eid)
-  },
+    #outOfBounds -> a,
+    enode -> if enode.parent < 0 { a } else {
+        par_id = enode.parent;
+        pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
+        (a1, new_kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
+        a2 = loop i {
+            initial .cur = a1;
+            while i < new_kids.len;
+            cur' = dom_insert_before(cur, par_id, get_int(new_kids, i, -1), eid);
+        }.cur;
+        dom_remove_child(a2, par_id, eid)
+    },
 };
 
 /// Implements `element.insertAdjacentHTML(position, html)`.
 dom_insert_adjacent_html(
-  a: DomArena,
-  eid: int,
-  pos: Utf8String,
-  html: Utf8String,
+    a: DomArena,
+    eid: int,
+    pos: Utf8String,
+    html: Utf8String,
 ) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  enode -> if pos == "beforebegin" || pos == "afterend" {
-    if enode.parent < 0 { a } else {
-      par_id = enode.parent;
-      pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
-      (a1, kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
-      ref_id = if pos == "beforebegin" { eid } else { enode.next_sibling };
-      loop i {
-        initial .cur = a1;
-        while i < kids.len;
-        cur' = dom_insert_before(cur, par_id, get_int(kids, i, -1), ref_id);
-      }.cur
-    }
-  } else if pos == "afterbegin" || pos == "beforeend" {
-    (a1, kids) = dom_parse_html_fragment(a, html, enode.tag, enode.ns);
-    ref_id = if pos == "afterbegin" { enode.first_child } else { -1 };
-    loop i {
-      initial .cur = a1;
-      while i < kids.len;
-      cur' = dom_insert_before(cur, eid, get_int(kids, i, -1), ref_id);
-    }.cur
-  } else { a },
+    #outOfBounds -> a,
+    enode -> if pos == "beforebegin" || pos == "afterend" {
+        if enode.parent < 0 { a } else {
+            par_id = enode.parent;
+            pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
+            (a1, kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
+            ref_id = if pos == "beforebegin" { eid } else { enode.next_sibling };
+            loop i {
+                initial .cur = a1;
+                while i < kids.len;
+                cur' = dom_insert_before(cur, par_id, get_int(kids, i, -1), ref_id);
+            }.cur
+        }
+    } else if pos == "afterbegin" || pos == "beforeend" {
+        (a1, kids) = dom_parse_html_fragment(a, html, enode.tag, enode.ns);
+        ref_id = if pos == "afterbegin" { enode.first_child } else { -1 };
+        loop i {
+            initial .cur = a1;
+            while i < kids.len;
+            cur' = dom_insert_before(cur, eid, get_int(kids, i, -1), ref_id);
+        }.cur
+    } else { a },
 };

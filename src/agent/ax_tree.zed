@@ -1,13 +1,13 @@
 //! Pure-Zed Accessibility Tree Projection, AccName Computation & Visibility Pruning (`PortCaps = []`).
 
 import src.core.str_ops.{
-  join_strs,
-  parse_dec_int,
-  split_ascii_ws,
-  str_contains,
-  str_eq_ascii_ci,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    join_strs,
+    parse_dec_int,
+    split_ascii_ws,
+    str_contains,
+    str_eq_ascii_ci,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.restyle.{style_map_get};
 import src.dom.arena.{DomArena, DomNode, dom_attr_id, dom_dummy_node, dom_get_attr, dom_has_attr};
@@ -21,34 +21,34 @@ import src.webapi.window_state.{BrowserWindow};
 /// ARIA/HTML interactive & form state summary on an accessibility node (`-1`=unset, `0`=false, `1`=true,
 /// `2`=mixed).
 struct AxStates {
-  checked: int,
-  expanded: int,
-  selected: int,
-  pressed: int,
-  disabled: bool,
-  required: bool,
-  invalid: bool,
-  readonly: bool,
-  level: int[0..],
+    checked: int,
+    expanded: int,
+    selected: int,
+    pressed: int,
+    disabled: bool,
+    required: bool,
+    invalid: bool,
+    readonly: bool,
+    level: int[0..],
 }
 
 /// Single projected accessibility tree node backed by DOM element [dom_id].
 struct AxNode {
-  id: int[0..],
-  dom_id: int,
-  parent_ax: int,
-  children: [int],
-  role: Utf8String,
-  name: Utf8String,
-  value: Utf8String,
-  interactive: bool,
-  cursor_interactive: bool,
-  states: AxStates,
-  nth_index: int[0..],
-  dup_count: int[1..],
-  box_rect: LayoutRect,
-  tag: Utf8String,
-  input_type: Utf8String,
+    id: int[0..],
+    dom_id: int,
+    parent_ax: int,
+    children: [int],
+    role: Utf8String,
+    name: Utf8String,
+    value: Utf8String,
+    interactive: bool,
+    cursor_interactive: bool,
+    states: AxStates,
+    nth_index: int[0..],
+    dup_count: int[1..],
+    box_rect: LayoutRect,
+    tag: Utf8String,
+    input_type: Utf8String,
 }
 
 /// Complete compacted accessibility tree for a captive [BrowserWindow].
@@ -56,411 +56,420 @@ struct AxTree { nodes: [AxNode], roots: [int], dom_to_ax: Map(int, int) }
 
 /// Sentinel empty [AxStates].
 ax_states_empty() -> AxStates = AxStates(
-  checked: -1,
-  expanded: -1,
-  selected: -1,
-  pressed: -1,
-  disabled: false,
-  required: false,
-  invalid: false,
-  readonly: false,
-  level: 0,
+    checked: -1,
+    expanded: -1,
+    selected: -1,
+    pressed: -1,
+    disabled: false,
+    required: false,
+    invalid: false,
+    readonly: false,
+    level: 0,
 );
 
 /// Sentinel dummy [AxNode] for out-of-bounds guards.
 ax_dummy_node() -> AxNode = AxNode(
-  id: 0,
-  dom_id: -1,
-  parent_ax: -1,
-  children: [],
-  role: "",
-  name: "",
-  value: "",
-  interactive: false,
-  cursor_interactive: false,
-  states: ax_states_empty(),
-  nth_index: 0,
-  dup_count: 1,
-  box_rect: LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
-  tag: "",
-  input_type: "",
+    id: 0,
+    dom_id: -1,
+    parent_ax: -1,
+    children: [],
+    role: "",
+    name: "",
+    value: "",
+    interactive: false,
+    cursor_interactive: false,
+    states: ax_states_empty(),
+    nth_index: 0,
+    dup_count: 1,
+    box_rect: LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
+    tag: "",
+    input_type: "",
 );
 
 local ax_dom_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local ax_attr(a: DomArena, nid: int, attr: Utf8String, fb: Utf8String) -> Utf8String = dom_get_attr(
-  a,
-  nid,
-  attr,
+    a,
+    nid,
+    attr,
 )
-  else #notFound -> @sentinel fb;
+    else #notFound -> @sentinel fb;
 
 local norm_ws(s: Utf8String) -> Utf8String = join_strs(split_ascii_ws(str_trim_ascii(s)), " ");
 
 local is_interactive_role(r: Utf8String) -> bool = r == "button"
-  || r == "link"
-  || r == "textbox"
-  || r == "searchbox"
-  || r == "checkbox"
-  || r == "radio"
-  || r == "combobox"
-  || r == "listbox"
-  || r == "option"
-  || r == "menuitem"
-  || r == "menuitemcheckbox"
-  || r == "menuitemradio"
-  || r == "slider"
-  || r == "spinbutton"
-  || r == "switch"
-  || r == "tab"
-  || r == "treeitem";
+    || r == "link"
+    || r == "textbox"
+    || r == "searchbox"
+    || r == "checkbox"
+    || r == "radio"
+    || r == "combobox"
+    || r == "listbox"
+    || r == "option"
+    || r == "menuitem"
+    || r == "menuitemcheckbox"
+    || r == "menuitemradio"
+    || r == "slider"
+    || r == "spinbutton"
+    || r == "switch"
+    || r == "tab"
+    || r == "treeitem";
 
 local is_name_from_content_role(r: Utf8String) -> bool = is_interactive_role(r)
-  && r != "combobox"
-  && r != "listbox"
-  && r != "textbox"
-  && r != "searchbox"
-  || r == "heading"
-  || r == "cell"
-  || r == "columnheader"
-  || r == "rowheader"
-  || r == "listitem";
+    && r != "combobox"
+    && r != "listbox"
+    && r != "textbox"
+    && r != "searchbox"
+    || r == "heading"
+    || r == "cell"
+    || r == "columnheader"
+    || r == "rowheader"
+    || r == "listitem";
 
 local is_hidden_subtree_tag(tag: Utf8String) -> bool = tag == "head"
-  || tag == "title"
-  || tag == "meta"
-  || tag == "link"
-  || tag == "style"
-  || tag == "script"
-  || tag == "noscript"
-  || tag == "template";
+    || tag == "title"
+    || tag == "meta"
+    || tag == "link"
+    || tag == "style"
+    || tag == "script"
+    || tag == "noscript"
+    || tag == "template";
 
 local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
-  t = str_to_ascii_lower(nd.tag);
-  itype = str_to_ascii_lower(ax_attr(a, nd.id, "type", ""));
-  explicit_raw = ax_attr(a, nd.id, "role", "");
-  exp_toks = split_ascii_ws(str_to_ascii_lower(explicit_raw));
-  exp_r = if exp_toks.len > 0 { exp_toks[0] } else { "" };
-  (imp_r, lvl): (Utf8String, int[0..]) = if t == "a" && dom_has_attr(a, nd.id, "href") {
-    ("link", 0)
-  } else if t == "button" || t == "summary" { ("button", 0) } else if t == "input" {
-    if itype == "hidden" { ("", 0) } else if itype == "checkbox" { ("checkbox", 0) } else if itype
-      == "radio" { ("radio", 0) } else if itype == "range" { ("slider", 0) } else if itype == "number" {
-      ("spinbutton", 0)
-    } else if itype == "search" { ("searchbox", 0) } else if itype == "button"
-      || itype == "submit"
-      || itype == "reset"
-      || itype == "image" { ("button", 0) } else if dom_has_attr(a, nd.id, "list") { ("combobox", 0) } else {
-      ("textbox", 0)
-    }
-  } else if t == "select" {
-    sz = parse_dec_int(ax_attr(a, nd.id, "size", "1")) else #invalidInt -> @sentinel 1;
-    (if dom_has_attr(a, nd.id, "multiple") || sz > 1 { "listbox" } else { "combobox" }, 0)
-  } else if t == "option" { ("option", 0) } else if t == "textarea" { ("textbox", 0) } else if t == "h1" {
-    ("heading", 1)
-  } else if t == "h2" { ("heading", 2) } else if t == "h3" { ("heading", 3) } else if t == "h4" {
-    ("heading", 4)
-  } else if t == "h5" { ("heading", 5) } else if t == "h6" { ("heading", 6) } else if t == "nav" {
-    ("navigation", 0)
-  } else if t == "main" { ("main", 0) } else if t == "header" { ("banner", 0) } else if t == "footer" {
-    ("contentinfo", 0)
-  } else if t == "aside" { ("complementary", 0) } else if t == "form" { ("form", 0) } else if t == "table" {
-    ("table", 0)
-  } else if t == "tr" { ("row", 0) } else if t == "th" { ("columnheader", 0) } else if t == "td" {
-    ("cell", 0)
-  } else if t == "ul" || t == "ol" { ("list", 0) } else if t == "li" { ("listitem", 0) } else if t == "img" {
-    ("img", 0)
-  } else if t == "dialog" { ("dialog", 0) } else if t == "progress" { ("progressbar", 0) } else {
-    ("generic", 0)
-  };
-  final_r = if exp_r == "presentation" || exp_r == "none" { "presentation" } else if exp_r != "" {
-    exp_r
-  } else { imp_r };
-  ce_attr = ax_attr(a, nd.id, "contenteditable", "__none__");
-  is_ce = ce_attr == "" || str_eq_ascii_ci(ce_attr, "true");
-  ti_raw = ax_attr(a, nd.id, "tabindex", "");
-  has_ti = ti_raw != "" && (parse_dec_int(str_trim_ascii(ti_raw)) else #invalidInt -> @sentinel -1) >= 0;
-  inter = is_interactive_role(final_r) || is_ce || has_ti;
-  (final_r, inter, lvl)
+    t = str_to_ascii_lower(nd.tag);
+    itype = str_to_ascii_lower(ax_attr(a, nd.id, "type", ""));
+    explicit_raw = ax_attr(a, nd.id, "role", "");
+    exp_toks = split_ascii_ws(str_to_ascii_lower(explicit_raw));
+    exp_r = if exp_toks.len > 0 { exp_toks[0] } else { "" };
+    (imp_r, lvl): (Utf8String, int[0..]) = if t == "a" && dom_has_attr(a, nd.id, "href") {
+        ("link", 0)
+    } else if t == "button" || t == "summary" { ("button", 0) } else if t == "input" {
+        if itype == "hidden" { ("", 0) } else if itype == "checkbox" { ("checkbox", 0) } else if itype
+            == "radio" { ("radio", 0) } else if itype == "range" { ("slider", 0) } else if itype == "number" {
+            ("spinbutton", 0)
+        } else if itype == "search" { ("searchbox", 0) } else if itype == "button"
+            || itype == "submit"
+            || itype == "reset"
+            || itype == "image" { ("button", 0) } else if dom_has_attr(a, nd.id, "list") {
+            ("combobox", 0)
+        } else { ("textbox", 0) }
+    } else if t == "select" {
+        sz = parse_dec_int(ax_attr(a, nd.id, "size", "1")) else #invalidInt -> @sentinel 1;
+        (if dom_has_attr(a, nd.id, "multiple") || sz > 1 { "listbox" } else { "combobox" }, 0)
+    } else if t == "option" { ("option", 0) } else if t == "textarea" { ("textbox", 0) } else if t == "h1" {
+        ("heading", 1)
+    } else if t == "h2" { ("heading", 2) } else if t == "h3" { ("heading", 3) } else if t == "h4" {
+        ("heading", 4)
+    } else if t == "h5" { ("heading", 5) } else if t == "h6" { ("heading", 6) } else if t == "nav" {
+        ("navigation", 0)
+    } else if t == "main" { ("main", 0) } else if t == "header" { ("banner", 0) } else if t == "footer" {
+        ("contentinfo", 0)
+    } else if t == "aside" { ("complementary", 0) } else if t == "form" { ("form", 0) } else if t == "table" {
+        ("table", 0)
+    } else if t == "tr" { ("row", 0) } else if t == "th" { ("columnheader", 0) } else if t == "td" {
+        ("cell", 0)
+    } else if t == "ul" || t == "ol" { ("list", 0) } else if t == "li" { ("listitem", 0) } else if t
+        == "img" { ("img", 0) } else if t == "dialog" { ("dialog", 0) } else if t == "progress" {
+        ("progressbar", 0)
+    } else { ("generic", 0) };
+    final_r = if exp_r == "presentation" || exp_r == "none" { "presentation" } else if exp_r != "" {
+        exp_r
+    } else { imp_r };
+    ce_attr = ax_attr(a, nd.id, "contenteditable", "__none__");
+    is_ce = ce_attr == "" || str_eq_ascii_ci(ce_attr, "true");
+    ti_raw = ax_attr(a, nd.id, "tabindex", "");
+    has_ti = ti_raw != "" && (parse_dec_int(str_trim_ascii(ti_raw)) else #invalidInt -> @sentinel -1) >= 0;
+    inter = is_interactive_role(final_r) || is_ce || has_ti;
+    (final_r, inter, lvl)
 }
 
 local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8String {
-  if tag != "input" && tag != "textarea" && tag != "select" { "" } else {
-    eid = dom_attr_id(a, nid);
-    by_for = if eid == "" { "" } else {
-      labels = dom_get_elements_by_tag(a, a.document_id, "label");
-      loop i {
-        initial .found = "";
-        while i < labels.len && found == "";
-        lid = labels[i];
-        fattr = ax_attr(a, lid, "for", "");
-        if fattr == eid {
-          found' = norm_ws(dom_text_content(a, lid));
+    if tag != "input" && tag != "textarea" && tag != "select" { "" } else {
+        eid = dom_attr_id(a, nid);
+        by_for = if eid == "" { "" } else {
+            labels = dom_get_elements_by_tag(a, a.document_id, "label");
+            loop i {
+                initial .found = "";
+                while i < labels.len && found == "";
+                lid = labels[i];
+                fattr = ax_attr(a, lid, "for", "");
+                if fattr == eid {
+                    found' = norm_ws(dom_text_content(a, lid));
+                };
+            }.found
         };
-      }.found
-    };
-    if by_for != "" { by_for } else {
-      // Check wrapping `<label>` ancestor
-      loop {
-        initial cur = ax_dom_node(a, nid).parent;
-        initial .found = "";
-        initial guard = 0;
-        while cur >= 0 && found == "" && guard <= a.nodes.len;
-        pn = ax_dom_node(a, cur);
-        if pn.kind is #element && str_to_ascii_lower(pn.tag) == "label" {
-          found' = norm_ws(dom_text_content(a, cur));
-        } else {
-          cur' = pn.parent;
-        };
-        guard' = guard + 1;
-      }.found
+        if by_for != "" { by_for } else {
+            // Check wrapping `<label>` ancestor
+            loop {
+                initial cur = ax_dom_node(a, nid).parent;
+                initial .found = "";
+                initial guard = 0;
+                while cur >= 0 && found == "" && guard <= a.nodes.len;
+                pn = ax_dom_node(a, cur);
+                if pn.kind is #element && str_to_ascii_lower(pn.tag) == "label" {
+                    found' = norm_ws(dom_text_content(a, cur));
+                } else {
+                    cur' = pn.parent;
+                };
+                guard' = guard + 1;
+            }.found
+        }
     }
-  }
 }
 
 local compute_ax_name(
-  a: DomArena,
-  nd: DomNode,
-  role: Utf8String,
-  itype: Utf8String,
-  allow_content_name: bool,
+    a: DomArena,
+    nd: DomNode,
+    role: Utf8String,
+    itype: Utf8String,
+    allow_content_name: bool,
 ) -> Utf8String {
-  // 1. aria-labelledby
-  lbl_by = norm_ws(ax_attr(a, nd.id, "aria-labelledby", ""));
-  n1 = if lbl_by == "" { "" } else {
-    ids = split_ascii_ws(lbl_by);
-    parts = loop i {
-      initial .out: [Utf8String] = [];
-      while i < ids.len;
-      ref_id = dom_get_element_by_id(a, a.document_id, ids[i]) else #notFound -> @sentinel -1;
-      if ref_id >= 0 && ref_id != nd.id {
-        t = norm_ws(dom_text_content(a, ref_id));
-        if t != "" {
-          out' = out.push(t);
-        };
-      };
-    }.out;
-    join_strs(parts, " ")
-  };
-  if n1 != "" { n1 } else {
-    // 2. aria-label
-    albl = norm_ws(ax_attr(a, nd.id, "aria-label", ""));
-    if albl != "" { albl } else {
-      t = str_to_ascii_lower(nd.tag);
-      // 3. <label for=...> / wrapping <label>
-      lbl_t = label_text_for_control(a, nd.id, t);
-      if lbl_t != "" { lbl_t } else if t == "img" || t == "input" && itype == "image" {
-        alt = norm_ws(ax_attr(a, nd.id, "alt", ""));
-        if alt != "" { alt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
-      } else if t == "input" && (itype == "button" || itype == "submit" || itype == "reset") {
-        v = norm_ws(form_control_value(a, nd.id));
-        if v != "" { v } else if itype == "submit" { "Submit" } else if itype == "reset" { "Reset" } else {
-          ""
+    // 1. aria-labelledby
+    lbl_by = norm_ws(ax_attr(a, nd.id, "aria-labelledby", ""));
+    n1 = if lbl_by == "" { "" } else {
+        ids = split_ascii_ws(lbl_by);
+        parts = loop i {
+            initial .out: [Utf8String] = [];
+            while i < ids.len;
+            ref_id = dom_get_element_by_id(a, a.document_id, ids[i]) else #notFound -> @sentinel -1;
+            if ref_id >= 0 && ref_id != nd.id {
+                t = norm_ws(dom_text_content(a, ref_id));
+                if t != "" {
+                    out' = out.push(t);
+                };
+            };
+        }.out;
+        join_strs(parts, " ")
+    };
+    if n1 != "" { n1 } else {
+        // 2. aria-label
+        albl = norm_ws(ax_attr(a, nd.id, "aria-label", ""));
+        if albl != "" { albl } else {
+            t = str_to_ascii_lower(nd.tag);
+            // 3. <label for=...> / wrapping <label>
+            lbl_t = label_text_for_control(a, nd.id, t);
+            if lbl_t != "" { lbl_t } else if t == "img" || t == "input" && itype == "image" {
+                alt = norm_ws(ax_attr(a, nd.id, "alt", ""));
+                if alt != "" { alt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
+            } else if t == "input" && (itype == "button" || itype == "submit" || itype == "reset") {
+                v = norm_ws(form_control_value(a, nd.id));
+                if v != "" { v } else if itype == "submit" { "Submit" } else if itype == "reset" {
+                    "Reset"
+                } else { "" }
+            } else if t == "input" || t == "textarea" {
+                ph = norm_ws(ax_attr(a, nd.id, "placeholder", ""));
+                if ph != "" { ph } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
+            } else if is_name_from_content_role(role) || allow_content_name {
+                txt = norm_ws(dom_text_content(a, nd.id));
+                if txt != "" { txt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
+            } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
         }
-      } else if t == "input" || t == "textarea" {
-        ph = norm_ws(ax_attr(a, nd.id, "placeholder", ""));
-        if ph != "" { ph } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
-      } else if is_name_from_content_role(role) || allow_content_name {
-        txt = norm_ws(dom_text_content(a, nd.id));
-        if txt != "" { txt } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
-      } else { norm_ws(ax_attr(a, nd.id, "title", "")) }
     }
-  }
 }
 
 local parse_tristate_attr(a: DomArena, nid: int, attr: Utf8String) -> int {
-  v = str_to_ascii_lower(str_trim_ascii(ax_attr(a, nid, attr, "")));
-  if v == "true" { 1 } else if v == "false" { 0 } else if v == "mixed" { 2 } else { -1 }
+    v = str_to_ascii_lower(str_trim_ascii(ax_attr(a, nid, attr, "")));
+    if v == "true" { 1 } else if v == "false" { 0 } else if v == "mixed" { 2 } else { -1 }
 }
 
 local compute_ax_states_and_value(
-  a: DomArena,
-  nd: DomNode,
-  role: Utf8String,
-  itype: Utf8String,
-  lvl: int[0..],
+    a: DomArena,
+    nd: DomNode,
+    role: Utf8String,
+    itype: Utf8String,
+    lvl: int[0..],
 ) -> (AxStates, Utf8String) {
-  t = str_to_ascii_lower(nd.tag);
-  is_ctrl = t == "input" || t == "textarea" || t == "select";
-  raw_val = if t == "input"
-    && (itype == "checkbox"
-      || itype == "radio"
-      || itype == "button"
-      || itype == "submit"
-      || itype == "reset") { "" } else if is_ctrl { form_control_value(a, nd.id) } else {
-    ax_attr(a, nd.id, "aria-valuenow", "")
-  };
-  safe_val = if t == "input" && itype == "password" && raw_val != "" { "***" } else { raw_val };
-  chk0 = parse_tristate_attr(a, nd.id, "aria-checked");
-  chk = if chk0 >= 0 { chk0 } else if t == "input" && (itype == "checkbox" || itype == "radio") {
-    if form_control_checked(a, nd.id) { 1 } else { 0 }
-  } else { -1 };
-  sel0 = parse_tristate_attr(a, nd.id, "aria-selected");
-  sel = if sel0 >= 0 { sel0 } else if t == "option" && nd.parent >= 0 {
-    opt_v = ax_attr(a, nd.id, "value", dom_text_content(a, nd.id));
-    if form_control_value(a, nd.parent) == opt_v { 1 } else { 0 }
-  } else { -1 };
-  exp = parse_tristate_attr(a, nd.id, "aria-expanded");
-  prs = parse_tristate_attr(a, nd.id, "aria-pressed");
-  dis = dom_has_attr(a, nd.id, "disabled") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-disabled", ""), "true");
-  req = dom_has_attr(a, nd.id, "required") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-required", ""), "true");
-  ro = dom_has_attr(a, nd.id, "readonly") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-readonly", ""), "true");
-  aria_inv = str_eq_ascii_ci(ax_attr(a, nd.id, "aria-invalid", ""), "true");
-  ctrl_inv = is_ctrl && !form_check_validity(a, nd.id).valid;
-  aria_lvl = parse_dec_int(ax_attr(a, nd.id, "aria-level", "0")) else #invalidInt -> @sentinel 0;
-  eff_lvl: int[0..] = if role == "heading" && aria_lvl >= 1 { aria_lvl } else { lvl };
-  (
-    AxStates(
-      checked: chk,
-      expanded: exp,
-      selected: sel,
-      pressed: prs,
-      disabled: dis,
-      required: req,
-      invalid: aria_inv || ctrl_inv,
-      readonly: ro,
-      level: eff_lvl,
-    ),
-    safe_val,
-  )
+    t = str_to_ascii_lower(nd.tag);
+    is_ctrl = t == "input" || t == "textarea" || t == "select";
+    raw_val = if t == "input"
+        && (itype == "checkbox"
+            || itype == "radio"
+            || itype == "button"
+            || itype == "submit"
+            || itype == "reset") { "" } else if is_ctrl { form_control_value(a, nd.id) } else {
+        ax_attr(a, nd.id, "aria-valuenow", "")
+    };
+    safe_val = if t == "input" && itype == "password" && raw_val != "" { "***" } else { raw_val };
+    chk0 = parse_tristate_attr(a, nd.id, "aria-checked");
+    chk = if chk0 >= 0 { chk0 } else if t == "input" && (itype == "checkbox" || itype == "radio") {
+        if form_control_checked(a, nd.id) { 1 } else { 0 }
+    } else { -1 };
+    sel0 = parse_tristate_attr(a, nd.id, "aria-selected");
+    sel = if sel0 >= 0 { sel0 } else if t == "option" && nd.parent >= 0 {
+        opt_v = ax_attr(a, nd.id, "value", dom_text_content(a, nd.id));
+        if form_control_value(a, nd.parent) == opt_v { 1 } else { 0 }
+    } else { -1 };
+    exp = parse_tristate_attr(a, nd.id, "aria-expanded");
+    prs = parse_tristate_attr(a, nd.id, "aria-pressed");
+    dis = dom_has_attr(a, nd.id, "disabled")
+        || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-disabled", ""), "true");
+    req = dom_has_attr(a, nd.id, "required")
+        || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-required", ""), "true");
+    ro = dom_has_attr(a, nd.id, "readonly")
+        || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-readonly", ""), "true");
+    aria_inv = str_eq_ascii_ci(ax_attr(a, nd.id, "aria-invalid", ""), "true");
+    ctrl_inv = is_ctrl && !form_check_validity(a, nd.id).valid;
+    aria_lvl = parse_dec_int(ax_attr(a, nd.id, "aria-level", "0")) else #invalidInt -> @sentinel 0;
+    eff_lvl: int[0..] = if role == "heading" && aria_lvl >= 1 { aria_lvl } else { lvl };
+    (
+        AxStates(
+            checked: chk,
+            expanded: exp,
+            selected: sel,
+            pressed: prs,
+            disabled: dis,
+            required: req,
+            invalid: aria_inv || ctrl_inv,
+            readonly: ro,
+            level: eff_lvl,
+        ),
+        safe_val,
+    )
 }
 
 local empty_ints_ax() -> [int] = [];
 
 local set_ax_children(xs: [AxNode], idx: int[0..], new_kids: [int]) -> [AxNode] = if idx >= xs.len {
-  xs
+    xs
 } else {
-  cur = xs[idx];
-  xs.set(idx, cur with { children = new_kids })
+    cur = xs[idx];
+    xs.set(idx, cur with { children = new_kids })
 };
 
 /// Projects the flattened Shadow/Slot DOM of [w] starting at [root_nid] into a pruned [AxTree].
 ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
-  a = w.arena;
-  st = loop {
-    initial stack: [(int, int, bool)] = [(root_nid, -1, true)];
-    initial .nodes: [AxNode] = [];
-    initial .roots: [int] = [];
-    initial .dom_to_ax: Map(int, int) = Map();
-    initial .rn_counts: Map(Utf8String, int) = Map();
-    initial guard = 0;
-    while stack.len > 0 && guard <= a.nodes.len * 4;
-    (rest_s, item) = stack.pop();
-    (nid, parent_ax, ancestor_ok) = item;
-    guard' = guard + 1;
-    nd = ax_dom_node(a, nid);
-    tag_l = str_to_ascii_lower(nd.tag);
-    // Prune non-rendered & explicitly hidden subtrees cleanly:
-    subtree_hidden = nid < 0
-      || nd.kind is #comment
-      || nd.kind is #docType
-      || nd.kind is #text
-      || nd.kind is #element
-        && (is_hidden_subtree_tag(tag_l)
-          || dom_has_attr(a, nid, "hidden")
-          || dom_has_attr(a, nid, "inert")
-          || str_eq_ascii_ci(ax_attr(a, nid, "aria-hidden", ""), "true")
-          || tag_l == "dialog" && !dom_has_attr(a, nid, "open"));
-    if subtree_hidden {
-      stack' = rest_s;
-    } else if !(nd.kind is #element) {
-      // `#document`, `#shadowRoot`, `#docFragment` — transparent containers; flatten children in order.
-      kids = dom_flattened_children(a, nid);
-      stack' = loop {
-        initial j = kids.len - 1;
-        initial .s = rest_s;
-        while j >= 0;
-        s' = s.push((kids[j], parent_ax, ancestor_ok));
-        j' = j - 1;
-      }.s;
-    } else {
-      cs = style_map_get(w.styles, nid);
-      if cs.display == "none" || tag_l == "input" && str_eq_ascii_ci(ax_attr(a, nid, "type", ""), "hidden") {
-        stack' = rest_s;
-      } else {
-        self_vis = if cs.visibility == "visible" { true } else if cs.visibility == "hidden"
-          || cs.visibility == "collapse" { false } else { ancestor_ok };
-        rect = cssom_get_bounding_client_rect(w.layout, nid);
-        is_container_tag = tag_l == "html" || tag_l == "body" || tag_l == "slot" || cs.display == "contents";
-        is_form_widget = tag_l == "input" || tag_l == "textarea" || tag_l == "select" || tag_l == "option";
-        explicit_zero_css = match cs.width { #px(v: wv) -> wv <= 0.0, _ -> false }
-          || match cs.height { #px(v: hv) -> hv <= 0.0, _ -> false };
-        box_zero = if is_form_widget { explicit_zero_css } else {
-          rect.w <= 0.0 && rect.h <= 0.0 && !is_container_tag
-        };
-        (role, inter, lvl) = resolve_role(a, nd);
-        cur_ptr = cs.extra_props.get("cursor") else #notFound -> @sentinel "";
-        c_inter = include_cursor
-          && !inter
-          && (cur_ptr == "pointer"
-            || cur_ptr == "grab"
-            || dom_has_attr(a, nid, "onclick")
-            || dom_has_attr(a, nid, "onkeydown"));
-        itype = str_to_ascii_lower(ax_attr(a, nid, "type", ""));
-        keep_self = self_vis
-          && !box_zero
-          && cs.opacity > 0.0
-          && !is_container_tag
-          && role != ""
-          && role != "presentation";
-        (next_parent_ax, next_nodes, next_roots, next_map, next_rnc) = if !keep_self {
-          (parent_ax, nodes, roots, dom_to_ax, rn_counts)
+    a = w.arena;
+    st = loop {
+        initial stack: [(int, int, bool)] = [(root_nid, -1, true)];
+        initial .nodes: [AxNode] = [];
+        initial .roots: [int] = [];
+        initial .dom_to_ax: Map(int, int) = Map();
+        initial .rn_counts: Map(Utf8String, int) = Map();
+        initial guard = 0;
+        while stack.len > 0 && guard <= a.nodes.len * 4;
+        (rest_s, item) = stack.pop();
+        (nid, parent_ax, ancestor_ok) = item;
+        guard' = guard + 1;
+        nd = ax_dom_node(a, nid);
+        tag_l = str_to_ascii_lower(nd.tag);
+        // Prune non-rendered & explicitly hidden subtrees cleanly:
+        subtree_hidden = nid < 0
+            || nd.kind is #comment
+            || nd.kind is #docType
+            || nd.kind is #text
+            || nd.kind is #element
+                && (is_hidden_subtree_tag(tag_l)
+                    || dom_has_attr(a, nid, "hidden")
+                    || dom_has_attr(a, nid, "inert")
+                    || str_eq_ascii_ci(ax_attr(a, nid, "aria-hidden", ""), "true")
+                    || tag_l == "dialog" && !dom_has_attr(a, nid, "open"));
+        if subtree_hidden {
+            stack' = rest_s;
+        } else if !(nd.kind is #element) {
+            // `#document`, `#shadowRoot`, `#docFragment` — transparent containers; flatten children in order.
+            kids = dom_flattened_children(a, nid);
+            stack' = loop {
+                initial j = kids.len - 1;
+                initial .s = rest_s;
+                while j >= 0;
+                s' = s.push((kids[j], parent_ax, ancestor_ok));
+                j' = j - 1;
+            }.s;
         } else {
-          name = compute_ax_name(a, nd, role, itype, c_inter);
-          (states, val_s) = compute_ax_states_and_value(a, nd, role, itype, lvl);
-          ax_id = nodes.len;
-          rn_k = role ++ "|" ++ name;
-          nth = max(0, rn_counts.get(rn_k) else #notFound -> @sentinel 0);
-          rn2 = rn_counts.set(rn_k, nth + 1);
-          ax_n = AxNode(
-            id: ax_id,
-            dom_id: nid,
-            parent_ax:,
-            children: empty_ints_ax(),
-            role:,
-            name:,
-            value: val_s,
-            interactive: inter,
-            cursor_interactive: c_inter,
-            states:,
-            nth_index: nth,
-            dup_count: 1,
-            box_rect: rect,
-            tag: tag_l,
-            input_type: itype,
-          );
-          ns1 = nodes.push(ax_n);
-          ns2 = if parent_ax >= 0 && parent_ax < ns1.len {
-            old_kids = ns1[parent_ax].children;
-            set_ax_children(ns1, parent_ax, old_kids.push(ax_id))
-          } else { ns1 };
-          rs1 = if parent_ax < 0 { roots.push(ax_id) } else { roots };
-          (ax_id, ns2, rs1, dom_to_ax.set(nid, ax_id), rn2)
+            cs = style_map_get(w.styles, nid);
+            if cs.display == "none"
+                || tag_l == "input" && str_eq_ascii_ci(ax_attr(a, nid, "type", ""), "hidden") {
+                stack' = rest_s;
+            } else {
+                self_vis = if cs.visibility == "visible" { true } else if cs.visibility == "hidden"
+                    || cs.visibility == "collapse" { false } else { ancestor_ok };
+                rect = cssom_get_bounding_client_rect(w.layout, nid);
+                is_container_tag = tag_l == "html"
+                    || tag_l == "body"
+                    || tag_l == "slot"
+                    || cs.display == "contents";
+                is_form_widget = tag_l == "input"
+                    || tag_l == "textarea"
+                    || tag_l == "select"
+                    || tag_l == "option";
+                explicit_zero_css = match cs.width { #px(v: wv) -> wv <= 0.0, _ -> false }
+                    || match cs.height { #px(v: hv) -> hv <= 0.0, _ -> false };
+                box_zero = if is_form_widget { explicit_zero_css } else {
+                    rect.w <= 0.0 && rect.h <= 0.0 && !is_container_tag
+                };
+                (role, inter, lvl) = resolve_role(a, nd);
+                cur_ptr = cs.extra_props.get("cursor") else #notFound -> @sentinel "";
+                c_inter = include_cursor
+                    && !inter
+                    && (cur_ptr == "pointer"
+                        || cur_ptr == "grab"
+                        || dom_has_attr(a, nid, "onclick")
+                        || dom_has_attr(a, nid, "onkeydown"));
+                itype = str_to_ascii_lower(ax_attr(a, nid, "type", ""));
+                keep_self = self_vis
+                    && !box_zero
+                    && cs.opacity > 0.0
+                    && !is_container_tag
+                    && role != ""
+                    && role != "presentation";
+                (next_parent_ax, next_nodes, next_roots, next_map, next_rnc) = if !keep_self {
+                    (parent_ax, nodes, roots, dom_to_ax, rn_counts)
+                } else {
+                    name = compute_ax_name(a, nd, role, itype, c_inter);
+                    (states, val_s) = compute_ax_states_and_value(a, nd, role, itype, lvl);
+                    ax_id = nodes.len;
+                    rn_k = role ++ "|" ++ name;
+                    nth = max(0, rn_counts.get(rn_k) else #notFound -> @sentinel 0);
+                    rn2 = rn_counts.set(rn_k, nth + 1);
+                    ax_n = AxNode(
+                        id: ax_id,
+                        dom_id: nid,
+                        parent_ax:,
+                        children: empty_ints_ax(),
+                        role:,
+                        name:,
+                        value: val_s,
+                        interactive: inter,
+                        cursor_interactive: c_inter,
+                        states:,
+                        nth_index: nth,
+                        dup_count: 1,
+                        box_rect: rect,
+                        tag: tag_l,
+                        input_type: itype,
+                    );
+                    ns1 = nodes.push(ax_n);
+                    ns2 = if parent_ax >= 0 && parent_ax < ns1.len {
+                        old_kids = ns1[parent_ax].children;
+                        set_ax_children(ns1, parent_ax, old_kids.push(ax_id))
+                    } else { ns1 };
+                    rs1 = if parent_ax < 0 { roots.push(ax_id) } else { roots };
+                    (ax_id, ns2, rs1, dom_to_ax.set(nid, ax_id), rn2)
+                };
+                nodes' = next_nodes;
+                roots' = next_roots;
+                dom_to_ax' = next_map;
+                rn_counts' = next_rnc;
+                kids = dom_flattened_children(a, nid);
+                stack' = loop {
+                    initial j = kids.len - 1;
+                    initial .s = rest_s;
+                    while j >= 0;
+                    s' = s.push((kids[j], next_parent_ax, self_vis));
+                    j' = j - 1;
+                }.s;
+            };
         };
-        nodes' = next_nodes;
-        roots' = next_roots;
-        dom_to_ax' = next_map;
-        rn_counts' = next_rnc;
-        kids = dom_flattened_children(a, nid);
-        stack' = loop {
-          initial j = kids.len - 1;
-          initial .s = rest_s;
-          while j >= 0;
-          s' = s.push((kids[j], next_parent_ax, self_vis));
-          j' = j - 1;
-        }.s;
-      };
     };
-  };
-  // Populate `dup_count` across sibling/global `(role, name)` matches cleanly.
-  final_nodes = loop i {
-    initial .out: [AxNode] = [];
-    while i < st.nodes.len;
-    an = st.nodes[i];
-    dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> @sentinel 1);
-    out' = out.push(an with { dup_count = dc });
-  }.out;
-  AxTree(nodes: final_nodes, roots: st.roots, dom_to_ax: st.dom_to_ax)
+    // Populate `dup_count` across sibling/global `(role, name)` matches cleanly.
+    final_nodes = loop i {
+        initial .out: [AxNode] = [];
+        while i < st.nodes.len;
+        an = st.nodes[i];
+        dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> @sentinel 1);
+        out' = out.push(an with { dup_count = dc });
+    }.out;
+    AxTree(nodes: final_nodes, roots: st.roots, dom_to_ax: st.dom_to_ax)
 }

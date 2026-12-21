@@ -8,34 +8,34 @@ import src.css.selectors.{sel_parse_tokens};
 import src.css.selectors_ir.{sel_pool_new};
 import src.css.tok.{css_tokenize};
 import src.dom.arena.{
-  DomArena,
-  DomNamespace,
-  DomNode,
-  dom_class_add,
-  dom_class_contains,
-  dom_class_remove,
-  dom_create_comment,
-  dom_create_element,
-  dom_create_element_ns,
-  dom_create_fragment,
-  dom_create_text,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_has_attr,
-  dom_is_ancestor_or_self,
-  dom_remove_attr,
-  dom_set_attr,
+    DomArena,
+    DomNamespace,
+    DomNode,
+    dom_class_add,
+    dom_class_contains,
+    dom_class_remove,
+    dom_create_comment,
+    dom_create_element,
+    dom_create_element_ns,
+    dom_create_fragment,
+    dom_create_text,
+    dom_dummy_node,
+    dom_get_attr,
+    dom_has_attr,
+    dom_is_ancestor_or_self,
+    dom_remove_attr,
+    dom_set_attr,
 };
 import src.dom.arena_ops.{
-  dom_append_child,
-  dom_clone_node,
-  dom_descendants_preorder,
-  dom_get_element_by_id,
-  dom_get_elements_by_class,
-  dom_get_elements_by_tag,
-  dom_insert_before,
-  dom_remove_child,
-  dom_replace_child,
+    dom_append_child,
+    dom_clone_node,
+    dom_descendants_preorder,
+    dom_get_element_by_id,
+    dom_get_elements_by_class,
+    dom_get_elements_by_tag,
+    dom_insert_before,
+    dom_remove_child,
+    dom_replace_child,
 };
 import src.dom.html5_parse.{dom_insert_adjacent_html, dom_set_inner_html};
 import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_xml};
@@ -46,283 +46,283 @@ import src.js.heap.{js_get_prop_str};
 import src.webapi.dom_props.{wrap_win_list, wrap_win_node};
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
 import src.webapi.window_state.{
-  BrowserWindow,
-  WinJsRes,
-  win_mark_dom_dirty,
-  win_mark_sheet_dirty,
-  win_read_obj_id,
-  wres,
+    BrowserWindow,
+    WinJsRes,
+    win_mark_dom_dirty,
+    win_mark_sheet_dirty,
+    win_read_obj_id,
+    wres,
 };
 
 local parse_ns(ns_str: Utf8String) -> DomNamespace = if ns_str == "http://www.w3.org/2000/svg" {
-  #svg
+    #svg
 } else if ns_str == "http://www.w3.org/1998/Math/MathML" { #mathml } else { #html };
 
 local db_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local db_arg(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
-  #jsUndef
+    #jsUndef
 };
 
 local sync_host_slots(a0: DomArena, pid: int) -> DomArena {
-  pn = db_node(a0, pid);
-  if pn.shadow_root >= 0 { dom_distribute_slots(a0, pid) } else { a0 }
+    pn = db_node(a0, pid);
+    if pn.shadow_root >= 0 { dom_distribute_slots(a0, pid) } else { a0 }
 }
 
 local qsa_subtree(w: BrowserWindow, root_nid: int, sel_text: Utf8String, first_only: bool) -> [int] {
-  toks = css_tokenize(sel_text);
-  (sp, lid) = sel_parse_tokens(sel_pool_new(), toks);
-  desc_ids = dom_descendants_preorder(w.arena, root_nid, false);
-  ui = ui_state_empty();
-  bl = bloom_new();
-  loop i {
-    initial .out: [int] = [];
-    while i < desc_ids.len && !(first_only && out.len > 0);
-    nid = desc_ids[i];
-    nd = db_node(w.arena, nid);
-    if nid >= 0 && nd.kind is #element {
-      if sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
-        out' = out.push(nid);
-      };
-    };
-  }.out
+    toks = css_tokenize(sel_text);
+    (sp, lid) = sel_parse_tokens(sel_pool_new(), toks);
+    desc_ids = dom_descendants_preorder(w.arena, root_nid, false);
+    ui = ui_state_empty();
+    bl = bloom_new();
+    loop i {
+        initial .out: [int] = [];
+        while i < desc_ids.len && !(first_only && out.len > 0);
+        nid = desc_ids[i];
+        nd = db_node(w.arena, nid);
+        if nid >= 0 && nd.kind is #element {
+            if sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
+                out' = out.push(nid);
+            };
+        };
+    }.out
 }
 
 /// Dispatches `"web.dom.*"` DOM tree/attribute/selector/shadow/serializer calls onto [w0].
 dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = db_arg(args, 0);
-  a1 = db_arg(args, 1);
-  if tag == "web.dom.createElement" {
-    t = str_to_ascii_lower(js_to_str(a0));
-    (ar1, nid) = dom_create_element(w0.arena, t);
-    wrap_win_node(w0 with { arena = ar1 }, nid)
-  } else if tag == "web.dom.createElementNS" {
-    (ar1, nid) = dom_create_element_ns(w0.arena, parse_ns(js_to_str(a0)), js_to_str(a1));
-    wrap_win_node(w0 with { arena = ar1 }, nid)
-  } else if tag == "web.dom.createTextNode" {
-    (ar1, nid) = dom_create_text(w0.arena, js_to_str(a0));
-    wrap_win_node(w0 with { arena = ar1 }, nid)
-  } else if tag == "web.dom.createComment" {
-    (ar1, nid) = dom_create_comment(w0.arena, js_to_str(a0));
-    wrap_win_node(w0 with { arena = ar1 }, nid)
-  } else if tag == "web.dom.createDocumentFragment" {
-    (ar1, nid) = dom_create_fragment(w0.arena);
-    wrap_win_node(w0 with { arena = ar1 }, nid)
-  } else if tag == "web.dom.appendChild" {
-    pid = win_read_obj_id(w0, this_v);
-    cid = win_read_obj_id(w0, a0);
-    ar1 = sync_host_slots(dom_append_child(w0.arena, pid, cid), pid);
-    cn = db_node(ar1, cid);
-    w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
-      win_mark_dom_dirty(w0 with { arena = ar1 })
-    };
-    wrap_win_node(w1, cid)
-  } else if tag == "web.dom.insertBefore" {
-    pid = win_read_obj_id(w0, this_v);
-    cid = win_read_obj_id(w0, a0);
-    rid = if a1 is #jsNull || a1 is #jsUndef { -1 } else { win_read_obj_id(w0, a1) };
-    ar1 = sync_host_slots(dom_insert_before(w0.arena, pid, cid, rid), pid);
-    cn = db_node(ar1, cid);
-    w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
-      win_mark_dom_dirty(w0 with { arena = ar1 })
-    };
-    wrap_win_node(w1, cid)
-  } else if tag == "web.dom.removeChild" {
-    pid = win_read_obj_id(w0, this_v);
-    cid = win_read_obj_id(w0, a0);
-    ar1 = sync_host_slots(dom_remove_child(w0.arena, pid, cid), pid);
-    wrap_win_node(win_mark_sheet_dirty(w0 with { arena = ar1 }), cid)
-  } else if tag == "web.dom.remove" {
-    cid = win_read_obj_id(w0, this_v);
-    cn = db_node(w0.arena, cid);
-    if cn.parent >= 0 {
-      ar1 = sync_host_slots(dom_remove_child(w0.arena, cn.parent, cid), cn.parent);
-      wres(win_mark_sheet_dirty(w0 with { arena = ar1 }), #jsUndef)
-    } else { wres(w0, #jsUndef) }
-  } else if tag == "web.dom.replaceChild" {
-    pid = win_read_obj_id(w0, this_v);
-    nid = win_read_obj_id(w0, a0);
-    oid = win_read_obj_id(w0, a1);
-    ar1 = sync_host_slots(dom_replace_child(w0.arena, pid, nid, oid), pid);
-    wrap_win_node(win_mark_sheet_dirty(w0 with { arena = ar1 }), oid)
-  } else if tag == "web.dom.cloneNode" {
-    src_id = win_read_obj_id(w0, this_v);
-    deep = js_to_bool(a0);
-    match dom_clone_node(w0.arena, src_id, deep) {
-      #outOfBounds -> wres(w0, #jsNull),
-      (ar1, cid) -> wrap_win_node(w0 with { arena = ar1 }, cid),
-    }
-  } else if tag == "web.dom.contains" {
-    anc = win_read_obj_id(w0, this_v);
-    other = win_read_obj_id(w0, a0);
-    wres(w0, #jsBool(v: dom_is_ancestor_or_self(w0.arena, anc, other)))
-  } else if tag == "web.dom.getAttribute" {
-    eid = win_read_obj_id(w0, this_v);
-    match dom_get_attr(w0.arena, eid, js_to_str(a0)) {
-      #notFound -> wres(w0, #jsNull),
-      v -> wres(w0, #jsStr(v:)),
-    }
-  } else if tag == "web.dom.setAttribute" {
-    eid = win_read_obj_id(w0, this_v);
-    ar1 = dom_set_attr(w0.arena, eid, js_to_str(a0), js_to_str(a1));
-    wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
-  } else if tag == "web.dom.removeAttribute" {
-    eid = win_read_obj_id(w0, this_v);
-    ar1 = dom_remove_attr(w0.arena, eid, js_to_str(a0));
-    wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
-  } else if tag == "web.dom.hasAttribute" {
-    eid = win_read_obj_id(w0, this_v);
-    wres(w0, #jsBool(v: dom_has_attr(w0.arena, eid, js_to_str(a0))))
-  } else if tag == "web.dom.insertAdjacentHTML" {
-    eid = win_read_obj_id(w0, this_v);
-    html_s = js_to_str(a1);
-    ar1 = dom_insert_adjacent_html(w0.arena, eid, js_to_str(a0), html_s);
-    w1 = if str_contains(str_to_ascii_lower(html_s), "<style") {
-      win_mark_sheet_dirty(w0 with { arena = ar1 })
-    } else { win_mark_dom_dirty(w0 with { arena = ar1 }) };
-    wres(w1, #jsUndef)
-  } else if tag == "web.dom.getElementById" {
-    root_id = max(0, win_read_obj_id(w0, this_v));
-    match dom_get_element_by_id(w0.arena, root_id, js_to_str(a0)) {
-      #notFound -> wres(w0, #jsNull),
-      hit -> wrap_win_node(w0, hit),
-    }
-  } else if tag == "web.dom.getElementsByTagName" {
-    root_id = max(0, win_read_obj_id(w0, this_v));
-    wrap_win_list(w0, dom_get_elements_by_tag(w0.arena, root_id, js_to_str(a0)))
-  } else if tag == "web.dom.getElementsByClassName" {
-    root_id = max(0, win_read_obj_id(w0, this_v));
-    wrap_win_list(w0, dom_get_elements_by_class(w0.arena, root_id, js_to_str(a0)))
-  } else if tag == "web.dom.querySelector" {
-    root_id = max(0, win_read_obj_id(w0, this_v));
-    hits = qsa_subtree(w0, root_id, js_to_str(a0), true);
-    if hits.len > 0 { wrap_win_node(w0, hits[0]) } else { wres(w0, #jsNull) }
-  } else if tag == "web.dom.querySelectorAll" {
-    root_id = max(0, win_read_obj_id(w0, this_v));
-    wrap_win_list(w0, qsa_subtree(w0, root_id, js_to_str(a0), false))
-  } else if tag == "web.dom.matches" {
-    eid = win_read_obj_id(w0, this_v);
-    (sp, lid) = sel_parse_tokens(sel_pool_new(), css_tokenize(js_to_str(a0)));
-    wres(w0, #jsBool(v: sel_list_matches(sp, lid, w0.arena, eid, bloom_new(), false, ui_state_empty())))
-  } else if tag == "web.dom.closest" {
-    eid = win_read_obj_id(w0, this_v);
-    (sp, lid) = sel_parse_tokens(sel_pool_new(), css_tokenize(js_to_str(a0)));
-    ui = ui_state_empty();
-    bl = bloom_new();
-    found = loop {
-      initial cur = eid;
-      initial .hit = -1;
-      initial guard = 0;
-      while cur >= 0 && hit < 0 && guard <= w0.arena.nodes.len;
-      nd = db_node(w0.arena, cur);
-      if nd.kind is #element && sel_list_matches(sp, lid, w0.arena, cur, bl, false, ui) {
-        hit' = cur;
-      } else {
-        cur' = nd.parent;
-      };
-      guard' = guard + 1;
-    }.hit;
-    wrap_win_node(w0, found)
-  } else if tag == "web.dom.attachShadow" {
-    hid = win_read_obj_id(w0, this_v);
-    mode_s = match a0 {
-      #jsObj(id: moid) -> {
-        (_, mv) = js_get_prop_str(w0.vm.heap, moid, "mode");
-        js_to_str(mv)
-      },
-      _ -> "open",
-    };
-    mode = if mode_s == "closed" { #closed } else { #open };
-    match dom_attach_shadow(w0.arena, hid, mode) {
-      #alreadyAttached -> wres(w0, #jsNull),
-      #outOfBounds -> wres(w0, #jsNull),
-      (ar1, sid) -> wrap_win_node(
-        win_mark_dom_dirty(w0 with { arena = dom_distribute_slots(ar1, hid) }),
-        sid,
-      ),
-    }
-  } else if tag == "web.dom.assignedNodes" || tag == "web.dom.assignedElements" {
-    sid = win_read_obj_id(w0, this_v);
-    flat = match a0 {
-      #jsObj(id: ooid) -> {
-        (_, fv) = js_get_prop_str(w0.vm.heap, ooid, "flatten");
-        js_to_bool(fv)
-      },
-      _ -> false,
-    };
-    nodes = dom_slot_assigned_nodes(w0.arena, sid, flat);
-    filtered = if tag == "web.dom.assignedElements" {
-      loop i {
-        initial .out: [int] = [];
-        while i < nodes.len;
-        id1 = nodes[i];
-        nd = db_node(w0.arena, id1);
-        if nd.kind is #element {
-          out' = out.push(id1);
+    a0 = db_arg(args, 0);
+    a1 = db_arg(args, 1);
+    if tag == "web.dom.createElement" {
+        t = str_to_ascii_lower(js_to_str(a0));
+        (ar1, nid) = dom_create_element(w0.arena, t);
+        wrap_win_node(w0 with { arena = ar1 }, nid)
+    } else if tag == "web.dom.createElementNS" {
+        (ar1, nid) = dom_create_element_ns(w0.arena, parse_ns(js_to_str(a0)), js_to_str(a1));
+        wrap_win_node(w0 with { arena = ar1 }, nid)
+    } else if tag == "web.dom.createTextNode" {
+        (ar1, nid) = dom_create_text(w0.arena, js_to_str(a0));
+        wrap_win_node(w0 with { arena = ar1 }, nid)
+    } else if tag == "web.dom.createComment" {
+        (ar1, nid) = dom_create_comment(w0.arena, js_to_str(a0));
+        wrap_win_node(w0 with { arena = ar1 }, nid)
+    } else if tag == "web.dom.createDocumentFragment" {
+        (ar1, nid) = dom_create_fragment(w0.arena);
+        wrap_win_node(w0 with { arena = ar1 }, nid)
+    } else if tag == "web.dom.appendChild" {
+        pid = win_read_obj_id(w0, this_v);
+        cid = win_read_obj_id(w0, a0);
+        ar1 = sync_host_slots(dom_append_child(w0.arena, pid, cid), pid);
+        cn = db_node(ar1, cid);
+        w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
+            win_mark_dom_dirty(w0 with { arena = ar1 })
         };
-      }.out
-    } else { nodes };
-    wrap_win_list(w0, filtered)
-  } else if tag == "web.dom.classAdd"
-    || tag == "web.dom.classRemove"
-    || tag == "web.dom.classToggle"
-    || tag == "web.dom.classContains" {
-    nid = win_read_obj_id(w0, this_v);
-    tok = js_to_str(a0);
-    if tag == "web.dom.classContains" {
-      wres(w0, #jsBool(v: dom_class_contains(w0.arena, nid, tok)))
-    } else if tag == "web.dom.classAdd" {
-      ar1 = loop i {
-        initial .a = w0.arena;
-        while i < args.len;
-        a' = dom_class_add(a, nid, js_to_str(args[i]));
-      }.a;
-      wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
-    } else if tag == "web.dom.classRemove" {
-      ar1 = loop i {
-        initial .a = w0.arena;
-        while i < args.len;
-        a' = dom_class_remove(a, nid, js_to_str(args[i]));
-      }.a;
-      wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
-    } else {
-      has = dom_class_contains(w0.arena, nid, tok);
-      ar1 = if has { dom_class_remove(w0.arena, nid, tok) } else { dom_class_add(w0.arena, nid, tok) };
-      wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsBool(v: !has))
-    }
-  } else if tag == "web.dom.focus" {
-    nid = win_read_obj_id(w0, this_v);
-    wres(w0 with { ui = w0.ui with { focus_id = nid } }, #jsUndef)
-  } else if tag == "web.dom.blur" {
-    wres(w0 with { ui = w0.ui with { focus_id = -1 } }, #jsUndef)
-  } else if tag == "web.dom.ctor.DOMParser" {
-    (h1, oid) = alloc_tagged_methods_obj(
-      w0.vm.heap,
-      "DOMParser",
-      0,
-      [("parseFromString", "web.dom.parseFromString")],
-    );
-    wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag == "web.dom.parseFromString" {
-    src_s = js_to_str(a0);
-    mime = js_to_str(a1);
-    sub_ar = dom_parser_parse_from_string(src_s, mime);
-    (ar1, fid) = dom_create_fragment(w0.arena);
-    inner_h = dom_serialize_inner_html(sub_ar, 0);
-    ar2 = dom_set_inner_html(ar1, fid, inner_h);
-    wrap_win_node(w0 with { arena = ar2 }, fid)
-  } else if tag == "web.dom.ctor.XMLSerializer" {
-    (h1, oid) = alloc_tagged_methods_obj(
-      w0.vm.heap,
-      "XMLSerializer",
-      0,
-      [("serializeToString", "web.dom.serializeXml")],
-    );
-    wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag == "web.dom.serializeXml" {
-    nid = win_read_obj_id(w0, a0);
-    wres(w0, #jsStr(v: if nid >= 0 { dom_serialize_xml(w0.arena, nid) } else { "" }))
-  } else { wres(w0, #jsUndef) }
+        wrap_win_node(w1, cid)
+    } else if tag == "web.dom.insertBefore" {
+        pid = win_read_obj_id(w0, this_v);
+        cid = win_read_obj_id(w0, a0);
+        rid = if a1 is #jsNull || a1 is #jsUndef { -1 } else { win_read_obj_id(w0, a1) };
+        ar1 = sync_host_slots(dom_insert_before(w0.arena, pid, cid, rid), pid);
+        cn = db_node(ar1, cid);
+        w1 = if cn.tag == "style" { win_mark_sheet_dirty(w0 with { arena = ar1 }) } else {
+            win_mark_dom_dirty(w0 with { arena = ar1 })
+        };
+        wrap_win_node(w1, cid)
+    } else if tag == "web.dom.removeChild" {
+        pid = win_read_obj_id(w0, this_v);
+        cid = win_read_obj_id(w0, a0);
+        ar1 = sync_host_slots(dom_remove_child(w0.arena, pid, cid), pid);
+        wrap_win_node(win_mark_sheet_dirty(w0 with { arena = ar1 }), cid)
+    } else if tag == "web.dom.remove" {
+        cid = win_read_obj_id(w0, this_v);
+        cn = db_node(w0.arena, cid);
+        if cn.parent >= 0 {
+            ar1 = sync_host_slots(dom_remove_child(w0.arena, cn.parent, cid), cn.parent);
+            wres(win_mark_sheet_dirty(w0 with { arena = ar1 }), #jsUndef)
+        } else { wres(w0, #jsUndef) }
+    } else if tag == "web.dom.replaceChild" {
+        pid = win_read_obj_id(w0, this_v);
+        nid = win_read_obj_id(w0, a0);
+        oid = win_read_obj_id(w0, a1);
+        ar1 = sync_host_slots(dom_replace_child(w0.arena, pid, nid, oid), pid);
+        wrap_win_node(win_mark_sheet_dirty(w0 with { arena = ar1 }), oid)
+    } else if tag == "web.dom.cloneNode" {
+        src_id = win_read_obj_id(w0, this_v);
+        deep = js_to_bool(a0);
+        match dom_clone_node(w0.arena, src_id, deep) {
+            #outOfBounds -> wres(w0, #jsNull),
+            (ar1, cid) -> wrap_win_node(w0 with { arena = ar1 }, cid),
+        }
+    } else if tag == "web.dom.contains" {
+        anc = win_read_obj_id(w0, this_v);
+        other = win_read_obj_id(w0, a0);
+        wres(w0, #jsBool(v: dom_is_ancestor_or_self(w0.arena, anc, other)))
+    } else if tag == "web.dom.getAttribute" {
+        eid = win_read_obj_id(w0, this_v);
+        match dom_get_attr(w0.arena, eid, js_to_str(a0)) {
+            #notFound -> wres(w0, #jsNull),
+            v -> wres(w0, #jsStr(v:)),
+        }
+    } else if tag == "web.dom.setAttribute" {
+        eid = win_read_obj_id(w0, this_v);
+        ar1 = dom_set_attr(w0.arena, eid, js_to_str(a0), js_to_str(a1));
+        wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
+    } else if tag == "web.dom.removeAttribute" {
+        eid = win_read_obj_id(w0, this_v);
+        ar1 = dom_remove_attr(w0.arena, eid, js_to_str(a0));
+        wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
+    } else if tag == "web.dom.hasAttribute" {
+        eid = win_read_obj_id(w0, this_v);
+        wres(w0, #jsBool(v: dom_has_attr(w0.arena, eid, js_to_str(a0))))
+    } else if tag == "web.dom.insertAdjacentHTML" {
+        eid = win_read_obj_id(w0, this_v);
+        html_s = js_to_str(a1);
+        ar1 = dom_insert_adjacent_html(w0.arena, eid, js_to_str(a0), html_s);
+        w1 = if str_contains(str_to_ascii_lower(html_s), "<style") {
+            win_mark_sheet_dirty(w0 with { arena = ar1 })
+        } else { win_mark_dom_dirty(w0 with { arena = ar1 }) };
+        wres(w1, #jsUndef)
+    } else if tag == "web.dom.getElementById" {
+        root_id = max(0, win_read_obj_id(w0, this_v));
+        match dom_get_element_by_id(w0.arena, root_id, js_to_str(a0)) {
+            #notFound -> wres(w0, #jsNull),
+            hit -> wrap_win_node(w0, hit),
+        }
+    } else if tag == "web.dom.getElementsByTagName" {
+        root_id = max(0, win_read_obj_id(w0, this_v));
+        wrap_win_list(w0, dom_get_elements_by_tag(w0.arena, root_id, js_to_str(a0)))
+    } else if tag == "web.dom.getElementsByClassName" {
+        root_id = max(0, win_read_obj_id(w0, this_v));
+        wrap_win_list(w0, dom_get_elements_by_class(w0.arena, root_id, js_to_str(a0)))
+    } else if tag == "web.dom.querySelector" {
+        root_id = max(0, win_read_obj_id(w0, this_v));
+        hits = qsa_subtree(w0, root_id, js_to_str(a0), true);
+        if hits.len > 0 { wrap_win_node(w0, hits[0]) } else { wres(w0, #jsNull) }
+    } else if tag == "web.dom.querySelectorAll" {
+        root_id = max(0, win_read_obj_id(w0, this_v));
+        wrap_win_list(w0, qsa_subtree(w0, root_id, js_to_str(a0), false))
+    } else if tag == "web.dom.matches" {
+        eid = win_read_obj_id(w0, this_v);
+        (sp, lid) = sel_parse_tokens(sel_pool_new(), css_tokenize(js_to_str(a0)));
+        wres(w0, #jsBool(v: sel_list_matches(sp, lid, w0.arena, eid, bloom_new(), false, ui_state_empty())))
+    } else if tag == "web.dom.closest" {
+        eid = win_read_obj_id(w0, this_v);
+        (sp, lid) = sel_parse_tokens(sel_pool_new(), css_tokenize(js_to_str(a0)));
+        ui = ui_state_empty();
+        bl = bloom_new();
+        found = loop {
+            initial cur = eid;
+            initial .hit = -1;
+            initial guard = 0;
+            while cur >= 0 && hit < 0 && guard <= w0.arena.nodes.len;
+            nd = db_node(w0.arena, cur);
+            if nd.kind is #element && sel_list_matches(sp, lid, w0.arena, cur, bl, false, ui) {
+                hit' = cur;
+            } else {
+                cur' = nd.parent;
+            };
+            guard' = guard + 1;
+        }.hit;
+        wrap_win_node(w0, found)
+    } else if tag == "web.dom.attachShadow" {
+        hid = win_read_obj_id(w0, this_v);
+        mode_s = match a0 {
+            #jsObj(id: moid) -> {
+                (_, mv) = js_get_prop_str(w0.vm.heap, moid, "mode");
+                js_to_str(mv)
+            },
+            _ -> "open",
+        };
+        mode = if mode_s == "closed" { #closed } else { #open };
+        match dom_attach_shadow(w0.arena, hid, mode) {
+            #alreadyAttached -> wres(w0, #jsNull),
+            #outOfBounds -> wres(w0, #jsNull),
+            (ar1, sid) -> wrap_win_node(
+                win_mark_dom_dirty(w0 with { arena = dom_distribute_slots(ar1, hid) }),
+                sid,
+            ),
+        }
+    } else if tag == "web.dom.assignedNodes" || tag == "web.dom.assignedElements" {
+        sid = win_read_obj_id(w0, this_v);
+        flat = match a0 {
+            #jsObj(id: ooid) -> {
+                (_, fv) = js_get_prop_str(w0.vm.heap, ooid, "flatten");
+                js_to_bool(fv)
+            },
+            _ -> false,
+        };
+        nodes = dom_slot_assigned_nodes(w0.arena, sid, flat);
+        filtered = if tag == "web.dom.assignedElements" {
+            loop i {
+                initial .out: [int] = [];
+                while i < nodes.len;
+                id1 = nodes[i];
+                nd = db_node(w0.arena, id1);
+                if nd.kind is #element {
+                    out' = out.push(id1);
+                };
+            }.out
+        } else { nodes };
+        wrap_win_list(w0, filtered)
+    } else if tag == "web.dom.classAdd"
+        || tag == "web.dom.classRemove"
+        || tag == "web.dom.classToggle"
+        || tag == "web.dom.classContains" {
+        nid = win_read_obj_id(w0, this_v);
+        tok = js_to_str(a0);
+        if tag == "web.dom.classContains" {
+            wres(w0, #jsBool(v: dom_class_contains(w0.arena, nid, tok)))
+        } else if tag == "web.dom.classAdd" {
+            ar1 = loop i {
+                initial .a = w0.arena;
+                while i < args.len;
+                a' = dom_class_add(a, nid, js_to_str(args[i]));
+            }.a;
+            wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
+        } else if tag == "web.dom.classRemove" {
+            ar1 = loop i {
+                initial .a = w0.arena;
+                while i < args.len;
+                a' = dom_class_remove(a, nid, js_to_str(args[i]));
+            }.a;
+            wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
+        } else {
+            has = dom_class_contains(w0.arena, nid, tok);
+            ar1 = if has { dom_class_remove(w0.arena, nid, tok) } else { dom_class_add(w0.arena, nid, tok) };
+            wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsBool(v: !has))
+        }
+    } else if tag == "web.dom.focus" {
+        nid = win_read_obj_id(w0, this_v);
+        wres(w0 with { ui = w0.ui with { focus_id = nid } }, #jsUndef)
+    } else if tag == "web.dom.blur" {
+        wres(w0 with { ui = w0.ui with { focus_id = -1 } }, #jsUndef)
+    } else if tag == "web.dom.ctor.DOMParser" {
+        (h1, oid) = alloc_tagged_methods_obj(
+            w0.vm.heap,
+            "DOMParser",
+            0,
+            [("parseFromString", "web.dom.parseFromString")],
+        );
+        wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag == "web.dom.parseFromString" {
+        src_s = js_to_str(a0);
+        mime = js_to_str(a1);
+        sub_ar = dom_parser_parse_from_string(src_s, mime);
+        (ar1, fid) = dom_create_fragment(w0.arena);
+        inner_h = dom_serialize_inner_html(sub_ar, 0);
+        ar2 = dom_set_inner_html(ar1, fid, inner_h);
+        wrap_win_node(w0 with { arena = ar2 }, fid)
+    } else if tag == "web.dom.ctor.XMLSerializer" {
+        (h1, oid) = alloc_tagged_methods_obj(
+            w0.vm.heap,
+            "XMLSerializer",
+            0,
+            [("serializeToString", "web.dom.serializeXml")],
+        );
+        wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag == "web.dom.serializeXml" {
+        nid = win_read_obj_id(w0, a0);
+        wres(w0, #jsStr(v: if nid >= 0 { dom_serialize_xml(w0.arena, nid) } else { "" }))
+    } else { wres(w0, #jsUndef) }
 }

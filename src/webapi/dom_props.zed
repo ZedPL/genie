@@ -4,27 +4,27 @@
 import src.core.str_ops.{str_contains, str_to_ascii_lower, str_to_ascii_upper};
 import src.css.restyle.{cssom_get_computed_style};
 import src.dom.arena.{
-  DomArena,
-  DomNode,
-  dom_attr_id,
-  dom_child_elements,
-  dom_children,
-  dom_class_list,
-  dom_dataset_get,
-  dom_dataset_set,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_remove_attr,
-  dom_set_attr,
+    DomArena,
+    DomNode,
+    dom_attr_id,
+    dom_child_elements,
+    dom_children,
+    dom_class_list,
+    dom_dataset_get,
+    dom_dataset_set,
+    dom_dummy_node,
+    dom_get_attr,
+    dom_remove_attr,
+    dom_set_attr,
 };
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_set_text_content, dom_text_content};
 import src.dom.forms.{
-  form_check_validity,
-  form_control_checked,
-  form_control_value,
-  form_set_control_checked,
-  form_set_control_value,
-  form_set_custom_validity,
+    form_check_validity,
+    form_control_checked,
+    form_control_value,
+    form_set_control_checked,
+    form_set_control_value,
+    form_set_custom_validity,
 };
 import src.dom.html5_parse.{dom_set_inner_html, dom_set_outer_html};
 import src.dom.serialize.{dom_serialize_inner_html, dom_serialize_outer_html};
@@ -32,424 +32,448 @@ import src.dom.shadow.{dom_distribute_slots, dom_get_shadow_root};
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_str};
 import src.js.heap.{js_alloc_array, js_alloc_plain, js_get_prop_str, js_set_prop_str};
 import src.layout.engine.{
-  cssom_client_metrics,
-  cssom_get_bounding_client_rect,
-  cssom_get_client_rects,
-  cssom_offset_metrics,
-  cssom_scroll_metrics,
+    cssom_client_metrics,
+    cssom_get_bounding_client_rect,
+    cssom_get_client_rects,
+    cssom_offset_metrics,
+    cssom_scroll_metrics,
 };
 import src.layout.geom.{LayoutRect};
 import src.net.cookies.{cookie_jar_get_document_cookie, cookie_jar_set_document};
 import src.webapi.dom_proxies.{
-  alloc_proxy_obj,
-  camel_to_kebab,
-  inline_style_get,
-  inline_style_set,
-  wrap_class_list,
-  wrap_dataset,
-  wrap_dom_node,
-  wrap_style_decl,
+    alloc_proxy_obj,
+    camel_to_kebab,
+    inline_style_get,
+    inline_style_set,
+    wrap_class_list,
+    wrap_dataset,
+    wrap_dom_node,
+    wrap_style_decl,
 };
 import src.webapi.globals_init.{install_props_table};
 import src.webapi.window_state.{
-  BrowserWindow,
-  WinJsRes,
-  win_ensure_layout,
-  win_mark_dom_dirty,
-  win_mark_sheet_dirty,
-  win_read_obj_id,
-  wres,
+    BrowserWindow,
+    WinJsRes,
+    win_ensure_layout,
+    win_mark_dom_dirty,
+    win_mark_sheet_dirty,
+    win_read_obj_id,
+    wres,
 };
 
 /// Wraps [nid] into [WinJsRes] cached DOM node `Proxy`.
 wrap_win_node(w: BrowserWindow, nid: int) -> WinJsRes {
-  (w1, v) = wrap_dom_node(w, nid);
-  wres(w1, v)
+    (w1, v) = wrap_dom_node(w, nid);
+    wres(w1, v)
 }
 
 /// Wraps [nids] into [WinJsRes] JS `Array` of cached `Proxy` objects.
 wrap_win_list(w: BrowserWindow, nids: [int]) -> WinJsRes {
-  (w1, v) = wrap_dom_list(w, nids);
-  wres(w1, v)
+    (w1, v) = wrap_dom_list(w, nids);
+    wres(w1, v)
 }
 
 /// Wraps a list of DOM node IDs into a JS `Array` of cached `Proxy` objects.
 wrap_dom_list(w0: BrowserWindow, nids: [int]) -> (BrowserWindow, JsVal) {
-  res = loop i {
-    initial .w = w0;
-    initial .arr: [JsVal] = [];
-    while i < nids.len;
-    (w1, v) = wrap_dom_node(w, nids[i]);
-    w' = w1;
-    arr' = arr.push(v);
-  };
-  (h1, aoid) = js_alloc_array(res.w.vm.heap, res.arr);
-  (res.w with { vm = res.w.vm with { heap = h1 } }, #jsObj(id: aoid))
+    res = loop i {
+        initial .w = w0;
+        initial .arr: [JsVal] = [];
+        while i < nids.len;
+        (w1, v) = wrap_dom_node(w, nids[i]);
+        w' = w1;
+        arr' = arr.push(v);
+    };
+    (h1, aoid) = js_alloc_array(res.w.vm.heap, res.arr);
+    (res.w with { vm = res.w.vm with { heap = h1 } }, #jsObj(id: aoid))
 }
 
 /// Materializes a [LayoutRect] into a CSSOM `DOMRect` JS object.
 rect_to_js_obj(w: BrowserWindow, r: LayoutRect) -> WinJsRes {
-  (h1, oid) = js_alloc_plain(w.vm.heap);
-  h2 = install_props_table(
-    h1,
-    oid,
-    [
-      ("x", #jsNum(v: r.x)),
-      ("y", #jsNum(v: r.y)),
-      ("left", #jsNum(v: r.x)),
-      ("top", #jsNum(v: r.y)),
-      ("width", #jsNum(v: r.w)),
-      ("height", #jsNum(v: r.h)),
-      ("right", #jsNum(v: r.x + r.w)),
-      ("bottom", #jsNum(v: r.y + r.h)),
-    ],
-  );
-  wres(w with { vm = w.vm with { heap = h2 } }, #jsObj(id: oid))
+    (h1, oid) = js_alloc_plain(w.vm.heap);
+    h2 = install_props_table(
+        h1,
+        oid,
+        [
+            ("x", #jsNum(v: r.x)),
+            ("y", #jsNum(v: r.y)),
+            ("left", #jsNum(v: r.x)),
+            ("top", #jsNum(v: r.y)),
+            ("width", #jsNum(v: r.w)),
+            ("height", #jsNum(v: r.h)),
+            ("right", #jsNum(v: r.x + r.w)),
+            ("bottom", #jsNum(v: r.y + r.h)),
+        ],
+    );
+    wres(w with { vm = w.vm with { heap = h2 } }, #jsObj(id: oid))
 }
 
 local first_tag_id(a: DomArena, tag: Utf8String) -> int {
-  hits = dom_get_elements_by_tag(a, 0, tag);
-  if hits.len > 0 { hits[0] } else { -1 }
+    hits = dom_get_elements_by_tag(a, 0, tag);
+    if hits.len > 0 { hits[0] } else { -1 }
 }
 
 local target_fallback_get(w: BrowserWindow, target: JsVal, prop: Utf8String) -> JsVal = match target {
-  #jsObj(id: oid) -> {
-    (_, v) = js_get_prop_str(w.vm.heap, oid, prop);
-    v
-  },
-  _ -> #jsUndef,
+    #jsObj(id: oid) -> {
+        (_, v) = js_get_prop_str(w.vm.heap, oid, prop);
+        v
+    },
+    _ -> #jsUndef,
 };
 
 local target_fallback_set(w: BrowserWindow, target: JsVal, prop: Utf8String, val: JsVal) -> BrowserWindow {
-  match target {
-    #jsObj(id: oid) -> w with { vm = w.vm with { heap = js_set_prop_str(w.vm.heap, oid, prop, val) } },
-    _ -> w,
-  }
+    match target {
+        #jsObj(id: oid) -> w with { vm = w.vm with { heap = js_set_prop_str(w.vm.heap, oid, prop, val) } },
+        _ -> w,
+    }
 }
 
 local dp_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local dp_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = dom_get_attr(a, nid, k)
-  else #notFound -> @sentinel "";
+    else #notFound -> @sentinel "";
 
 local dp_arg(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
-  #jsUndef
+    #jsUndef
 };
 
 local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8String) -> WinJsRes {
-  nd = dp_node(w0.arena, nid);
-  if prop == "nodeType" {
-    nt = match nd.kind {
-      #element -> 1,
-      #text -> 3,
-      #comment -> 8,
-      #document -> 9,
-      #docType -> 10,
-      #docFragment -> 11,
-      #shadowRoot -> 11,
-    };
-    wres(w0, #jsInt(v: nt))
-  } else if prop == "tagName" {
-    wres(w0, if nd.kind is #element { #jsStr(v: str_to_ascii_upper(nd.tag)) } else { #jsUndef })
-  } else if prop == "nodeName" {
-    nn = match nd.kind {
-      #element -> str_to_ascii_upper(nd.tag),
-      #text -> "#text",
-      #comment -> "#comment",
-      #document -> "#document",
-      #docFragment -> "#document-fragment",
-      #shadowRoot -> "#document-fragment",
-      #docType -> nd.tag,
-    };
-    wres(w0, #jsStr(v: nn))
-  } else if prop == "isConnected" { wres(w0, #jsBool(v: nd.connected)) } else if prop == "id" {
-    wres(w0, #jsStr(v: dom_attr_id(w0.arena, nid)))
-  } else if prop == "className" {
-    c = dp_attr(w0.arena, nid, "class");
-    wres(w0, #jsStr(v: c))
-  } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
-    wres(
-      w0,
-      #jsStr(
-        v: if nd.kind is #text || nd.kind is #comment { nd.text } else { dom_text_content(w0.arena, nid) },
-      ),
-    )
-  } else if prop == "innerHTML" { wres(w0, #jsStr(v: dom_serialize_inner_html(w0.arena, nid))) } else if prop
-    == "outerHTML" { wres(w0, #jsStr(v: dom_serialize_outer_html(w0.arena, nid))) } else if prop
-    == "parentNode" { wrap_win_node(w0, nd.parent) } else if prop == "parentElement" {
-    pn = dp_node(w0.arena, nd.parent);
-    if nd.parent >= 0 && pn.kind is #element { wrap_win_node(w0, nd.parent) } else { wres(w0, #jsNull) }
-  } else if prop == "firstChild" { wrap_win_node(w0, nd.first_child) } else if prop == "lastChild" {
-    wrap_win_node(w0, nd.last_child)
-  } else if prop == "nextSibling" { wrap_win_node(w0, nd.next_sibling) } else if prop == "previousSibling" {
-    wrap_win_node(w0, nd.prev_sibling)
-  } else if prop == "childNodes" { wrap_win_list(w0, dom_children(w0.arena, nid)) } else if prop
-    == "children" { wrap_win_list(w0, dom_child_elements(w0.arena, nid)) } else if prop
-    == "firstElementChild" {
-    ek = dom_child_elements(w0.arena, nid);
-    wrap_win_node(w0, if ek.len > 0 { ek[0] } else { -1 })
-  } else if prop == "lastElementChild" {
-    ek = dom_child_elements(w0.arena, nid);
-    wrap_win_node(w0, if ek.len > 0 { ek[ek.len - 1] } else { -1 })
-  } else if prop == "childElementCount" {
-    wres(w0, #jsInt(v: dom_child_elements(w0.arena, nid).len))
-  } else if prop == "nextElementSibling" || prop == "previousElementSibling" {
-    fwd = prop == "nextElementSibling";
-    eid_s = loop {
-      initial cur = if fwd { nd.next_sibling } else { nd.prev_sibling };
-      initial .found = -1;
-      while cur >= 0 && found < 0;
-      cn = dp_node(w0.arena, cur);
-      if cn.kind is #element {
-        found' = cur;
-      } else {
-        cur' = if fwd { cn.next_sibling } else { cn.prev_sibling };
-      };
-    }.found;
-    wrap_win_node(w0, eid_s)
-  } else if prop == "mode" && nd.kind is #shadowRoot {
-    wres(w0, #jsStr(v: if nd.shadow_mode is #closed { "closed" } else { "open" }))
-  } else if prop == "host" && nd.kind is #shadowRoot { wrap_win_node(w0, nd.parent) } else if prop
-    == "style" {
-    (w1, v) = wrap_style_decl(w0, nid);
-    wres(w1, v)
-  } else if prop == "dataset" {
-    (w1, v) = wrap_dataset(w0, nid);
-    wres(w1, v)
-  } else if prop == "classList" {
-    (w1, v) = wrap_class_list(w0, nid);
-    wres(w1, v)
-  } else if prop == "shadowRoot" {
-    match dom_get_shadow_root(w0.arena, nid, false) {
-      #none -> wres(w0, #jsNull),
-      sid -> wrap_win_node(w0, sid),
-    }
-  } else if prop == "value" { wres(w0, #jsStr(v: form_control_value(w0.arena, nid))) } else if prop
-    == "checked" { wres(w0, #jsBool(v: form_control_checked(w0.arena, nid))) } else if prop == "validity" {
-    vs = form_check_validity(w0.arena, nid);
-    (h1, void_id) = js_alloc_plain(w0.vm.heap);
-    h2 = install_props_table(
-      h1,
-      void_id,
-      [
-        ("valueMissing", #jsBool(v: vs.value_missing)),
-        ("typeMismatch", #jsBool(v: vs.type_mismatch)),
-        ("tooShort", #jsBool(v: vs.too_short)),
-        ("tooLong", #jsBool(v: vs.too_long)),
-        ("rangeUnderflow", #jsBool(v: vs.range_underflow)),
-        ("rangeOverflow", #jsBool(v: vs.range_overflow)),
-        ("customError", #jsBool(v: vs.custom_error)),
-        ("valid", #jsBool(v: vs.valid)),
-      ],
-    );
-    wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: void_id))
-  } else if prop == "validationMessage" { wres(w0, #jsStr(v: nd.custom_validity)) } else if prop
-    == "documentElement"
-    && nid == 0 { wrap_win_node(w0, first_tag_id(w0.arena, "html")) } else if prop == "head" && nid == 0 {
-    wrap_win_node(w0, first_tag_id(w0.arena, "head"))
-  } else if prop == "body" && nid == 0 { wrap_win_node(w0, first_tag_id(w0.arena, "body")) } else if prop
-    == "title"
-    && nid == 0 {
-    t_nid = first_tag_id(w0.arena, "title");
-    t_str = if t_nid >= 0 { dom_text_content(w0.arena, t_nid) } else { w0.title };
-    wres(w0, #jsStr(v: t_str))
-  } else if prop == "cookie" && nid == 0 {
-    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
-    wres(w0, #jsStr(v: cookie_jar_get_document_cookie(w0.cookies, w0.url, now_sec)))
-  } else if prop == "activeElement" && nid == 0 {
-    if w0.ui.focus_id >= 0 { wrap_win_node(w0, w0.ui.focus_id) } else {
-      wrap_win_node(w0, first_tag_id(w0.arena, "body"))
-    }
-  } else if prop == "offsetWidth"
-    || prop == "offsetHeight"
-    || prop == "offsetTop"
-    || prop == "offsetLeft"
-    || prop == "offsetParent"
-    || prop == "clientWidth"
-    || prop == "clientHeight"
-    || prop == "clientTop"
-    || prop == "clientLeft"
-    || prop == "scrollWidth"
-    || prop == "scrollHeight"
-    || prop == "scrollTop"
-    || prop == "scrollLeft" {
-    w1 = win_ensure_layout(w0);
-    if prop == "offsetWidth"
-      || prop == "offsetHeight"
-      || prop == "offsetTop"
-      || prop == "offsetLeft"
-      || prop == "offsetParent" {
-      om = cssom_offset_metrics(w1.arena, w1.box_tree, w1.layout, nid);
-      if prop == "offsetWidth" { wres(w1, #jsNum(v: om.width)) } else if prop == "offsetHeight" {
-        wres(w1, #jsNum(v: om.height))
-      } else if prop == "offsetTop" { wres(w1, #jsNum(v: om.top)) } else if prop == "offsetLeft" {
-        wres(w1, #jsNum(v: om.left))
-      } else { wrap_win_node(w1, om.offset_parent_dom_id) }
-    } else if prop == "clientWidth" || prop == "clientHeight" || prop == "clientTop" || prop == "clientLeft" {
-      cm = cssom_client_metrics(w1.layout, nid);
-      if prop == "clientWidth" { wres(w1, #jsNum(v: cm.width)) } else if prop == "clientHeight" {
-        wres(w1, #jsNum(v: cm.height))
-      } else if prop == "clientTop" { wres(w1, #jsNum(v: cm.top)) } else { wres(w1, #jsNum(v: cm.left)) }
-    } else {
-      sm = cssom_scroll_metrics(w1.layout, nid, w1.screen.scroll_x, w1.screen.scroll_y);
-      if prop == "scrollWidth" { wres(w1, #jsNum(v: sm.width)) } else if prop == "scrollHeight" {
-        wres(w1, #jsNum(v: sm.height))
-      } else if prop == "scrollTop" { wres(w1, #jsNum(v: sm.top)) } else { wres(w1, #jsNum(v: sm.left)) }
-    }
-  } else { wres(w0, target_fallback_get(w0, target, prop)) }
+    nd = dp_node(w0.arena, nid);
+    if prop == "nodeType" {
+        nt = match nd.kind {
+            #element -> 1,
+            #text -> 3,
+            #comment -> 8,
+            #document -> 9,
+            #docType -> 10,
+            #docFragment -> 11,
+            #shadowRoot -> 11,
+        };
+        wres(w0, #jsInt(v: nt))
+    } else if prop == "tagName" {
+        wres(w0, if nd.kind is #element { #jsStr(v: str_to_ascii_upper(nd.tag)) } else { #jsUndef })
+    } else if prop == "nodeName" {
+        nn = match nd.kind {
+            #element -> str_to_ascii_upper(nd.tag),
+            #text -> "#text",
+            #comment -> "#comment",
+            #document -> "#document",
+            #docFragment -> "#document-fragment",
+            #shadowRoot -> "#document-fragment",
+            #docType -> nd.tag,
+        };
+        wres(w0, #jsStr(v: nn))
+    } else if prop == "isConnected" { wres(w0, #jsBool(v: nd.connected)) } else if prop == "id" {
+        wres(w0, #jsStr(v: dom_attr_id(w0.arena, nid)))
+    } else if prop == "className" {
+        c = dp_attr(w0.arena, nid, "class");
+        wres(w0, #jsStr(v: c))
+    } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
+        wres(
+            w0,
+            #jsStr(
+                v: if nd.kind is #text || nd.kind is #comment { nd.text } else {
+                    dom_text_content(w0.arena, nid)
+                },
+            ),
+        )
+    } else if prop == "innerHTML" {
+        wres(w0, #jsStr(v: dom_serialize_inner_html(w0.arena, nid)))
+    } else if prop == "outerHTML" {
+        wres(w0, #jsStr(v: dom_serialize_outer_html(w0.arena, nid)))
+    } else if prop == "parentNode" { wrap_win_node(w0, nd.parent) } else if prop == "parentElement" {
+        pn = dp_node(w0.arena, nd.parent);
+        if nd.parent >= 0 && pn.kind is #element { wrap_win_node(w0, nd.parent) } else { wres(w0, #jsNull) }
+    } else if prop == "firstChild" { wrap_win_node(w0, nd.first_child) } else if prop == "lastChild" {
+        wrap_win_node(w0, nd.last_child)
+    } else if prop == "nextSibling" { wrap_win_node(w0, nd.next_sibling) } else if prop == "previousSibling" {
+        wrap_win_node(w0, nd.prev_sibling)
+    } else if prop == "childNodes" { wrap_win_list(w0, dom_children(w0.arena, nid)) } else if prop
+        == "children" { wrap_win_list(w0, dom_child_elements(w0.arena, nid)) } else if prop
+        == "firstElementChild" {
+        ek = dom_child_elements(w0.arena, nid);
+        wrap_win_node(w0, if ek.len > 0 { ek[0] } else { -1 })
+    } else if prop == "lastElementChild" {
+        ek = dom_child_elements(w0.arena, nid);
+        wrap_win_node(w0, if ek.len > 0 { ek[ek.len - 1] } else { -1 })
+    } else if prop == "childElementCount" {
+        wres(w0, #jsInt(v: dom_child_elements(w0.arena, nid).len))
+    } else if prop == "nextElementSibling" || prop == "previousElementSibling" {
+        fwd = prop == "nextElementSibling";
+        eid_s = loop {
+            initial cur = if fwd { nd.next_sibling } else { nd.prev_sibling };
+            initial .found = -1;
+            while cur >= 0 && found < 0;
+            cn = dp_node(w0.arena, cur);
+            if cn.kind is #element {
+                found' = cur;
+            } else {
+                cur' = if fwd { cn.next_sibling } else { cn.prev_sibling };
+            };
+        }.found;
+        wrap_win_node(w0, eid_s)
+    } else if prop == "mode" && nd.kind is #shadowRoot {
+        wres(w0, #jsStr(v: if nd.shadow_mode is #closed { "closed" } else { "open" }))
+    } else if prop == "host" && nd.kind is #shadowRoot { wrap_win_node(w0, nd.parent) } else if prop
+        == "style" {
+        (w1, v) = wrap_style_decl(w0, nid);
+        wres(w1, v)
+    } else if prop == "dataset" {
+        (w1, v) = wrap_dataset(w0, nid);
+        wres(w1, v)
+    } else if prop == "classList" {
+        (w1, v) = wrap_class_list(w0, nid);
+        wres(w1, v)
+    } else if prop == "shadowRoot" {
+        match dom_get_shadow_root(w0.arena, nid, false) {
+            #none -> wres(w0, #jsNull),
+            sid -> wrap_win_node(w0, sid),
+        }
+    } else if prop == "value" { wres(w0, #jsStr(v: form_control_value(w0.arena, nid))) } else if prop
+        == "checked" { wres(w0, #jsBool(v: form_control_checked(w0.arena, nid))) } else if prop
+        == "validity" {
+        vs = form_check_validity(w0.arena, nid);
+        (h1, void_id) = js_alloc_plain(w0.vm.heap);
+        h2 = install_props_table(
+            h1,
+            void_id,
+            [
+                ("valueMissing", #jsBool(v: vs.value_missing)),
+                ("typeMismatch", #jsBool(v: vs.type_mismatch)),
+                ("tooShort", #jsBool(v: vs.too_short)),
+                ("tooLong", #jsBool(v: vs.too_long)),
+                ("rangeUnderflow", #jsBool(v: vs.range_underflow)),
+                ("rangeOverflow", #jsBool(v: vs.range_overflow)),
+                ("customError", #jsBool(v: vs.custom_error)),
+                ("valid", #jsBool(v: vs.valid)),
+            ],
+        );
+        wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: void_id))
+    } else if prop == "validationMessage" { wres(w0, #jsStr(v: nd.custom_validity)) } else if prop
+        == "documentElement"
+        && nid == 0 { wrap_win_node(w0, first_tag_id(w0.arena, "html")) } else if prop == "head" && nid == 0 {
+        wrap_win_node(w0, first_tag_id(w0.arena, "head"))
+    } else if prop == "body" && nid == 0 { wrap_win_node(w0, first_tag_id(w0.arena, "body")) } else if prop
+        == "title"
+        && nid == 0 {
+        t_nid = first_tag_id(w0.arena, "title");
+        t_str = if t_nid >= 0 { dom_text_content(w0.arena, t_nid) } else { w0.title };
+        wres(w0, #jsStr(v: t_str))
+    } else if prop == "cookie" && nid == 0 {
+        now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
+        wres(w0, #jsStr(v: cookie_jar_get_document_cookie(w0.cookies, w0.url, now_sec)))
+    } else if prop == "activeElement" && nid == 0 {
+        if w0.ui.focus_id >= 0 { wrap_win_node(w0, w0.ui.focus_id) } else {
+            wrap_win_node(w0, first_tag_id(w0.arena, "body"))
+        }
+    } else if prop == "offsetWidth"
+        || prop == "offsetHeight"
+        || prop == "offsetTop"
+        || prop == "offsetLeft"
+        || prop == "offsetParent"
+        || prop == "clientWidth"
+        || prop == "clientHeight"
+        || prop == "clientTop"
+        || prop == "clientLeft"
+        || prop == "scrollWidth"
+        || prop == "scrollHeight"
+        || prop == "scrollTop"
+        || prop == "scrollLeft" {
+        w1 = win_ensure_layout(w0);
+        if prop == "offsetWidth"
+            || prop == "offsetHeight"
+            || prop == "offsetTop"
+            || prop == "offsetLeft"
+            || prop == "offsetParent" {
+            om = cssom_offset_metrics(w1.arena, w1.box_tree, w1.layout, nid);
+            if prop == "offsetWidth" { wres(w1, #jsNum(v: om.width)) } else if prop == "offsetHeight" {
+                wres(w1, #jsNum(v: om.height))
+            } else if prop == "offsetTop" { wres(w1, #jsNum(v: om.top)) } else if prop == "offsetLeft" {
+                wres(w1, #jsNum(v: om.left))
+            } else { wrap_win_node(w1, om.offset_parent_dom_id) }
+        } else if prop == "clientWidth"
+            || prop == "clientHeight"
+            || prop == "clientTop"
+            || prop == "clientLeft" {
+            cm = cssom_client_metrics(w1.layout, nid);
+            if prop == "clientWidth" { wres(w1, #jsNum(v: cm.width)) } else if prop == "clientHeight" {
+                wres(w1, #jsNum(v: cm.height))
+            } else if prop == "clientTop" { wres(w1, #jsNum(v: cm.top)) } else {
+                wres(w1, #jsNum(v: cm.left))
+            }
+        } else {
+            sm = cssom_scroll_metrics(w1.layout, nid, w1.screen.scroll_x, w1.screen.scroll_y);
+            if prop == "scrollWidth" { wres(w1, #jsNum(v: sm.width)) } else if prop == "scrollHeight" {
+                wres(w1, #jsNum(v: sm.height))
+            } else if prop == "scrollTop" { wres(w1, #jsNum(v: sm.top)) } else {
+                wres(w1, #jsNum(v: sm.left))
+            }
+        }
+    } else { wres(w0, target_fallback_get(w0, target, prop)) }
 }
 
 local handle_dom_set_node(
-  w0: BrowserWindow,
-  nid: int,
-  target: JsVal,
-  prop: Utf8String,
-  val: JsVal,
+    w0: BrowserWindow,
+    nid: int,
+    target: JsVal,
+    prop: Utf8String,
+    val: JsVal,
 ) -> WinJsRes {
-  sv = js_to_str(val);
-  if prop == "id" {
-    wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "id", sv) }), #jsBool(v: true))
-  } else if prop == "className" {
-    wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "class", sv) }), #jsBool(v: true))
-  } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
-    a1 = dom_distribute_slots(dom_set_text_content(w0.arena, nid, sv), max(0, nid));
-    w1 = w0 with { arena = a1 };
-    nd = dp_node(a1, nid);
-    w2 = if nd.tag == "style" { win_mark_sheet_dirty(w1) } else { win_mark_dom_dirty(w1) };
-    wres(w2, #jsBool(v: true))
-  } else if prop == "innerHTML" {
-    cur_nd = dp_node(w0.arena, nid);
-    dist_id = if cur_nd.kind is #shadowRoot && cur_nd.parent >= 0 { cur_nd.parent } else { max(0, nid) };
-    a1 = dom_distribute_slots(dom_set_inner_html(w0.arena, nid, sv), dist_id);
-    w1 = if str_contains(str_to_ascii_lower(sv), "<style") {
-      win_mark_sheet_dirty(w0 with { arena = a1 })
-    } else { win_mark_dom_dirty(w0 with { arena = a1 }) };
-    wres(w1, #jsBool(v: true))
-  } else if prop == "outerHTML" {
-    a1 = dom_set_outer_html(w0.arena, nid, sv);
-    wres(win_mark_sheet_dirty(w0 with { arena = a1 }), #jsBool(v: true))
-  } else if prop == "value" {
-    wres(win_mark_dom_dirty(w0 with { arena = form_set_control_value(w0.arena, nid, sv) }), #jsBool(v: true))
-  } else if prop == "checked" {
-    wres(
-      win_mark_dom_dirty(w0 with { arena = form_set_control_checked(w0.arena, nid, js_to_bool(val)) }),
-      #jsBool(v: true),
-    )
-  } else if prop == "title" && nid == 0 { wres(w0 with { title = sv }, #jsBool(v: true)) } else if prop
-    == "cookie"
-    && nid == 0 {
-    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
-    wres(w0 with { cookies = cookie_jar_set_document(w0.cookies, sv, w0.url, now_sec) }, #jsBool(v: true))
-  } else { wres(target_fallback_set(w0, target, prop, val), #jsBool(v: true)) }
+    sv = js_to_str(val);
+    if prop == "id" {
+        wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "id", sv) }), #jsBool(v: true))
+    } else if prop == "className" {
+        wres(
+            win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "class", sv) }),
+            #jsBool(v: true),
+        )
+    } else if prop == "textContent" || prop == "nodeValue" || prop == "data" {
+        a1 = dom_distribute_slots(dom_set_text_content(w0.arena, nid, sv), max(0, nid));
+        w1 = w0 with { arena = a1 };
+        nd = dp_node(a1, nid);
+        w2 = if nd.tag == "style" { win_mark_sheet_dirty(w1) } else { win_mark_dom_dirty(w1) };
+        wres(w2, #jsBool(v: true))
+    } else if prop == "innerHTML" {
+        cur_nd = dp_node(w0.arena, nid);
+        dist_id = if cur_nd.kind is #shadowRoot && cur_nd.parent >= 0 { cur_nd.parent } else { max(0, nid) };
+        a1 = dom_distribute_slots(dom_set_inner_html(w0.arena, nid, sv), dist_id);
+        w1 = if str_contains(str_to_ascii_lower(sv), "<style") {
+            win_mark_sheet_dirty(w0 with { arena = a1 })
+        } else { win_mark_dom_dirty(w0 with { arena = a1 }) };
+        wres(w1, #jsBool(v: true))
+    } else if prop == "outerHTML" {
+        a1 = dom_set_outer_html(w0.arena, nid, sv);
+        wres(win_mark_sheet_dirty(w0 with { arena = a1 }), #jsBool(v: true))
+    } else if prop == "value" {
+        wres(
+            win_mark_dom_dirty(w0 with { arena = form_set_control_value(w0.arena, nid, sv) }),
+            #jsBool(v: true),
+        )
+    } else if prop == "checked" {
+        wres(
+            win_mark_dom_dirty(w0 with { arena = form_set_control_checked(w0.arena, nid, js_to_bool(val)) }),
+            #jsBool(v: true),
+        )
+    } else if prop == "title" && nid == 0 { wres(w0 with { title = sv }, #jsBool(v: true)) } else if prop
+        == "cookie"
+        && nid == 0 {
+        now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
+        wres(w0 with { cookies = cookie_jar_set_document(w0.cookies, sv, w0.url, now_sec) }, #jsBool(v: true))
+    } else { wres(target_fallback_set(w0, target, prop, val), #jsBool(v: true)) }
 }
 
 /// Dispatches `"web.proxy.*"`, `"web.css.*"`, and `"web.form.*"` property & CSSOM/Form host calls.
 dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = dp_arg(args, 0);
-  a1 = dp_arg(args, 1);
-  a2 = dp_arg(args, 2);
-  if tag == "web.proxy.dom.get" {
-    nid = win_read_obj_id(w0, a0);
-    handle_dom_get_node(w0, nid, a0, js_to_str(a1))
-  } else if tag == "web.proxy.dom.set" {
-    nid = win_read_obj_id(w0, a0);
-    handle_dom_set_node(w0, nid, a0, js_to_str(a1), a2)
-  } else if tag == "web.proxy.style.get" {
-    nid = win_read_obj_id(w0, a0);
-    prop = js_to_str(a1);
-    fv = target_fallback_get(w0, a0, prop);
-    if !(fv is #jsUndef) { wres(w0, fv) } else {
-      raw = dp_attr(w0.arena, nid, "style");
-      wres(w0, #jsStr(v: inline_style_get(raw, prop)))
-    }
-  } else if tag == "web.proxy.style.set" {
-    nid = win_read_obj_id(w0, a0);
-    prop = js_to_str(a1);
-    val_s = js_to_str(a2);
-    raw = dp_attr(w0.arena, nid, "style");
-    ns = inline_style_set(raw, prop, val_s);
-    a_next = if ns == "" { dom_remove_attr(w0.arena, nid, "style") } else {
-      dom_set_attr(w0.arena, nid, "style", ns)
-    };
-    wres(win_mark_dom_dirty(w0 with { arena = a_next }), #jsBool(v: true))
-  } else if tag == "web.css.styleGetProp" {
-    nid = win_read_obj_id(w0, this_v);
-    raw = dp_attr(w0.arena, nid, "style");
-    wres(w0, #jsStr(v: inline_style_get(raw, js_to_str(a0))))
-  } else if tag == "web.css.styleSetProp" {
-    nid = win_read_obj_id(w0, this_v);
-    raw = dp_attr(w0.arena, nid, "style");
-    ns = inline_style_set(raw, js_to_str(a0), js_to_str(a1));
-    wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }), #jsUndef)
-  } else if tag == "web.css.styleRemoveProp" {
-    nid = win_read_obj_id(w0, this_v);
-    raw = dp_attr(w0.arena, nid, "style");
-    old_v = inline_style_get(raw, js_to_str(a0));
-    ns = inline_style_set(raw, js_to_str(a0), "");
-    wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }), #jsStr(v: old_v))
-  } else if tag == "web.proxy.data.get" {
-    nid = win_read_obj_id(w0, a0);
-    match dom_dataset_get(w0.arena, nid, js_to_str(a1)) {
-      #notFound -> wres(w0, #jsUndef),
-      v -> wres(w0, #jsStr(v:)),
-    }
-  } else if tag == "web.proxy.data.set" {
-    nid = win_read_obj_id(w0, a0);
-    wres(w0 with { arena = dom_dataset_set(w0.arena, nid, js_to_str(a1), js_to_str(a2)) }, #jsBool(v: true))
-  } else if tag == "web.proxy.classlist.get" {
-    nid = win_read_obj_id(w0, a0);
-    p = js_to_str(a1);
-    if p == "length" { wres(w0, #jsInt(v: dom_class_list(w0.arena, nid).len)) } else if p == "value" {
-      wres(w0, #jsStr(v: dp_attr(w0.arena, nid, "class")))
-    } else { wres(w0, target_fallback_get(w0, a0, p)) }
-  } else if tag == "web.css.getBoundingClientRect" {
-    w1 = win_ensure_layout(w0);
-    nid = win_read_obj_id(w1, this_v);
-    rect_to_js_obj(w1, cssom_get_bounding_client_rect(w1.layout, nid))
-  } else if tag == "web.css.getClientRects" {
-    w1 = win_ensure_layout(w0);
-    nid = win_read_obj_id(w1, this_v);
-    rs = cssom_get_client_rects(w1.layout, nid);
-    r_res = loop i {
-      initial .w = w1;
-      initial .out: [JsVal] = [];
-      while i < rs.len;
-      rr = rect_to_js_obj(w, rs[i]);
-      w' = rr.w;
-      out' = out.push(rr.val);
-    };
-    (h1, aid) = js_alloc_array(r_res.w.vm.heap, r_res.out);
-    wres(r_res.w with { vm = r_res.w.vm with { heap = h1 } }, #jsObj(id: aid))
-  } else if tag == "web.css.getComputedStyle" {
-    w1 = win_ensure_layout(w0);
-    nid = win_read_obj_id(w1, a0);
-    (h1, oid) = alloc_proxy_obj(
-      w1.vm.heap,
-      "computedStyle",
-      nid,
-      "web.proxy.computed.get",
-      "",
-      [("getPropertyValue", "web.css.computedGetProp")],
-    );
-    wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag == "web.proxy.computed.get" || tag == "web.css.computedGetProp" {
-    w1 = win_ensure_layout(w0);
-    (nid, p) = if tag == "web.css.computedGetProp" { (win_read_obj_id(w1, this_v), js_to_str(a0)) } else {
-      prop_s = js_to_str(a1);
-      fv = target_fallback_get(w1, a0, prop_s);
-      if !(fv is #jsUndef) { (-99, "") } else { (win_read_obj_id(w1, a0), camel_to_kebab(prop_s)) }
-    };
-    if nid == -99 { wres(w1, target_fallback_get(w1, a0, js_to_str(a1))) } else {
-      wres(w1, #jsStr(v: cssom_get_computed_style(w1.styles, nid, p)))
-    }
-  } else if tag == "web.form.checkValidity" || tag == "web.form.reportValidity" {
-    nid = win_read_obj_id(w0, this_v);
-    vs = form_check_validity(w0.arena, nid);
-    wres(w0, #jsBool(v: vs.valid))
-  } else if tag == "web.form.setCustomValidity" {
-    nid = win_read_obj_id(w0, this_v);
-    wres(w0 with { arena = form_set_custom_validity(w0.arena, nid, js_to_str(a0)) }, #jsUndef)
-  } else { wres(w0, #jsUndef) }
+    a0 = dp_arg(args, 0);
+    a1 = dp_arg(args, 1);
+    a2 = dp_arg(args, 2);
+    if tag == "web.proxy.dom.get" {
+        nid = win_read_obj_id(w0, a0);
+        handle_dom_get_node(w0, nid, a0, js_to_str(a1))
+    } else if tag == "web.proxy.dom.set" {
+        nid = win_read_obj_id(w0, a0);
+        handle_dom_set_node(w0, nid, a0, js_to_str(a1), a2)
+    } else if tag == "web.proxy.style.get" {
+        nid = win_read_obj_id(w0, a0);
+        prop = js_to_str(a1);
+        fv = target_fallback_get(w0, a0, prop);
+        if !(fv is #jsUndef) { wres(w0, fv) } else {
+            raw = dp_attr(w0.arena, nid, "style");
+            wres(w0, #jsStr(v: inline_style_get(raw, prop)))
+        }
+    } else if tag == "web.proxy.style.set" {
+        nid = win_read_obj_id(w0, a0);
+        prop = js_to_str(a1);
+        val_s = js_to_str(a2);
+        raw = dp_attr(w0.arena, nid, "style");
+        ns = inline_style_set(raw, prop, val_s);
+        a_next = if ns == "" { dom_remove_attr(w0.arena, nid, "style") } else {
+            dom_set_attr(w0.arena, nid, "style", ns)
+        };
+        wres(win_mark_dom_dirty(w0 with { arena = a_next }), #jsBool(v: true))
+    } else if tag == "web.css.styleGetProp" {
+        nid = win_read_obj_id(w0, this_v);
+        raw = dp_attr(w0.arena, nid, "style");
+        wres(w0, #jsStr(v: inline_style_get(raw, js_to_str(a0))))
+    } else if tag == "web.css.styleSetProp" {
+        nid = win_read_obj_id(w0, this_v);
+        raw = dp_attr(w0.arena, nid, "style");
+        ns = inline_style_set(raw, js_to_str(a0), js_to_str(a1));
+        wres(win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }), #jsUndef)
+    } else if tag == "web.css.styleRemoveProp" {
+        nid = win_read_obj_id(w0, this_v);
+        raw = dp_attr(w0.arena, nid, "style");
+        old_v = inline_style_get(raw, js_to_str(a0));
+        ns = inline_style_set(raw, js_to_str(a0), "");
+        wres(
+            win_mark_dom_dirty(w0 with { arena = dom_set_attr(w0.arena, nid, "style", ns) }),
+            #jsStr(v: old_v),
+        )
+    } else if tag == "web.proxy.data.get" {
+        nid = win_read_obj_id(w0, a0);
+        match dom_dataset_get(w0.arena, nid, js_to_str(a1)) {
+            #notFound -> wres(w0, #jsUndef),
+            v -> wres(w0, #jsStr(v:)),
+        }
+    } else if tag == "web.proxy.data.set" {
+        nid = win_read_obj_id(w0, a0);
+        wres(
+            w0 with { arena = dom_dataset_set(w0.arena, nid, js_to_str(a1), js_to_str(a2)) },
+            #jsBool(v: true),
+        )
+    } else if tag == "web.proxy.classlist.get" {
+        nid = win_read_obj_id(w0, a0);
+        p = js_to_str(a1);
+        if p == "length" { wres(w0, #jsInt(v: dom_class_list(w0.arena, nid).len)) } else if p == "value" {
+            wres(w0, #jsStr(v: dp_attr(w0.arena, nid, "class")))
+        } else { wres(w0, target_fallback_get(w0, a0, p)) }
+    } else if tag == "web.css.getBoundingClientRect" {
+        w1 = win_ensure_layout(w0);
+        nid = win_read_obj_id(w1, this_v);
+        rect_to_js_obj(w1, cssom_get_bounding_client_rect(w1.layout, nid))
+    } else if tag == "web.css.getClientRects" {
+        w1 = win_ensure_layout(w0);
+        nid = win_read_obj_id(w1, this_v);
+        rs = cssom_get_client_rects(w1.layout, nid);
+        r_res = loop i {
+            initial .w = w1;
+            initial .out: [JsVal] = [];
+            while i < rs.len;
+            rr = rect_to_js_obj(w, rs[i]);
+            w' = rr.w;
+            out' = out.push(rr.val);
+        };
+        (h1, aid) = js_alloc_array(r_res.w.vm.heap, r_res.out);
+        wres(r_res.w with { vm = r_res.w.vm with { heap = h1 } }, #jsObj(id: aid))
+    } else if tag == "web.css.getComputedStyle" {
+        w1 = win_ensure_layout(w0);
+        nid = win_read_obj_id(w1, a0);
+        (h1, oid) = alloc_proxy_obj(
+            w1.vm.heap,
+            "computedStyle",
+            nid,
+            "web.proxy.computed.get",
+            "",
+            [("getPropertyValue", "web.css.computedGetProp")],
+        );
+        wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag == "web.proxy.computed.get" || tag == "web.css.computedGetProp" {
+        w1 = win_ensure_layout(w0);
+        (nid, p) = if tag == "web.css.computedGetProp" { (win_read_obj_id(w1, this_v), js_to_str(a0)) } else {
+            prop_s = js_to_str(a1);
+            fv = target_fallback_get(w1, a0, prop_s);
+            if !(fv is #jsUndef) { (-99, "") } else { (win_read_obj_id(w1, a0), camel_to_kebab(prop_s)) }
+        };
+        if nid == -99 { wres(w1, target_fallback_get(w1, a0, js_to_str(a1))) } else {
+            wres(w1, #jsStr(v: cssom_get_computed_style(w1.styles, nid, p)))
+        }
+    } else if tag == "web.form.checkValidity" || tag == "web.form.reportValidity" {
+        nid = win_read_obj_id(w0, this_v);
+        vs = form_check_validity(w0.arena, nid);
+        wres(w0, #jsBool(v: vs.valid))
+    } else if tag == "web.form.setCustomValidity" {
+        nid = win_read_obj_id(w0, this_v);
+        wres(w0 with { arena = form_set_custom_validity(w0.arena, nid, js_to_str(a0)) }, #jsUndef)
+    } else { wres(w0, #jsUndef) }
 }

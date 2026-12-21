@@ -3,14 +3,14 @@
 import src.core.str_ops.{b_get, is_ascii_ws, join_strs};
 import src.js.atoms_val.{JsVal, js_atom_name};
 import src.js.heap.{
-  JsHeap,
-  JsObj,
-  JsShape,
-  ObjKind,
-  dummy_js_obj,
-  js_alloc_array,
-  js_alloc_obj,
-  js_set_prop_str,
+    JsHeap,
+    JsObj,
+    JsShape,
+    ObjKind,
+    dummy_js_obj,
+    js_alloc_array,
+    js_alloc_obj,
+    js_set_prop_str,
 };
 
 local enc_byte(bs: [int], i: int) -> int = if i >= 0 && i < bs.len { bs[i] } else { 0 };
@@ -18,149 +18,149 @@ local enc_byte(bs: [int], i: int) -> int = if i >= 0 && i < bs.len { bs[i] } els
 local enc_obj(os: [JsObj], id: int) -> JsObj = if id >= 0 && id < os.len { os[id] } else { dummy_js_obj() };
 
 local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
-  initial sid = shape_id;
-  initial .pairs: [(int, int)] = [];
-  initial guard = 0;
-  while sid > 0 && sid < h.shapes.len && guard < h.shapes.len;
-  sh = h.shapes[sid];
-  if sh.prop_atom >= 0 {
-    idx = sh.prop_map.get(sh.prop_atom) else #notFound -> @sentinel -1;
-    if idx >= 0 {
-      pairs' = pairs.push((sh.prop_atom, idx));
+    initial sid = shape_id;
+    initial .pairs: [(int, int)] = [];
+    initial guard = 0;
+    while sid > 0 && sid < h.shapes.len && guard < h.shapes.len;
+    sh = h.shapes[sid];
+    if sh.prop_atom >= 0 {
+        idx = sh.prop_map.get(sh.prop_atom) else #notFound -> @sentinel -1;
+        if idx >= 0 {
+            pairs' = pairs.push((sh.prop_atom, idx));
+        };
     };
-  };
-  sid' = sh.parent;
-  guard' = guard + 1;
+    sid' = sh.parent;
+    guard' = guard + 1;
 }.pairs;
 
 local b64_ch(
-  idx: int,
+    idx: int,
 ) -> Utf8String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".slice(
-  bitAnd(idx, 63),
-  bitAnd(idx, 63) + 1,
+    bitAnd(idx, 63),
+    bitAnd(idx, 63) + 1,
 );
 
 local base64_encode_u8(bs: [int]) -> Utf8String {
-  parts = loop {
-    initial i = 0;
-    initial .out: [Utf8String] = [];
-    while i < bs.len;
-    b0 = bitAnd(bs[i], 255);
-    has1 = i + 1 < bs.len;
-    has2 = i + 2 < bs.len;
-    b1 = if has1 { bitAnd(enc_byte(bs, i + 1), 255) } else { 0 };
-    b2 = if has2 { bitAnd(enc_byte(bs, i + 2), 255) } else { 0 };
-    c0 = b64_ch(shr(b0, 2));
-    c1 = b64_ch(bitOr(shl(bitAnd(b0, 3), 4), shr(b1, 4)));
-    c2 = if has1 { b64_ch(bitOr(shl(bitAnd(b1, 15), 2), shr(b2, 6))) } else { "=" };
-    c3 = if has2 { b64_ch(bitAnd(b2, 63)) } else { "=" };
-    out' = out.push(c0 ++ c1 ++ c2 ++ c3);
-    i' = i + 3;
-  }.out;
-  join_strs(parts, "")
+    parts = loop {
+        initial i = 0;
+        initial .out: [Utf8String] = [];
+        while i < bs.len;
+        b0 = bitAnd(bs[i], 255);
+        has1 = i + 1 < bs.len;
+        has2 = i + 2 < bs.len;
+        b1 = if has1 { bitAnd(enc_byte(bs, i + 1), 255) } else { 0 };
+        b2 = if has2 { bitAnd(enc_byte(bs, i + 2), 255) } else { 0 };
+        c0 = b64_ch(shr(b0, 2));
+        c1 = b64_ch(bitOr(shl(bitAnd(b0, 3), 4), shr(b1, 4)));
+        c2 = if has1 { b64_ch(bitOr(shl(bitAnd(b1, 15), 2), shr(b2, 6))) } else { "=" };
+        c3 = if has2 { b64_ch(bitAnd(b2, 63)) } else { "=" };
+        out' = out.push(c0 ++ c1 ++ c2 ++ c3);
+        i' = i + 3;
+    }.out;
+    join_strs(parts, "")
 }
 
 local b64_val(b: int) -> int = if b >= 65 && b <= 90 { b - 65 } else if b >= 97 && b <= 122 {
-  b - 71
+    b - 71
 } else if b >= 48 && b <= 57 { b + 4 } else if b == 43 { 62 } else if b == 47 { 63 } else { -1 };
 
 local base64_decode_u8(src0: [int]) -> [int] | #invalidB64 {
-  n0 = if src0.len >= 2 && src0[src0.len - 1] == 61 && src0[src0.len - 2] == 61 {
-    src0.len - 2
-  } else if src0.len >= 1 && src0[src0.len - 1] == 61 { src0.len - 1 } else { src0.len };
-  if n0 mod 4 == 1 { #invalidB64 } else {
-    st = loop {
-      initial i = 0;
-      initial .out: [int] = [];
-      initial .bad = false;
-      while i < n0 && !bad;
-      d0 = b64_val(enc_byte(src0, i));
-      d1 = b64_val(enc_byte(src0, i + 1));
-      if d0 < 0 || d1 < 0 {
-        bad' = true;
-      } else {
-        out1 = out.push(bitOr(shl(d0, 2), shr(d1, 4)));
-        if i + 2 < n0 {
-          d2 = b64_val(enc_byte(src0, i + 2));
-          if d2 < 0 {
-            bad' = true;
-          } else {
-            out2 = out1.push(bitAnd(bitOr(shl(d1, 4), shr(d2, 2)), 255));
-            if i + 3 < n0 {
-              d3 = b64_val(enc_byte(src0, i + 3));
-              if d3 < 0 {
+    n0 = if src0.len >= 2 && src0[src0.len - 1] == 61 && src0[src0.len - 2] == 61 {
+        src0.len - 2
+    } else if src0.len >= 1 && src0[src0.len - 1] == 61 { src0.len - 1 } else { src0.len };
+    if n0 mod 4 == 1 { #invalidB64 } else {
+        st = loop {
+            initial i = 0;
+            initial .out: [int] = [];
+            initial .bad = false;
+            while i < n0 && !bad;
+            d0 = b64_val(enc_byte(src0, i));
+            d1 = b64_val(enc_byte(src0, i + 1));
+            if d0 < 0 || d1 < 0 {
                 bad' = true;
-              } else {
-                out' = out2.push(bitAnd(bitOr(shl(d2, 6), d3), 255));
-                i' = i + 4;
-              };
             } else {
-              out' = out2;
-              i' = i + 4;
+                out1 = out.push(bitOr(shl(d0, 2), shr(d1, 4)));
+                if i + 2 < n0 {
+                    d2 = b64_val(enc_byte(src0, i + 2));
+                    if d2 < 0 {
+                        bad' = true;
+                    } else {
+                        out2 = out1.push(bitAnd(bitOr(shl(d1, 4), shr(d2, 2)), 255));
+                        if i + 3 < n0 {
+                            d3 = b64_val(enc_byte(src0, i + 3));
+                            if d3 < 0 {
+                                bad' = true;
+                            } else {
+                                out' = out2.push(bitAnd(bitOr(shl(d2, 6), d3), 255));
+                                i' = i + 4;
+                            };
+                        } else {
+                            out' = out2;
+                            i' = i + 4;
+                        };
+                    };
+                } else {
+                    out' = out1;
+                    i' = i + 4;
+                };
             };
-          };
-        } else {
-          out' = out1;
-          i' = i + 4;
         };
-      };
-    };
-    if st.bad { #invalidB64 } else { st.out }
-  }
+        if st.bad { #invalidB64 } else { st.out }
+    }
 }
 
 /// Encodes a Latin-1 byte-string (`codePoint <= 255`) as Base64 (`window.btoa`).
 web_btoa(s: Utf8String) -> Utf8String | #invalidCharacter {
-  bs = s.bytes();
-  // Walk UTF-8 bytes decoding Unicode scalar values; reject code points > 255 per WHATWG btoa!
-  res = loop {
-    initial i = 0;
-    initial .out: [int] = [];
-    initial .bad = false;
-    while i < bs.len && !bad;
-    b0 = b_get(bs, i);
-    if b0 < 128 {
-      out' = out.push(b0);
-      i' = i + 1;
-    } else if (b0 == 194 || b0 == 195) && i + 1 < bs.len {
-      b1 = b_get(bs, i + 1);
-      if b1 >= 128 && b1 <= 191 {
-        cp = bitOr(shl(bitAnd(b0, 31), 6), bitAnd(b1, 63));
-        out' = out.push(cp);
-        i' = i + 2;
-      } else {
-        bad' = true;
-      };
-    } else {
-      bad' = true;
+    bs = s.bytes();
+    // Walk UTF-8 bytes decoding Unicode scalar values; reject code points > 255 per WHATWG btoa!
+    res = loop {
+        initial i = 0;
+        initial .out: [int] = [];
+        initial .bad = false;
+        while i < bs.len && !bad;
+        b0 = b_get(bs, i);
+        if b0 < 128 {
+            out' = out.push(b0);
+            i' = i + 1;
+        } else if (b0 == 194 || b0 == 195) && i + 1 < bs.len {
+            b1 = b_get(bs, i + 1);
+            if b1 >= 128 && b1 <= 191 {
+                cp = bitOr(shl(bitAnd(b0, 31), 6), bitAnd(b1, 63));
+                out' = out.push(cp);
+                i' = i + 2;
+            } else {
+                bad' = true;
+            };
+        } else {
+            bad' = true;
+        };
     };
-  };
-  if res.bad { #invalidCharacter } else { base64_encode_u8(res.out) }
+    if res.bad { #invalidCharacter } else { base64_encode_u8(res.out) }
 }
 
 /// Decodes a Base64 ASCII string into a Latin-1 UTF-8 string (`window.atob`).
 web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
-  bs = s.bytes();
-  stripped = loop i {
-    initial .out: [int] = [];
-    while i < bs.len;
-    b = b_get(bs, i);
-    if !is_ascii_ws(b) {
-      out' = out.push(b);
-    };
-  }.out;
-  match base64_decode_u8(stripped) {
-    #invalidB64 -> #invalidCharacter,
-    raw_bytes -> {
-      parts = loop i {
-        initial .ps: [Utf8String] = [];
-        while i < raw_bytes.len;
-        v = bitAnd(raw_bytes[i], 255);
-        ps' = ps.push(from_codepoint(v));
-      }.ps;
-      parts.concat("")
-    },
-  }
+    bs = s.bytes();
+    stripped = loop i {
+        initial .out: [int] = [];
+        while i < bs.len;
+        b = b_get(bs, i);
+        if !is_ascii_ws(b) {
+            out' = out.push(b);
+        };
+    }.out;
+    match base64_decode_u8(stripped) {
+        #invalidB64 -> #invalidCharacter,
+        raw_bytes -> {
+            parts = loop i {
+                initial .ps: [Utf8String] = [];
+                while i < raw_bytes.len;
+                v = bitAnd(raw_bytes[i], 255);
+                ps' = ps.push(from_codepoint(v));
+            }.ps;
+            parts.concat("")
+        },
+    }
 }
 
 /// Internal result bundle for structuredClone recursive walker.
@@ -169,176 +169,183 @@ local struct CloneRes { h: JsHeap, seen: Map(int, int), val: JsVal, err: Utf8Str
 local clone_ok(h: JsHeap, seen: Map(int, int), val: JsVal) -> CloneRes = CloneRes(h:, seen:, val:, err: "");
 
 local clone_err(h: JsHeap, seen: Map(int, int), err: Utf8String) -> CloneRes = CloneRes(
-  h:,
-  seen:,
-  val: #jsUndef,
-  err:,
+    h:,
+    seen:,
+    val: #jsUndef,
+    err:,
 );
 
 /// Recursive cycle-preserving structured clone state mapping source `oid -> cloned_oid`.
 local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> CloneRes = if depth > 64 {
-  clone_err(h0, seen, "DataCloneError: Maximum clone depth exceeded")
+    clone_err(h0, seen, "DataCloneError: Maximum clone depth exceeded")
 } else {
-  match val {
-    #jsNativeFn(tag: _, name: _) -> clone_err(h0, seen, "DataCloneError: Function cannot be cloned"),
-    #jsSym(id: _, sym_desc: _) -> clone_err(h0, seen, "DataCloneError: Symbol cannot be cloned"),
-    #jsHost(kind: _, id: _) -> clone_err(h0, seen, "DataCloneError: Host handle cannot be cloned"),
-    #jsObj(id: oid) -> match seen.get(oid) {
-      #notFound -> {
-        ob = enc_obj(h0.objs, oid);
-        match ob.kind {
-          #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> clone_err(
-            h0,
-            seen,
-            "DataCloneError: Function object cannot be cloned",
-          ),
-          #okWeakMap(entries: _) -> clone_err(h0, seen, "DataCloneError: WeakMap cannot be cloned"),
-          #okWeakSet(ids: _) -> clone_err(h0, seen, "DataCloneError: WeakSet cannot be cloned"),
-          #okPromise(state: _, val: _, then_jobs: _) -> clone_err(
-            h0,
-            seen,
-            "DataCloneError: Promise cannot be cloned",
-          ),
-          #okArrayBuf(bytes:) -> {
-            (h1, cid) = js_alloc_obj(h0, #okArrayBuf(bytes:), h0.obj_proto);
-            clone_ok(h1, seen.set(oid, cid), #jsObj(id: cid))
-          },
-          #okTypedArray(elem_kind:, buf_id:, byte_off:, ta_len:) -> {
-            r0 = clone_rec(h0, #jsObj(id: max(0, buf_id)), seen, depth + 1);
-            if r0.err != "" { r0 } else {
-              cbuf_id = match r0.val { #jsObj(id: x) -> x, _ -> 0 };
-              (h2, cid) = js_alloc_obj(
-                r0.h,
-                #okTypedArray(elem_kind:, buf_id: cbuf_id, byte_off:, ta_len:),
-                r0.h.obj_proto,
-              );
-              clone_ok(h2, r0.seen.set(oid, cid), #jsObj(id: cid))
-            }
-          },
-          #okRegExp(pat:, flags:, last_idx: _) -> {
-            (h1, cid) = js_alloc_obj(h0, #okRegExp(pat:, flags:, last_idx: 0), h0.obj_proto);
-            clone_ok(h1, seen.set(oid, cid), #jsObj(id: cid))
-          },
-          #okArray -> {
-            (h1, cid) = js_alloc_array(h0, []);
-            s1 = seen.set(oid, cid);
-            elems_res = loop i {
-              initial .hh = h1;
-              initial .ss = s1;
-              initial .out: [JsVal] = [];
-              initial .err = "";
-              while i < ob.dense.len && err == "";
-              ev = ob.dense[i];
-              r1 = clone_rec(hh, ev, ss, depth + 1);
-              hh' = r1.h;
-              ss' = r1.seen;
-              out' = out.push(r1.val);
-              err' = r1.err;
-            };
-            if elems_res.err != "" { clone_err(elems_res.hh, elems_res.ss, elems_res.err) } else {
-              cob = enc_obj(elems_res.hh.objs, cid);
-              os1 = if cid >= 0 && cid < elems_res.hh.objs.len {
-                elems_res.hh.objs.set(cid, cob with { dense = elems_res.out })
-              } else { elems_res.hh.objs };
-              clone_ok(elems_res.hh with { objs = os1 }, elems_res.ss, #jsObj(id: cid))
-            }
-          },
-          #okMap(keys: m_keys, vals: m_vals) -> {
-            (h1, cid) = js_alloc_obj(h0, #okMap(keys: [], vals: []), h0.obj_proto);
-            s1 = seen.set(oid, cid);
-            mres = loop i {
-              initial .hh = h1;
-              initial .ss = s1;
-              initial .ckeys: [JsVal] = [];
-              initial .cvals: [JsVal] = [];
-              initial .err = "";
-              while i < m_keys.len && err == "";
-              mk = m_keys[i];
-              mv = if i >= 0 && i < m_vals.len { m_vals[i] } else { #jsUndef };
-              rk = clone_rec(hh, mk, ss, depth + 1);
-              if rk.err != "" {
-                hh' = rk.h;
-                ss' = rk.seen;
-                err' = rk.err;
-              } else {
-                rv = clone_rec(rk.h, mv, rk.seen, depth + 1);
-                hh' = rv.h;
-                ss' = rv.seen;
-                ckeys' = ckeys.push(rk.val);
-                cvals' = cvals.push(rv.val);
-                err' = rv.err;
-              };
-            };
-            if mres.err != "" { clone_err(mres.hh, mres.ss, mres.err) } else {
-              cob = enc_obj(mres.hh.objs, cid);
-              os1 = if cid >= 0 && cid < mres.hh.objs.len {
-                mres.hh.objs.set(cid, cob with { kind = #okMap(keys: mres.ckeys, vals: mres.cvals) })
-              } else { mres.hh.objs };
-              clone_ok(mres.hh with { objs = os1 }, mres.ss, #jsObj(id: cid))
-            }
-          },
-          #okSet(items: s_items) -> {
-            (h1, cid) = js_alloc_obj(h0, #okSet(items: []), h0.obj_proto);
-            s1 = seen.set(oid, cid);
-            sres = loop i {
-              initial .hh = h1;
-              initial .ss = s1;
-              initial .out: [JsVal] = [];
-              initial .err = "";
-              while i < s_items.len && err == "";
-              sv = s_items[i];
-              r1 = clone_rec(hh, sv, ss, depth + 1);
-              hh' = r1.h;
-              ss' = r1.seen;
-              out' = out.push(r1.val);
-              err' = r1.err;
-            };
-            if sres.err != "" { clone_err(sres.hh, sres.ss, sres.err) } else {
-              cob = enc_obj(sres.hh.objs, cid);
-              os1 = if cid >= 0 && cid < sres.hh.objs.len {
-                sres.hh.objs.set(cid, cob with { kind = #okSet(items: sres.out) })
-              } else { sres.hh.objs };
-              clone_ok(sres.hh with { objs = os1 }, sres.ss, #jsObj(id: cid))
-            }
-          },
-          _ -> {
-            (h1, cid) = js_alloc_obj(h0, #okPlain, h0.obj_proto);
-            s1 = seen.set(oid, cid);
-            pairs = shape_props_ordered(h1, ob.shape_id);
-            pres = loop {
-              initial ri = pairs.len - 1;
-              initial .hh = h1;
-              initial .ss = s1;
-              initial .err = "";
-              while ri >= 0 && err == "";
-              (aid, slot_i) = pairs[ri];
-              pv = if slot_i >= 0 && slot_i < ob.slots.len { ob.slots[slot_i] } else { #jsUndef };
-              r1 = clone_rec(hh, pv, ss, depth + 1);
-              if r1.err != "" {
-                hh' = r1.h;
-                ss' = r1.seen;
-                err' = r1.err;
-              } else {
-                kname = if aid >= 0 { js_atom_name(r1.h.atoms, aid) } else { "" };
-                hh' = if kname != "" { js_set_prop_str(r1.h, cid, kname, r1.val) } else { r1.h };
-                ss' = r1.seen;
-              };
-              ri' = ri - 1;
-            };
-            if pres.err != "" { clone_err(pres.hh, pres.ss, pres.err) } else {
-              clone_ok(pres.hh, pres.ss, #jsObj(id: cid))
-            }
-          },
-        }
-      },
-      existing_cid -> clone_ok(h0, seen, #jsObj(id: max(0, existing_cid))),
-    },
-    _ -> clone_ok(h0, seen, val),
-  }
+    match val {
+        #jsNativeFn(tag: _, name: _) -> clone_err(h0, seen, "DataCloneError: Function cannot be cloned"),
+        #jsSym(id: _, sym_desc: _) -> clone_err(h0, seen, "DataCloneError: Symbol cannot be cloned"),
+        #jsHost(kind: _, id: _) -> clone_err(h0, seen, "DataCloneError: Host handle cannot be cloned"),
+        #jsObj(id: oid) -> match seen.get(oid) {
+            #notFound -> {
+                ob = enc_obj(h0.objs, oid);
+                match ob.kind {
+                    #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> clone_err(
+                        h0,
+                        seen,
+                        "DataCloneError: Function object cannot be cloned",
+                    ),
+                    #okWeakMap(entries: _) -> clone_err(h0, seen, "DataCloneError: WeakMap cannot be cloned"),
+                    #okWeakSet(ids: _) -> clone_err(h0, seen, "DataCloneError: WeakSet cannot be cloned"),
+                    #okPromise(state: _, val: _, then_jobs: _) -> clone_err(
+                        h0,
+                        seen,
+                        "DataCloneError: Promise cannot be cloned",
+                    ),
+                    #okArrayBuf(bytes:) -> {
+                        (h1, cid) = js_alloc_obj(h0, #okArrayBuf(bytes:), h0.obj_proto);
+                        clone_ok(h1, seen.set(oid, cid), #jsObj(id: cid))
+                    },
+                    #okTypedArray(elem_kind:, buf_id:, byte_off:, ta_len:) -> {
+                        r0 = clone_rec(h0, #jsObj(id: max(0, buf_id)), seen, depth + 1);
+                        if r0.err != "" { r0 } else {
+                            cbuf_id = match r0.val { #jsObj(id: x) -> x, _ -> 0 };
+                            (h2, cid) = js_alloc_obj(
+                                r0.h,
+                                #okTypedArray(elem_kind:, buf_id: cbuf_id, byte_off:, ta_len:),
+                                r0.h.obj_proto,
+                            );
+                            clone_ok(h2, r0.seen.set(oid, cid), #jsObj(id: cid))
+                        }
+                    },
+                    #okRegExp(pat:, flags:, last_idx: _) -> {
+                        (h1, cid) = js_alloc_obj(h0, #okRegExp(pat:, flags:, last_idx: 0), h0.obj_proto);
+                        clone_ok(h1, seen.set(oid, cid), #jsObj(id: cid))
+                    },
+                    #okArray -> {
+                        (h1, cid) = js_alloc_array(h0, []);
+                        s1 = seen.set(oid, cid);
+                        elems_res = loop i {
+                            initial .hh = h1;
+                            initial .ss = s1;
+                            initial .out: [JsVal] = [];
+                            initial .err = "";
+                            while i < ob.dense.len && err == "";
+                            ev = ob.dense[i];
+                            r1 = clone_rec(hh, ev, ss, depth + 1);
+                            hh' = r1.h;
+                            ss' = r1.seen;
+                            out' = out.push(r1.val);
+                            err' = r1.err;
+                        };
+                        if elems_res.err != "" { clone_err(elems_res.hh, elems_res.ss, elems_res.err) } else {
+                            cob = enc_obj(elems_res.hh.objs, cid);
+                            os1 = if cid >= 0 && cid < elems_res.hh.objs.len {
+                                elems_res.hh.objs.set(cid, cob with { dense = elems_res.out })
+                            } else { elems_res.hh.objs };
+                            clone_ok(elems_res.hh with { objs = os1 }, elems_res.ss, #jsObj(id: cid))
+                        }
+                    },
+                    #okMap(keys: m_keys, vals: m_vals) -> {
+                        (h1, cid) = js_alloc_obj(h0, #okMap(keys: [], vals: []), h0.obj_proto);
+                        s1 = seen.set(oid, cid);
+                        mres = loop i {
+                            initial .hh = h1;
+                            initial .ss = s1;
+                            initial .ckeys: [JsVal] = [];
+                            initial .cvals: [JsVal] = [];
+                            initial .err = "";
+                            while i < m_keys.len && err == "";
+                            mk = m_keys[i];
+                            mv = if i >= 0 && i < m_vals.len { m_vals[i] } else { #jsUndef };
+                            rk = clone_rec(hh, mk, ss, depth + 1);
+                            if rk.err != "" {
+                                hh' = rk.h;
+                                ss' = rk.seen;
+                                err' = rk.err;
+                            } else {
+                                rv = clone_rec(rk.h, mv, rk.seen, depth + 1);
+                                hh' = rv.h;
+                                ss' = rv.seen;
+                                ckeys' = ckeys.push(rk.val);
+                                cvals' = cvals.push(rv.val);
+                                err' = rv.err;
+                            };
+                        };
+                        if mres.err != "" { clone_err(mres.hh, mres.ss, mres.err) } else {
+                            cob = enc_obj(mres.hh.objs, cid);
+                            os1 = if cid >= 0 && cid < mres.hh.objs.len {
+                                mres.hh.objs.set(
+                                    cid,
+                                    cob with { kind = #okMap(keys: mres.ckeys, vals: mres.cvals) },
+                                )
+                            } else { mres.hh.objs };
+                            clone_ok(mres.hh with { objs = os1 }, mres.ss, #jsObj(id: cid))
+                        }
+                    },
+                    #okSet(items: s_items) -> {
+                        (h1, cid) = js_alloc_obj(h0, #okSet(items: []), h0.obj_proto);
+                        s1 = seen.set(oid, cid);
+                        sres = loop i {
+                            initial .hh = h1;
+                            initial .ss = s1;
+                            initial .out: [JsVal] = [];
+                            initial .err = "";
+                            while i < s_items.len && err == "";
+                            sv = s_items[i];
+                            r1 = clone_rec(hh, sv, ss, depth + 1);
+                            hh' = r1.h;
+                            ss' = r1.seen;
+                            out' = out.push(r1.val);
+                            err' = r1.err;
+                        };
+                        if sres.err != "" { clone_err(sres.hh, sres.ss, sres.err) } else {
+                            cob = enc_obj(sres.hh.objs, cid);
+                            os1 = if cid >= 0 && cid < sres.hh.objs.len {
+                                sres.hh.objs.set(cid, cob with { kind = #okSet(items: sres.out) })
+                            } else { sres.hh.objs };
+                            clone_ok(sres.hh with { objs = os1 }, sres.ss, #jsObj(id: cid))
+                        }
+                    },
+                    _ -> {
+                        (h1, cid) = js_alloc_obj(h0, #okPlain, h0.obj_proto);
+                        s1 = seen.set(oid, cid);
+                        pairs = shape_props_ordered(h1, ob.shape_id);
+                        pres = loop {
+                            initial ri = pairs.len - 1;
+                            initial .hh = h1;
+                            initial .ss = s1;
+                            initial .err = "";
+                            while ri >= 0 && err == "";
+                            (aid, slot_i) = pairs[ri];
+                            pv = if slot_i >= 0 && slot_i < ob.slots.len { ob.slots[slot_i] } else {
+                                #jsUndef
+                            };
+                            r1 = clone_rec(hh, pv, ss, depth + 1);
+                            if r1.err != "" {
+                                hh' = r1.h;
+                                ss' = r1.seen;
+                                err' = r1.err;
+                            } else {
+                                kname = if aid >= 0 { js_atom_name(r1.h.atoms, aid) } else { "" };
+                                hh' = if kname != "" { js_set_prop_str(r1.h, cid, kname, r1.val) } else {
+                                    r1.h
+                                };
+                                ss' = r1.seen;
+                            };
+                            ri' = ri - 1;
+                        };
+                        if pres.err != "" { clone_err(pres.hh, pres.ss, pres.err) } else {
+                            clone_ok(pres.hh, pres.ss, #jsObj(id: cid))
+                        }
+                    },
+                }
+            },
+            existing_cid -> clone_ok(h0, seen, #jsObj(id: max(0, existing_cid))),
+        },
+        _ -> clone_ok(h0, seen, val),
+    }
 };
 
 /// Clones [val] preserving cyclic references (`window.structuredClone`).
 web_structured_clone(h: JsHeap, val: JsVal) -> (JsHeap, JsVal, Utf8String) {
-  r = clone_rec(h, val, Map(), 0);
-  (r.h, r.val, r.err)
+    r = clone_rec(h, val, Map(), 0);
+    (r.h, r.val, r.err)
 }

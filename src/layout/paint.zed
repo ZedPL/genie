@@ -10,48 +10,48 @@ import src.dom.arena.{DomArena};
 import src.layout.box_tree.{LayoutBox, LayoutBoxTree, build_layout_box_tree, dummy_layout_box};
 import src.layout.engine.{layout_document};
 import src.layout.geom.{
-  BoxFragment,
-  EdgeSizes,
-  LayoutRect,
-  LayoutTree,
-  dummy_fragment,
-  edges_horiz,
-  edges_vert,
-  fmax,
-  fmin,
-  rect_zero,
+    BoxFragment,
+    EdgeSizes,
+    LayoutRect,
+    LayoutTree,
+    dummy_fragment,
+    edges_horiz,
+    edges_vert,
+    fmax,
+    fmin,
+    rect_zero,
 };
 import src.layout.text_metrics.{TextMetricsProvider};
 
 /// Typed `#atom` display-list command emitted in deterministic paint stacking order.
 type PaintCmd = #paintPushClip(box_id: int, rect: LayoutRect)
-  | #paintPopClip(box_id: int)
-  | #paintRect(box_id: int, dom_id: int, rect: LayoutRect, color: Utf8String, opacity: f64)
-  | #paintBorder(
-    box_id: int,
-    dom_id: int,
-    rect: LayoutRect,
-    widths: EdgeSizes,
-    color: Utf8String,
-    opacity: f64,
-  )
-  | #paintText(
-    box_id: int,
-    dom_id: int,
-    rect: LayoutRect,
-    text: Utf8String,
-    color: Utf8String,
-    font_size: f64,
-    opacity: f64,
-  );
+    | #paintPopClip(box_id: int)
+    | #paintRect(box_id: int, dom_id: int, rect: LayoutRect, color: Utf8String, opacity: f64)
+    | #paintBorder(
+        box_id: int,
+        dom_id: int,
+        rect: LayoutRect,
+        widths: EdgeSizes,
+        color: Utf8String,
+        opacity: f64,
+    )
+    | #paintText(
+        box_id: int,
+        dom_id: int,
+        rect: LayoutRect,
+        text: Utf8String,
+        color: Utf8String,
+        font_size: f64,
+        opacity: f64,
+    );
 
 /// Flat, deterministic paint display list with culling and clip-balance diagnostics.
 struct PaintDisplayList {
-  cmds: [PaintCmd],
-  viewport: LayoutRect,
-  culled_count: int,
-  push_clips: int,
-  pop_clips: int,
+    cmds: [PaintCmd],
+    viewport: LayoutRect,
+    culled_count: int,
+    push_clips: int,
+    pop_clips: int,
 }
 
 /// Returns `true` when [r] has non-positive width or height.
@@ -59,11 +59,11 @@ rect_is_empty(r: LayoutRect) -> bool = r.w <= 0.0 || r.h <= 0.0;
 
 /// Computes exact axis-aligned intersection of [a] and [b], or [rect_zero] when disjoint.
 rect_intersect(a: LayoutRect, b: LayoutRect) -> LayoutRect {
-  x0 = fmax(a.x, b.x);
-  y0 = fmax(a.y, b.y);
-  x1 = fmin(a.x + a.w, b.x + b.w);
-  y1 = fmin(a.y + a.h, b.y + b.h);
-  if x1 <= x0 || y1 <= y0 { rect_zero() } else { LayoutRect(x: x0, y: y0, w: x1 - x0, h: y1 - y0) }
+    x0 = fmax(a.x, b.x);
+    y0 = fmax(a.y, b.y);
+    x1 = fmin(a.x + a.w, b.x + b.w);
+    y1 = fmin(a.y + a.h, b.y + b.h);
+    if x1 <= x0 || y1 <= y0 { rect_zero() } else { LayoutRect(x: x0, y: y0, w: x1 - x0, h: y1 - y0) }
 }
 
 /// Returns `true` when [a] and [b] have a non-empty area overlap.
@@ -71,178 +71,184 @@ rect_intersects(a: LayoutRect, b: LayoutRect) -> bool = !rect_is_empty(rect_inte
 
 /// Returns `true` when point `(x, y)` lies inside half-open rectangle `[r.x, r.x + r.w) x [r.y, r.y + r.h)`.
 rect_contains_pt(r: LayoutRect, x: f64, y: f64) -> bool = x >= r.x
-  && x < r.x + r.w
-  && y >= r.y
-  && y < r.y + r.h;
+    && x < r.x + r.w
+    && y >= r.y
+    && y < r.y + r.h;
 
 /// Returns `true` when [st] establishes an overflow clip box (`hidden`, `clip`, or `scroll`).
 box_clips_overflow(st: ComputedStyle) -> bool {
-  ox = st.overflow_x;
-  oy = st.overflow_y;
-  ox == "hidden" || ox == "clip" || ox == "scroll" || oy == "hidden" || oy == "clip" || oy == "scroll"
+    ox = st.overflow_x;
+    oy = st.overflow_y;
+    ox == "hidden" || ox == "clip" || ox == "scroll" || oy == "hidden" || oy == "clip" || oy == "scroll"
 }
 
 /// Computes the padding-box clip rectangle of fragment [f].
 local frag_padding_box(f: BoxFragment) -> LayoutRect {
-  w = fmax(0.0, f.border_box.w - edges_horiz(f.border));
-  h = fmax(0.0, f.border_box.h - edges_vert(f.border));
-  LayoutRect(x: f.border_box.x + f.border.left, y: f.border_box.y + f.border.top, w:, h:)
+    w = fmax(0.0, f.border_box.w - edges_horiz(f.border));
+    h = fmax(0.0, f.border_box.h - edges_vert(f.border));
+    LayoutRect(x: f.border_box.x + f.border.left, y: f.border_box.y + f.border.top, w:, h:)
 }
 
 /// Intersects [viewport] with all clipping ancestor padding boxes along [box_id]'s parent chain.
 local effective_clip_for_box(
-  tree: LayoutBoxTree,
-  frags: [BoxFragment],
-  box_id: int,
-  viewport: LayoutRect,
+    tree: LayoutBoxTree,
+    frags: [BoxFragment],
+    box_id: int,
+    viewport: LayoutRect,
 ) -> LayoutRect = loop {
-  initial cur = if box_id >= 0 && box_id < tree.boxes.len { tree.boxes[box_id] } else {
-    dummy_layout_box()
-  }.parent;
-  initial .clip = viewport;
-  initial guard = 0;
-  while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(clip) && guard <= tree.boxes.len;
-  cb = tree.boxes[cur];
-  if box_clips_overflow(cb.style) {
-    cf = if cur >= 0 && cur < frags.len { frags[cur] } else { dummy_fragment() };
-    clip' = rect_intersect(clip, frag_padding_box(cf));
-  };
-  cur' = cb.parent;
-  guard' = guard + 1;
+    initial cur = if box_id >= 0 && box_id < tree.boxes.len { tree.boxes[box_id] } else {
+        dummy_layout_box()
+    }.parent;
+    initial .clip = viewport;
+    initial guard = 0;
+    while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(clip) && guard <= tree.boxes.len;
+    cb = tree.boxes[cur];
+    if box_clips_overflow(cb.style) {
+        cf = if cur >= 0 && cur < frags.len { frags[cur] } else { dummy_fragment() };
+        clip' = rect_intersect(clip, frag_padding_box(cf));
+    };
+    cur' = cb.parent;
+    guard' = guard + 1;
 }.clip;
 
 local has_visible_bg(color: Utf8String) -> bool = color != ""
-  && color != "transparent"
-  && color != "rgba(0, 0, 0, 0)";
+    && color != "transparent"
+    && color != "rgba(0, 0, 0, 0)";
 
 local has_visible_border(b: EdgeSizes) -> bool = b.top > 0.0
-  || b.right > 0.0
-  || b.bottom > 0.0
-  || b.left > 0.0;
+    || b.right > 0.0
+    || b.bottom > 0.0
+    || b.left > 0.0;
 
 local push_cmd(cs: [PaintCmd], cmd: PaintCmd) -> [PaintCmd] = cs.push(cmd);
 
 /// Emits display-list commands for one visible, non-culled fragment [f] and its box [bx].
 local emit_fragment_cmds(
-  cmds0: [PaintCmd],
-  bx: LayoutBox,
-  f: BoxFragment,
-  eff_clip: LayoutRect,
-  own_clip: bool,
+    cmds0: [PaintCmd],
+    bx: LayoutBox,
+    f: BoxFragment,
+    eff_clip: LayoutRect,
+    own_clip: bool,
 ) -> ([PaintCmd], int, int) {
-  st = bx.style;
-  op = st.opacity;
-  c0 = if own_clip { push_cmd(cmds0, #paintPushClip(box_id: bx.id, rect: eff_clip)) } else { cmds0 };
-  bg_rect = rect_intersect(f.border_box, eff_clip);
-  c1 = if has_visible_bg(st.background_color) && !rect_is_empty(bg_rect) {
-    push_cmd(
-      c0,
-      #paintRect(box_id: bx.id, dom_id: f.dom_id, rect: bg_rect, color: st.background_color, opacity: op),
-    )
-  } else { c0 };
-  c2 = if has_visible_border(f.border) && !rect_is_empty(bg_rect) {
-    push_cmd(
-      c1,
-      #paintBorder(
-        box_id: bx.id,
-        dom_id: f.dom_id,
-        rect: bg_rect,
-        widths: f.border,
-        color: st.color,
-        opacity: op,
-      ),
-    )
-  } else { c1 };
-  txt_rect = rect_intersect(f.content_box, eff_clip);
-  c3 = if bx.kind is #textRun && bx.text != "" && !rect_is_empty(txt_rect) {
-    push_cmd(
-      c2,
-      #paintText(
-        box_id: bx.id,
-        dom_id: f.dom_id,
-        rect: txt_rect,
-        text: bx.text,
-        color: st.color,
-        font_size: st.font_size,
-        opacity: op,
-      ),
-    )
-  } else { c2 };
-  c4 = if own_clip { push_cmd(c3, #paintPopClip(box_id: bx.id)) } else { c3 };
-  clip_inc = if own_clip { 1 } else { 0 };
-  (c4, clip_inc, clip_inc)
+    st = bx.style;
+    op = st.opacity;
+    c0 = if own_clip { push_cmd(cmds0, #paintPushClip(box_id: bx.id, rect: eff_clip)) } else { cmds0 };
+    bg_rect = rect_intersect(f.border_box, eff_clip);
+    c1 = if has_visible_bg(st.background_color) && !rect_is_empty(bg_rect) {
+        push_cmd(
+            c0,
+            #paintRect(
+                box_id: bx.id,
+                dom_id: f.dom_id,
+                rect: bg_rect,
+                color: st.background_color,
+                opacity: op,
+            ),
+        )
+    } else { c0 };
+    c2 = if has_visible_border(f.border) && !rect_is_empty(bg_rect) {
+        push_cmd(
+            c1,
+            #paintBorder(
+                box_id: bx.id,
+                dom_id: f.dom_id,
+                rect: bg_rect,
+                widths: f.border,
+                color: st.color,
+                opacity: op,
+            ),
+        )
+    } else { c1 };
+    txt_rect = rect_intersect(f.content_box, eff_clip);
+    c3 = if bx.kind is #textRun && bx.text != "" && !rect_is_empty(txt_rect) {
+        push_cmd(
+            c2,
+            #paintText(
+                box_id: bx.id,
+                dom_id: f.dom_id,
+                rect: txt_rect,
+                text: bx.text,
+                color: st.color,
+                font_size: st.font_size,
+                opacity: op,
+            ),
+        )
+    } else { c2 };
+    c4 = if own_clip { push_cmd(c3, #paintPopClip(box_id: bx.id)) } else { c3 };
+    clip_inc = if own_clip { 1 } else { 0 };
+    (c4, clip_inc, clip_inc)
 }
 
 /// Builds a clip-culled, z-ordered [PaintDisplayList] in one linear pass over `layout.stacking_order`.
 paint_build_display_list(
-  layout: LayoutTree,
-  box_tree: LayoutBoxTree,
-  viewport: LayoutRect,
+    layout: LayoutTree,
+    box_tree: LayoutBoxTree,
+    viewport: LayoutRect,
 ) -> PaintDisplayList {
-  order = layout.stacking_order;
-  st = loop i {
-    initial .cmds: [PaintCmd] = [];
-    initial .culled = 0;
-    initial .pushes = 0;
-    initial .pops = 0;
-    while i < order.len;
-    bid = get_int(order, i, -1);
-    if bid >= 0 && bid < layout.frags.len && bid < box_tree.boxes.len {
-      f = layout.frags[bid];
-      bx = box_tree.boxes[bid];
-      if bx.style.visibility == "hidden" || bx.style.opacity <= 0.0 || rect_is_empty(f.border_box) {
-        culled' = culled + 1;
-      } else {
-        anc_clip = effective_clip_for_box(box_tree, layout.frags, bid, viewport);
-        own_clip = box_clips_overflow(bx.style);
-        eff_clip = if own_clip { rect_intersect(anc_clip, frag_padding_box(f)) } else { anc_clip };
-        if !rect_intersects(f.border_box, eff_clip) {
-          culled' = culled + 1;
-        } else {
-          (nxt_cmds, dp, dq) = emit_fragment_cmds(cmds, bx, f, eff_clip, own_clip);
-          cmds' = nxt_cmds;
-          pushes' = pushes + dp;
-          pops' = pops + dq;
+    order = layout.stacking_order;
+    st = loop i {
+        initial .cmds: [PaintCmd] = [];
+        initial .culled = 0;
+        initial .pushes = 0;
+        initial .pops = 0;
+        while i < order.len;
+        bid = get_int(order, i, -1);
+        if bid >= 0 && bid < layout.frags.len && bid < box_tree.boxes.len {
+            f = layout.frags[bid];
+            bx = box_tree.boxes[bid];
+            if bx.style.visibility == "hidden" || bx.style.opacity <= 0.0 || rect_is_empty(f.border_box) {
+                culled' = culled + 1;
+            } else {
+                anc_clip = effective_clip_for_box(box_tree, layout.frags, bid, viewport);
+                own_clip = box_clips_overflow(bx.style);
+                eff_clip = if own_clip { rect_intersect(anc_clip, frag_padding_box(f)) } else { anc_clip };
+                if !rect_intersects(f.border_box, eff_clip) {
+                    culled' = culled + 1;
+                } else {
+                    (nxt_cmds, dp, dq) = emit_fragment_cmds(cmds, bx, f, eff_clip, own_clip);
+                    cmds' = nxt_cmds;
+                    pushes' = pushes + dp;
+                    pops' = pops + dq;
+                };
+            };
         };
-      };
     };
-  };
-  PaintDisplayList(
-    cmds: st.cmds,
-    viewport:,
-    culled_count: st.culled,
-    push_clips: st.pushes,
-    pop_clips: st.pops,
-  )
+    PaintDisplayList(
+        cmds: st.cmds,
+        viewport:,
+        culled_count: st.culled,
+        push_clips: st.pushes,
+        pop_clips: st.pops,
+    )
 }
 
 /// Returns the `dom_id` of the top-most painted command containing `(x, y)`, or `-1` if none hit.
 paint_hit_test(dl: PaintDisplayList, x: f64, y: f64) -> int = loop {
-  initial i = dl.cmds.len - 1;
-  initial .hit = -1;
-  while i >= 0 && hit < 0;
-  cmd = dl.cmds[i];
-  matched = match cmd {
-    #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id >= 0
-      && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
-    #paintBorder(box_id: _, dom_id:, rect:, widths: _, color: _, opacity: _) -> if dom_id >= 0
-      && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
-    #paintText(box_id: _, dom_id:, rect:, text: _, color: _, font_size: _, opacity: _) -> if dom_id >= 0
-      && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
-    _ -> -1,
-  };
-  if matched >= 0 {
-    hit' = matched;
-  };
-  i' = i - 1;
+    initial i = dl.cmds.len - 1;
+    initial .hit = -1;
+    while i >= 0 && hit < 0;
+    cmd = dl.cmds[i];
+    matched = match cmd {
+        #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id >= 0
+            && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
+        #paintBorder(box_id: _, dom_id:, rect:, widths: _, color: _, opacity: _) -> if dom_id >= 0
+            && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
+        #paintText(box_id: _, dom_id:, rect:, text: _, color: _, font_size: _, opacity: _) -> if dom_id >= 0
+            && rect_contains_pt(rect, x, y) { dom_id } else { -1 },
+        _ -> -1,
+    };
+    if matched >= 0 {
+        hit' = matched;
+    };
+    i' = i - 1;
 }.hit;
 
 /// Runs Quantum layout and M4 paint display-list generation against `(env.vp_w, env.vp_h)`.
 layout_and_paint_document(a: DomArena, sm: StyleMap, tm: TextMetricsProvider, env: CssEnv, workers: int) -> (
-  LayoutTree,
-  PaintDisplayList,
+    LayoutTree,
+    PaintDisplayList,
 ) {
-  (box_tree, layout) = layout_document(a, sm, tm, env, workers);
-  vp = LayoutRect(x: 0.0, y: 0.0, w: env.vp_w, h: env.vp_h);
-  (layout, paint_build_display_list(layout, box_tree, vp))
+    (box_tree, layout) = layout_document(a, sm, tm, env, workers);
+    vp = LayoutRect(x: 0.0, y: 0.0, w: env.vp_w, h: env.vp_h);
+    (layout, paint_build_display_list(layout, box_tree, vp))
 }

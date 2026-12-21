@@ -2,270 +2,285 @@
 
 import src.js.atoms_val.{JsVal, js_atom_name, js_to_str};
 import src.js.heap.{
-  JsObj,
-  JsEnvFrame,
-  JsHeap,
-  dummy_js_obj,
-  ic_slot_empty,
-  js_env_set,
-  js_get_prop_ic,
-  js_get_prop_str,
+    JsObj,
+    JsEnvFrame,
+    JsHeap,
+    dummy_js_obj,
+    ic_slot_empty,
+    js_env_set,
+    js_get_prop_ic,
+    js_get_prop_str,
 };
 import src.js.vm_async.{vm_set_top_frame, vm_set_top_pc};
 import src.js.vm_calls.{vm_call_value};
 import src.js.vm_ops.{
-  JsVm,
-  dummy_frame,
-  vm_elem_get,
-  vm_elem_set,
-  vm_get_reg,
-  vm_prop_get,
-  vm_prop_set,
-  vm_set_reg,
+    JsVm,
+    dummy_frame,
+    vm_elem_get,
+    vm_elem_set,
+    vm_get_reg,
+    vm_prop_get,
+    vm_prop_set,
+    vm_set_reg,
 };
 
 /// Writes virtual register [r] on the active top `#fkCode` frame.
 local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
-  objs = h.objs;
-  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+    objs = h.objs;
+    if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
 }
 
 vm_set_reg_vm(vm: JsVm, r: int, v: JsVal) -> JsVm {
-  frs = vm.frames;
-  ti = frs.len - 1;
-  if ti < 0 || ti >= frs.len { vm } else {
-    fr = if ti >= 0 && ti < frs.len { frs[ti] } else { dummy_frame() };
-    match fr {
-      #fkCode(
-        fn_id:,
-        pc:,
-        env_id:,
-        regs:,
-        try_stack:,
-        ret_dst:,
-        is_ctor:,
-        ctor_this:,
-        gen_oid:,
-      ) -> vm_set_top_frame(
-        vm,
-        #fkCode(
-          fn_id:,
-          pc:,
-          env_id:,
-          regs: vm_set_reg(regs, r, v),
-          try_stack:,
-          ret_dst:,
-          is_ctor:,
-          ctor_this:,
-          gen_oid:,
-        ),
-      ),
-      _ -> vm,
+    frs = vm.frames;
+    ti = frs.len - 1;
+    if ti < 0 || ti >= frs.len { vm } else {
+        fr = if ti >= 0 && ti < frs.len { frs[ti] } else { dummy_frame() };
+        match fr {
+            #fkCode(
+                fn_id:,
+                pc:,
+                env_id:,
+                regs:,
+                try_stack:,
+                ret_dst:,
+                is_ctor:,
+                ctor_this:,
+                gen_oid:,
+            ) -> vm_set_top_frame(
+                vm,
+                #fkCode(
+                    fn_id:,
+                    pc:,
+                    env_id:,
+                    regs: vm_set_reg(regs, r, v),
+                    try_stack:,
+                    ret_dst:,
+                    is_ctor:,
+                    ctor_this:,
+                    gen_oid:,
+                ),
+            ),
+            _ -> vm,
+        }
     }
-  }
 }
 
 /// Walks lexical env chain starting at [env_id] looking up [atom].
 env_find_var(h: JsHeap, env_id: int, atom: int) -> (JsVal, bool) {
-  r = loop {
-    initial cur = env_id;
-    initial .found = false;
-    initial .out = #jsUndef;
-    initial guard = 0;
-    while cur >= 0 && cur < h.envs.len && !found && guard <= h.envs.len + 2;
-    fr = h.envs[cur];
-    match fr.bindings.get(atom) {
-      #notFound -> {
-        cur' = fr.parent;
-        guard' = guard + 1;
-      },
-      v -> {
-        out' = v;
-        found' = true;
-      },
+    r = loop {
+        initial cur = env_id;
+        initial .found = false;
+        initial .out = #jsUndef;
+        initial guard = 0;
+        while cur >= 0 && cur < h.envs.len && !found && guard <= h.envs.len + 2;
+        fr = h.envs[cur];
+        match fr.bindings.get(atom) {
+            #notFound -> {
+                cur' = fr.parent;
+                guard' = guard + 1;
+            },
+            v -> {
+                out' = v;
+                found' = true;
+            },
+        };
     };
-  };
-  (r.out, r.found)
+    (r.out, r.found)
 }
 
 /// Reads own/inherited global property by atom ID without polluting `vm.ics[fn_id][0]`.
 js_get_global_atom(h: JsHeap, atom: int[0..]) -> JsVal = js_get_prop_ic(
-  h,
-  h.global_obj,
-  atom,
-  ic_slot_empty(),
+    h,
+    h.global_obj,
+    atom,
+    ic_slot_empty(),
 )[0];
 
 /// Reads lexical variable from [env_id] or falls back to `globalThis`.
 vm_get_var(vm: JsVm, env_id: int, _fn_id: int[0..], atom: int[0..]) -> (JsVm, JsVal) {
-  (v, ok) = env_find_var(vm.heap, env_id, atom);
-  if ok { (vm, v) } else { (vm, js_get_global_atom(vm.heap, atom)) }
+    (v, ok) = env_find_var(vm.heap, env_id, atom);
+    if ok { (vm, v) } else { (vm, js_get_global_atom(vm.heap, atom)) }
 }
 
 /// Writes property directly on global object.
 js_prop_set_global(h: JsHeap, atom: int[0..], val: JsVal) -> JsHeap = vm_prop_set(
-  h,
-  #jsObj(id: h.global_obj),
-  atom,
-  val,
+    h,
+    #jsObj(id: h.global_obj),
+    atom,
+    val,
 );
 
 /// Updates or declares binding [atom] in [env_id] lexical chain (or `globalThis`).
 vm_set_var(h: JsHeap, env_id: int, atom: int[0..], val: JsVal, create: bool) -> JsHeap = if create {
-  js_env_set(h, env_id, atom, val, true)
+    js_env_set(h, env_id, atom, val, true)
 } else {
-  hit_env = loop {
-    initial cur = env_id;
-    initial .hit = -1;
-    initial guard = 0;
-    while cur >= 0 && cur < h.envs.len && hit < 0 && guard <= h.envs.len + 2;
-    fr = h.envs[cur];
-    if fr.bindings.contains(atom) {
-      hit' = cur;
-    } else {
-      cur' = fr.parent;
-      guard' = guard + 1;
-    };
-  }.hit;
-  if hit_env >= 0 { js_env_set(h, hit_env, atom, val, true) } else { js_prop_set_global(h, atom, val) }
+    hit_env = loop {
+        initial cur = env_id;
+        initial .hit = -1;
+        initial guard = 0;
+        while cur >= 0 && cur < h.envs.len && hit < 0 && guard <= h.envs.len + 2;
+        fr = h.envs[cur];
+        if fr.bindings.contains(atom) {
+            hit' = cur;
+        } else {
+            cur' = fr.parent;
+            guard' = guard + 1;
+        };
+    }.hit;
+    if hit_env >= 0 { js_env_set(h, hit_env, atom, val, true) } else { js_prop_set_global(h, atom, val) }
 };
 
 /// Executes `#opGetProp` including `Proxy.get` trap forwarding.
 step_get_prop(
-  vm: JsVm,
-  fn_id: int[0..],
-  pc: int[0..],
-  dst: int[0..],
-  obj_r: int[0..],
-  atom: int[0..],
-  ic_idx: int[0..],
-  regs: [JsVal],
+    vm: JsVm,
+    fn_id: int[0..],
+    pc: int[0..],
+    dst: int[0..],
+    obj_r: int[0..],
+    atom: int[0..],
+    ic_idx: int[0..],
+    regs: [JsVal],
 ) -> JsVm {
-  recv = vm_get_reg(regs, obj_r);
-  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
-  if is_proxy {
-    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match obj_or_dummy(vm.heap, pid).kind {
-      #okProxy(target:, handler:) -> {
-        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else { (vm.heap, #jsUndef) };
-        if !(trap is #jsUndef) {
-          pname = js_atom_name(h1.atoms, atom);
-          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
-          vm_call_value(vm1, trap, handler, [target, #jsStr(v: pname), recv], dst, false)
-        } else {
-          (vm1, v) = vm_prop_get(vm with { heap = h1 }, target, atom, fn_id, ic_idx);
-          vm_set_top_pc(vm_set_reg_vm(vm1, dst, v), pc + 1)
+    recv = vm_get_reg(regs, obj_r);
+    is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
+    if is_proxy {
+        pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+        match obj_or_dummy(vm.heap, pid).kind {
+            #okProxy(target:, handler:) -> {
+                hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else {
+                    (vm.heap, #jsUndef)
+                };
+                if !(trap is #jsUndef) {
+                    pname = js_atom_name(h1.atoms, atom);
+                    vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+                    vm_call_value(vm1, trap, handler, [target, #jsStr(v: pname), recv], dst, false)
+                } else {
+                    (vm1, v) = vm_prop_get(vm with { heap = h1 }, target, atom, fn_id, ic_idx);
+                    vm_set_top_pc(vm_set_reg_vm(vm1, dst, v), pc + 1)
+                }
+            },
+            _ -> vm_set_top_pc(vm, pc + 1),
         }
-      },
-      _ -> vm_set_top_pc(vm, pc + 1),
+    } else {
+        (vm1, v) = vm_prop_get(vm, recv, atom, fn_id, ic_idx);
+        vm_set_top_pc(vm_set_reg_vm(vm1, dst, v), pc + 1)
     }
-  } else {
-    (vm1, v) = vm_prop_get(vm, recv, atom, fn_id, ic_idx);
-    vm_set_top_pc(vm_set_reg_vm(vm1, dst, v), pc + 1)
-  }
 }
 
 /// Executes `#opSetProp` including `Proxy.set` trap forwarding.
 step_set_prop(
-  vm: JsVm,
-  pc: int[0..],
-  obj_r: int[0..],
-  atom: int[0..],
-  val_r: int[0..],
-  regs: [JsVal],
+    vm: JsVm,
+    pc: int[0..],
+    obj_r: int[0..],
+    atom: int[0..],
+    val_r: int[0..],
+    regs: [JsVal],
 ) -> JsVm {
-  recv = vm_get_reg(regs, obj_r);
-  val = vm_get_reg(regs, val_r);
-  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
-  if is_proxy {
-    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match obj_or_dummy(vm.heap, pid).kind {
-      #okProxy(target:, handler:) -> {
-        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else { (vm.heap, #jsUndef) };
-        if !(trap is #jsUndef) {
-          pname = js_atom_name(h1.atoms, atom);
-          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
-          vm_call_value(vm1, trap, handler, [target, #jsStr(v: pname), val, recv], -1, false)
-        } else {
-          h2 = vm_prop_set(h1, target, atom, val);
-          vm_set_top_pc(vm with { heap = h2 }, pc + 1)
+    recv = vm_get_reg(regs, obj_r);
+    val = vm_get_reg(regs, val_r);
+    is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
+    if is_proxy {
+        pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+        match obj_or_dummy(vm.heap, pid).kind {
+            #okProxy(target:, handler:) -> {
+                hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else {
+                    (vm.heap, #jsUndef)
+                };
+                if !(trap is #jsUndef) {
+                    pname = js_atom_name(h1.atoms, atom);
+                    vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+                    vm_call_value(vm1, trap, handler, [target, #jsStr(v: pname), val, recv], -1, false)
+                } else {
+                    h2 = vm_prop_set(h1, target, atom, val);
+                    vm_set_top_pc(vm with { heap = h2 }, pc + 1)
+                }
+            },
+            _ -> vm_set_top_pc(vm, pc + 1),
         }
-      },
-      _ -> vm_set_top_pc(vm, pc + 1),
+    } else {
+        h1 = vm_prop_set(vm.heap, recv, atom, val);
+        vm_set_top_pc(vm with { heap = h1 }, pc + 1)
     }
-  } else {
-    h1 = vm_prop_set(vm.heap, recv, atom, val);
-    vm_set_top_pc(vm with { heap = h1 }, pc + 1)
-  }
 }
 
 /// Executes `#opGetElem` (`obj[key]`), forwarding through `Proxy.get` traps when present.
 step_get_elem(
-  vm: JsVm,
-  pc: int[0..],
-  dst: int[0..],
-  obj_r: int[0..],
-  key_r: int[0..],
-  regs: [JsVal],
+    vm: JsVm,
+    pc: int[0..],
+    dst: int[0..],
+    obj_r: int[0..],
+    key_r: int[0..],
+    regs: [JsVal],
 ) -> JsVm {
-  recv = vm_get_reg(regs, obj_r);
-  kval = vm_get_reg(regs, key_r);
-  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
-  if is_proxy {
-    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match obj_or_dummy(vm.heap, pid).kind {
-      #okProxy(target:, handler:) -> {
-        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else { (vm.heap, #jsUndef) };
-        if !(trap is #jsUndef) {
-          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
-          vm_call_value(vm1, trap, handler, [target, #jsStr(v: js_to_str(kval)), recv], dst, false)
-        } else {
-          (h2, v) = vm_elem_get(h1, target, kval);
-          vm_set_top_pc(vm_set_reg_vm(vm with { heap = h2 }, dst, v), pc + 1)
+    recv = vm_get_reg(regs, obj_r);
+    kval = vm_get_reg(regs, key_r);
+    is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
+    if is_proxy {
+        pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+        match obj_or_dummy(vm.heap, pid).kind {
+            #okProxy(target:, handler:) -> {
+                hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else {
+                    (vm.heap, #jsUndef)
+                };
+                if !(trap is #jsUndef) {
+                    vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+                    vm_call_value(vm1, trap, handler, [target, #jsStr(v: js_to_str(kval)), recv], dst, false)
+                } else {
+                    (h2, v) = vm_elem_get(h1, target, kval);
+                    vm_set_top_pc(vm_set_reg_vm(vm with { heap = h2 }, dst, v), pc + 1)
+                }
+            },
+            _ -> vm_set_top_pc(vm, pc + 1),
         }
-      },
-      _ -> vm_set_top_pc(vm, pc + 1),
+    } else {
+        (h1, v) = vm_elem_get(vm.heap, recv, kval);
+        vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, v), pc + 1)
     }
-  } else {
-    (h1, v) = vm_elem_get(vm.heap, recv, kval);
-    vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, v), pc + 1)
-  }
 }
 
 /// Executes `#opSetElem` (`obj[key] = val`), forwarding through `Proxy.set` traps when present.
 step_set_elem(
-  vm: JsVm,
-  pc: int[0..],
-  obj_r: int[0..],
-  key_r: int[0..],
-  val_r: int[0..],
-  regs: [JsVal],
+    vm: JsVm,
+    pc: int[0..],
+    obj_r: int[0..],
+    key_r: int[0..],
+    val_r: int[0..],
+    regs: [JsVal],
 ) -> JsVm {
-  recv = vm_get_reg(regs, obj_r);
-  kval = vm_get_reg(regs, key_r);
-  val = vm_get_reg(regs, val_r);
-  is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
-  if is_proxy {
-    pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
-    match obj_or_dummy(vm.heap, pid).kind {
-      #okProxy(target:, handler:) -> {
-        hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-        (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else { (vm.heap, #jsUndef) };
-        if !(trap is #jsUndef) {
-          vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
-          vm_call_value(vm1, trap, handler, [target, #jsStr(v: js_to_str(kval)), val, recv], -1, false)
-        } else {
-          h2 = vm_elem_set(h1, target, kval, val);
-          vm_set_top_pc(vm with { heap = h2 }, pc + 1)
+    recv = vm_get_reg(regs, obj_r);
+    kval = vm_get_reg(regs, key_r);
+    val = vm_get_reg(regs, val_r);
+    is_proxy = match recv { #jsObj(id: pid) -> obj_or_dummy(vm.heap, pid).kind is #okProxy, _ -> false };
+    if is_proxy {
+        pid = match recv { #jsObj(id: x) -> x, _ -> 0 };
+        match obj_or_dummy(vm.heap, pid).kind {
+            #okProxy(target:, handler:) -> {
+                hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else {
+                    (vm.heap, #jsUndef)
+                };
+                if !(trap is #jsUndef) {
+                    vm1 = vm_set_top_pc(vm with { heap = h1 }, pc + 1);
+                    vm_call_value(
+                        vm1,
+                        trap,
+                        handler,
+                        [target, #jsStr(v: js_to_str(kval)), val, recv],
+                        -1,
+                        false,
+                    )
+                } else {
+                    h2 = vm_elem_set(h1, target, kval, val);
+                    vm_set_top_pc(vm with { heap = h2 }, pc + 1)
+                }
+            },
+            _ -> vm_set_top_pc(vm, pc + 1),
         }
-      },
-      _ -> vm_set_top_pc(vm, pc + 1),
+    } else {
+        h1 = vm_elem_set(vm.heap, recv, kval, val);
+        vm_set_top_pc(vm with { heap = h1 }, pc + 1)
     }
-  } else {
-    h1 = vm_elem_set(vm.heap, recv, kval, val);
-    vm_set_top_pc(vm with { heap = h1 }, pc + 1)
-  }
 }

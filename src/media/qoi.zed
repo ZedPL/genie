@@ -3,32 +3,32 @@
 //! `RGBA`), strict end-marker verification, and `DecodeLimits` enforcement.
 
 import src.media.image_common.{
-  DecodeLimits,
-  DecodedImage,
-  MediaError,
-  b_at,
-  check_image_bounds,
-  fill_ints,
-  push_u32_be,
-  u32_be,
+    DecodeLimits,
+    DecodedImage,
+    MediaError,
+    b_at,
+    check_image_bounds,
+    fill_ints,
+    push_u32_be,
+    u32_be,
 };
 
 /// Total constant map for QOI v1.0 header magic, chunk tags, and marker sizing.
 local QOI_CFG = {
-  #hdrLen -> 14,
-  #endLen -> 8,
-  #magicQ -> 113,
-  #magicO -> 111,
-  #magicI -> 105,
-  #magicF -> 102,
-  #opRgb -> 254,
-  #opRgba -> 255,
-  #mask2 -> 192,
-  #tagIndex -> 0,
-  #tagDiff -> 64,
-  #tagLuma -> 128,
-  #tagRun -> 192,
-  #tableSize -> 64,
+    #hdrLen -> 14,
+    #endLen -> 8,
+    #magicQ -> 113,
+    #magicO -> 111,
+    #magicI -> 105,
+    #magicF -> 102,
+    #opRgb -> 254,
+    #opRgba -> 255,
+    #mask2 -> 192,
+    #tagIndex -> 0,
+    #tagDiff -> 64,
+    #tagLuma -> 128,
+    #tagRun -> 192,
+    #tableSize -> 64,
 };
 
 /// Compute QOI 6-bit running-pixel hash `(r*3 + g*5 + b*7 + a*11) mod 64`.
@@ -36,282 +36,282 @@ local qoi_hash(r: int, g: int, b: int, a: int) -> int = bitAnd(r * 3 + g * 5 + b
 
 /// Verify the 8-byte QOI end marker `[0, 0, 0, 0, 0, 0, 0, 1]` at the end of `data`.
 local qoi_has_end_marker(data: [int]) -> bool {
-  n = data.len;
-  if n < QOI_CFG[#hdrLen] + QOI_CFG[#endLen] { false } else {
-    base = n - QOI_CFG[#endLen];
-    b_at(data, base) == 0
-      && b_at(data, base + 1) == 0
-      && b_at(data, base + 2) == 0
-      && b_at(data, base + 3) == 0
-      && b_at(data, base + 4) == 0
-      && b_at(data, base + 5) == 0
-      && b_at(data, base + 6) == 0
-      && b_at(data, base + 7) == 1
-  }
+    n = data.len;
+    if n < QOI_CFG[#hdrLen] + QOI_CFG[#endLen] { false } else {
+        base = n - QOI_CFG[#endLen];
+        b_at(data, base) == 0
+            && b_at(data, base + 1) == 0
+            && b_at(data, base + 2) == 0
+            && b_at(data, base + 3) == 0
+            && b_at(data, base + 4) == 0
+            && b_at(data, base + 5) == 0
+            && b_at(data, base + 6) == 0
+            && b_at(data, base + 7) == 1
+    }
 }
 
 /// Decode one non-run QOI opcode into `(nr, ng, nb, na, npos, nrun, update_idx, trunc)`.
 local qoi_decode_opcode(
-  data: [int],
-  pos: int,
-  chunk_end: int,
-  r: int,
-  g: int,
-  b: int,
-  a: int,
-  ir: [int],
-  ig: [int],
-  ib: [int],
-  ia: [int],
+    data: [int],
+    pos: int,
+    chunk_end: int,
+    r: int,
+    g: int,
+    b: int,
+    a: int,
+    ir: [int],
+    ig: [int],
+    ib: [int],
+    ia: [int],
 ) -> (int, int, int, int, int, int, bool, bool) {
-  b1 = b_at(data, pos);
-  if b1 == QOI_CFG[#opRgb] {
-    if pos + 4 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
-      (b_at(data, pos + 1), b_at(data, pos + 2), b_at(data, pos + 3), a, pos + 4, 0, true, false)
+    b1 = b_at(data, pos);
+    if b1 == QOI_CFG[#opRgb] {
+        if pos + 4 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
+            (b_at(data, pos + 1), b_at(data, pos + 2), b_at(data, pos + 3), a, pos + 4, 0, true, false)
+        }
+    } else if b1 == QOI_CFG[#opRgba] {
+        if pos + 5 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
+            (
+                b_at(data, pos + 1),
+                b_at(data, pos + 2),
+                b_at(data, pos + 3),
+                b_at(data, pos + 4),
+                pos + 5,
+                0,
+                true,
+                false,
+            )
+        }
+    } else {
+        tag = bitAnd(b1, QOI_CFG[#mask2]);
+        if tag == QOI_CFG[#tagIndex] {
+            idx = bitAnd(b1, 63);
+            nr = if idx >= 0 && idx < ir.len { ir[idx] } else { 0 };
+            ng = if idx >= 0 && idx < ig.len { ig[idx] } else { 0 };
+            nb = if idx >= 0 && idx < ib.len { ib[idx] } else { 0 };
+            na = if idx >= 0 && idx < ia.len { ia[idx] } else { 0 };
+            (nr, ng, nb, na, pos + 1, 0, false, false)
+        } else if tag == QOI_CFG[#tagDiff] {
+            dr = bitAnd(shr(b1, 4), 3) - 2;
+            dg = bitAnd(shr(b1, 2), 3) - 2;
+            db = bitAnd(b1, 3) - 2;
+            (
+                bitAnd(r + dr + 256, 255),
+                bitAnd(g + dg + 256, 255),
+                bitAnd(b + db + 256, 255),
+                a,
+                pos + 1,
+                0,
+                true,
+                false,
+            )
+        } else if tag == QOI_CFG[#tagLuma] {
+            if pos + 2 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
+                b2 = b_at(data, pos + 1);
+                dg = bitAnd(b1, 63) - 32;
+                dr = dg + bitAnd(shr(b2, 4), 15) - 8;
+                db = dg + bitAnd(b2, 15) - 8;
+                (
+                    bitAnd(r + dr + 256, 255),
+                    bitAnd(g + dg + 256, 255),
+                    bitAnd(b + db + 256, 255),
+                    a,
+                    pos + 2,
+                    0,
+                    true,
+                    false,
+                )
+            }
+        } else { (r, g, b, a, pos + 1, bitAnd(b1, 63), false, false) }
     }
-  } else if b1 == QOI_CFG[#opRgba] {
-    if pos + 5 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
-      (
-        b_at(data, pos + 1),
-        b_at(data, pos + 2),
-        b_at(data, pos + 3),
-        b_at(data, pos + 4),
-        pos + 5,
-        0,
-        true,
-        false,
-      )
-    }
-  } else {
-    tag = bitAnd(b1, QOI_CFG[#mask2]);
-    if tag == QOI_CFG[#tagIndex] {
-      idx = bitAnd(b1, 63);
-      nr = if idx >= 0 && idx < ir.len { ir[idx] } else { 0 };
-      ng = if idx >= 0 && idx < ig.len { ig[idx] } else { 0 };
-      nb = if idx >= 0 && idx < ib.len { ib[idx] } else { 0 };
-      na = if idx >= 0 && idx < ia.len { ia[idx] } else { 0 };
-      (nr, ng, nb, na, pos + 1, 0, false, false)
-    } else if tag == QOI_CFG[#tagDiff] {
-      dr = bitAnd(shr(b1, 4), 3) - 2;
-      dg = bitAnd(shr(b1, 2), 3) - 2;
-      db = bitAnd(b1, 3) - 2;
-      (
-        bitAnd(r + dr + 256, 255),
-        bitAnd(g + dg + 256, 255),
-        bitAnd(b + db + 256, 255),
-        a,
-        pos + 1,
-        0,
-        true,
-        false,
-      )
-    } else if tag == QOI_CFG[#tagLuma] {
-      if pos + 2 > chunk_end { (r, g, b, a, pos, 0, false, true) } else {
-        b2 = b_at(data, pos + 1);
-        dg = bitAnd(b1, 63) - 32;
-        dr = dg + bitAnd(shr(b2, 4), 15) - 8;
-        db = dg + bitAnd(b2, 15) - 8;
-        (
-          bitAnd(r + dr + 256, 255),
-          bitAnd(g + dg + 256, 255),
-          bitAnd(b + db + 256, 255),
-          a,
-          pos + 2,
-          0,
-          true,
-          false,
-        )
-      }
-    } else { (r, g, b, a, pos + 1, bitAnd(b1, 63), false, false) }
-  }
 }
 
 /// Decode one QOI pixel stream of `total_px` pixels starting at byte offset `14`.
 local qoi_decode_pixels(data: [int], total_px: int, chunk_end: int) -> [int] | MediaError {
-  res = loop {
-    initial px = 0;
-    initial pos = QOI_CFG[#hdrLen];
-    initial r = 0;
-    initial g = 0;
-    initial b = 0;
-    initial a = 255;
-    initial run = 0;
-    initial ir = fill_ints(QOI_CFG[#tableSize], 0);
-    initial ig = fill_ints(QOI_CFG[#tableSize], 0);
-    initial ib = fill_ints(QOI_CFG[#tableSize], 0);
-    initial ia = fill_ints(QOI_CFG[#tableSize], 0);
-    initial .out: [int] = [];
-    initial .trunc = false;
-    while px < total_px && !trunc;
-    if run > 0 {
-      run' = run - 1;
-      out' = out.push(r).push(g).push(b).push(a);
-      px' = px + 1;
-    } else if pos >= chunk_end {
-      trunc' = true;
-    } else {
-      (nr, ng, nb, na, npos, nrun, upd, is_trunc) = qoi_decode_opcode(
-        data,
-        pos,
-        chunk_end,
-        r,
-        g,
-        b,
-        a,
-        ir,
-        ig,
-        ib,
-        ia,
-      );
-      if is_trunc {
-        trunc' = true;
-      } else {
-        if upd {
-          h = qoi_hash(nr, ng, nb, na);
-          if h >= 0 && h < ir.len {
-            ir' = ir.set(h, nr);
-          };
-          if h >= 0 && h < ig.len {
-            ig' = ig.set(h, ng);
-          };
-          if h >= 0 && h < ib.len {
-            ib' = ib.set(h, nb);
-          };
-          if h >= 0 && h < ia.len {
-            ia' = ia.set(h, na);
-          };
+    res = loop {
+        initial px = 0;
+        initial pos = QOI_CFG[#hdrLen];
+        initial r = 0;
+        initial g = 0;
+        initial b = 0;
+        initial a = 255;
+        initial run = 0;
+        initial ir = fill_ints(QOI_CFG[#tableSize], 0);
+        initial ig = fill_ints(QOI_CFG[#tableSize], 0);
+        initial ib = fill_ints(QOI_CFG[#tableSize], 0);
+        initial ia = fill_ints(QOI_CFG[#tableSize], 0);
+        initial .out: [int] = [];
+        initial .trunc = false;
+        while px < total_px && !trunc;
+        if run > 0 {
+            run' = run - 1;
+            out' = out.push(r).push(g).push(b).push(a);
+            px' = px + 1;
+        } else if pos >= chunk_end {
+            trunc' = true;
+        } else {
+            (nr, ng, nb, na, npos, nrun, upd, is_trunc) = qoi_decode_opcode(
+                data,
+                pos,
+                chunk_end,
+                r,
+                g,
+                b,
+                a,
+                ir,
+                ig,
+                ib,
+                ia,
+            );
+            if is_trunc {
+                trunc' = true;
+            } else {
+                if upd {
+                    h = qoi_hash(nr, ng, nb, na);
+                    if h >= 0 && h < ir.len {
+                        ir' = ir.set(h, nr);
+                    };
+                    if h >= 0 && h < ig.len {
+                        ig' = ig.set(h, ng);
+                    };
+                    if h >= 0 && h < ib.len {
+                        ib' = ib.set(h, nb);
+                    };
+                    if h >= 0 && h < ia.len {
+                        ia' = ia.set(h, na);
+                    };
+                };
+                r' = nr;
+                g' = ng;
+                b' = nb;
+                a' = na;
+                pos' = npos;
+                run' = nrun;
+                out' = out.push(nr).push(ng).push(nb).push(na);
+                px' = px + 1;
+            };
         };
-        r' = nr;
-        g' = ng;
-        b' = nb;
-        a' = na;
-        pos' = npos;
-        run' = nrun;
-        out' = out.push(nr).push(ng).push(nb).push(na);
-        px' = px + 1;
-      };
     };
-  };
-  if res.trunc { #truncatedInput } else { res.out }
+    if res.trunc { #truncatedInput } else { res.out }
 }
 
 /// Decode a QOI v1.0 byte stream into canonical `DecodedImage` under strict `limits`.
 qoi_decode(data: [int], limits: DecodeLimits) -> DecodedImage | MediaError {
-  if data.len < QOI_CFG[#hdrLen] + QOI_CFG[#endLen] { #truncatedInput } else if b_at(data, 0)
-    != QOI_CFG[#magicQ]
-    || b_at(data, 1) != QOI_CFG[#magicO]
-    || b_at(data, 2) != QOI_CFG[#magicI]
-    || b_at(data, 3) != QOI_CFG[#magicF] { #corruptImage } else if !qoi_has_end_marker(data) {
-    #truncatedInput
-  } else {
-    w = u32_be(data, 4);
-    h = u32_be(data, 8);
-    ch = b_at(data, 12);
-    cs = b_at(data, 13);
-    if ch != 3 && ch != 4 || cs != 0 && cs != 1 { #unsupportedFormat } else {
-      match check_image_bounds(w, h, limits) {
-        #ok -> match qoi_decode_pixels(data, w * h, data.len - QOI_CFG[#endLen]) {
-          #imageTooLarge -> #imageTooLarge,
-          #corruptChecksum -> #corruptChecksum,
-          #corruptImage -> #corruptImage,
-          #unsupportedFormat -> #unsupportedFormat,
-          #truncatedInput -> #truncatedInput,
-          rgba -> DecodedImage(format: #qoi, width: w, height: h, rgba:),
-        },
-        e -> e,
-      }
+    if data.len < QOI_CFG[#hdrLen] + QOI_CFG[#endLen] { #truncatedInput } else if b_at(data, 0)
+        != QOI_CFG[#magicQ]
+        || b_at(data, 1) != QOI_CFG[#magicO]
+        || b_at(data, 2) != QOI_CFG[#magicI]
+        || b_at(data, 3) != QOI_CFG[#magicF] { #corruptImage } else if !qoi_has_end_marker(data) {
+        #truncatedInput
+    } else {
+        w = u32_be(data, 4);
+        h = u32_be(data, 8);
+        ch = b_at(data, 12);
+        cs = b_at(data, 13);
+        if ch != 3 && ch != 4 || cs != 0 && cs != 1 { #unsupportedFormat } else {
+            match check_image_bounds(w, h, limits) {
+                #ok -> match qoi_decode_pixels(data, w * h, data.len - QOI_CFG[#endLen]) {
+                    #imageTooLarge -> #imageTooLarge,
+                    #corruptChecksum -> #corruptChecksum,
+                    #corruptImage -> #corruptImage,
+                    #unsupportedFormat -> #unsupportedFormat,
+                    #truncatedInput -> #truncatedInput,
+                    rgba -> DecodedImage(format: #qoi, width: w, height: h, rgba:),
+                },
+                e -> e,
+            }
+        }
     }
-  }
 }
 
 /// Signed 8-bit wrap difference `((a - b + 128) mod 256) - 128` in `[-128..=127]`.
 local wrap_diff(a: int, b: int) -> int {
-  d = bitAnd(a - b + 256, 255);
-  if d >= 128 { d - 256 } else { d }
+    d = bitAnd(a - b + 256, 255);
+    if d >= 128 { d - 256 } else { d }
 }
 
 /// Append the most compact non-index QOI opcode (`DIFF`, `LUMA`, `RGB`, or `RGBA`) to `o0`.
 local qoi_push_delta(o0: [int], r: int, g: int, b: int, a: int, nr: int, ng: int, nb: int, na: int) -> [int] {
-  if na == a {
-    dr = wrap_diff(nr, r);
-    dg = wrap_diff(ng, g);
-    db = wrap_diff(nb, b);
-    dr_g = dr - dg;
-    db_g = db - dg;
-    if dr >= -2 && dr <= 1 && dg >= -2 && dg <= 1 && db >= -2 && db <= 1 {
-      o0.push(bitOr(QOI_CFG[#tagDiff], bitOr(shl(dr + 2, 4), bitOr(shl(dg + 2, 2), db + 2))))
-    } else if dg >= -32 && dg <= 31 && dr_g >= -8 && dr_g <= 7 && db_g >= -8 && db_g <= 7 {
-      o0.push(bitOr(QOI_CFG[#tagLuma], dg + 32)).push(bitOr(shl(dr_g + 8, 4), db_g + 8))
-    } else { o0.push(QOI_CFG[#opRgb]).push(nr).push(ng).push(nb) }
-  } else { o0.push(QOI_CFG[#opRgba]).push(nr).push(ng).push(nb).push(na) }
+    if na == a {
+        dr = wrap_diff(nr, r);
+        dg = wrap_diff(ng, g);
+        db = wrap_diff(nb, b);
+        dr_g = dr - dg;
+        db_g = db - dg;
+        if dr >= -2 && dr <= 1 && dg >= -2 && dg <= 1 && db >= -2 && db <= 1 {
+            o0.push(bitOr(QOI_CFG[#tagDiff], bitOr(shl(dr + 2, 4), bitOr(shl(dg + 2, 2), db + 2))))
+        } else if dg >= -32 && dg <= 31 && dr_g >= -8 && dr_g <= 7 && db_g >= -8 && db_g <= 7 {
+            o0.push(bitOr(QOI_CFG[#tagLuma], dg + 32)).push(bitOr(shl(dr_g + 8, 4), db_g + 8))
+        } else { o0.push(QOI_CFG[#opRgb]).push(nr).push(ng).push(nb) }
+    } else { o0.push(QOI_CFG[#opRgba]).push(nr).push(ng).push(nb).push(na) }
 }
 
 /// Encode canonical flat RGBA pixels (`width * height * 4`) into a valid QOI v1.0 byte stream.
 qoi_encode(width: int, height: int, channels: int, rgba: [int]) -> [int] | MediaError {
-  if width <= 0 || height <= 0 || channels != 3 && channels != 4 || rgba.len != width * height * 4 {
-    #corruptImage
-  } else {
-    hdr0 = [QOI_CFG[#magicQ], QOI_CFG[#magicO], QOI_CFG[#magicI], QOI_CFG[#magicF]];
-    hdr = push_u32_be(push_u32_be(hdr0, width), height).push(channels).push(0);
-    total_px = width * height;
-    res = loop {
-      initial px = 0;
-      initial r = 0;
-      initial g = 0;
-      initial b = 0;
-      initial a = 255;
-      initial run = 0;
-      initial ir = fill_ints(QOI_CFG[#tableSize], 0);
-      initial ig = fill_ints(QOI_CFG[#tableSize], 0);
-      initial ib = fill_ints(QOI_CFG[#tableSize], 0);
-      initial ia = fill_ints(QOI_CFG[#tableSize], 0);
-      initial .out = hdr;
-      while px < total_px;
-      off = px * 4;
-      nr = b_at(rgba, off);
-      ng = b_at(rgba, off + 1);
-      nb = b_at(rgba, off + 2);
-      na = if channels == 3 { 255 } else { b_at(rgba, off + 3) };
-      if nr == r && ng == g && nb == b && na == a {
-        next_run = run + 1;
-        if next_run == 62 || px == total_px - 1 {
-          out' = out.push(bitOr(QOI_CFG[#tagRun], next_run - 1));
-          run' = 0;
-        } else {
-          run' = next_run;
+    if width <= 0 || height <= 0 || channels != 3 && channels != 4 || rgba.len != width * height * 4 {
+        #corruptImage
+    } else {
+        hdr0 = [QOI_CFG[#magicQ], QOI_CFG[#magicO], QOI_CFG[#magicI], QOI_CFG[#magicF]];
+        hdr = push_u32_be(push_u32_be(hdr0, width), height).push(channels).push(0);
+        total_px = width * height;
+        res = loop {
+            initial px = 0;
+            initial r = 0;
+            initial g = 0;
+            initial b = 0;
+            initial a = 255;
+            initial run = 0;
+            initial ir = fill_ints(QOI_CFG[#tableSize], 0);
+            initial ig = fill_ints(QOI_CFG[#tableSize], 0);
+            initial ib = fill_ints(QOI_CFG[#tableSize], 0);
+            initial ia = fill_ints(QOI_CFG[#tableSize], 0);
+            initial .out = hdr;
+            while px < total_px;
+            off = px * 4;
+            nr = b_at(rgba, off);
+            ng = b_at(rgba, off + 1);
+            nb = b_at(rgba, off + 2);
+            na = if channels == 3 { 255 } else { b_at(rgba, off + 3) };
+            if nr == r && ng == g && nb == b && na == a {
+                next_run = run + 1;
+                if next_run == 62 || px == total_px - 1 {
+                    out' = out.push(bitOr(QOI_CFG[#tagRun], next_run - 1));
+                    run' = 0;
+                } else {
+                    run' = next_run;
+                };
+            } else {
+                o0 = if run > 0 { out.push(bitOr(QOI_CFG[#tagRun], run - 1)) } else { out };
+                run' = 0;
+                h = qoi_hash(nr, ng, nb, na);
+                hr = if h >= 0 && h < ir.len { ir[h] } else { -1 };
+                hg = if h >= 0 && h < ig.len { ig[h] } else { -1 };
+                hb = if h >= 0 && h < ib.len { ib[h] } else { -1 };
+                ha = if h >= 0 && h < ia.len { ia[h] } else { -1 };
+                if hr == nr && hg == ng && hb == nb && ha == na {
+                    out' = o0.push(bitOr(QOI_CFG[#tagIndex], h));
+                } else {
+                    if h >= 0 && h < ir.len {
+                        ir' = ir.set(h, nr);
+                    };
+                    if h >= 0 && h < ig.len {
+                        ig' = ig.set(h, ng);
+                    };
+                    if h >= 0 && h < ib.len {
+                        ib' = ib.set(h, nb);
+                    };
+                    if h >= 0 && h < ia.len {
+                        ia' = ia.set(h, na);
+                    };
+                    out' = qoi_push_delta(o0, r, g, b, a, nr, ng, nb, na);
+                };
+                r' = nr;
+                g' = ng;
+                b' = nb;
+                a' = na;
+            };
+            px' = px + 1;
         };
-      } else {
-        o0 = if run > 0 { out.push(bitOr(QOI_CFG[#tagRun], run - 1)) } else { out };
-        run' = 0;
-        h = qoi_hash(nr, ng, nb, na);
-        hr = if h >= 0 && h < ir.len { ir[h] } else { -1 };
-        hg = if h >= 0 && h < ig.len { ig[h] } else { -1 };
-        hb = if h >= 0 && h < ib.len { ib[h] } else { -1 };
-        ha = if h >= 0 && h < ia.len { ia[h] } else { -1 };
-        if hr == nr && hg == ng && hb == nb && ha == na {
-          out' = o0.push(bitOr(QOI_CFG[#tagIndex], h));
-        } else {
-          if h >= 0 && h < ir.len {
-            ir' = ir.set(h, nr);
-          };
-          if h >= 0 && h < ig.len {
-            ig' = ig.set(h, ng);
-          };
-          if h >= 0 && h < ib.len {
-            ib' = ib.set(h, nb);
-          };
-          if h >= 0 && h < ia.len {
-            ia' = ia.set(h, na);
-          };
-          out' = qoi_push_delta(o0, r, g, b, a, nr, ng, nb, na);
-        };
-        r' = nr;
-        g' = ng;
-        b' = nb;
-        a' = na;
-      };
-      px' = px + 1;
-    };
-    res.out.push(0).push(0).push(0).push(0).push(0).push(0).push(0).push(1)
-  }
+        res.out.push(0).push(0).push(0).push(0).push(0).push(0).push(0).push(1)
+    }
 }

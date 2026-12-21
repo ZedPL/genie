@@ -6,481 +6,486 @@
 
 import src.js_vm.bytecode.{JsFuncProto, JsInstr, JsProgram, js_op_group};
 import src.js_vm.dom_bridge.{
-  DispatchStep,
-  DomBridge,
-  DomDispatchLog,
-  DomEvent,
-  dom_build_dispatch_plan,
-  dom_event_idle,
+    DispatchStep,
+    DomBridge,
+    DomDispatchLog,
+    DomEvent,
+    dom_build_dispatch_plan,
+    dom_event_idle,
 };
 import src.js_vm.value.{
-  JsProp,
-  JsVal,
-  VmBudget,
-  budget_charge_alloc,
-  budget_charge_fuel,
-  heap_alloc_closure,
-  heap_alloc_obj,
-  heap_get_closure,
-  heap_new,
-  heap_obj_set,
-  js_bool,
-  js_closure_ref,
-  js_dom_ref,
-  js_is_truthy,
-  js_num,
-  js_obj_ref,
-  js_str,
-  js_undef,
-  props_get,
-  props_set,
+    JsProp,
+    JsVal,
+    VmBudget,
+    budget_charge_alloc,
+    budget_charge_fuel,
+    heap_alloc_closure,
+    heap_alloc_obj,
+    heap_get_closure,
+    heap_new,
+    heap_obj_set,
+    js_bool,
+    js_closure_ref,
+    js_dom_ref,
+    js_is_truthy,
+    js_num,
+    js_obj_ref,
+    js_str,
+    js_undef,
+    props_get,
+    props_set,
 };
 import src.js_vm.vm_ops.{
-  CallFrame,
-  VmState,
-  exec_arith_cmp,
-  exec_dom_mut_op,
-  exec_dom_query_op,
-  exec_obj_arr_op,
-  exec_unary,
-  vm_fail,
-  vm_pop,
-  vm_push,
+    CallFrame,
+    VmState,
+    exec_arith_cmp,
+    exec_dom_mut_op,
+    exec_dom_query_op,
+    exec_obj_arr_op,
+    exec_unary,
+    vm_fail,
+    vm_pop,
+    vm_push,
 };
 
 /// Constructs a new sandboxed [VmState] with explicit [prog], [bridge], and [budget].
 vm_new(prog: JsProgram, bridge: DomBridge, budget: VmBudget) -> VmState = VmState(
-  prog:,
-  heap: heap_new(),
-  bridge:,
-  budget:,
-  stack: [],
-  locals: [],
-  globals: [],
-  frames: [],
-  status: #ok,
+    prog:,
+    heap: heap_new(),
+    bridge:,
+    budget:,
+    stack: [],
+    locals: [],
+    globals: [],
+    frames: [],
+    status: #ok,
 );
 
 /// Pushes a new call frame for function [fn_idx] with [closure_id] and arguments [args].
 local push_call_frame(vm: VmState, fn_idx: int, closure_id: int, args: [JsVal]) -> VmState {
-  if vm.frames.len >= vm.budget.max_frames {
-    return vm_fail(vm, #frameOverflow);
-  };
-  if fn_idx < 0 || fn_idx >= vm.prog.funcs.len {
-    return vm_fail(vm, #invalidTarget);
-  };
-  proto = if fn_idx >= 0 && fn_idx < vm.prog.funcs.len { vm.prog.funcs[fn_idx] } else {
-    JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: [])
-  };
-  base = vm.locals.len;
-  locs1 = loop i {
-    initial ls = vm.locals;
-    while i < proto.n_locals;
-    v = val_at(args, i);
-    ls' = ls.push(v);
-    ls'
-  };
-  fr = CallFrame(fn_idx:, pc: 0, base_local: base, closure_id:);
-  VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: vm.bridge,
-    budget: vm.budget,
-    stack: vm.stack,
-    locals: locs1,
-    globals: vm.globals,
-    frames: vm.frames.push(fr),
-    status: vm.status,
-  )
+    if vm.frames.len >= vm.budget.max_frames {
+        return vm_fail(vm, #frameOverflow);
+    };
+    if fn_idx < 0 || fn_idx >= vm.prog.funcs.len {
+        return vm_fail(vm, #invalidTarget);
+    };
+    proto = if fn_idx >= 0 && fn_idx < vm.prog.funcs.len { vm.prog.funcs[fn_idx] } else {
+        JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: [])
+    };
+    base = vm.locals.len;
+    locs1 = loop i {
+        initial ls = vm.locals;
+        while i < proto.n_locals;
+        v = val_at(args, i);
+        ls' = ls.push(v);
+        ls'
+    };
+    fr = CallFrame(fn_idx:, pc: 0, base_local: base, closure_id:);
+    VmState(
+        prog: vm.prog,
+        heap: vm.heap,
+        bridge: vm.bridge,
+        budget: vm.budget,
+        stack: vm.stack,
+        locals: locs1,
+        globals: vm.globals,
+        frames: vm.frames.push(fr),
+        status: vm.status,
+    )
 }
 
 local val_at(xs: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < xs.len { xs[idx] } else { js_undef() };
 
 /// Trims [xs] down to [new_len] elements while preserving `RC=1` uniqueness.
 local trim_vals(xs: [JsVal], new_len: int) -> [JsVal] {
-  target = if new_len > 0 { new_len } else { 0 };
-  loop {
-    initial .cur = xs;
-    while cur.len > target && cur.len > 0;
-    (nxt, _) = cur.pop();
-    cur' = nxt;
-  }.cur
+    target = if new_len > 0 { new_len } else { 0 };
+    loop {
+        initial .cur = xs;
+        while cur.len > target && cur.len > 0;
+        (nxt, _) = cur.pop();
+        cur' = nxt;
+    }.cur
 }
 
 /// Replaces the top call frame's program counter with [new_pc].
 local set_top_pc(vm: VmState, new_pc: int) -> VmState {
-  if vm.frames.len > 0 {
-    last_i = vm.frames.len - 1;
-    top = vm.frames[last_i];
-    fr1 = CallFrame(fn_idx: top.fn_idx, pc: new_pc, base_local: top.base_local, closure_id: top.closure_id);
-    frs1 = vm.frames.set(last_i, fr1);
-    VmState(
-      prog: vm.prog,
-      heap: vm.heap,
-      bridge: vm.bridge,
-      budget: vm.budget,
-      stack: vm.stack,
-      locals: vm.locals,
-      globals: vm.globals,
-      frames: frs1,
-      status: vm.status,
-    )
-  } else { vm }
+    if vm.frames.len > 0 {
+        last_i = vm.frames.len - 1;
+        top = vm.frames[last_i];
+        fr1 = CallFrame(
+            fn_idx: top.fn_idx,
+            pc: new_pc,
+            base_local: top.base_local,
+            closure_id: top.closure_id,
+        );
+        frs1 = vm.frames.set(last_i, fr1);
+        VmState(
+            prog: vm.prog,
+            heap: vm.heap,
+            bridge: vm.bridge,
+            budget: vm.budget,
+            stack: vm.stack,
+            locals: vm.locals,
+            globals: vm.globals,
+            frames: frs1,
+            status: vm.status,
+        )
+    } else { vm }
 }
 
 /// Executes `#opMakeClosure`: pops [inst.a] `(name_str, val)` pairs or captures local slot [inst.b] under
 /// [inst.s].
 local exec_make_closure(vm: VmState, inst: JsInstr, base_local: int) -> VmState = match budget_charge_alloc(
-  vm.budget,
-  1,
+    vm.budget,
+    1,
 ) {
-  #outOfMemory -> vm_fail(vm, #outOfMemory),
-  b1 -> {
-    // If inst.s != "", capture local slot inst.b into closure env under key inst.s.
-    env: [JsProp] = if inst.s != "" {
-      slot = base_local + inst.b;
-      v = val_at(vm.locals, slot);
-      [JsProp(key: inst.s, val: v)]
-    } else { [] };
-    (h1, cid) = heap_alloc_closure(vm.heap, inst.a, env);
-    vm1 = VmState(
-      prog: vm.prog,
-      heap: h1,
-      bridge: vm.bridge,
-      budget: b1,
-      stack: vm.stack,
-      locals: vm.locals,
-      globals: vm.globals,
-      frames: vm.frames,
-      status: vm.status,
-    );
-    vm_push(vm1, js_closure_ref(cid))
-  },
+    #outOfMemory -> vm_fail(vm, #outOfMemory),
+    b1 -> {
+        // If inst.s != "", capture local slot inst.b into closure env under key inst.s.
+        env: [JsProp] = if inst.s != "" {
+            slot = base_local + inst.b;
+            v = val_at(vm.locals, slot);
+            [JsProp(key: inst.s, val: v)]
+        } else { [] };
+        (h1, cid) = heap_alloc_closure(vm.heap, inst.a, env);
+        vm1 = VmState(
+            prog: vm.prog,
+            heap: h1,
+            bridge: vm.bridge,
+            budget: b1,
+            stack: vm.stack,
+            locals: vm.locals,
+            globals: vm.globals,
+            frames: vm.frames,
+            status: vm.status,
+        );
+        vm_push(vm1, js_closure_ref(cid))
+    },
 };
 
 /// Executes `#opCall`: pops `argc = inst.a` arguments and callee closure, pushing a new frame.
 local exec_call(vm: VmState, argc: int) -> VmState {
-  popped = loop i {
-    initial .cur = vm;
-    initial .rev: [JsVal] = [];
-    while i < argc;
-    (c1, arg) = vm_pop(cur);
-    cur' = c1;
-    rev' = rev.push(arg);
-  };
-  (vm1, callee) = vm_pop(popped.cur);
-  if vm1.status != #ok {
-    return vm1;
-  };
-  if callee.tag != #vClosure {
-    return vm_fail(vm1, #typeError);
-  };
-  args = loop i {
-    initial out: [JsVal] = [];
-    while i < popped.rev.len;
-    v = val_at(popped.rev, popped.rev.len - 1 - i);
-    out' = out.push(v);
-    out'
-  };
-  match heap_get_closure(vm1.heap, callee.num) {
-    #invalidTarget -> vm_fail(vm1, #invalidTarget),
-    cl -> push_call_frame(vm1, cl.fn_idx, callee.num, args),
-  }
+    popped = loop i {
+        initial .cur = vm;
+        initial .rev: [JsVal] = [];
+        while i < argc;
+        (c1, arg) = vm_pop(cur);
+        cur' = c1;
+        rev' = rev.push(arg);
+    };
+    (vm1, callee) = vm_pop(popped.cur);
+    if vm1.status != #ok {
+        return vm1;
+    };
+    if callee.tag != #vClosure {
+        return vm_fail(vm1, #typeError);
+    };
+    args = loop i {
+        initial out: [JsVal] = [];
+        while i < popped.rev.len;
+        v = val_at(popped.rev, popped.rev.len - 1 - i);
+        out' = out.push(v);
+        out'
+    };
+    match heap_get_closure(vm1.heap, callee.num) {
+        #invalidTarget -> vm_fail(vm1, #invalidTarget),
+        cl -> push_call_frame(vm1, cl.fn_idx, callee.num, args),
+    }
 }
 
 /// Executes `#opRet`: pops return value, pops active frame, restores locals, and pushes result.
 local exec_ret(vm: VmState) -> (VmState, JsVal, bool) {
-  (vm1, ret_val) = if vm.stack.len > 0 { vm_pop(vm) } else { (vm, js_undef()) };
-  if vm1.frames.len > 0 {
-    (frs1, popped_fr) = vm1.frames.pop();
-    locs1 = trim_vals(vm1.locals, popped_fr.base_local);
-    vm2 = vm1 with { locals = locs1, frames = frs1 };
-    if frs1.len == 0 { (vm2, ret_val, true) } else { (vm_push(vm2, ret_val), js_undef(), false) }
-  } else { (vm1, ret_val, true) }
+    (vm1, ret_val) = if vm.stack.len > 0 { vm_pop(vm) } else { (vm, js_undef()) };
+    if vm1.frames.len > 0 {
+        (frs1, popped_fr) = vm1.frames.pop();
+        locs1 = trim_vals(vm1.locals, popped_fr.base_local);
+        vm2 = vm1 with { locals = locs1, frames = frs1 };
+        if frs1.len == 0 { (vm2, ret_val, true) } else { (vm_push(vm2, ret_val), js_undef(), false) }
+    } else { (vm1, ret_val, true) }
 }
 
 /// Executes a single local/global/upvalue/stack/jump instruction.
 local exec_core_op(vm: VmState, inst: JsInstr, proto: JsFuncProto, fr: CallFrame) -> VmState = match inst.op {
-  #opConst -> {
-    v = val_at(proto.consts, inst.a);
-    vm_push(vm, v)
-  },
-  #opLoadLocal -> {
-    v = val_at(vm.locals, fr.base_local + inst.a);
-    vm_push(vm, v)
-  },
-  #opStoreLocal -> {
-    (vm1, v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      slot = fr.base_local + inst.a;
-      locs1 = if slot >= 0 && slot < vm1.locals.len { vm1.locals.set(slot, v) } else { vm1.locals };
-      VmState(
-        prog: vm1.prog,
-        heap: vm1.heap,
-        bridge: vm1.bridge,
-        budget: vm1.budget,
-        stack: vm1.stack,
-        locals: locs1,
-        globals: vm1.globals,
-        frames: vm1.frames,
-        status: vm1.status,
-      )
-    }
-  },
-  #opLoadGlobal -> vm_push(vm, props_get(vm.globals, inst.s)),
-  #opStoreGlobal -> {
-    (vm1, v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      gs1 = props_set(vm1.globals, inst.s, v);
-      VmState(
-        prog: vm1.prog,
-        heap: vm1.heap,
-        bridge: vm1.bridge,
-        budget: vm1.budget,
-        stack: vm1.stack,
-        locals: vm1.locals,
-        globals: gs1,
-        frames: vm1.frames,
-        status: vm1.status,
-      )
-    }
-  },
-  #opLoadUpval -> {
-    v = match heap_get_closure(vm.heap, fr.closure_id) {
-      #invalidTarget -> js_undef(),
-      cl -> props_get(cl.env, inst.s),
-    };
-    vm_push(vm, v)
-  },
-  #opPop -> {
-    (vm1, _) = vm_pop(vm);
-    vm1
-  },
-  #opDup -> if vm.stack.len > 0 { vm_push(vm, vm.stack[vm.stack.len - 1]) } else {
-    vm_fail(vm, #stackOverflow)
-  },
-  #opJmp -> set_top_pc(vm, inst.a),
-  #opJmpIfFalse -> {
-    (vm1, cond) = vm_pop(vm);
-    if vm1.status == #ok && !js_is_truthy(cond) { set_top_pc(vm1, inst.a) } else { vm1 }
-  },
-  #opJmpIfTrue -> {
-    (vm1, cond) = vm_pop(vm);
-    if vm1.status == #ok && js_is_truthy(cond) { set_top_pc(vm1, inst.a) } else { vm1 }
-  },
-  #opMakeClosure -> exec_make_closure(vm, inst, fr.base_local),
-  #opCall -> exec_call(vm, inst.a),
-  _ -> vm_fail(vm, #invalidOpcode),
+    #opConst -> {
+        v = val_at(proto.consts, inst.a);
+        vm_push(vm, v)
+    },
+    #opLoadLocal -> {
+        v = val_at(vm.locals, fr.base_local + inst.a);
+        vm_push(vm, v)
+    },
+    #opStoreLocal -> {
+        (vm1, v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            slot = fr.base_local + inst.a;
+            locs1 = if slot >= 0 && slot < vm1.locals.len { vm1.locals.set(slot, v) } else { vm1.locals };
+            VmState(
+                prog: vm1.prog,
+                heap: vm1.heap,
+                bridge: vm1.bridge,
+                budget: vm1.budget,
+                stack: vm1.stack,
+                locals: locs1,
+                globals: vm1.globals,
+                frames: vm1.frames,
+                status: vm1.status,
+            )
+        }
+    },
+    #opLoadGlobal -> vm_push(vm, props_get(vm.globals, inst.s)),
+    #opStoreGlobal -> {
+        (vm1, v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            gs1 = props_set(vm1.globals, inst.s, v);
+            VmState(
+                prog: vm1.prog,
+                heap: vm1.heap,
+                bridge: vm1.bridge,
+                budget: vm1.budget,
+                stack: vm1.stack,
+                locals: vm1.locals,
+                globals: gs1,
+                frames: vm1.frames,
+                status: vm1.status,
+            )
+        }
+    },
+    #opLoadUpval -> {
+        v = match heap_get_closure(vm.heap, fr.closure_id) {
+            #invalidTarget -> js_undef(),
+            cl -> props_get(cl.env, inst.s),
+        };
+        vm_push(vm, v)
+    },
+    #opPop -> {
+        (vm1, _) = vm_pop(vm);
+        vm1
+    },
+    #opDup -> if vm.stack.len > 0 { vm_push(vm, vm.stack[vm.stack.len - 1]) } else {
+        vm_fail(vm, #stackOverflow)
+    },
+    #opJmp -> set_top_pc(vm, inst.a),
+    #opJmpIfFalse -> {
+        (vm1, cond) = vm_pop(vm);
+        if vm1.status == #ok && !js_is_truthy(cond) { set_top_pc(vm1, inst.a) } else { vm1 }
+    },
+    #opJmpIfTrue -> {
+        (vm1, cond) = vm_pop(vm);
+        if vm1.status == #ok && js_is_truthy(cond) { set_top_pc(vm1, inst.a) } else { vm1 }
+    },
+    #opMakeClosure -> exec_make_closure(vm, inst, fr.base_local),
+    #opCall -> exec_call(vm, inst.a),
+    _ -> vm_fail(vm, #invalidOpcode),
 };
 
 /// Dispatches one fetched bytecode instruction [inst] on [vm].
 local exec_instr(vm: VmState, inst: JsInstr, proto: JsFuncProto, fr: CallFrame) -> (
-  VmState,
-  JsVal,
-  bool,
+    VmState,
+    JsVal,
+    bool,
 ) = match js_op_group(inst.op) {
-  0 -> exec_ret(vm),
-  1 -> (exec_arith_cmp(vm, inst.op), js_undef(), false),
-  2 -> (exec_unary(vm, inst.op), js_undef(), false),
-  3 -> (exec_obj_arr_op(vm, inst), js_undef(), false),
-  4 -> (exec_dom_query_op(vm, inst.op), js_undef(), false),
-  5 -> (exec_dom_mut_op(vm, inst), js_undef(), false),
-  _ -> (exec_core_op(vm, inst, proto, fr), js_undef(), false),
+    0 -> exec_ret(vm),
+    1 -> (exec_arith_cmp(vm, inst.op), js_undef(), false),
+    2 -> (exec_unary(vm, inst.op), js_undef(), false),
+    3 -> (exec_obj_arr_op(vm, inst), js_undef(), false),
+    4 -> (exec_dom_query_op(vm, inst.op), js_undef(), false),
+    5 -> (exec_dom_mut_op(vm, inst), js_undef(), false),
+    _ -> (exec_core_op(vm, inst, proto, fr), js_undef(), false),
 };
 
 /// Runs the VM execution loop until the call stack unwinds or a fail-closed error occurs.
 local run_loop(vm: VmState) -> (VmState, JsVal) {
-  res = loop {
-    initial .cur = vm;
-    initial .out = js_undef();
-    initial done = false;
-    _ = out;
-    if done || cur.status != #ok || cur.frames.len == 0 {
-      break;
+    res = loop {
+        initial .cur = vm;
+        initial .out = js_undef();
+        initial done = false;
+        _ = out;
+        if done || cur.status != #ok || cur.frames.len == 0 {
+            break;
+        };
+        b_res = budget_charge_fuel(cur.budget, 1);
+        cur1 = match b_res {
+            #outOfFuel -> vm_fail(cur, #outOfFuel),
+            b1 -> VmState(
+                prog: cur.prog,
+                heap: cur.heap,
+                bridge: cur.bridge,
+                budget: b1,
+                stack: cur.stack,
+                locals: cur.locals,
+                globals: cur.globals,
+                frames: cur.frames,
+                status: cur.status,
+            ),
+        };
+        if cur1.status != #ok {
+            cur' = cur1;
+            out' = js_undef();
+            done' = true;
+        } else {
+            fr = if cur1.frames.len > 0 { cur1.frames[cur1.frames.len - 1] } else {
+                CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1)
+            };
+            proto: JsFuncProto = if fr.fn_idx >= 0 && fr.fn_idx < cur1.prog.funcs.len {
+                cur1.prog.funcs[fr.fn_idx]
+            } else { JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []) };
+            if fr.pc < 0 || fr.pc >= proto.code.len {
+                (c2, rv, fin) = exec_ret(cur1);
+                cur' = c2;
+                out' = rv;
+                done' = fin;
+            } else {
+                inst = proto.code[fr.pc];
+                c_adv = set_top_pc(cur1, fr.pc + 1);
+                (c2, rv, fin) = exec_instr(c_adv, inst, proto, fr);
+                cur' = c2;
+                out' = rv;
+                done' = fin;
+            };
+        };
     };
-    b_res = budget_charge_fuel(cur.budget, 1);
-    cur1 = match b_res {
-      #outOfFuel -> vm_fail(cur, #outOfFuel),
-      b1 -> VmState(
+    (res.cur, res.out)
+}
+
+/// Executes the program's entry function (`prog.entry_fn`) on [vm].
+vm_run_entry(vm: VmState) -> (VmState, JsVal) {
+    vm1 = push_call_frame(vm, vm.prog.entry_fn, -1, []);
+    if vm1.status != #ok {
+        return (vm1, js_undef());
+    };
+    run_loop(vm1)
+}
+
+/// Invokes a previously allocated closure [closure_id] with [args], sharing [vm]'s fuel & memory budget.
+vm_invoke_closure(vm: VmState, closure_id: int, args: [JsVal]) -> (VmState, JsVal) {
+    if vm.status != #ok {
+        return (vm, js_undef());
+    };
+    match heap_get_closure(vm.heap, closure_id) {
+        #invalidTarget -> (vm_fail(vm, #invalidTarget), js_undef()),
+        cl -> {
+            vm1 = push_call_frame(vm, cl.fn_idx, closure_id, args);
+            if vm1.status != #ok {
+                return (vm1, js_undef());
+            };
+            run_loop(vm1)
+        },
+    }
+}
+
+/// Allocates a JS event object on [vm.heap] describing [ev] (charging allocation budget).
+local make_event_js_obj(vm: VmState, ev: DomEvent) -> (VmState, JsVal) = match budget_charge_alloc(
+    vm.budget,
+    1,
+) {
+    #outOfMemory -> (vm_fail(vm, #outOfMemory), js_undef()),
+    b1 -> {
+        (h0, oid) = heap_alloc_obj(vm.heap);
+        h1 = heap_obj_set(h0, oid, "type", js_str(ev.event_type));
+        h2 = heap_obj_set(h1, oid, "target", js_dom_ref(ev.target_id));
+        h3 = heap_obj_set(h2, oid, "currentTarget", js_dom_ref(ev.current_target_id));
+        h4 = heap_obj_set(h3, oid, "phase", js_num(ev.phase));
+        h5 = heap_obj_set(h4, oid, "bubbles", js_bool(ev.bubbles));
+        vm1 = VmState(
+            prog: vm.prog,
+            heap: h5,
+            bridge: vm.bridge,
+            budget: b1,
+            stack: vm.stack,
+            locals: vm.locals,
+            globals: vm.globals,
+            frames: vm.frames,
+            status: vm.status,
+        );
+        (vm1, js_obj_ref(oid))
+    },
+};
+
+/// Invokes a single scheduled DOM event listener step on [cur].
+local dispatch_one_step(cur: VmState, step: DispatchStep) -> VmState {
+    ev_s = DomEvent(
+        event_type: cur.bridge.active_event.event_type,
+        target_id: cur.bridge.active_event.target_id,
+        current_target_id: step.node_id,
+        bubbles: cur.bridge.active_event.bubbles,
+        cancelable: cur.bridge.active_event.cancelable,
+        phase: step.phase,
+        stopped: cur.bridge.active_event.stopped,
+        default_prevented: cur.bridge.active_event.default_prevented,
+    );
+    log1 = cur.bridge.dispatch_log.push(
+        DomDispatchLog(node_id: step.node_id, phase: step.phase, closure_id: step.closure_id),
+    );
+    br_s = DomBridge(
+        arena: cur.bridge.arena,
+        caps: cur.bridge.caps,
+        listeners: cur.bridge.listeners,
+        next_order: cur.bridge.next_order,
+        active_event: ev_s,
+        dispatch_log: log1,
+    );
+    c_s = VmState(
         prog: cur.prog,
         heap: cur.heap,
-        bridge: cur.bridge,
-        budget: b1,
+        bridge: br_s,
+        budget: cur.budget,
         stack: cur.stack,
         locals: cur.locals,
         globals: cur.globals,
         frames: cur.frames,
         status: cur.status,
-      ),
-    };
-    if cur1.status != #ok {
-      cur' = cur1;
-      out' = js_undef();
-      done' = true;
-    } else {
-      fr = if cur1.frames.len > 0 { cur1.frames[cur1.frames.len - 1] } else {
-        CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1)
-      };
-      proto: JsFuncProto = if fr.fn_idx >= 0 && fr.fn_idx < cur1.prog.funcs.len {
-        cur1.prog.funcs[fr.fn_idx]
-      } else { JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []) };
-      if fr.pc < 0 || fr.pc >= proto.code.len {
-        (c2, rv, fin) = exec_ret(cur1);
-        cur' = c2;
-        out' = rv;
-        done' = fin;
-      } else {
-        inst = proto.code[fr.pc];
-        c_adv = set_top_pc(cur1, fr.pc + 1);
-        (c2, rv, fin) = exec_instr(c_adv, inst, proto, fr);
-        cur' = c2;
-        out' = rv;
-        done' = fin;
-      };
-    };
-  };
-  (res.cur, res.out)
-}
-
-/// Executes the program's entry function (`prog.entry_fn`) on [vm].
-vm_run_entry(vm: VmState) -> (VmState, JsVal) {
-  vm1 = push_call_frame(vm, vm.prog.entry_fn, -1, []);
-  if vm1.status != #ok {
-    return (vm1, js_undef());
-  };
-  run_loop(vm1)
-}
-
-/// Invokes a previously allocated closure [closure_id] with [args], sharing [vm]'s fuel & memory budget.
-vm_invoke_closure(vm: VmState, closure_id: int, args: [JsVal]) -> (VmState, JsVal) {
-  if vm.status != #ok {
-    return (vm, js_undef());
-  };
-  match heap_get_closure(vm.heap, closure_id) {
-    #invalidTarget -> (vm_fail(vm, #invalidTarget), js_undef()),
-    cl -> {
-      vm1 = push_call_frame(vm, cl.fn_idx, closure_id, args);
-      if vm1.status != #ok {
-        return (vm1, js_undef());
-      };
-      run_loop(vm1)
-    },
-  }
-}
-
-/// Allocates a JS event object on [vm.heap] describing [ev] (charging allocation budget).
-local make_event_js_obj(vm: VmState, ev: DomEvent) -> (VmState, JsVal) = match budget_charge_alloc(
-  vm.budget,
-  1,
-) {
-  #outOfMemory -> (vm_fail(vm, #outOfMemory), js_undef()),
-  b1 -> {
-    (h0, oid) = heap_alloc_obj(vm.heap);
-    h1 = heap_obj_set(h0, oid, "type", js_str(ev.event_type));
-    h2 = heap_obj_set(h1, oid, "target", js_dom_ref(ev.target_id));
-    h3 = heap_obj_set(h2, oid, "currentTarget", js_dom_ref(ev.current_target_id));
-    h4 = heap_obj_set(h3, oid, "phase", js_num(ev.phase));
-    h5 = heap_obj_set(h4, oid, "bubbles", js_bool(ev.bubbles));
-    vm1 = VmState(
-      prog: vm.prog,
-      heap: h5,
-      bridge: vm.bridge,
-      budget: b1,
-      stack: vm.stack,
-      locals: vm.locals,
-      globals: vm.globals,
-      frames: vm.frames,
-      status: vm.status,
     );
-    (vm1, js_obj_ref(oid))
-  },
-};
-
-/// Invokes a single scheduled DOM event listener step on [cur].
-local dispatch_one_step(cur: VmState, step: DispatchStep) -> VmState {
-  ev_s = DomEvent(
-    event_type: cur.bridge.active_event.event_type,
-    target_id: cur.bridge.active_event.target_id,
-    current_target_id: step.node_id,
-    bubbles: cur.bridge.active_event.bubbles,
-    cancelable: cur.bridge.active_event.cancelable,
-    phase: step.phase,
-    stopped: cur.bridge.active_event.stopped,
-    default_prevented: cur.bridge.active_event.default_prevented,
-  );
-  log1 = cur.bridge.dispatch_log.push(
-    DomDispatchLog(node_id: step.node_id, phase: step.phase, closure_id: step.closure_id),
-  );
-  br_s = DomBridge(
-    arena: cur.bridge.arena,
-    caps: cur.bridge.caps,
-    listeners: cur.bridge.listeners,
-    next_order: cur.bridge.next_order,
-    active_event: ev_s,
-    dispatch_log: log1,
-  );
-  c_s = VmState(
-    prog: cur.prog,
-    heap: cur.heap,
-    bridge: br_s,
-    budget: cur.budget,
-    stack: cur.stack,
-    locals: cur.locals,
-    globals: cur.globals,
-    frames: cur.frames,
-    status: cur.status,
-  );
-  (c_ev, ev_obj) = make_event_js_obj(c_s, ev_s);
-  (c_done, _) = vm_invoke_closure(c_ev, step.closure_id, [ev_obj]);
-  c_done
+    (c_ev, ev_obj) = make_event_js_obj(c_s, ev_s);
+    (c_done, _) = vm_invoke_closure(c_ev, step.closure_id, [ev_obj]);
+    c_done
 }
 
 /// Dispatches a deterministic W3C DOM event (capture -> target -> bubble) to registered JS closures.
 vm_dispatch_event(vm: VmState, target_id: int, event_type: Utf8String, bubbles: bool, cancelable: bool) -> (
-  VmState,
-  DomEvent,
+    VmState,
+    DomEvent,
 ) {
-  if vm.status != #ok || !vm.bridge.caps.allow_events {
-    return (vm, dom_event_idle());
-  };
-  plan = dom_build_dispatch_plan(vm.bridge, target_id, event_type, bubbles);
-  init_ev = DomEvent(
-    event_type:,
-    target_id:,
-    current_target_id: target_id,
-    bubbles:,
-    cancelable:,
-    phase: 0,
-    stopped: false,
-    default_prevented: false,
-  );
-  br0 = DomBridge(
-    arena: vm.bridge.arena,
-    caps: vm.bridge.caps,
-    listeners: vm.bridge.listeners,
-    next_order: vm.bridge.next_order,
-    active_event: init_ev,
-    dispatch_log: vm.bridge.dispatch_log,
-  );
-  vm0 = VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: br0,
-    budget: vm.budget,
-    stack: vm.stack,
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: vm.frames,
-    status: vm.status,
-  );
-  res = loop i {
-    initial cur = vm0;
-    while i < plan.len;
-    step = plan[i];
-    if cur.status == #ok && !cur.bridge.active_event.stopped {
-      cur' = dispatch_one_step(cur, step);
+    if vm.status != #ok || !vm.bridge.caps.allow_events {
+        return (vm, dom_event_idle());
     };
-    cur'
-  };
-  (res, res.bridge.active_event)
+    plan = dom_build_dispatch_plan(vm.bridge, target_id, event_type, bubbles);
+    init_ev = DomEvent(
+        event_type:,
+        target_id:,
+        current_target_id: target_id,
+        bubbles:,
+        cancelable:,
+        phase: 0,
+        stopped: false,
+        default_prevented: false,
+    );
+    br0 = DomBridge(
+        arena: vm.bridge.arena,
+        caps: vm.bridge.caps,
+        listeners: vm.bridge.listeners,
+        next_order: vm.bridge.next_order,
+        active_event: init_ev,
+        dispatch_log: vm.bridge.dispatch_log,
+    );
+    vm0 = VmState(
+        prog: vm.prog,
+        heap: vm.heap,
+        bridge: br0,
+        budget: vm.budget,
+        stack: vm.stack,
+        locals: vm.locals,
+        globals: vm.globals,
+        frames: vm.frames,
+        status: vm.status,
+    );
+    res = loop i {
+        initial cur = vm0;
+        while i < plan.len;
+        step = plan[i];
+        if cur.status == #ok && !cur.bridge.active_event.stopped {
+            cur' = dispatch_one_step(cur, step);
+        };
+        cur'
+    };
+    (res, res.bridge.active_event)
 }

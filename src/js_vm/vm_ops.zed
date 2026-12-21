@@ -5,45 +5,45 @@
 
 import src.js_vm.bytecode.{JsInstr, JsOp, JsProgram};
 import src.js_vm.dom_bridge.{
-  DomBridge,
-  dom_bridge_add_listener,
-  dom_bridge_class_add,
-  dom_bridge_class_contains,
-  dom_bridge_class_remove,
-  dom_bridge_get_text,
-  dom_bridge_prevent_default,
-  dom_bridge_query_class,
-  dom_bridge_query_id,
-  dom_bridge_query_tag,
-  dom_bridge_set_text,
-  dom_bridge_stop_propagation,
+    DomBridge,
+    dom_bridge_add_listener,
+    dom_bridge_class_add,
+    dom_bridge_class_contains,
+    dom_bridge_class_remove,
+    dom_bridge_get_text,
+    dom_bridge_prevent_default,
+    dom_bridge_query_class,
+    dom_bridge_query_id,
+    dom_bridge_query_tag,
+    dom_bridge_set_text,
+    dom_bridge_stop_propagation,
 };
 import src.js_vm.value.{
-  JsHeap,
-  JsProp,
-  JsVal,
-  VmBudget,
-  VmError,
-  budget_charge_alloc,
-  heap_alloc_arr,
-  heap_alloc_obj,
-  heap_arr_get,
-  heap_arr_len,
-  heap_arr_push,
-  heap_arr_set,
-  heap_obj_get,
-  heap_obj_set,
-  js_arr_ref,
-  js_bool,
-  js_dom_ref,
-  js_is_truthy,
-  js_null,
-  js_num,
-  js_obj_ref,
-  js_str,
-  js_strict_eq,
-  js_to_str,
-  js_undef,
+    JsHeap,
+    JsProp,
+    JsVal,
+    VmBudget,
+    VmError,
+    budget_charge_alloc,
+    heap_alloc_arr,
+    heap_alloc_obj,
+    heap_arr_get,
+    heap_arr_len,
+    heap_arr_push,
+    heap_arr_set,
+    heap_obj_get,
+    heap_obj_set,
+    js_arr_ref,
+    js_bool,
+    js_dom_ref,
+    js_is_truthy,
+    js_null,
+    js_num,
+    js_obj_ref,
+    js_str,
+    js_strict_eq,
+    js_to_str,
+    js_undef,
 };
 
 /// Single activation frame on the VM call stack.
@@ -51,337 +51,337 @@ struct CallFrame { fn_idx: int, pc: int, base_local: int, closure_id: int }
 
 /// Complete pure-Zed sandboxed JS VM state (`PortCaps = []`).
 struct VmState {
-  prog: JsProgram,
-  heap: JsHeap,
-  bridge: DomBridge,
-  budget: VmBudget,
-  stack: [JsVal],
-  locals: [JsVal],
-  globals: [JsProp],
-  frames: [CallFrame],
-  status: VmError,
+    prog: JsProgram,
+    heap: JsHeap,
+    bridge: DomBridge,
+    budget: VmBudget,
+    stack: [JsVal],
+    locals: [JsVal],
+    globals: [JsProp],
+    frames: [CallFrame],
+    status: VmError,
 }
 
 /// Replaces [vm.status] with fail-closed error [err].
 vm_fail(vm: VmState, err: VmError) -> VmState = VmState(
-  prog: vm.prog,
-  heap: vm.heap,
-  bridge: vm.bridge,
-  budget: vm.budget,
-  stack: vm.stack,
-  locals: vm.locals,
-  globals: vm.globals,
-  frames: vm.frames,
-  status: err,
+    prog: vm.prog,
+    heap: vm.heap,
+    bridge: vm.bridge,
+    budget: vm.budget,
+    stack: vm.stack,
+    locals: vm.locals,
+    globals: vm.globals,
+    frames: vm.frames,
+    status: err,
 );
 
 /// Pushes [v] onto [vm.stack], failing closed with `#stackOverflow` when exceeding `budget.max_stack`.
 vm_push(vm: VmState, v: JsVal) -> VmState {
-  if vm.stack.len >= vm.budget.max_stack {
-    return vm_fail(vm, #stackOverflow);
-  };
-  VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: vm.bridge,
-    budget: vm.budget,
-    stack: vm.stack.push(v),
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: vm.frames,
-    status: vm.status,
-  )
+    if vm.stack.len >= vm.budget.max_stack {
+        return vm_fail(vm, #stackOverflow);
+    };
+    VmState(
+        prog: vm.prog,
+        heap: vm.heap,
+        bridge: vm.bridge,
+        budget: vm.budget,
+        stack: vm.stack.push(v),
+        locals: vm.locals,
+        globals: vm.globals,
+        frames: vm.frames,
+        status: vm.status,
+    )
 }
 
 /// Pops the top value from [vm.stack], returning `undefined` and `#stackOverflow` when empty.
 vm_pop(vm: VmState) -> (VmState, JsVal) {
-  if vm.stack.len == 0 {
-    return (vm_fail(vm, #stackOverflow), js_undef());
-  };
-  (st1, top) = vm.stack.pop() else #empty -> @sentinel (([], js_undef()));
-  vm1 = VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: vm.bridge,
-    budget: vm.budget,
-    stack: st1,
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: vm.frames,
-    status: vm.status,
-  );
-  (vm1, top)
+    if vm.stack.len == 0 {
+        return (vm_fail(vm, #stackOverflow), js_undef());
+    };
+    (st1, top) = vm.stack.pop() else #empty -> @sentinel (([], js_undef()));
+    vm1 = VmState(
+        prog: vm.prog,
+        heap: vm.heap,
+        bridge: vm.bridge,
+        budget: vm.budget,
+        stack: st1,
+        locals: vm.locals,
+        globals: vm.globals,
+        frames: vm.frames,
+        status: vm.status,
+    );
+    (vm1, top)
 }
 
 /// Executes binary arithmetic and comparison opcodes (`#opAdd` .. `#opGe`).
 exec_arith_cmp(vm: VmState, op: JsOp) -> VmState {
-  (vm1, rhs) = vm_pop(vm);
-  (vm2, lhs) = vm_pop(vm1);
-  if vm2.status != #ok {
-    return vm2;
-  };
-  if (op == #opDiv || op == #opMod) && rhs.num == 0 {
-    return vm_fail(vm2, #divByZero);
-  };
-  res = match op {
-    #opAdd -> if lhs.tag == #vStr || rhs.tag == #vStr { js_str(js_to_str(lhs) ++ js_to_str(rhs)) } else {
-      js_num(lhs.num + rhs.num)
-    },
-    #opSub -> js_num(lhs.num - rhs.num),
-    #opMul -> js_num(lhs.num * rhs.num),
-    #opDiv -> {
-      d = rhs.num;
-      js_num(if d > 0 { lhs.num / d } else if d < 0 { lhs.num / d } else { 0 })
-    },
-    #opMod -> {
-      d = rhs.num;
-      js_num(if d > 0 { lhs.num mod d } else if d < 0 { lhs.num - lhs.num / d * d } else { 0 })
-    },
-    #opEq -> js_bool(js_strict_eq(lhs, rhs)),
-    #opNeq -> js_bool(!js_strict_eq(lhs, rhs)),
-    #opLt -> js_bool(lhs.num < rhs.num),
-    #opLe -> js_bool(lhs.num <= rhs.num),
-    #opGt -> js_bool(lhs.num > rhs.num),
-    #opGe -> js_bool(lhs.num >= rhs.num),
-    _ -> js_undef(),
-  };
-  vm_push(vm2, res)
+    (vm1, rhs) = vm_pop(vm);
+    (vm2, lhs) = vm_pop(vm1);
+    if vm2.status != #ok {
+        return vm2;
+    };
+    if (op == #opDiv || op == #opMod) && rhs.num == 0 {
+        return vm_fail(vm2, #divByZero);
+    };
+    res = match op {
+        #opAdd -> if lhs.tag == #vStr || rhs.tag == #vStr { js_str(js_to_str(lhs) ++ js_to_str(rhs)) } else {
+            js_num(lhs.num + rhs.num)
+        },
+        #opSub -> js_num(lhs.num - rhs.num),
+        #opMul -> js_num(lhs.num * rhs.num),
+        #opDiv -> {
+            d = rhs.num;
+            js_num(if d > 0 { lhs.num / d } else if d < 0 { lhs.num / d } else { 0 })
+        },
+        #opMod -> {
+            d = rhs.num;
+            js_num(if d > 0 { lhs.num mod d } else if d < 0 { lhs.num - lhs.num / d * d } else { 0 })
+        },
+        #opEq -> js_bool(js_strict_eq(lhs, rhs)),
+        #opNeq -> js_bool(!js_strict_eq(lhs, rhs)),
+        #opLt -> js_bool(lhs.num < rhs.num),
+        #opLe -> js_bool(lhs.num <= rhs.num),
+        #opGt -> js_bool(lhs.num > rhs.num),
+        #opGe -> js_bool(lhs.num >= rhs.num),
+        _ -> js_undef(),
+    };
+    vm_push(vm2, res)
 }
 
 /// Executes unary arithmetic/logical opcodes (`#opNeg`, `#opNot`).
 exec_unary(vm: VmState, op: JsOp) -> VmState {
-  (vm1, v) = vm_pop(vm);
-  if vm1.status != #ok {
-    return vm1;
-  };
-  match op {
-    #opNeg -> vm_push(vm1, js_num(0 - v.num)),
-    #opNot -> vm_push(vm1, js_bool(!js_is_truthy(v))),
-    _ -> vm_fail(vm1, #invalidOpcode),
-  }
+    (vm1, v) = vm_pop(vm);
+    if vm1.status != #ok {
+        return vm1;
+    };
+    match op {
+        #opNeg -> vm_push(vm1, js_num(0 - v.num)),
+        #opNot -> vm_push(vm1, js_bool(!js_is_truthy(v))),
+        _ -> vm_fail(vm1, #invalidOpcode),
+    }
 }
 
 /// Replaces [vm.heap] and [vm.budget] and pushes [v] onto the operand stack.
 local vm_with_hb_push(vm: VmState, h: JsHeap, b: VmBudget, v: JsVal) -> VmState = vm_push(
-  VmState(
-    prog: vm.prog,
-    heap: h,
-    bridge: vm.bridge,
-    budget: b,
-    stack: vm.stack,
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: vm.frames,
-    status: vm.status,
-  ),
-  v,
+    VmState(
+        prog: vm.prog,
+        heap: h,
+        bridge: vm.bridge,
+        budget: b,
+        stack: vm.stack,
+        locals: vm.locals,
+        globals: vm.globals,
+        frames: vm.frames,
+        status: vm.status,
+    ),
+    v,
 );
 
 /// Executes heap-budgeted object opcodes (`#opNewObj`, `#opGetProp`, `#opSetProp`).
 local exec_obj_op(vm: VmState, inst: JsInstr) -> VmState = match inst.op {
-  #opNewObj -> match budget_charge_alloc(vm.budget, 1) {
-    #outOfMemory -> vm_fail(vm, #outOfMemory),
-    b1 -> {
-      (h1, oid) = heap_alloc_obj(vm.heap);
-      vm_with_hb_push(vm, h1, b1, js_obj_ref(oid))
-    },
-  },
-  #opGetProp -> {
-    (vm1, obj) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else if obj.tag == #vObj {
-      vm_push(vm1, heap_obj_get(vm1.heap, obj.num, inst.s))
-    } else { vm_push(vm1, js_undef()) }
-  },
-  #opSetProp -> {
-    (vm1, val) = vm_pop(vm);
-    (vm2, obj) = vm_pop(vm1);
-    if vm2.status != #ok { vm2 } else if obj.tag != #vObj { vm_fail(vm2, #typeError) } else {
-      match budget_charge_alloc(vm2.budget, 1) {
-        #outOfMemory -> vm_fail(vm2, #outOfMemory),
+    #opNewObj -> match budget_charge_alloc(vm.budget, 1) {
+        #outOfMemory -> vm_fail(vm, #outOfMemory),
         b1 -> {
-          h1 = heap_obj_set(vm2.heap, obj.num, inst.s, val);
-          vm_with_hb_push(vm2, h1, b1, val)
+            (h1, oid) = heap_alloc_obj(vm.heap);
+            vm_with_hb_push(vm, h1, b1, js_obj_ref(oid))
         },
-      }
-    }
-  },
-  _ -> vm_fail(vm, #invalidOpcode),
+    },
+    #opGetProp -> {
+        (vm1, obj) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else if obj.tag == #vObj {
+            vm_push(vm1, heap_obj_get(vm1.heap, obj.num, inst.s))
+        } else { vm_push(vm1, js_undef()) }
+    },
+    #opSetProp -> {
+        (vm1, val) = vm_pop(vm);
+        (vm2, obj) = vm_pop(vm1);
+        if vm2.status != #ok { vm2 } else if obj.tag != #vObj { vm_fail(vm2, #typeError) } else {
+            match budget_charge_alloc(vm2.budget, 1) {
+                #outOfMemory -> vm_fail(vm2, #outOfMemory),
+                b1 -> {
+                    h1 = heap_obj_set(vm2.heap, obj.num, inst.s, val);
+                    vm_with_hb_push(vm2, h1, b1, val)
+                },
+            }
+        }
+    },
+    _ -> vm_fail(vm, #invalidOpcode),
 };
 
 /// Executes heap-budgeted array opcodes (`#opNewArr`, `#opArrPush`, `#opArrGet`, `#opArrSet`, `#opArrLen`).
 local exec_arr_op(vm: VmState, inst: JsInstr) -> VmState = match inst.op {
-  #opNewArr -> match budget_charge_alloc(vm.budget, 1) {
-    #outOfMemory -> vm_fail(vm, #outOfMemory),
-    b1 -> {
-      (h1, aid) = heap_alloc_arr(vm.heap, []);
-      vm_with_hb_push(vm, h1, b1, js_arr_ref(aid))
-    },
-  },
-  #opArrPush -> {
-    (vm1, val) = vm_pop(vm);
-    (vm2, arr) = vm_pop(vm1);
-    if vm2.status != #ok { vm2 } else if arr.tag != #vArr { vm_fail(vm2, #typeError) } else {
-      match budget_charge_alloc(vm2.budget, 1) {
-        #outOfMemory -> vm_fail(vm2, #outOfMemory),
+    #opNewArr -> match budget_charge_alloc(vm.budget, 1) {
+        #outOfMemory -> vm_fail(vm, #outOfMemory),
         b1 -> {
-          h1 = heap_arr_push(vm2.heap, arr.num, val);
-          len = heap_arr_len(h1, arr.num);
-          vm_with_hb_push(vm2, h1, b1, js_num(len))
+            (h1, aid) = heap_alloc_arr(vm.heap, []);
+            vm_with_hb_push(vm, h1, b1, js_arr_ref(aid))
         },
-      }
-    }
-  },
-  #opArrGet -> {
-    (vm1, idx) = vm_pop(vm);
-    (vm2, arr) = vm_pop(vm1);
-    if vm2.status != #ok { vm2 } else if arr.tag != #vArr { vm_fail(vm2, #typeError) } else {
-      vm_push(vm2, heap_arr_get(vm2.heap, arr.num, idx.num))
-    }
-  },
-  #opArrSet -> {
-    (vm1, val) = vm_pop(vm);
-    (vm2, idx) = vm_pop(vm1);
-    (vm3, arr) = vm_pop(vm2);
-    if vm3.status != #ok { vm3 } else if arr.tag != #vArr { vm_fail(vm3, #typeError) } else {
-      h1 = heap_arr_set(vm3.heap, arr.num, idx.num, val);
-      vm_with_hb_push(vm3, h1, vm3.budget, val)
-    }
-  },
-  #opArrLen -> {
-    (vm1, arr) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else if arr.tag != #vArr { vm_fail(vm1, #typeError) } else {
-      vm_push(vm1, js_num(heap_arr_len(vm1.heap, arr.num)))
-    }
-  },
-  _ -> vm_fail(vm, #invalidOpcode),
+    },
+    #opArrPush -> {
+        (vm1, val) = vm_pop(vm);
+        (vm2, arr) = vm_pop(vm1);
+        if vm2.status != #ok { vm2 } else if arr.tag != #vArr { vm_fail(vm2, #typeError) } else {
+            match budget_charge_alloc(vm2.budget, 1) {
+                #outOfMemory -> vm_fail(vm2, #outOfMemory),
+                b1 -> {
+                    h1 = heap_arr_push(vm2.heap, arr.num, val);
+                    len = heap_arr_len(h1, arr.num);
+                    vm_with_hb_push(vm2, h1, b1, js_num(len))
+                },
+            }
+        }
+    },
+    #opArrGet -> {
+        (vm1, idx) = vm_pop(vm);
+        (vm2, arr) = vm_pop(vm1);
+        if vm2.status != #ok { vm2 } else if arr.tag != #vArr { vm_fail(vm2, #typeError) } else {
+            vm_push(vm2, heap_arr_get(vm2.heap, arr.num, idx.num))
+        }
+    },
+    #opArrSet -> {
+        (vm1, val) = vm_pop(vm);
+        (vm2, idx) = vm_pop(vm1);
+        (vm3, arr) = vm_pop(vm2);
+        if vm3.status != #ok { vm3 } else if arr.tag != #vArr { vm_fail(vm3, #typeError) } else {
+            h1 = heap_arr_set(vm3.heap, arr.num, idx.num, val);
+            vm_with_hb_push(vm3, h1, vm3.budget, val)
+        }
+    },
+    #opArrLen -> {
+        (vm1, arr) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else if arr.tag != #vArr { vm_fail(vm1, #typeError) } else {
+            vm_push(vm1, js_num(heap_arr_len(vm1.heap, arr.num)))
+        }
+    },
+    _ -> vm_fail(vm, #invalidOpcode),
 };
 
 /// Executes heap-budgeted object and array opcodes (`#opNewObj` .. `#opArrLen`).
 exec_obj_arr_op(vm: VmState, inst: JsInstr) -> VmState = match inst.op {
-  #opNewObj -> exec_obj_op(vm, inst),
-  #opGetProp -> exec_obj_op(vm, inst),
-  #opSetProp -> exec_obj_op(vm, inst),
-  _ -> exec_arr_op(vm, inst),
+    #opNewObj -> exec_obj_op(vm, inst),
+    #opGetProp -> exec_obj_op(vm, inst),
+    #opSetProp -> exec_obj_op(vm, inst),
+    _ -> exec_arr_op(vm, inst),
 };
 
 /// Packs a list of DOM node IDs into a newly allocated JS array (charging allocation budget).
 local push_dom_id_array(vm: VmState, ids: [int]) -> VmState {
-  cost = 1 + ids.len;
-  match budget_charge_alloc(vm.budget, cost) {
-    #outOfMemory -> vm_fail(vm, #outOfMemory),
-    b1 -> {
-      elems = loop i {
-        initial acc: [JsVal] = [];
-        while i < ids.len;
-        nid = ids[i];
-        acc' = acc.push(js_dom_ref(nid));
-        acc'
-      };
-      (h1, aid) = heap_alloc_arr(vm.heap, elems);
-      vm_with_hb_push(vm, h1, b1, js_arr_ref(aid))
-    },
-  }
+    cost = 1 + ids.len;
+    match budget_charge_alloc(vm.budget, cost) {
+        #outOfMemory -> vm_fail(vm, #outOfMemory),
+        b1 -> {
+            elems = loop i {
+                initial acc: [JsVal] = [];
+                while i < ids.len;
+                nid = ids[i];
+                acc' = acc.push(js_dom_ref(nid));
+                acc'
+            };
+            (h1, aid) = heap_alloc_arr(vm.heap, elems);
+            vm_with_hb_push(vm, h1, b1, js_arr_ref(aid))
+        },
+    }
 }
 
 /// Replaces [vm.bridge] with [br] and pushes [res] onto the stack.
 local vm_with_bridge_push(vm: VmState, br: DomBridge, res: JsVal) -> VmState {
-  vm1 = VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: br,
-    budget: vm.budget,
-    stack: vm.stack,
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: vm.frames,
-    status: vm.status,
-  );
-  vm_push(vm1, res)
+    vm1 = VmState(
+        prog: vm.prog,
+        heap: vm.heap,
+        bridge: br,
+        budget: vm.budget,
+        stack: vm.stack,
+        locals: vm.locals,
+        globals: vm.globals,
+        frames: vm.frames,
+        status: vm.status,
+    );
+    vm_push(vm1, res)
 }
 
 /// Executes sandboxed DOM query & read-only bridge opcodes.
 exec_dom_query_op(vm: VmState, op: JsOp) -> VmState = match op {
-  #opDomQueryId -> {
-    (vm1, id_v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      nid = dom_bridge_query_id(vm1.bridge, js_to_str(id_v));
-      vm_push(vm1, if nid >= 0 { js_dom_ref(nid) } else { js_null() })
-    }
-  },
-  #opDomQueryTag -> {
-    (vm1, tag_v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      push_dom_id_array(vm1, dom_bridge_query_tag(vm1.bridge, js_to_str(tag_v)))
-    }
-  },
-  #opDomQueryClass -> {
-    (vm1, cls_v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      push_dom_id_array(vm1, dom_bridge_query_class(vm1.bridge, js_to_str(cls_v)))
-    }
-  },
-  #opDomGetText -> {
-    (vm1, node_v) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else if node_v.tag != #vDomNode { vm_fail(vm1, #invalidTarget) } else {
-      vm_push(vm1, js_str(dom_bridge_get_text(vm1.bridge, node_v.num)))
-    }
-  },
-  #opDomClassContains -> {
-    (vm1, tok_v) = vm_pop(vm);
-    (vm2, node_v) = vm_pop(vm1);
-    if vm2.status != #ok { vm2 } else if node_v.tag != #vDomNode { vm_fail(vm2, #invalidTarget) } else {
-      has = dom_bridge_class_contains(vm2.bridge, node_v.num, js_to_str(tok_v));
-      vm_push(vm2, js_bool(has))
-    }
-  },
-  _ -> vm_fail(vm, #invalidOpcode),
+    #opDomQueryId -> {
+        (vm1, id_v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            nid = dom_bridge_query_id(vm1.bridge, js_to_str(id_v));
+            vm_push(vm1, if nid >= 0 { js_dom_ref(nid) } else { js_null() })
+        }
+    },
+    #opDomQueryTag -> {
+        (vm1, tag_v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            push_dom_id_array(vm1, dom_bridge_query_tag(vm1.bridge, js_to_str(tag_v)))
+        }
+    },
+    #opDomQueryClass -> {
+        (vm1, cls_v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            push_dom_id_array(vm1, dom_bridge_query_class(vm1.bridge, js_to_str(cls_v)))
+        }
+    },
+    #opDomGetText -> {
+        (vm1, node_v) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else if node_v.tag != #vDomNode { vm_fail(vm1, #invalidTarget) } else {
+            vm_push(vm1, js_str(dom_bridge_get_text(vm1.bridge, node_v.num)))
+        }
+    },
+    #opDomClassContains -> {
+        (vm1, tok_v) = vm_pop(vm);
+        (vm2, node_v) = vm_pop(vm1);
+        if vm2.status != #ok { vm2 } else if node_v.tag != #vDomNode { vm_fail(vm2, #invalidTarget) } else {
+            has = dom_bridge_class_contains(vm2.bridge, node_v.num, js_to_str(tok_v));
+            vm_push(vm2, js_bool(has))
+        }
+    },
+    _ -> vm_fail(vm, #invalidOpcode),
 };
 
 /// Applies a capability-checked bridge result [res], failing closed with `#invalidTarget` on `#denied`.
 local finish_dom_mut(vm: VmState, res: DomBridge | #denied) -> VmState = match res {
-  #denied -> vm_fail(vm, #invalidTarget),
-  br1 -> vm_with_bridge_push(vm, br1, js_undef()),
+    #denied -> vm_fail(vm, #invalidTarget),
+    br1 -> vm_with_bridge_push(vm, br1, js_undef()),
 };
 
 /// Executes capability-checked DOM mutation & event bridge opcodes.
 exec_dom_mut_op(vm: VmState, inst: JsInstr) -> VmState = match inst.op {
-  #opDomStopProp -> {
-    (vm1, _ev) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      vm_with_bridge_push(vm1, dom_bridge_stop_propagation(vm1.bridge), js_undef())
-    }
-  },
-  #opDomPreventDefault -> {
-    (vm1, _ev) = vm_pop(vm);
-    if vm1.status != #ok { vm1 } else {
-      vm_with_bridge_push(vm1, dom_bridge_prevent_default(vm1.bridge), js_undef())
-    }
-  },
-  #opDomAddListener -> {
-    (vm1, fn_v) = vm_pop(vm);
-    (vm2, ev_v) = vm_pop(vm1);
-    (vm3, node_v) = vm_pop(vm2);
-    if vm3.status != #ok { vm3 } else if node_v.tag != #vDomNode || fn_v.tag != #vClosure {
-      vm_fail(vm3, #invalidTarget)
-    } else {
-      finish_dom_mut(
-        vm3,
-        dom_bridge_add_listener(vm3.bridge, node_v.num, js_to_str(ev_v), fn_v.num, inst.a != 0),
-      )
-    }
-  },
-  _ -> {
-    (vm1, arg_v) = vm_pop(vm);
-    (vm2, node_v) = vm_pop(vm1);
-    if vm2.status != #ok { vm2 } else if node_v.tag != #vDomNode { vm_fail(vm2, #invalidTarget) } else {
-      s = js_to_str(arg_v);
-      res = match inst.op {
-        #opDomSetText -> dom_bridge_set_text(vm2.bridge, node_v.num, s),
-        #opDomClassAdd -> dom_bridge_class_add(vm2.bridge, node_v.num, s),
-        #opDomClassRemove -> dom_bridge_class_remove(vm2.bridge, node_v.num, s),
-        _ -> #denied,
-      };
-      finish_dom_mut(vm2, res)
-    }
-  },
+    #opDomStopProp -> {
+        (vm1, _ev) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            vm_with_bridge_push(vm1, dom_bridge_stop_propagation(vm1.bridge), js_undef())
+        }
+    },
+    #opDomPreventDefault -> {
+        (vm1, _ev) = vm_pop(vm);
+        if vm1.status != #ok { vm1 } else {
+            vm_with_bridge_push(vm1, dom_bridge_prevent_default(vm1.bridge), js_undef())
+        }
+    },
+    #opDomAddListener -> {
+        (vm1, fn_v) = vm_pop(vm);
+        (vm2, ev_v) = vm_pop(vm1);
+        (vm3, node_v) = vm_pop(vm2);
+        if vm3.status != #ok { vm3 } else if node_v.tag != #vDomNode || fn_v.tag != #vClosure {
+            vm_fail(vm3, #invalidTarget)
+        } else {
+            finish_dom_mut(
+                vm3,
+                dom_bridge_add_listener(vm3.bridge, node_v.num, js_to_str(ev_v), fn_v.num, inst.a != 0),
+            )
+        }
+    },
+    _ -> {
+        (vm1, arg_v) = vm_pop(vm);
+        (vm2, node_v) = vm_pop(vm1);
+        if vm2.status != #ok { vm2 } else if node_v.tag != #vDomNode { vm_fail(vm2, #invalidTarget) } else {
+            s = js_to_str(arg_v);
+            res = match inst.op {
+                #opDomSetText -> dom_bridge_set_text(vm2.bridge, node_v.num, s),
+                #opDomClassAdd -> dom_bridge_class_add(vm2.bridge, node_v.num, s),
+                #opDomClassRemove -> dom_bridge_class_remove(vm2.bridge, node_v.num, s),
+                _ -> #denied,
+            };
+            finish_dom_mut(vm2, res)
+        }
+    },
 };

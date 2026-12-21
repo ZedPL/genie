@@ -11,38 +11,38 @@ struct SessionHistory { entries: [HistoryEntry], index: int[0..] }
 
 /// Event outcome emitted by history/location transitions.
 type NavOutcome = #none
-  | #popState(state_json: Utf8String, url: Url)
-  | #hashChange(old_url: Utf8String, new_url: Utf8String, state_json: Utf8String)
-  | #navigate(url: Url)
-  | #securityError(msg: Utf8String);
+    | #popState(state_json: Utf8String, url: Url)
+    | #hashChange(old_url: Utf8String, new_url: Utf8String, state_json: Utf8String)
+    | #navigate(url: Url)
+    | #securityError(msg: Utf8String);
 
 /// Creates a [SessionHistory] initialized with [initial_url].
 history_new(initial_url: Url) -> SessionHistory = SessionHistory(
-  entries: [HistoryEntry(url: initial_url, state_json: "null", title: "", scroll_x: 0, scroll_y: 0)],
-  index: 0,
+    entries: [HistoryEntry(url: initial_url, state_json: "null", title: "", scroll_x: 0, scroll_y: 0)],
+    index: 0,
 );
 
 /// Returns the current active [HistoryEntry].
 history_current(h: SessionHistory) -> HistoryEntry = if h.index >= 0 && h.index < h.entries.len {
-  h.entries[h.index]
+    h.entries[h.index]
 } else {
-  HistoryEntry(
-    url: Url(
-      scheme: "about",
-      username: "",
-      password: "",
-      host: "",
-      port: -1,
-      pathname: "blank",
-      search: "",
-      hash: "",
-      has_authority: false,
-    ),
-    state_json: "null",
-    title: "",
-    scroll_x: 0,
-    scroll_y: 0,
-  )
+    HistoryEntry(
+        url: Url(
+            scheme: "about",
+            username: "",
+            password: "",
+            host: "",
+            port: -1,
+            pathname: "blank",
+            search: "",
+            hash: "",
+            has_authority: false,
+        ),
+        state_json: "null",
+        title: "",
+        scroll_x: 0,
+        scroll_y: 0,
+    )
 };
 
 /// Returns total number of entries in [h] (`history.length`).
@@ -50,106 +50,106 @@ history_len(h: SessionHistory) -> int[0..] = h.entries.len;
 
 /// Truncates forward history after [keep_end_incl] and appends [entry].
 local push_entry_truncating_forward(h: SessionHistory, entry: HistoryEntry) -> SessionHistory {
-  kept = loop i {
-    initial .out: [HistoryEntry] = [];
-    while i <= h.index && i < h.entries.len;
-    cur = h.entries[i];
-    out' = out.push(cur);
-  }.out;
-  next_entries = kept.push(entry);
-  SessionHistory(entries: next_entries, index: max(0, next_entries.len - 1))
+    kept = loop i {
+        initial .out: [HistoryEntry] = [];
+        while i <= h.index && i < h.entries.len;
+        cur = h.entries[i];
+        out' = out.push(cur);
+    }.out;
+    next_entries = kept.push(entry);
+    SessionHistory(entries: next_entries, index: max(0, next_entries.len - 1))
 }
 
 /// Implements `history.pushState(state, title, url)` enforcing Same-Origin checks.
 history_push_state(h: SessionHistory, state_json: Utf8String, title: Utf8String, raw_url: Utf8String) -> (
-  SessionHistory,
-  NavOutcome,
+    SessionHistory,
+    NavOutcome,
 ) {
-  cur = history_current(h);
-  target = if raw_url == "" { cur.url } else {
-    url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
-  };
-  if raw_url != "" && match url_parse(raw_url, cur.url) { #badUrl -> true, _ -> false } {
-    (h, #securityError("invalid URL in history.pushState"))
-  } else if !origin_same(url_origin(cur.url), url_origin(target)) {
-    (h, #securityError("cross-origin history.pushState rejected"))
-  } else {
-    entry = HistoryEntry(url: target, state_json:, title:, scroll_x: 0, scroll_y: 0);
-    (push_entry_truncating_forward(h, entry), #none)
-  }
+    cur = history_current(h);
+    target = if raw_url == "" { cur.url } else {
+        url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
+    };
+    if raw_url != "" && match url_parse(raw_url, cur.url) { #badUrl -> true, _ -> false } {
+        (h, #securityError("invalid URL in history.pushState"))
+    } else if !origin_same(url_origin(cur.url), url_origin(target)) {
+        (h, #securityError("cross-origin history.pushState rejected"))
+    } else {
+        entry = HistoryEntry(url: target, state_json:, title:, scroll_x: 0, scroll_y: 0);
+        (push_entry_truncating_forward(h, entry), #none)
+    }
 }
 
 /// Implements `history.replaceState(state, title, url)` enforcing Same-Origin checks.
 history_replace_state(h: SessionHistory, state_json: Utf8String, title: Utf8String, raw_url: Utf8String) -> (
-  SessionHistory,
-  NavOutcome,
+    SessionHistory,
+    NavOutcome,
 ) {
-  cur = history_current(h);
-  if raw_url != "" && match url_parse(raw_url, cur.url) { #badUrl -> true, _ -> false } {
-    (h, #securityError("invalid URL in history.replaceState"))
-  } else {
-    target = if raw_url == "" { cur.url } else {
-      url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
-    };
-    if !origin_same(url_origin(cur.url), url_origin(target)) {
-      (h, #securityError("cross-origin history.replaceState rejected"))
+    cur = history_current(h);
+    if raw_url != "" && match url_parse(raw_url, cur.url) { #badUrl -> true, _ -> false } {
+        (h, #securityError("invalid URL in history.replaceState"))
     } else {
-      entry = cur with { url = target, state_json = state_json, title = title };
-      if h.index >= 0 && h.index < h.entries.len {
-        next_entries = h.entries.set(h.index, entry);
-        (h with { entries = next_entries }, #none)
-      } else { (h, #none) }
+        target = if raw_url == "" { cur.url } else {
+            url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
+        };
+        if !origin_same(url_origin(cur.url), url_origin(target)) {
+            (h, #securityError("cross-origin history.replaceState rejected"))
+        } else {
+            entry = cur with { url = target, state_json = state_json, title = title };
+            if h.index >= 0 && h.index < h.entries.len {
+                next_entries = h.entries.set(h.index, entry);
+                (h with { entries = next_entries }, #none)
+            } else { (h, #none) }
+        }
     }
-  }
 }
 
 /// Traverses session history by [delta] steps (`back()` = `-1`, `forward()` = `+1`).
 history_go(h: SessionHistory, delta: int) -> (SessionHistory, NavOutcome) {
-  if delta == 0 { (h, #navigate(url: history_current(h).url)) } else {
-    target_idx = h.index + delta;
-    if target_idx < 0 || target_idx >= h.entries.len { (h, #none) } else {
-      old_entry = history_current(h);
-      new_entry = h.entries[target_idx];
-      next_h = h with { index = max(0, target_idx) };
-      same_doc_only_hash = old_entry.url.scheme == new_entry.url.scheme
-        && old_entry.url.host == new_entry.url.host
-        && old_entry.url.port == new_entry.url.port
-        && old_entry.url.pathname == new_entry.url.pathname
-        && old_entry.url.search == new_entry.url.search
-        && old_entry.url.hash != new_entry.url.hash;
-      ev = if same_doc_only_hash {
-        #hashChange(
-          old_url: url_href(old_entry.url),
-          new_url: url_href(new_entry.url),
-          state_json: new_entry.state_json,
-        )
-      } else { #popState(state_json: new_entry.state_json, url: new_entry.url) };
-      (next_h, ev)
+    if delta == 0 { (h, #navigate(url: history_current(h).url)) } else {
+        target_idx = h.index + delta;
+        if target_idx < 0 || target_idx >= h.entries.len { (h, #none) } else {
+            old_entry = history_current(h);
+            new_entry = h.entries[target_idx];
+            next_h = h with { index = max(0, target_idx) };
+            same_doc_only_hash = old_entry.url.scheme == new_entry.url.scheme
+                && old_entry.url.host == new_entry.url.host
+                && old_entry.url.port == new_entry.url.port
+                && old_entry.url.pathname == new_entry.url.pathname
+                && old_entry.url.search == new_entry.url.search
+                && old_entry.url.hash != new_entry.url.hash;
+            ev = if same_doc_only_hash {
+                #hashChange(
+                    old_url: url_href(old_entry.url),
+                    new_url: url_href(new_entry.url),
+                    state_json: new_entry.state_json,
+                )
+            } else { #popState(state_json: new_entry.state_json, url: new_entry.url) };
+            (next_h, ev)
+        }
     }
-  }
 }
 
 /// Navigates to [raw_url] via `location.assign` or `location.replace`.
 history_navigate(h: SessionHistory, raw_url: Utf8String, replace: bool) -> (SessionHistory, NavOutcome) {
-  cur = history_current(h);
-  match url_parse(raw_url, cur.url) {
-    #badUrl -> (h, #securityError("invalid navigation URL")),
-    next_url -> {
-      same_doc_hash = cur.url.scheme == next_url.scheme
-        && cur.url.host == next_url.host
-        && cur.url.port == next_url.port
-        && cur.url.pathname == next_url.pathname
-        && cur.url.search == next_url.search
-        && next_url.hash != "";
-      entry = HistoryEntry(url: next_url, state_json: "null", title: "", scroll_x: 0, scroll_y: 0);
-      next_h = if replace && h.index >= 0 && h.index < h.entries.len {
-        ne = h.entries.set(h.index, entry);
-        h with { entries = ne }
-      } else { push_entry_truncating_forward(h, entry) };
-      ev = if same_doc_hash {
-        #hashChange(old_url: url_href(cur.url), new_url: url_href(next_url), state_json: "null")
-      } else { #navigate(url: next_url) };
-      (next_h, ev)
-    },
-  }
+    cur = history_current(h);
+    match url_parse(raw_url, cur.url) {
+        #badUrl -> (h, #securityError("invalid navigation URL")),
+        next_url -> {
+            same_doc_hash = cur.url.scheme == next_url.scheme
+                && cur.url.host == next_url.host
+                && cur.url.port == next_url.port
+                && cur.url.pathname == next_url.pathname
+                && cur.url.search == next_url.search
+                && next_url.hash != "";
+            entry = HistoryEntry(url: next_url, state_json: "null", title: "", scroll_x: 0, scroll_y: 0);
+            next_h = if replace && h.index >= 0 && h.index < h.entries.len {
+                ne = h.entries.set(h.index, entry);
+                h with { entries = ne }
+            } else { push_entry_truncating_forward(h, entry) };
+            ev = if same_doc_hash {
+                #hashChange(old_url: url_href(cur.url), new_url: url_href(next_url), state_json: "null")
+            } else { #navigate(url: next_url) };
+            (next_h, ev)
+        },
+    }
 }

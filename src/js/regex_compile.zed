@@ -4,25 +4,25 @@ import src.core.str_ops.{b_get, is_ascii_alnum_b, is_ascii_digit_b, is_ascii_ws,
 
 /// Flat regex pattern node stored inside `[RxNode]`.
 type RxNode = #rxEmpty
-  | #rxSeq(items: [int])
-  | #rxAlt(branches: [int])
-  | #rxLit(ch: int)
-  | #rxDot
-  | #rxBol
-  | #rxEol
-  | #rxShort(kind: int)
-  | #rxClass(neg: bool, ranges: [(int, int)], shorts: [int])
-  | #rxGroup(cap_id: int, inner: int)
-  | #rxRep(sub: int, min_c: int, max_c: int, lazy: bool);
+    | #rxSeq(items: [int])
+    | #rxAlt(branches: [int])
+    | #rxLit(ch: int)
+    | #rxDot
+    | #rxBol
+    | #rxEol
+    | #rxShort(kind: int)
+    | #rxClass(neg: bool, ranges: [(int, int)], shorts: [int])
+    | #rxGroup(cap_id: int, inner: int)
+    | #rxRep(sub: int, min_c: int, max_c: int, lazy: bool);
 
 /// Compiled regex pattern bytecode arena.
 struct RxProg {
-  nodes: [RxNode],
-  root: int,
-  num_caps: int[0..],
-  ignore_case: bool,
-  multiline: bool,
-  dot_all: bool,
+    nodes: [RxNode],
+    root: int,
+    num_caps: int[0..],
+    ignore_case: bool,
+    multiline: bool,
+    dot_all: bool,
 }
 
 is_rx_word_b(b: int[0..=255]) -> bool = is_ascii_alnum_b(b) || b == 95;
@@ -33,212 +33,214 @@ rx_get(ns: [RxNode], id: int) -> RxNode = if id < 0 || id >= ns.len { #rxEmpty }
 
 /// Maps `\d`/`\D`/`\w`/`\W`/`\s`/`\S`/`\b`/`\B` byte code to short ID (`1..8`), or `0`.
 local short_kind(b: int) -> int = if b == 100 { 1 } else if b == 68 { 2 } else if b == 119 { 3 } else if b
-  == 87 { 4 } else if b == 115 { 5 } else if b == 83 { 6 } else if b == 98 { 7 } else if b == 66 { 8 } else {
-  0
-};
+    == 87 { 4 } else if b == 115 { 5 } else if b == 83 { 6 } else if b == 98 { 7 } else if b == 66 {
+    8
+} else { 0 };
 
 rx_match_short(kind: int, b: int[0..=255]) -> bool = if kind == 1 { is_ascii_digit_b(b) } else if kind == 2 {
-  !is_ascii_digit_b(b)
+    !is_ascii_digit_b(b)
 } else if kind == 3 { is_rx_word_b(b) } else if kind == 4 { !is_rx_word_b(b) } else if kind == 5 {
-  is_ascii_ws(b)
+    is_ascii_ws(b)
 } else if kind == 6 { !is_ascii_ws(b) } else { false };
 
 local parse_rx_class(bs: Bytes, p0: int, ns0: [RxNode]) -> (int, [RxNode], int[0..]) {
-  n = bs.len;
-  neg = p0 < n && b_get(bs, p0) == 94;
-  start_p = if neg { p0 + 1 } else { p0 };
-  st = loop {
-    initial .p = start_p;
-    initial .rs: [(int, int)] = [];
-    initial .shs: [int] = [];
-    initial done = false;
-    while p < n && !done;
-    b = b_get(bs, p);
-    if b == 93 && p > start_p {
-      p' = p + 1;
-      done' = true;
-    } else if b == 92 && p + 1 < n {
-      nb = b_get(bs, p + 1);
-      sk = short_kind(nb);
-      if sk > 0 && sk <= 6 {
-        shs' = shs.push(sk);
-        p' = p + 2;
-      } else {
-        ch = if nb == 110 { 10 } else if nb == 114 { 13 } else if nb == 116 { 9 } else { nb };
-        rs' = rs.push((ch, ch));
-        p' = p + 2;
-      };
-    } else if p + 2 < n && b_get(bs, p + 1) == 45 && b_get(bs, p + 2) != 93 {
-      hi = b_get(bs, p + 2);
-      rs' = rs.push((b, max(b, hi)));
-      p' = p + 3;
-    } else {
-      rs' = rs.push((b, b));
-      p' = p + 1;
+    n = bs.len;
+    neg = p0 < n && b_get(bs, p0) == 94;
+    start_p = if neg { p0 + 1 } else { p0 };
+    st = loop {
+        initial .p = start_p;
+        initial .rs: [(int, int)] = [];
+        initial .shs: [int] = [];
+        initial done = false;
+        while p < n && !done;
+        b = b_get(bs, p);
+        if b == 93 && p > start_p {
+            p' = p + 1;
+            done' = true;
+        } else if b == 92 && p + 1 < n {
+            nb = b_get(bs, p + 1);
+            sk = short_kind(nb);
+            if sk > 0 && sk <= 6 {
+                shs' = shs.push(sk);
+                p' = p + 2;
+            } else {
+                ch = if nb == 110 { 10 } else if nb == 114 { 13 } else if nb == 116 { 9 } else { nb };
+                rs' = rs.push((ch, ch));
+                p' = p + 2;
+            };
+        } else if p + 2 < n && b_get(bs, p + 1) == 45 && b_get(bs, p + 2) != 93 {
+            hi = b_get(bs, p + 2);
+            rs' = rs.push((b, max(b, hi)));
+            p' = p + 3;
+        } else {
+            rs' = rs.push((b, b));
+            p' = p + 1;
+        };
     };
-  };
-  (ns1, nid) = rx_add(ns0, #rxClass(neg:, ranges: st.rs, shorts: st.shs));
-  (st.p, ns1, nid)
+    (ns1, nid) = rx_add(ns0, #rxClass(neg:, ranges: st.rs, shorts: st.shs));
+    (st.p, ns1, nid)
 }
 
 local parse_rx_int(bs: Bytes, p0: int) -> (int, int) {
-  st = loop {
-    initial .p = p0;
-    initial .acc = 0;
-    initial .any = false;
-    while p < bs.len && is_ascii_digit_b(b_get(bs, p));
-    acc' = acc * 10 + (b_get(bs, p) - 48);
-    any' = true;
-    p' = p + 1;
-  };
-  (st.p, if st.any { st.acc } else { -1 })
+    st = loop {
+        initial .p = p0;
+        initial .acc = 0;
+        initial .any = false;
+        while p < bs.len && is_ascii_digit_b(b_get(bs, p));
+        acc' = acc * 10 + (b_get(bs, p) - 48);
+        any' = true;
+        p' = p + 1;
+    };
+    (st.p, if st.any { st.acc } else { -1 })
 }
 
 local parse_rx_atom(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: int) -> (
-  int,
-  [RxNode],
-  int[0..],
-  int[0..],
+    int,
+    [RxNode],
+    int[0..],
+    int[0..],
 ) {
-  n = bs.len;
-  if p0 >= n || depth > 24 {
-    (ns1, id) = rx_add(ns0, #rxEmpty);
-    (p0, ns1, id, caps0)
-  } else {
-    b = b_get(bs, p0);
-    if b == 46 {
-      (ns1, id) = rx_add(ns0, #rxDot);
-      (p0 + 1, ns1, id, caps0)
-    } else if b == 94 {
-      (ns1, id) = rx_add(ns0, #rxBol);
-      (p0 + 1, ns1, id, caps0)
-    } else if b == 36 {
-      (ns1, id) = rx_add(ns0, #rxEol);
-      (p0 + 1, ns1, id, caps0)
-    } else if b == 91 {
-      (p1, ns1, id) = parse_rx_class(bs, p0 + 1, ns0);
-      (p1, ns1, id, caps0)
-    } else if b == 40 {
-      non_cap = p0 + 2 < n && b_get(bs, p0 + 1) == 63 && b_get(bs, p0 + 2) == 58;
-      (body_p, cap_idx, caps1) = if non_cap { (p0 + 3, -1, caps0) } else { (p0 + 1, caps0 + 1, caps0 + 1) };
-      (p1, ns1, sub_id, caps2) = parse_rx_alt(bs, body_p, ns0, caps1, depth + 1);
-      p2 = if p1 < n && b_get(bs, p1) == 41 { p1 + 1 } else { p1 };
-      if cap_idx >= 0 {
-        (ns2, gid) = rx_add(ns1, #rxGroup(cap_id: cap_idx, inner: sub_id));
-        (p2, ns2, gid, caps2)
-      } else { (p2, ns1, sub_id, caps2) }
-    } else if b == 92 && p0 + 1 < n {
-      nb = b_get(bs, p0 + 1);
-      sk = short_kind(nb);
-      if sk > 0 {
-        (ns1, id) = rx_add(ns0, #rxShort(kind: sk));
-        (p0 + 2, ns1, id, caps0)
-      } else {
-        ch = if nb == 110 { 10 } else if nb == 114 { 13 } else if nb == 116 { 9 } else { nb };
-        (ns1, id) = rx_add(ns0, #rxLit(ch:));
-        (p0 + 2, ns1, id, caps0)
-      }
+    n = bs.len;
+    if p0 >= n || depth > 24 {
+        (ns1, id) = rx_add(ns0, #rxEmpty);
+        (p0, ns1, id, caps0)
     } else {
-      (ns1, id) = rx_add(ns0, #rxLit(ch: b));
-      (p0 + 1, ns1, id, caps0)
+        b = b_get(bs, p0);
+        if b == 46 {
+            (ns1, id) = rx_add(ns0, #rxDot);
+            (p0 + 1, ns1, id, caps0)
+        } else if b == 94 {
+            (ns1, id) = rx_add(ns0, #rxBol);
+            (p0 + 1, ns1, id, caps0)
+        } else if b == 36 {
+            (ns1, id) = rx_add(ns0, #rxEol);
+            (p0 + 1, ns1, id, caps0)
+        } else if b == 91 {
+            (p1, ns1, id) = parse_rx_class(bs, p0 + 1, ns0);
+            (p1, ns1, id, caps0)
+        } else if b == 40 {
+            non_cap = p0 + 2 < n && b_get(bs, p0 + 1) == 63 && b_get(bs, p0 + 2) == 58;
+            (body_p, cap_idx, caps1) = if non_cap { (p0 + 3, -1, caps0) } else {
+                (p0 + 1, caps0 + 1, caps0 + 1)
+            };
+            (p1, ns1, sub_id, caps2) = parse_rx_alt(bs, body_p, ns0, caps1, depth + 1);
+            p2 = if p1 < n && b_get(bs, p1) == 41 { p1 + 1 } else { p1 };
+            if cap_idx >= 0 {
+                (ns2, gid) = rx_add(ns1, #rxGroup(cap_id: cap_idx, inner: sub_id));
+                (p2, ns2, gid, caps2)
+            } else { (p2, ns1, sub_id, caps2) }
+        } else if b == 92 && p0 + 1 < n {
+            nb = b_get(bs, p0 + 1);
+            sk = short_kind(nb);
+            if sk > 0 {
+                (ns1, id) = rx_add(ns0, #rxShort(kind: sk));
+                (p0 + 2, ns1, id, caps0)
+            } else {
+                ch = if nb == 110 { 10 } else if nb == 114 { 13 } else if nb == 116 { 9 } else { nb };
+                (ns1, id) = rx_add(ns0, #rxLit(ch:));
+                (p0 + 2, ns1, id, caps0)
+            }
+        } else {
+            (ns1, id) = rx_add(ns0, #rxLit(ch: b));
+            (p0 + 1, ns1, id, caps0)
+        }
     }
-  }
 }
 
 local parse_rx_seq(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: int) -> (
-  int,
-  [RxNode],
-  int[0..],
-  int[0..],
+    int,
+    [RxNode],
+    int[0..],
+    int[0..],
 ) {
-  n = bs.len;
-  st = loop {
-    initial .p = p0;
-    initial .ns = ns0;
-    initial .caps: int[0..] = caps0;
-    initial .items: [int] = [];
-    initial done = false;
-    while p < n && !done;
-    b = b_get(bs, p);
-    if b == 124 || b == 41 {
-      done' = true;
-    } else {
-      (p1, ns1, atom_id, caps1) = parse_rx_atom(bs, p, ns, caps, depth);
-      if p1 < n {
-        qb = b_get(bs, p1);
-        (p2, min_c, max_c, has_q) = if qb == 42 { (p1 + 1, 0, 100000, true) } else if qb == 43 {
-          (p1 + 1, 1, 100000, true)
-        } else if qb == 63 { (p1 + 1, 0, 1, true) } else if qb == 123 {
-          (qa, lo_v) = parse_rx_int(bs, p1 + 1);
-          if lo_v < 0 { (p1, 1, 1, false) } else if qa < n && b_get(bs, qa) == 125 {
-            (qa + 1, lo_v, lo_v, true)
-          } else if qa < n && b_get(bs, qa) == 44 {
-            (qb2, hi_v) = parse_rx_int(bs, qa + 1);
-            p_end = if qb2 < n && b_get(bs, qb2) == 125 { qb2 + 1 } else { qb2 };
-            (p_end, lo_v, if hi_v < 0 { 100000 } else { max(lo_v, hi_v) }, true)
-          } else { (p1, 1, 1, false) }
-        } else { (p1, 1, 1, false) };
-        if has_q {
-          lazy = p2 < n && b_get(bs, p2) == 63;
-          p3 = if lazy { p2 + 1 } else { p2 };
-          (ns2, rid) = rx_add(ns1, #rxRep(sub: atom_id, min_c:, max_c:, lazy:));
-          items' = items.push(rid);
-          ns' = ns2;
-          caps' = caps1;
-          p' = p3;
+    n = bs.len;
+    st = loop {
+        initial .p = p0;
+        initial .ns = ns0;
+        initial .caps: int[0..] = caps0;
+        initial .items: [int] = [];
+        initial done = false;
+        while p < n && !done;
+        b = b_get(bs, p);
+        if b == 124 || b == 41 {
+            done' = true;
         } else {
-          items' = items.push(atom_id);
-          ns' = ns1;
-          caps' = caps1;
-          p' = p1;
+            (p1, ns1, atom_id, caps1) = parse_rx_atom(bs, p, ns, caps, depth);
+            if p1 < n {
+                qb = b_get(bs, p1);
+                (p2, min_c, max_c, has_q) = if qb == 42 { (p1 + 1, 0, 100000, true) } else if qb == 43 {
+                    (p1 + 1, 1, 100000, true)
+                } else if qb == 63 { (p1 + 1, 0, 1, true) } else if qb == 123 {
+                    (qa, lo_v) = parse_rx_int(bs, p1 + 1);
+                    if lo_v < 0 { (p1, 1, 1, false) } else if qa < n && b_get(bs, qa) == 125 {
+                        (qa + 1, lo_v, lo_v, true)
+                    } else if qa < n && b_get(bs, qa) == 44 {
+                        (qb2, hi_v) = parse_rx_int(bs, qa + 1);
+                        p_end = if qb2 < n && b_get(bs, qb2) == 125 { qb2 + 1 } else { qb2 };
+                        (p_end, lo_v, if hi_v < 0 { 100000 } else { max(lo_v, hi_v) }, true)
+                    } else { (p1, 1, 1, false) }
+                } else { (p1, 1, 1, false) };
+                if has_q {
+                    lazy = p2 < n && b_get(bs, p2) == 63;
+                    p3 = if lazy { p2 + 1 } else { p2 };
+                    (ns2, rid) = rx_add(ns1, #rxRep(sub: atom_id, min_c:, max_c:, lazy:));
+                    items' = items.push(rid);
+                    ns' = ns2;
+                    caps' = caps1;
+                    p' = p3;
+                } else {
+                    items' = items.push(atom_id);
+                    ns' = ns1;
+                    caps' = caps1;
+                    p' = p1;
+                };
+            } else {
+                items' = items.push(atom_id);
+                ns' = ns1;
+                caps' = caps1;
+                p' = p1;
+            };
         };
-      } else {
-        items' = items.push(atom_id);
-        ns' = ns1;
-        caps' = caps1;
-        p' = p1;
-      };
     };
-  };
-  (ns_fin, seq_id) = rx_add(st.ns, #rxSeq(items: st.items));
-  (st.p, ns_fin, seq_id, st.caps)
+    (ns_fin, seq_id) = rx_add(st.ns, #rxSeq(items: st.items));
+    (st.p, ns_fin, seq_id, st.caps)
 }
 
 local parse_rx_alt(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: int) -> (
-  int,
-  [RxNode],
-  int[0..],
-  int[0..],
+    int,
+    [RxNode],
+    int[0..],
+    int[0..],
 ) {
-  n = bs.len;
-  (p1, ns1, first_id, caps1) = parse_rx_seq(bs, p0, ns0, caps0, depth);
-  st = loop {
-    initial .p = p1;
-    initial .ns = ns1;
-    initial .caps: int[0..] = caps1;
-    initial .alts = [first_id];
-    while p < n && b_get(bs, p) == 124;
-    (pa, nsa, bid, ca) = parse_rx_seq(bs, p + 1, ns, caps, depth);
-    alts' = alts.push(bid);
-    ns' = nsa;
-    caps' = ca;
-    p' = pa;
-  };
-  if st.alts.len == 1 { (st.p, st.ns, first_id, st.caps) } else {
-    (ns_f, aid) = rx_add(st.ns, #rxAlt(branches: st.alts));
-    (st.p, ns_f, aid, st.caps)
-  }
+    n = bs.len;
+    (p1, ns1, first_id, caps1) = parse_rx_seq(bs, p0, ns0, caps0, depth);
+    st = loop {
+        initial .p = p1;
+        initial .ns = ns1;
+        initial .caps: int[0..] = caps1;
+        initial .alts = [first_id];
+        while p < n && b_get(bs, p) == 124;
+        (pa, nsa, bid, ca) = parse_rx_seq(bs, p + 1, ns, caps, depth);
+        alts' = alts.push(bid);
+        ns' = nsa;
+        caps' = ca;
+        p' = pa;
+    };
+    if st.alts.len == 1 { (st.p, st.ns, first_id, st.caps) } else {
+        (ns_f, aid) = rx_add(st.ns, #rxAlt(branches: st.alts));
+        (st.p, ns_f, aid, st.caps)
+    }
 }
 
 /// Compiles [pat] + [flags] (`i`, `m`, `s`) into [RxProg].
 rx_compile(pat: Utf8String, flags: Utf8String) -> RxProg {
-  (_, ns, root, num_caps) = parse_rx_alt(pat.bytes(), 0, [], 0, 0);
-  RxProg(
-    nodes: ns,
-    root:,
-    num_caps:,
-    ignore_case: str_contains(flags, "i"),
-    multiline: str_contains(flags, "m"),
-    dot_all: str_contains(flags, "s"),
-  )
+    (_, ns, root, num_caps) = parse_rx_alt(pat.bytes(), 0, [], 0, 0);
+    RxProg(
+        nodes: ns,
+        root:,
+        num_caps:,
+        ignore_case: str_contains(flags, "i"),
+        multiline: str_contains(flags, "m"),
+        dot_all: str_contains(flags, "s"),
+    )
 }

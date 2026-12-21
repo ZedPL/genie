@@ -9,63 +9,63 @@ struct CryptoRng { s: int, w: int }
 
 /// Initializes a [CryptoRng] from seed entropy (`< 2^32`, avoids bit-63 Wasm `$shift` trap).
 crypto_rng_new(seed: int) -> CryptoRng {
-  s0 = bitAnd(bitXor(seed, 2463534242), 4294967295);
-  CryptoRng(s: if s0 == 0 { 2463534242 } else { s0 }, w: bitAnd(seed + 135792468, 4294967295))
+    s0 = bitAnd(bitXor(seed, 2463534242), 4294967295);
+    CryptoRng(s: if s0 == 0 { 2463534242 } else { s0 }, w: bitAnd(seed + 135792468, 4294967295))
 }
 
 local rng_step(r0: CryptoRng) -> (CryptoRng, int) {
-  x0 = if r0.s == 0 { 2463534242 } else { bitAnd(r0.s, 4294967295) };
-  x1 = bitAnd(bitXor(x0, shl(x0, 13)), 4294967295);
-  x2 = bitXor(x1, shr(x1, 17));
-  x3 = bitAnd(bitXor(x2, shl(x2, 5)), 4294967295);
-  w1 = bitAnd(r0.w + 2654435769, 4294967295);
-  (CryptoRng(s: if x3 == 0 { 2463534242 } else { x3 }, w: w1), bitXor(x3, w1))
+    x0 = if r0.s == 0 { 2463534242 } else { bitAnd(r0.s, 4294967295) };
+    x1 = bitAnd(bitXor(x0, shl(x0, 13)), 4294967295);
+    x2 = bitXor(x1, shr(x1, 17));
+    x3 = bitAnd(bitXor(x2, shl(x2, 5)), 4294967295);
+    w1 = bitAnd(r0.w + 2654435769, 4294967295);
+    (CryptoRng(s: if x3 == 0 { 2463534242 } else { x3 }, w: w1), bitXor(x3, w1))
 }
 
 /// Generates [count] uniformly distributed random bytes (`0..=255`) and updates [rng0].
 crypto_random_bytes(rng0: CryptoRng, count: int[0..]) -> (CryptoRng, [int]) {
-  res = loop {
-    initial i = 0;
-    initial .p = rng0;
-    initial .out: [int] = [];
-    while i < count;
-    (p1, r) = rng_step(p);
-    p' = p1;
-    out' = out.push(bitAnd(shr(r, 17), 255));
-    i' = i + 1;
-  };
-  (res.p, res.out)
+    res = loop {
+        initial i = 0;
+        initial .p = rng0;
+        initial .out: [int] = [];
+        while i < count;
+        (p1, r) = rng_step(p);
+        p' = p1;
+        out' = out.push(bitAnd(shr(r, 17), 255));
+        i' = i + 1;
+    };
+    (res.p, res.out)
 }
 
 local hex_encode_u8(data: [int]) -> Utf8String {
-  parts = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < data.len;
-    acc' = acc.push(byte_to_hex(bitAnd(data[i], 255)));
-  }.acc;
-  join_strs(parts, "")
+    parts = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < data.len;
+        acc' = acc.push(byte_to_hex(bitAnd(data[i], 255)));
+    }.acc;
+    join_strs(parts, "")
 }
 
 /// Generates an RFC 4122 Version 4 UUID (`crypto.randomUUID()`).
 local int_at(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { xs[i] } else { 0 };
 
 crypto_random_uuid(rng0: CryptoRng) -> (CryptoRng, Utf8String) {
-  (rng1, bs0) = crypto_random_bytes(rng0, 16);
-  b6 = bitOr(bitAnd(int_at(bs0, 6), 15), 64);
-  b8 = bitOr(bitAnd(int_at(bs0, 8), 63), 128);
-  bs1: [int] = if 6 < bs0.len { bs0.set(6, b6) } else { bs0 };
-  bs2: [int] = if 8 < bs1.len { bs1.set(8, b8) } else { bs1 };
-  hx = hex_encode_u8(bs2);
-  u = hx.slice(0, 8)
-    ++ "-"
-    ++ hx.slice(8, 12)
-    ++ "-"
-    ++ hx.slice(12, 16)
-    ++ "-"
-    ++ hx.slice(16, 20)
-    ++ "-"
-    ++ hx.slice(20, 32);
-  (rng1, u)
+    (rng1, bs0) = crypto_random_bytes(rng0, 16);
+    b6 = bitOr(bitAnd(int_at(bs0, 6), 15), 64);
+    b8 = bitOr(bitAnd(int_at(bs0, 8), 63), 128);
+    bs1: [int] = if 6 < bs0.len { bs0.set(6, b6) } else { bs0 };
+    bs2: [int] = if 8 < bs1.len { bs1.set(8, b8) } else { bs1 };
+    hx = hex_encode_u8(bs2);
+    u = hx.slice(0, 8)
+        ++ "-"
+        ++ hx.slice(8, 12)
+        ++ "-"
+        ++ hx.slice(12, 16)
+        ++ "-"
+        ++ hx.slice(16, 20)
+        ++ "-"
+        ++ hx.slice(20, 32);
+    (rng1, u)
 }
 
 local u32(x: int) -> int = bitAnd(x, 4294967295);
@@ -77,205 +77,205 @@ local shr32(x: int, n: int[0..=31]) -> int = shr(u32(x), n);
 local b_u8(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { bitAnd(xs[i], 255) } else { 0 };
 
 local sha256_iv() -> [int] = [
-  1779033703,
-  3144134277,
-  1013904242,
-  2773480762,
-  1359893119,
-  2600822924,
-  528734635,
-  1541459225,
+    1779033703,
+    3144134277,
+    1013904242,
+    2773480762,
+    1359893119,
+    2600822924,
+    528734635,
+    1541459225,
 ];
 
 local sha256_k() -> [int] = [
-  1116352408,
-  1899447441,
-  3049323471,
-  3921009573,
-  961987163,
-  1508970993,
-  2453635748,
-  2870763221,
-  3624381080,
-  310598401,
-  607225278,
-  1426881987,
-  1925078388,
-  2162078206,
-  2614888103,
-  3248222580,
-  3835390401,
-  4022224774,
-  264347078,
-  604807628,
-  770255983,
-  1249150122,
-  1555081692,
-  1996064986,
-  2554220882,
-  2821834349,
-  2952996808,
-  3210313671,
-  3336571891,
-  3584528711,
-  113926993,
-  338241895,
-  666307205,
-  773529912,
-  1294757372,
-  1396182291,
-  1695183700,
-  1986661051,
-  2177026350,
-  2456956037,
-  2730485921,
-  2820302411,
-  3259730800,
-  3345764771,
-  3516065817,
-  3600352804,
-  4094571909,
-  275423344,
-  430227734,
-  506948616,
-  659060556,
-  883997877,
-  958139571,
-  1322822218,
-  1537002063,
-  1747873779,
-  1955562222,
-  2024104815,
-  2227730452,
-  2361852424,
-  2428436474,
-  2756734187,
-  3204031479,
-  3329325298,
+    1116352408,
+    1899447441,
+    3049323471,
+    3921009573,
+    961987163,
+    1508970993,
+    2453635748,
+    2870763221,
+    3624381080,
+    310598401,
+    607225278,
+    1426881987,
+    1925078388,
+    2162078206,
+    2614888103,
+    3248222580,
+    3835390401,
+    4022224774,
+    264347078,
+    604807628,
+    770255983,
+    1249150122,
+    1555081692,
+    1996064986,
+    2554220882,
+    2821834349,
+    2952996808,
+    3210313671,
+    3336571891,
+    3584528711,
+    113926993,
+    338241895,
+    666307205,
+    773529912,
+    1294757372,
+    1396182291,
+    1695183700,
+    1986661051,
+    2177026350,
+    2456956037,
+    2730485921,
+    2820302411,
+    3259730800,
+    3345764771,
+    3516065817,
+    3600352804,
+    4094571909,
+    275423344,
+    430227734,
+    506948616,
+    659060556,
+    883997877,
+    958139571,
+    1322822218,
+    1537002063,
+    1747873779,
+    1955562222,
+    2024104815,
+    2227730452,
+    2361852424,
+    2428436474,
+    2756734187,
+    3204031479,
+    3329325298,
 ];
 
 local sha256_block(h: [int], blk: [int], ktbl: [int]) -> [int] {
-  w0 = loop i {
-    initial .w: [int] = [];
-    while i < 16;
-    off = i * 4;
-    word = bitOr(
-      bitOr(shl(b_u8(blk, off), 24), shl(b_u8(blk, off + 1), 16)),
-      bitOr(shl(b_u8(blk, off + 2), 8), b_u8(blk, off + 3)),
-    );
-    w' = w.push(u32(word));
-  }.w;
-  w64 = loop {
-    initial i = 16;
-    initial .w = w0;
-    while i < 64;
-    x0 = int_at(w, i - 15);
-    x1 = int_at(w, i - 2);
-    s0 = bitXor(bitXor(rotr32(x0, 7), rotr32(x0, 18)), shr32(x0, 3));
-    s1 = bitXor(bitXor(rotr32(x1, 17), rotr32(x1, 19)), shr32(x1, 10));
-    nw = u32(int_at(w, i - 16) + s0 + int_at(w, i - 7) + s1);
-    w' = w.push(nw);
-    i' = i + 1;
-  }.w;
-  st = loop i {
-    initial .a = int_at(h, 0);
-    initial .b = int_at(h, 1);
-    initial .c = int_at(h, 2);
-    initial .d = int_at(h, 3);
-    initial .e = int_at(h, 4);
-    initial .f = int_at(h, 5);
-    initial .g = int_at(h, 6);
-    initial .hv = int_at(h, 7);
-    while i < 64;
-    s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
-    ch = bitXor(bitAnd(e, f), bitAnd(u32(bitXor(e, 4294967295)), g));
-    t1 = u32(hv + s1 + ch + int_at(ktbl, i) + int_at(w64, i));
-    s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
-    maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
-    t2 = u32(s0 + maj);
-    hv' = g;
-    g' = f;
-    f' = e;
-    e' = u32(d + t1);
-    d' = c;
-    c' = b;
-    b' = a;
-    a' = u32(t1 + t2);
-  };
-  [
-    u32(int_at(h, 0) + st.a),
-    u32(int_at(h, 1) + st.b),
-    u32(int_at(h, 2) + st.c),
-    u32(int_at(h, 3) + st.d),
-    u32(int_at(h, 4) + st.e),
-    u32(int_at(h, 5) + st.f),
-    u32(int_at(h, 6) + st.g),
-    u32(int_at(h, 7) + st.hv),
-  ]
+    w0 = loop i {
+        initial .w: [int] = [];
+        while i < 16;
+        off = i * 4;
+        word = bitOr(
+            bitOr(shl(b_u8(blk, off), 24), shl(b_u8(blk, off + 1), 16)),
+            bitOr(shl(b_u8(blk, off + 2), 8), b_u8(blk, off + 3)),
+        );
+        w' = w.push(u32(word));
+    }.w;
+    w64 = loop {
+        initial i = 16;
+        initial .w = w0;
+        while i < 64;
+        x0 = int_at(w, i - 15);
+        x1 = int_at(w, i - 2);
+        s0 = bitXor(bitXor(rotr32(x0, 7), rotr32(x0, 18)), shr32(x0, 3));
+        s1 = bitXor(bitXor(rotr32(x1, 17), rotr32(x1, 19)), shr32(x1, 10));
+        nw = u32(int_at(w, i - 16) + s0 + int_at(w, i - 7) + s1);
+        w' = w.push(nw);
+        i' = i + 1;
+    }.w;
+    st = loop i {
+        initial .a = int_at(h, 0);
+        initial .b = int_at(h, 1);
+        initial .c = int_at(h, 2);
+        initial .d = int_at(h, 3);
+        initial .e = int_at(h, 4);
+        initial .f = int_at(h, 5);
+        initial .g = int_at(h, 6);
+        initial .hv = int_at(h, 7);
+        while i < 64;
+        s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
+        ch = bitXor(bitAnd(e, f), bitAnd(u32(bitXor(e, 4294967295)), g));
+        t1 = u32(hv + s1 + ch + int_at(ktbl, i) + int_at(w64, i));
+        s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
+        maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
+        t2 = u32(s0 + maj);
+        hv' = g;
+        g' = f;
+        f' = e;
+        e' = u32(d + t1);
+        d' = c;
+        c' = b;
+        b' = a;
+        a' = u32(t1 + t2);
+    };
+    [
+        u32(int_at(h, 0) + st.a),
+        u32(int_at(h, 1) + st.b),
+        u32(int_at(h, 2) + st.c),
+        u32(int_at(h, 3) + st.d),
+        u32(int_at(h, 4) + st.e),
+        u32(int_at(h, 5) + st.f),
+        u32(int_at(h, 6) + st.g),
+        u32(int_at(h, 7) + st.hv),
+    ]
 }
 
 /// Computes FIPS 180-4 SHA-256 digest (32 bytes) over [msg].
 sha256_bytes(msg: [int]) -> [int] {
-  p1 = msg.push(128);
-  padded0 = loop {
-    initial .p = p1;
-    while bitAnd(p.len, 63) != 56;
-    p' = p.push(0);
-  }.p;
-  bit_len = msg.len * 8;
-  padded = loop i {
-    initial .p = padded0;
-    while i < 8;
-    p' = p.push(bitAnd(shr(bit_len, max(0, (7 - i) * 8)), 255));
-  }.p;
-  ktbl = sha256_k();
-  nblocks = padded.len / 64;
-  hs = loop bi {
-    initial .h = sha256_iv();
-    while bi < nblocks;
-    h' = sha256_block(h, padded.slice(bi * 64, (bi + 1) * 64), ktbl);
-  }.h;
-  loop wi {
-    initial .out: [int] = [];
-    while wi < 8;
-    w = int_at(hs, wi);
-    out' = out
-      .push(bitAnd(shr(w, 24), 255))
-      .push(bitAnd(shr(w, 16), 255))
-      .push(bitAnd(shr(w, 8), 255))
-      .push(bitAnd(w, 255));
-  }.out
+    p1 = msg.push(128);
+    padded0 = loop {
+        initial .p = p1;
+        while bitAnd(p.len, 63) != 56;
+        p' = p.push(0);
+    }.p;
+    bit_len = msg.len * 8;
+    padded = loop i {
+        initial .p = padded0;
+        while i < 8;
+        p' = p.push(bitAnd(shr(bit_len, max(0, (7 - i) * 8)), 255));
+    }.p;
+    ktbl = sha256_k();
+    nblocks = padded.len / 64;
+    hs = loop bi {
+        initial .h = sha256_iv();
+        while bi < nblocks;
+        h' = sha256_block(h, padded.slice(bi * 64, (bi + 1) * 64), ktbl);
+    }.h;
+    loop wi {
+        initial .out: [int] = [];
+        while wi < 8;
+        w = int_at(hs, wi);
+        out' = out
+            .push(bitAnd(shr(w, 24), 255))
+            .push(bitAnd(shr(w, 16), 255))
+            .push(bitAnd(shr(w, 8), 255))
+            .push(bitAnd(w, 255));
+    }.out
 }
 
 /// Computes RFC 2104 HMAC-SHA-256 tag (32 bytes) over [msg] using [key].
 hmac_sha256(key: [int], msg: [int]) -> [int] {
-  k0 = if key.len > 64 { sha256_bytes(key) } else { key };
-  k64 = loop {
-    initial .k = k0;
-    while k.len < 64;
-    k' = k.push(0);
-  }.k;
-  pads = loop i {
-    initial .ipad: [int] = [];
-    initial .opad: [int] = [];
-    while i < 64;
-    kb = b_u8(k64, i);
-    ipad' = ipad.push(bitXor(kb, 54));
-    opad' = opad.push(bitXor(kb, 92));
-  };
-  inner = sha256_bytes(concat_ints(pads.ipad, msg));
-  sha256_bytes(concat_ints(pads.opad, inner))
+    k0 = if key.len > 64 { sha256_bytes(key) } else { key };
+    k64 = loop {
+        initial .k = k0;
+        while k.len < 64;
+        k' = k.push(0);
+    }.k;
+    pads = loop i {
+        initial .ipad: [int] = [];
+        initial .opad: [int] = [];
+        while i < 64;
+        kb = b_u8(k64, i);
+        ipad' = ipad.push(bitXor(kb, 54));
+        opad' = opad.push(bitXor(kb, 92));
+    };
+    inner = sha256_bytes(concat_ints(pads.ipad, msg));
+    sha256_bytes(concat_ints(pads.opad, inner))
 }
 
 /// Imported WebCrypto key material (`CryptoKey`).
 struct SubtleKey {
-  id: int[1..],
-  algo: Utf8String,
-  raw: [int],
-  can_sign: bool,
-  can_verify: bool,
-  can_encrypt: bool,
-  can_decrypt: bool,
+    id: int[1..],
+    algo: Utf8String,
+    raw: [int],
+    can_sign: bool,
+    can_verify: bool,
+    can_encrypt: bool,
+    can_decrypt: bool,
 }
 
 /// Store holding imported WebCrypto keys for a `BrowserWindow`.
@@ -286,67 +286,69 @@ crypto_key_store_new() -> CryptoKeyStore = CryptoKeyStore(keys: []);
 
 /// Imports a raw symmetric key (`HMAC` or `AES-GCM`).
 subtle_import_raw(
-  store: CryptoKeyStore,
-  algo: Utf8String,
-  raw: [int],
-  can_sign: bool,
-  can_verify: bool,
-  can_encrypt: bool,
-  can_decrypt: bool,
+    store: CryptoKeyStore,
+    algo: Utf8String,
+    raw: [int],
+    can_sign: bool,
+    can_verify: bool,
+    can_encrypt: bool,
+    can_decrypt: bool,
 ) -> (CryptoKeyStore, int[1..]) {
-  kid = store.keys.len + 1;
-  k = SubtleKey(id: kid, algo:, raw:, can_sign:, can_verify:, can_encrypt:, can_decrypt:);
-  (store with { keys = store.keys.push(k) }, kid)
+    kid = store.keys.len + 1;
+    k = SubtleKey(id: kid, algo:, raw:, can_sign:, can_verify:, can_encrypt:, can_decrypt:);
+    (store with { keys = store.keys.push(k) }, kid)
 }
 
 /// Looks up [CryptoKeyStore] key [kid].
 subtle_get_key(store: CryptoKeyStore, kid: int) -> SubtleKey | #notFound = if kid < 1
-  || kid > store.keys.len { #notFound } else { store.keys[kid - 1] };
+    || kid > store.keys.len { #notFound } else { store.keys[kid - 1] };
 
 /// Computes `crypto.subtle.digest(algo, data)` supporting `"SHA-256"` and `"SHA-512"`.
 subtle_digest(algo: Utf8String, data: [int]) -> [int] | #cryptoErr = if algo == "SHA-256" {
-  sha256_bytes(data)
+    sha256_bytes(data)
 } else if algo == "SHA-512" { sha512_bytes(data) } else { #cryptoErr };
 
 /// Signs [data] with imported key [kid] (`HMAC-SHA-256` / `HMAC-SHA-512`).
 subtle_sign(store: CryptoKeyStore, kid: int, data: [int]) -> [int] | #cryptoErr {
-  match subtle_get_key(store, kid) {
-    #notFound -> #cryptoErr,
-    k -> if !k.can_sign { #cryptoErr } else if k.algo == "HMAC-SHA-512" { hmac_sha512(k.raw, data) } else {
-      hmac_sha256(k.raw, data)
-    },
-  }
+    match subtle_get_key(store, kid) {
+        #notFound -> #cryptoErr,
+        k -> if !k.can_sign { #cryptoErr } else if k.algo == "HMAC-SHA-512" {
+            hmac_sha512(k.raw, data)
+        } else { hmac_sha256(k.raw, data) },
+    }
 }
 
 /// Constant-time HMAC verification against [sig_bytes].
 subtle_verify(store: CryptoKeyStore, kid: int, sig_bytes: [int], data: [int]) -> bool {
-  match subtle_get_key(store, kid) {
-    #notFound -> false,
-    k -> if !k.can_verify { false } else {
-      expected = if k.algo == "HMAC-SHA-512" { hmac_sha512(k.raw, data) } else { hmac_sha256(k.raw, data) };
-      gcm_ct_eq(expected, sig_bytes)
-    },
-  }
+    match subtle_get_key(store, kid) {
+        #notFound -> false,
+        k -> if !k.can_verify { false } else {
+            expected = if k.algo == "HMAC-SHA-512" { hmac_sha512(k.raw, data) } else {
+                hmac_sha256(k.raw, data)
+            };
+            gcm_ct_eq(expected, sig_bytes)
+        },
+    }
 }
 
 /// Encrypts [plaintext] using imported `AES-GCM` key [kid].
 subtle_encrypt_gcm(store: CryptoKeyStore, kid: int, iv: [int], aad: [int], plaintext: [int]) -> [int]
-  | #cryptoErr {
-  match subtle_get_key(store, kid) {
-    #notFound -> #cryptoErr,
-    k -> if !k.can_encrypt { #cryptoErr } else {
-      aes_gcm_encrypt(k.raw, iv, aad, plaintext) else #invalidKeyOrIv -> #cryptoErr
-    },
-  }
+    | #cryptoErr {
+    match subtle_get_key(store, kid) {
+        #notFound -> #cryptoErr,
+        k -> if !k.can_encrypt { #cryptoErr } else {
+            aes_gcm_encrypt(k.raw, iv, aad, plaintext) else #invalidKeyOrIv -> #cryptoErr
+        },
+    }
 }
 
 /// Decrypts [ciphertext] using imported `AES-GCM` key [kid].
 subtle_decrypt_gcm(store: CryptoKeyStore, kid: int, iv: [int], aad: [int], ciphertext: [int]) -> [int]
-  | #cryptoErr {
-  match subtle_get_key(store, kid) {
-    #notFound -> #cryptoErr,
-    k -> if !k.can_decrypt { #cryptoErr } else {
-      aes_gcm_decrypt(k.raw, iv, aad, ciphertext) else #authFailed -> #cryptoErr
-    },
-  }
+    | #cryptoErr {
+    match subtle_get_key(store, kid) {
+        #notFound -> #cryptoErr,
+        k -> if !k.can_decrypt { #cryptoErr } else {
+            aes_gcm_decrypt(k.raw, iv, aad, ciphertext) else #authFailed -> #cryptoErr
+        },
+    }
 }

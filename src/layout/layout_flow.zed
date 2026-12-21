@@ -9,74 +9,74 @@ import src.dom.arena.{DomArena};
 import src.layout.box_tree.{BoxKind, LayoutBox, LayoutBoxTree, box_is_inline_level, dummy_layout_box};
 import src.layout.flex.{flex_solve_container};
 import src.layout.geom.{
-  BoxFragment,
-  EdgeSizes,
-  LayoutRect,
-  collapse_margins,
-  dummy_fragment,
-  edges_horiz,
-  edges_vert,
-  fmax,
-  fmin,
-  frag_translate,
-  rect_zero,
-  resolve_block_horiz_margins,
-  resolve_border,
-  resolve_content_height,
-  resolve_content_width,
-  resolve_padding,
-  style_creates_stacking_context,
+    BoxFragment,
+    EdgeSizes,
+    LayoutRect,
+    collapse_margins,
+    dummy_fragment,
+    edges_horiz,
+    edges_vert,
+    fmax,
+    fmin,
+    frag_translate,
+    rect_zero,
+    resolve_block_horiz_margins,
+    resolve_border,
+    resolve_content_height,
+    resolve_content_width,
+    resolve_padding,
+    style_creates_stacking_context,
 };
 import src.layout.grid.{grid_solve_container};
 import src.layout.ifc.{
-  FloatBox,
-  float_band_at,
-  float_clear_y,
-  ifc_aggregate_inline_boxes,
-  ifc_collect_pieces,
-  ifc_layout_lines,
+    FloatBox,
+    float_band_at,
+    float_clear_y,
+    ifc_aggregate_inline_boxes,
+    ifc_collect_pieces,
+    ifc_layout_lines,
 };
 import src.layout.table.{table_collect_cell_ids, table_solve_container};
 import src.layout.text_metrics.{TextMetricsProvider, text_measure_run};
 
 local lf_box(bs: [LayoutBox], i: int) -> LayoutBox = if i >= 0 && i < bs.len { bs[i] } else {
-  dummy_layout_box()
+    dummy_layout_box()
 };
 
 local lf_frag(fs: [BoxFragment], i: int) -> BoxFragment = if i >= 0 && i < fs.len { fs[i] } else {
-  dummy_fragment()
+    dummy_fragment()
 };
 
 local empty_rects() -> [LayoutRect] = [];
 
 /// Sets fragment slot [box_id] cleanly in [frags].
 put_frag(frags: [BoxFragment], box_id: int, f: BoxFragment) -> [BoxFragment] = if box_id < 0
-  || box_id >= frags.len { frags } else { frags.set(box_id, f) };
+    || box_id >= frags.len { frags } else { frags.set(box_id, f) };
 
 /// Shifts [root_box_id] and its entire layout subtree by `(dx, dy)` iteratively.
 shift_box_subtree(
-  tree: LayoutBoxTree,
-  frags0: [BoxFragment],
-  root_box_id: int,
-  dx: f64,
-  dy: f64,
+    tree: LayoutBoxTree,
+    frags0: [BoxFragment],
+    root_box_id: int,
+    dx: f64,
+    dy: f64,
 ) -> [BoxFragment] = if dx == 0.0 && dy == 0.0 { frags0 } else {
-  loop {
-    initial stack: [int] = [root_box_id];
-    initial .frags = frags0;
-    initial guard = 0;
-    while stack.len > 0 && guard <= tree.boxes.len * 2;
-    (rest_s, bid) = stack.pop();
-    if bid >= 0 && bid < frags.len && bid < tree.boxes.len {
-      f0 = frags[bid];
-      frags' = put_frag(frags, bid, frag_translate(f0, dx, dy));
-      bx = tree.boxes[bid];
-      stack' = concat_ints(rest_s, bx.children);
-    } else {
-      stack' = rest_s;
-    };
-    guard' = guard + 1;
-  }.frags
+    loop {
+        initial stack: [int] = [root_box_id];
+        initial .frags = frags0;
+        initial guard = 0;
+        while stack.len > 0 && guard <= tree.boxes.len * 2;
+        (rest_s, bid) = stack.pop();
+        if bid >= 0 && bid < frags.len && bid < tree.boxes.len {
+            f0 = frags[bid];
+            frags' = put_frag(frags, bid, frag_translate(f0, dx, dy));
+            bx = tree.boxes[bid];
+            stack' = concat_ints(rest_s, bx.children);
+        } else {
+            stack' = rest_s;
+        };
+        guard' = guard + 1;
+    }.frags
 };
 
 /// Checks if child box should be laid out out-of-flow (`position: absolute | fixed`).
@@ -84,413 +84,477 @@ box_is_out_of_flow(bx: LayoutBox) -> bool = bx.style.position == "absolute" || b
 
 /// Pre-measures intrinsic width/height for shrink-to-fit floats/inline-blocks or flex/grid children.
 local layout_measure_children(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  child_ids: [int],
-  cb_w: f64,
-  cb_h: f64,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  frags0: [BoxFragment],
-  workers: int,
-  depth: int,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    child_ids: [int],
+    cb_w: f64,
+    cb_h: f64,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    frags0: [BoxFragment],
+    workers: int,
+    depth: int,
 ) -> ([BoxFragment], [(int, f64, f64)]) {
-  chunks = partition_chunks(child_ids.len, max(1, workers));
-  res = loop ci {
-    initial .frags = frags0;
-    initial .sizes: [(int, f64, f64)] = [];
-    while ci < chunks.len;
-    sp = chunks[ci];
-    st = loop {
-      initial k = sp.start;
-      initial .cf = frags;
-      initial .cs = sizes;
-      while k < sp.end && k < child_ids.len;
-      cid = get_int(child_ids, k, -1);
-      cb = lf_box(tree.boxes, cid);
-      if !box_is_out_of_flow(cb) {
-        cf' = layout_box_rec(a, tree, cid, cb_w, cb_h, -2.0, -1.0, tm, env, cf, workers, depth + 1);
-        f = lf_frag(cf', cid);
-        w = f.margin.left + f.border_box.w + f.margin.right;
-        h = f.margin.top + f.border_box.h + f.margin.bottom;
-        cs' = cs.push((cid, w, h));
-      };
-      k' = k + 1;
+    chunks = partition_chunks(child_ids.len, max(1, workers));
+    res = loop ci {
+        initial .frags = frags0;
+        initial .sizes: [(int, f64, f64)] = [];
+        while ci < chunks.len;
+        sp = chunks[ci];
+        st = loop {
+            initial k = sp.start;
+            initial .cf = frags;
+            initial .cs = sizes;
+            while k < sp.end && k < child_ids.len;
+            cid = get_int(child_ids, k, -1);
+            cb = lf_box(tree.boxes, cid);
+            if !box_is_out_of_flow(cb) {
+                cf' = layout_box_rec(a, tree, cid, cb_w, cb_h, -2.0, -1.0, tm, env, cf, workers, depth + 1);
+                f = lf_frag(cf', cid);
+                w = f.margin.left + f.border_box.w + f.margin.right;
+                h = f.margin.top + f.border_box.h + f.margin.bottom;
+                cs' = cs.push((cid, w, h));
+            };
+            k' = k + 1;
+        };
+        frags' = st.cf;
+        sizes' = st.cs;
     };
-    frags' = st.cf;
-    sizes' = st.cs;
-  };
-  (res.frags, res.sizes)
+    (res.frags, res.sizes)
 }
 
 /// Applies container-resolved rectangles `(cid, LayoutRect)` cleanly, re-laying out resized children if
 /// needed.
 local apply_container_placements(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  placements: [(int, LayoutRect)],
-  orig_w: f64,
-  orig_h: f64,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  frags0: [BoxFragment],
-  workers: int,
-  depth: int,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    placements: [(int, LayoutRect)],
+    orig_w: f64,
+    orig_h: f64,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    frags0: [BoxFragment],
+    workers: int,
+    depth: int,
 ) -> [BoxFragment] = loop i {
-  initial .cur = frags0;
-  while i < placements.len;
-  (cid, target_r) = placements[i];
-  if cid >= 0 && cid < cur.len {
-    f0 = cur[cid];
-    need_relayout = fmax(f0.border_box.w - target_r.w, target_r.w - f0.border_box.w) > 0.5;
-    c1 = if need_relayout {
-      layout_box_rec(a, tree, cid, orig_w, orig_h, target_r.w, target_r.h, tm, env, cur, workers, depth + 1)
-    } else { cur };
-    f1 = lf_frag(c1, cid);
-    dx = target_r.x - f1.border_box.x;
-    dy = target_r.y - f1.border_box.y;
-    c2 = shift_box_subtree(tree, c1, cid, dx, dy);
-    f2 = lf_frag(c2, cid);
-    h_final = fmax(f2.border_box.h, target_r.h);
-    c3 = if h_final != f2.border_box.h {
-      extra_h = edges_vert(f2.padding) + edges_vert(f2.border);
-      put_frag(
-        c2,
-        cid,
-        f2 with {
-          border_box = f2.border_box with { w = fmax(f2.border_box.w, target_r.w), h = h_final },
-          content_box = f2.content_box with {
-            w = fmax(f2.content_box.w, target_r.w - edges_horiz(f2.padding) - edges_horiz(f2.border)),
-            h = fmax(0.0, h_final - extra_h),
-          },
-        },
-      )
-    } else { c2 };
-    cur' = c3;
-  };
+    initial .cur = frags0;
+    while i < placements.len;
+    (cid, target_r) = placements[i];
+    if cid >= 0 && cid < cur.len {
+        f0 = cur[cid];
+        need_relayout = fmax(f0.border_box.w - target_r.w, target_r.w - f0.border_box.w) > 0.5;
+        c1 = if need_relayout {
+            layout_box_rec(
+                a,
+                tree,
+                cid,
+                orig_w,
+                orig_h,
+                target_r.w,
+                target_r.h,
+                tm,
+                env,
+                cur,
+                workers,
+                depth + 1,
+            )
+        } else { cur };
+        f1 = lf_frag(c1, cid);
+        dx = target_r.x - f1.border_box.x;
+        dy = target_r.y - f1.border_box.y;
+        c2 = shift_box_subtree(tree, c1, cid, dx, dy);
+        f2 = lf_frag(c2, cid);
+        h_final = fmax(f2.border_box.h, target_r.h);
+        c3 = if h_final != f2.border_box.h {
+            extra_h = edges_vert(f2.padding) + edges_vert(f2.border);
+            put_frag(
+                c2,
+                cid,
+                f2 with {
+                    border_box = f2.border_box with { w = fmax(f2.border_box.w, target_r.w), h = h_final },
+                    content_box = f2.content_box with {
+                        w = fmax(
+                            f2.content_box.w,
+                            target_r.w - edges_horiz(f2.padding) - edges_horiz(f2.border),
+                        ),
+                        h = fmax(0.0, h_final - extra_h),
+                    },
+                },
+            )
+        } else { c2 };
+        cur' = c3;
+    };
 }.cur;
 
 /// Lays out children of an IFC block/inlineBlock, positioning inline runs and `#inlineBlock` boxes.
 local layout_ifc_container(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  box: LayoutBox,
-  avail_w: f64,
-  floats: [FloatBox],
-  start_y: f64,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  frags0: [BoxFragment],
-  workers: int,
-  depth: int,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    box: LayoutBox,
+    avail_w: f64,
+    floats: [FloatBox],
+    start_y: f64,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    frags0: [BoxFragment],
+    workers: int,
+    depth: int,
 ) -> ([BoxFragment], f64, f64, [LayoutRect]) {
-  // First measure any `#inlineBlock` inside the inline subtree.
-  f1 = loop {
-    initial stack = box.children;
-    initial .cur = frags0;
-    initial guard = 0;
-    while stack.len > 0 && guard <= tree.boxes.len * 2;
-    (rest_s, bid) = stack.pop();
-    cb = lf_box(tree.boxes, bid);
-    if cb.kind is #inlineBlock {
-      cur' = layout_box_rec(a, tree, bid, avail_w, 0.0, -1.0, -1.0, tm, env, cur, workers, depth + 1);
-      stack' = rest_s;
-    } else if cb.kind is #inlineBox {
-      stack' = concat_ints(rest_s, cb.children);
-    } else {
-      stack' = rest_s;
-    };
-    guard' = guard + 1;
-  }.cur;
-  pieces = ifc_collect_pieces(tree, box.children, f1, tm);
-  res = ifc_layout_lines(pieces, avail_w, box.style, floats, start_y);
-  // Position `#inlineBlock` & `#textRun` / `#inlineBox` fragments according to placed pieces.
-  f2 = loop i {
-    initial .cur = f1;
-    while i < res.piece_rects.len;
-    (pid, r) = res.piece_rects[i];
-    if pid >= 0 && pid < cur.len {
-      pb = lf_box(tree.boxes, pid);
-      if pb.kind is #inlineBlock {
-        pf = cur[pid];
-        cur' = shift_box_subtree(
-          tree,
-          cur,
-          pid,
-          r.x + pf.margin.left - pf.border_box.x,
-          r.y + pf.margin.top - pf.border_box.y,
-        );
-      } else {
-        pf = cur[pid];
-        cur' = put_frag(
-          cur,
-          pid,
-          pf with { border_box = r, content_box = r, line_rects = pf.line_rects.push(r) },
-        );
-      };
-    };
-  }.cur;
-  f3 = ifc_aggregate_inline_boxes(tree, f2);
-  (f3, res.total_h, res.content_max_w, res.line_rects)
+    // First measure any `#inlineBlock` inside the inline subtree.
+    f1 = loop {
+        initial stack = box.children;
+        initial .cur = frags0;
+        initial guard = 0;
+        while stack.len > 0 && guard <= tree.boxes.len * 2;
+        (rest_s, bid) = stack.pop();
+        cb = lf_box(tree.boxes, bid);
+        if cb.kind is #inlineBlock {
+            cur' = layout_box_rec(a, tree, bid, avail_w, 0.0, -1.0, -1.0, tm, env, cur, workers, depth + 1);
+            stack' = rest_s;
+        } else if cb.kind is #inlineBox {
+            stack' = concat_ints(rest_s, cb.children);
+        } else {
+            stack' = rest_s;
+        };
+        guard' = guard + 1;
+    }.cur;
+    pieces = ifc_collect_pieces(tree, box.children, f1, tm);
+    res = ifc_layout_lines(pieces, avail_w, box.style, floats, start_y);
+    // Position `#inlineBlock` & `#textRun` / `#inlineBox` fragments according to placed pieces.
+    f2 = loop i {
+        initial .cur = f1;
+        while i < res.piece_rects.len;
+        (pid, r) = res.piece_rects[i];
+        if pid >= 0 && pid < cur.len {
+            pb = lf_box(tree.boxes, pid);
+            if pb.kind is #inlineBlock {
+                pf = cur[pid];
+                cur' = shift_box_subtree(
+                    tree,
+                    cur,
+                    pid,
+                    r.x + pf.margin.left - pf.border_box.x,
+                    r.y + pf.margin.top - pf.border_box.y,
+                );
+            } else {
+                pf = cur[pid];
+                cur' = put_frag(
+                    cur,
+                    pid,
+                    pf with { border_box = r, content_box = r, line_rects = pf.line_rects.push(r) },
+                );
+            };
+        };
+    }.cur;
+    f3 = ifc_aggregate_inline_boxes(tree, f2);
+    (f3, res.total_h, res.content_max_w, res.line_rects)
 }
 
 /// Lays out children in Block Formatting Context (handling floats, `clear`, and vertical margin collapsing).
 local layout_bfc_container(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  box: LayoutBox,
-  avail_w: f64,
-  avail_h: f64,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  frags0: [BoxFragment],
-  workers: int,
-  depth: int,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    box: LayoutBox,
+    avail_w: f64,
+    avail_h: f64,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    frags0: [BoxFragment],
+    workers: int,
+    depth: int,
 ) -> ([BoxFragment], f64, f64, [LayoutRect]) {
-  has_inline = box.children.len > 0
-    && box_is_inline_level(lf_box(tree.boxes, get_int(box.children, 0, -1)).kind);
-  if has_inline {
-    layout_ifc_container(a, tree, box, avail_w, [], 0.0, tm, env, frags0, workers, depth)
-  } else {
-    st = loop i {
-      initial .cur_y = 0.0;
-      initial .prev_mb = 0.0;
-      initial .has_prev = false;
-      initial .max_w = 0.0;
-      initial .floats: [FloatBox] = [];
-      initial .cur_f = frags0;
-      while i < box.children.len;
-      cid = get_int(box.children, i, -1);
-      cb = lf_box(tree.boxes, cid);
-      if !box_is_out_of_flow(cb) {
-        cst = cb.style;
-        if cst.float_mode == "left" || cst.float_mode == "right" {
-          is_r = cst.float_mode == "right";
-          fy = float_clear_y(floats, cur_y, cst.clear_mode);
-          cf1 = layout_box_rec(
-            a,
-            tree,
-            cid,
-            avail_w,
-            avail_h,
-            -1.0,
-            -1.0,
-            tm,
-            env,
-            cur_f,
-            workers,
-            depth + 1,
-          );
-          f0 = lf_frag(cf1, cid);
-          fw_tot = f0.margin.left + f0.border_box.w + f0.margin.right;
-          fh_tot = f0.margin.top + f0.border_box.h + f0.margin.bottom;
-          (_, bw) = float_band_at(floats, fy, fh_tot, avail_w);
-          // Drop below obstructing floats if line doesn't fit cleanly.
-          fy_fin = if bw < fw_tot && floats.len > 0 { float_clear_y(floats, fy, "both") } else { fy };
-          (bx2, bw2) = float_band_at(floats, fy_fin, fh_tot, avail_w);
-          fx = if is_r { bx2 + bw2 - f0.margin.right - f0.border_box.w } else { bx2 + f0.margin.left };
-          fy_box = fy_fin + f0.margin.top;
-          cur_f' = shift_box_subtree(tree, cf1, cid, fx - f0.border_box.x, fy_box - f0.border_box.y);
-          frect = LayoutRect(x: fx - f0.margin.left, y: fy_fin, w: fw_tot, h: fh_tot);
-          floats' = floats.push(FloatBox(is_right: is_r, rect: frect));
-          max_w' = fmax(max_w, fw_tot);
-        } else {
-          cy0 = float_clear_y(floats, cur_y, cst.clear_mode);
-          mt = css_len_to_px(cst.margin_top, avail_w, 0.0);
-          mb = css_len_to_px(cst.margin_bottom, avail_w, 0.0);
-          y_after_m = if has_prev { cy0 - prev_mb + collapse_margins(prev_mb, mt) } else { cy0 + mt };
-          (band_x, band_w) = float_band_at(floats, y_after_m, 16.0, avail_w);
-          // Avoid narrowing block container unless BFC establishes new context cleanly.
-          cf1 = layout_box_rec(a, tree, cid, band_w, avail_h, -1.0, -1.0, tm, env, cur_f, workers, depth + 1);
-          f0 = lf_frag(cf1, cid);
-          bx = band_x + f0.margin.left;
-          by = y_after_m;
-          cur_f' = shift_box_subtree(tree, cf1, cid, bx - f0.border_box.x, by - f0.border_box.y);
-          cur_y' = by + f0.border_box.h + mb;
-          prev_mb' = mb;
-          has_prev' = true;
-          max_w' = fmax(max_w, f0.margin.left + f0.border_box.w + f0.margin.right);
+    has_inline = box.children.len > 0
+        && box_is_inline_level(lf_box(tree.boxes, get_int(box.children, 0, -1)).kind);
+    if has_inline {
+        layout_ifc_container(a, tree, box, avail_w, [], 0.0, tm, env, frags0, workers, depth)
+    } else {
+        st = loop i {
+            initial .cur_y = 0.0;
+            initial .prev_mb = 0.0;
+            initial .has_prev = false;
+            initial .max_w = 0.0;
+            initial .floats: [FloatBox] = [];
+            initial .cur_f = frags0;
+            while i < box.children.len;
+            cid = get_int(box.children, i, -1);
+            cb = lf_box(tree.boxes, cid);
+            if !box_is_out_of_flow(cb) {
+                cst = cb.style;
+                if cst.float_mode == "left" || cst.float_mode == "right" {
+                    is_r = cst.float_mode == "right";
+                    fy = float_clear_y(floats, cur_y, cst.clear_mode);
+                    cf1 = layout_box_rec(
+                        a,
+                        tree,
+                        cid,
+                        avail_w,
+                        avail_h,
+                        -1.0,
+                        -1.0,
+                        tm,
+                        env,
+                        cur_f,
+                        workers,
+                        depth + 1,
+                    );
+                    f0 = lf_frag(cf1, cid);
+                    fw_tot = f0.margin.left + f0.border_box.w + f0.margin.right;
+                    fh_tot = f0.margin.top + f0.border_box.h + f0.margin.bottom;
+                    (_, bw) = float_band_at(floats, fy, fh_tot, avail_w);
+                    // Drop below obstructing floats if line doesn't fit cleanly.
+                    fy_fin = if bw < fw_tot && floats.len > 0 { float_clear_y(floats, fy, "both") } else {
+                        fy
+                    };
+                    (bx2, bw2) = float_band_at(floats, fy_fin, fh_tot, avail_w);
+                    fx = if is_r { bx2 + bw2 - f0.margin.right - f0.border_box.w } else {
+                        bx2 + f0.margin.left
+                    };
+                    fy_box = fy_fin + f0.margin.top;
+                    cur_f' = shift_box_subtree(
+                        tree,
+                        cf1,
+                        cid,
+                        fx - f0.border_box.x,
+                        fy_box - f0.border_box.y,
+                    );
+                    frect = LayoutRect(x: fx - f0.margin.left, y: fy_fin, w: fw_tot, h: fh_tot);
+                    floats' = floats.push(FloatBox(is_right: is_r, rect: frect));
+                    max_w' = fmax(max_w, fw_tot);
+                } else {
+                    cy0 = float_clear_y(floats, cur_y, cst.clear_mode);
+                    mt = css_len_to_px(cst.margin_top, avail_w, 0.0);
+                    mb = css_len_to_px(cst.margin_bottom, avail_w, 0.0);
+                    y_after_m = if has_prev { cy0 - prev_mb + collapse_margins(prev_mb, mt) } else {
+                        cy0 + mt
+                    };
+                    (band_x, band_w) = float_band_at(floats, y_after_m, 16.0, avail_w);
+                    // Avoid narrowing block container unless BFC establishes new context cleanly.
+                    cf1 = layout_box_rec(
+                        a,
+                        tree,
+                        cid,
+                        band_w,
+                        avail_h,
+                        -1.0,
+                        -1.0,
+                        tm,
+                        env,
+                        cur_f,
+                        workers,
+                        depth + 1,
+                    );
+                    f0 = lf_frag(cf1, cid);
+                    bx = band_x + f0.margin.left;
+                    by = y_after_m;
+                    cur_f' = shift_box_subtree(tree, cf1, cid, bx - f0.border_box.x, by - f0.border_box.y);
+                    cur_y' = by + f0.border_box.h + mb;
+                    prev_mb' = mb;
+                    has_prev' = true;
+                    max_w' = fmax(max_w, f0.margin.left + f0.border_box.w + f0.margin.right);
+                };
+            };
         };
-      };
-    };
-    floats_bottom = float_clear_y(st.floats, st.cur_y, "both");
-    (st.cur_f, floats_bottom, st.max_w, empty_rects())
-  }
+        floats_bottom = float_clear_y(st.floats, st.cur_y, "both");
+        (st.cur_f, floats_bottom, st.max_w, empty_rects())
+    }
 }
 
 /// Core layout pass computing box dimensions and child relative placements for [box_id].
 layout_box_rec(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  box_id: int,
-  cb_w: f64,
-  cb_h: f64,
-  force_w: f64,
-  force_h: f64,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  frags0: [BoxFragment],
-  workers: int,
-  depth: int,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    box_id: int,
+    cb_w: f64,
+    cb_h: f64,
+    force_w: f64,
+    force_h: f64,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    frags0: [BoxFragment],
+    workers: int,
+    depth: int,
 ) -> [BoxFragment] = if box_id < 0 || box_id >= tree.boxes.len || depth > 48 { frags0 } else {
-  bx = tree.boxes[box_id];
-  st = bx.style;
-  pad = resolve_padding(st);
-  bdr = resolve_border(st);
-  mt = css_len_to_px(st.margin_top, cb_w, 0.0);
-  mb = css_len_to_px(st.margin_bottom, cb_w, 0.0);
-  h_extra = edges_horiz(pad) + edges_horiz(bdr);
-  v_extra = edges_vert(pad) + edges_vert(bdr);
-  // Determine content width (shrink-to-fit fallback handled cleanly after measuring if auto
-  // float/inlineBlock/abs).
-  is_shrink = (force_w == -2.0
-    || bx.kind is #inlineBlock
-    || st.float_mode != "none"
-    || st.position == "absolute"
-    || st.position == "fixed")
-    && st.width is #auto
-    && force_w < 0.0;
-  auto_cw = fmax(
-    0.0,
-    cb_w - h_extra - css_len_to_px(st.margin_left, cb_w, 0.0) - css_len_to_px(st.margin_right, cb_w, 0.0),
-  );
-  cw = if force_w >= 0.0 { fmax(0.0, force_w - h_extra) } else if bx.kind is #textRun {
-    text_measure_run(tm, st, bx.text).width
-  } else { resolve_content_width(st, cb_w, pad, bdr, auto_cw) };
-  spec_ch = if force_h >= 0.0 { fmax(0.0, force_h - v_extra) } else {
-    resolve_content_height(st, cb_h, pad, bdr, 0.0)
-  };
-  // Layout subtree according to container BoxKind.
-  (f_after, intr_w, intr_h, lines) = match bx.kind {
-    #flex -> {
-      (f_m, c_sizes) = layout_measure_children(
-        a,
-        tree,
-        bx.children,
-        cw,
-        spec_ch,
-        tm,
-        env,
-        frags0,
-        workers,
-        depth,
-      );
-      fl = flex_solve_container(tree, bx, c_sizes, cw, spec_ch);
-      f_p = apply_container_placements(a, tree, fl.placements, cw, spec_ch, tm, env, f_m, workers, depth);
-      (f_p, fl.intrinsic_w, fl.intrinsic_h, empty_rects())
-    },
-    #grid -> {
-      (f_m, c_sizes) = layout_measure_children(
-        a,
-        tree,
-        bx.children,
-        cw,
-        spec_ch,
-        tm,
-        env,
-        frags0,
-        workers,
-        depth,
-      );
-      gl = grid_solve_container(tree, bx, c_sizes, cw, spec_ch, env);
-      f_p = apply_container_placements(a, tree, gl.placements, cw, spec_ch, tm, env, f_m, workers, depth);
-      (f_p, gl.total_w, gl.total_h, empty_rects())
-    },
-    #table -> {
-      // Collect all nested `#tableCell` boxes for initial measurement.
-      cell_ids = table_collect_cell_ids(tree, bx);
-      (f_m, cell_sizes) = layout_measure_children(
-        a,
-        tree,
-        cell_ids,
-        cw,
-        spec_ch,
-        tm,
-        env,
-        frags0,
-        workers,
-        depth,
-      );
-      tl = table_solve_container(a, tree, bx, cell_sizes, cw);
-      f_p1 = apply_container_placements(
-        a,
-        tree,
-        tl.row_placements,
-        cw,
-        spec_ch,
-        tm,
-        env,
-        f_m,
-        workers,
-        depth,
-      );
-      f_p2 = apply_container_placements(
-        a,
-        tree,
-        tl.cell_placements,
-        cw,
-        spec_ch,
-        tm,
-        env,
-        f_p1,
-        workers,
-        depth,
-      );
-      (f_p2, tl.total_w, tl.total_h, empty_rects())
-    },
-    #textRun -> {
-      tm_r = text_measure_run(tm, st, bx.text);
-      (frags0, tm_r.width, tm_r.height, empty_rects())
-    },
-    _ -> layout_bfc_container(a, tree, bx, cw, spec_ch, tm, env, frags0, workers, depth),
-  };
-  final_cw = if is_shrink && (bx.kind is #block || bx.kind is #tableCell) {
-    fmax(0.0, fmin(cw, intr_w))
-  } else if is_shrink
-    && (bx.kind is #inlineBlock || bx.kind is #flex || bx.kind is #grid || bx.kind is #table) {
-    intr_w
-  } else { cw };
-  final_ch = if force_h >= 0.0 { fmax(0.0, force_h - v_extra) } else {
-    resolve_content_height(st, cb_h, pad, bdr, intr_h)
-  };
-  bw = final_cw + h_extra;
-  bh = final_ch + v_extra;
-  (ml, mr) = resolve_block_horiz_margins(st, cb_w, bw);
-  margins = EdgeSizes(top: mt, right: mr, bottom: mb, left: ml);
-  // Shift laid-out children by container's padding+border origin `(bdr.left + pad.left, bdr.top + pad.top)`.
-  ox = bdr.left + pad.left;
-  oy = bdr.top + pad.top;
-  f_shifted = if !(bx.kind is #table) {
-    loop ci {
-      initial .cur = f_after;
-      while ci < bx.children.len;
-      cid = get_int(bx.children, ci, -1);
-      cb = lf_box(tree.boxes, cid);
-      if !box_is_out_of_flow(cb) {
-        cur' = shift_box_subtree(tree, cur, cid, ox, oy);
-      };
-    }.cur
-  } else { f_after };
-  shifted_lines = loop li {
-    initial .out: [LayoutRect] = [];
-    while li < lines.len;
-    lr = lines[li];
-    out' = out.push(lr with { x = lr.x + ox, y = lr.y + oy });
-  }.out;
-  frag = BoxFragment(
-    box_id: bx.id,
-    dom_id: bx.dom_id,
-    border_box: LayoutRect(x: 0.0, y: 0.0, w: bw, h: bh),
-    content_box: LayoutRect(x: ox, y: oy, w: final_cw, h: final_ch),
-    margin: margins,
-    padding: pad,
-    border: bdr,
-    baseline: oy + final_ch,
-    z_index: st.z_index,
-    creates_stacking: style_creates_stacking_context(st, box_id == tree.root_box),
-    scroll_w: fmax(bw, intr_w + h_extra),
-    scroll_h: fmax(bh, intr_h + v_extra),
-    line_rects: shifted_lines,
-  );
-  put_frag(f_shifted, box_id, frag)
+    bx = tree.boxes[box_id];
+    st = bx.style;
+    pad = resolve_padding(st);
+    bdr = resolve_border(st);
+    mt = css_len_to_px(st.margin_top, cb_w, 0.0);
+    mb = css_len_to_px(st.margin_bottom, cb_w, 0.0);
+    h_extra = edges_horiz(pad) + edges_horiz(bdr);
+    v_extra = edges_vert(pad) + edges_vert(bdr);
+    // Determine content width (shrink-to-fit fallback handled cleanly after measuring if auto
+    // float/inlineBlock/abs).
+    is_shrink = (force_w == -2.0
+        || bx.kind is #inlineBlock
+        || st.float_mode != "none"
+        || st.position == "absolute"
+        || st.position == "fixed")
+        && st.width is #auto
+        && force_w < 0.0;
+    auto_cw = fmax(
+        0.0,
+        cb_w - h_extra - css_len_to_px(st.margin_left, cb_w, 0.0) - css_len_to_px(st.margin_right, cb_w, 0.0),
+    );
+    cw = if force_w >= 0.0 { fmax(0.0, force_w - h_extra) } else if bx.kind is #textRun {
+        text_measure_run(tm, st, bx.text).width
+    } else { resolve_content_width(st, cb_w, pad, bdr, auto_cw) };
+    spec_ch = if force_h >= 0.0 { fmax(0.0, force_h - v_extra) } else {
+        resolve_content_height(st, cb_h, pad, bdr, 0.0)
+    };
+    // Layout subtree according to container BoxKind.
+    (f_after, intr_w, intr_h, lines) = match bx.kind {
+        #flex -> {
+            (f_m, c_sizes) = layout_measure_children(
+                a,
+                tree,
+                bx.children,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                frags0,
+                workers,
+                depth,
+            );
+            fl = flex_solve_container(tree, bx, c_sizes, cw, spec_ch);
+            f_p = apply_container_placements(
+                a,
+                tree,
+                fl.placements,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                f_m,
+                workers,
+                depth,
+            );
+            (f_p, fl.intrinsic_w, fl.intrinsic_h, empty_rects())
+        },
+        #grid -> {
+            (f_m, c_sizes) = layout_measure_children(
+                a,
+                tree,
+                bx.children,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                frags0,
+                workers,
+                depth,
+            );
+            gl = grid_solve_container(tree, bx, c_sizes, cw, spec_ch, env);
+            f_p = apply_container_placements(
+                a,
+                tree,
+                gl.placements,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                f_m,
+                workers,
+                depth,
+            );
+            (f_p, gl.total_w, gl.total_h, empty_rects())
+        },
+        #table -> {
+            // Collect all nested `#tableCell` boxes for initial measurement.
+            cell_ids = table_collect_cell_ids(tree, bx);
+            (f_m, cell_sizes) = layout_measure_children(
+                a,
+                tree,
+                cell_ids,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                frags0,
+                workers,
+                depth,
+            );
+            tl = table_solve_container(a, tree, bx, cell_sizes, cw);
+            f_p1 = apply_container_placements(
+                a,
+                tree,
+                tl.row_placements,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                f_m,
+                workers,
+                depth,
+            );
+            f_p2 = apply_container_placements(
+                a,
+                tree,
+                tl.cell_placements,
+                cw,
+                spec_ch,
+                tm,
+                env,
+                f_p1,
+                workers,
+                depth,
+            );
+            (f_p2, tl.total_w, tl.total_h, empty_rects())
+        },
+        #textRun -> {
+            tm_r = text_measure_run(tm, st, bx.text);
+            (frags0, tm_r.width, tm_r.height, empty_rects())
+        },
+        _ -> layout_bfc_container(a, tree, bx, cw, spec_ch, tm, env, frags0, workers, depth),
+    };
+    final_cw = if is_shrink && (bx.kind is #block || bx.kind is #tableCell) {
+        fmax(0.0, fmin(cw, intr_w))
+    } else if is_shrink
+        && (bx.kind is #inlineBlock || bx.kind is #flex || bx.kind is #grid || bx.kind is #table) {
+        intr_w
+    } else { cw };
+    final_ch = if force_h >= 0.0 { fmax(0.0, force_h - v_extra) } else {
+        resolve_content_height(st, cb_h, pad, bdr, intr_h)
+    };
+    bw = final_cw + h_extra;
+    bh = final_ch + v_extra;
+    (ml, mr) = resolve_block_horiz_margins(st, cb_w, bw);
+    margins = EdgeSizes(top: mt, right: mr, bottom: mb, left: ml);
+    // Shift laid-out children by container's padding+border origin
+    // `(bdr.left + pad.left, bdr.top + pad.top)`.
+    ox = bdr.left + pad.left;
+    oy = bdr.top + pad.top;
+    f_shifted = if !(bx.kind is #table) {
+        loop ci {
+            initial .cur = f_after;
+            while ci < bx.children.len;
+            cid = get_int(bx.children, ci, -1);
+            cb = lf_box(tree.boxes, cid);
+            if !box_is_out_of_flow(cb) {
+                cur' = shift_box_subtree(tree, cur, cid, ox, oy);
+            };
+        }.cur
+    } else { f_after };
+    shifted_lines = loop li {
+        initial .out: [LayoutRect] = [];
+        while li < lines.len;
+        lr = lines[li];
+        out' = out.push(lr with { x = lr.x + ox, y = lr.y + oy });
+    }.out;
+    frag = BoxFragment(
+        box_id: bx.id,
+        dom_id: bx.dom_id,
+        border_box: LayoutRect(x: 0.0, y: 0.0, w: bw, h: bh),
+        content_box: LayoutRect(x: ox, y: oy, w: final_cw, h: final_ch),
+        margin: margins,
+        padding: pad,
+        border: bdr,
+        baseline: oy + final_ch,
+        z_index: st.z_index,
+        creates_stacking: style_creates_stacking_context(st, box_id == tree.root_box),
+        scroll_w: fmax(bw, intr_w + h_extra),
+        scroll_h: fmax(bh, intr_h + v_extra),
+        line_rects: shifted_lines,
+    );
+    put_frag(f_shifted, box_id, frag)
 };

@@ -5,478 +5,503 @@ import src.js.atoms_val.{JsVal, js_atom_intern, js_concat_vals, js_to_bool, js_t
 import src.js.builtins.{js_call_pure_builtin};
 import src.js.builtins_methods.{js_call_instance_method};
 import src.js.heap.{
-  JsHeap,
-  JsObj,
-  dummy_js_obj,
-  js_alloc_array,
-  js_alloc_obj,
-  js_alloc_plain,
-  js_env_set,
-  js_get_prop_str,
-  js_set_prop_str,
+    JsHeap,
+    JsObj,
+    dummy_js_obj,
+    js_alloc_array,
+    js_alloc_obj,
+    js_alloc_plain,
+    js_env_set,
+    js_get_prop_str,
+    js_set_prop_str,
 };
 import src.js.vm_async.{
-  vm_alloc_promise,
-  vm_promise_then,
-  vm_push_fn_frame,
-  vm_resolve_promise,
-  vm_set_top_frame,
-  vm_throw_val,
-  vm_unwrap_popped,
-  vm_write_top_reg,
+    vm_alloc_promise,
+    vm_promise_then,
+    vm_push_fn_frame,
+    vm_resolve_promise,
+    vm_set_top_frame,
+    vm_throw_val,
+    vm_unwrap_popped,
+    vm_write_top_reg,
 };
 import src.js.vm_ops.{JsFrame, JsHostReq, JsVm, vm_set_reg};
 
 local empty_vals_c2() -> [JsVal] = [];
 
 local arg_c2(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
-  #jsUndef
+    #jsUndef
 };
 
 local obj_or_dummy(h: JsHeap, id: int) -> JsObj {
-  objs = h.objs;
-  if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
+    objs = h.objs;
+    if id >= 0 && id < objs.len { objs[id] } else { dummy_js_obj() }
 }
 
 /// Finishes returning [ret_v] from popped frame [popped], updating Array HOF or caller frame.
 vm_finish_return(vm0: JsVm, ret_v: JsVal, popped: JsFrame) -> JsVm {
-  (vm1, fin_v, caller_rdst) = vm_unwrap_popped(vm0, ret_v, popped);
-  is_main = match popped {
-    #fkCode(
-      fn_id:,
-      pc: _,
-      env_id: _,
-      regs: _,
-      try_stack: _,
-      ret_dst: _,
-      is_ctor: _,
-      ctor_this: _,
-      gen_oid: _,
-    ) -> fn_id == vm1.mod_code.main_fn,
-    _ -> false,
-  };
-  if vm1.frames.len == 0 {
-    vm1 with { halted = true, result = if is_main { fin_v } else { vm1.result } }
-  } else if caller_rdst == -2 {
-    frs = vm1.frames;
-    top_i = frs.len - 1;
-    match if top_i >= 0 && top_i < frs.len { frs[top_i] } else { popped } {
-      #fkArrHof(
-        op:,
-        src_arr_oid:,
-        items:,
-        idx:,
-        acc:,
-        val_acc:,
-        cb:,
-        this_arg:,
-        ret_dst:,
-        pending_phase: _,
-      ) -> vm_advance_hof(
-        vm1,
-        #fkArrHof(
-          op:,
-          src_arr_oid:,
-          items:,
-          idx:,
-          acc:,
-          val_acc:,
-          cb:,
-          this_arg:,
-          ret_dst:,
-          pending_phase: 1,
-        ),
-        fin_v,
-      ),
-      _ -> vm1,
-    }
-  } else { vm_write_top_reg(vm1, caller_rdst, fin_v) }
+    (vm1, fin_v, caller_rdst) = vm_unwrap_popped(vm0, ret_v, popped);
+    is_main = match popped {
+        #fkCode(
+            fn_id:,
+            pc: _,
+            env_id: _,
+            regs: _,
+            try_stack: _,
+            ret_dst: _,
+            is_ctor: _,
+            ctor_this: _,
+            gen_oid: _,
+        ) -> fn_id == vm1.mod_code.main_fn,
+        _ -> false,
+    };
+    if vm1.frames.len == 0 {
+        vm1 with { halted = true, result = if is_main { fin_v } else { vm1.result } }
+    } else if caller_rdst == -2 {
+        frs = vm1.frames;
+        top_i = frs.len - 1;
+        match if top_i >= 0 && top_i < frs.len { frs[top_i] } else { popped } {
+            #fkArrHof(
+                op:,
+                src_arr_oid:,
+                items:,
+                idx:,
+                acc:,
+                val_acc:,
+                cb:,
+                this_arg:,
+                ret_dst:,
+                pending_phase: _,
+            ) -> vm_advance_hof(
+                vm1,
+                #fkArrHof(
+                    op:,
+                    src_arr_oid:,
+                    items:,
+                    idx:,
+                    acc:,
+                    val_acc:,
+                    cb:,
+                    this_arg:,
+                    ret_dst:,
+                    pending_phase: 1,
+                ),
+                fin_v,
+            ),
+            _ -> vm1,
+        }
+    } else { vm_write_top_reg(vm1, caller_rdst, fin_v) }
 }
 
 local finish_hof_exit(vm0: JsVm, hfr: JsFrame, fin: JsVal, ret_dst: int) -> JsVm {
-  vm1 = vm0 with { frames = vm0.frames.slice(0, max(0, vm0.frames.len - 1)) };
-  if vm1.frames.len == 0 { vm1 with { halted = true, result = fin } } else if ret_dst == -2 {
-    vm_finish_return(vm1, fin, hfr)
-  } else { vm_write_top_reg(vm1, ret_dst, fin) }
+    vm1 = vm0 with { frames = vm0.frames.slice(0, max(0, vm0.frames.len - 1)) };
+    if vm1.frames.len == 0 { vm1 with { halted = true, result = fin } } else if ret_dst == -2 {
+        vm_finish_return(vm1, fin, hfr)
+    } else { vm_write_top_reg(vm1, ret_dst, fin) }
 }
 
 /// Advances iterative Array HOF frame (`map`, `filter`, `reduce`, `forEach`, `find`, `findIndex`, `some`,
 /// `every`).
 vm_advance_hof(vm0: JsVm, hfr: JsFrame, cb_res: JsVal) -> JsVm = match hfr {
-  #fkArrHof(op:, src_arr_oid:, items:, idx:, acc:, val_acc:, cb:, this_arg:, ret_dst:, pending_phase:) -> {
-    if pending_phase == 1 {
-      cur_el = if idx < items.len { items[idx] } else { #jsUndef };
-      if op == "__gen_collect" {
-        roid = match cb_res { #jsObj(id:) -> id, _ -> -1 };
-        (h1, val_p) = if roid >= 0 { js_get_prop_str(vm0.heap, roid, "value") } else { (vm0.heap, #jsUndef) };
-        (h2, done_p) = if roid >= 0 { js_get_prop_str(h1, roid, "done") } else { (h1, #jsBool(v: true)) };
-        if js_to_bool(done_p) {
-          (h3, aid) = js_alloc_array(h2, acc);
-          finish_hof_exit(vm0 with { heap = h3 }, hfr, #jsObj(id: aid), ret_dst)
+    #fkArrHof(op:, src_arr_oid:, items:, idx:, acc:, val_acc:, cb:, this_arg:, ret_dst:, pending_phase:) -> {
+        if pending_phase == 1 {
+            cur_el = if idx < items.len { items[idx] } else { #jsUndef };
+            if op == "__gen_collect" {
+                roid = match cb_res { #jsObj(id:) -> id, _ -> -1 };
+                (h1, val_p) = if roid >= 0 { js_get_prop_str(vm0.heap, roid, "value") } else {
+                    (vm0.heap, #jsUndef)
+                };
+                (h2, done_p) = if roid >= 0 { js_get_prop_str(h1, roid, "done") } else {
+                    (h1, #jsBool(v: true))
+                };
+                if js_to_bool(done_p) {
+                    (h3, aid) = js_alloc_array(h2, acc);
+                    finish_hof_exit(vm0 with { heap = h3 }, hfr, #jsObj(id: aid), ret_dst)
+                } else {
+                    vm_set_top_frame(
+                        vm0 with { heap = h2 },
+                        #fkArrHof(
+                            op:,
+                            src_arr_oid:,
+                            items:,
+                            idx:,
+                            acc: acc.push(val_p),
+                            val_acc:,
+                            cb:,
+                            this_arg:,
+                            ret_dst:,
+                            pending_phase: 0,
+                        ),
+                    )
+                }
+            } else if op == "map" {
+                vm_set_top_frame(
+                    vm0,
+                    #fkArrHof(
+                        op:,
+                        src_arr_oid:,
+                        items:,
+                        idx: idx + 1,
+                        acc: acc.push(cb_res),
+                        val_acc:,
+                        cb:,
+                        this_arg:,
+                        ret_dst:,
+                        pending_phase: 0,
+                    ),
+                )
+            } else if op == "filter" {
+                nacc = if js_to_bool(cb_res) { acc.push(cur_el) } else { acc };
+                vm_set_top_frame(
+                    vm0,
+                    #fkArrHof(
+                        op:,
+                        src_arr_oid:,
+                        items:,
+                        idx: idx + 1,
+                        acc: nacc,
+                        val_acc:,
+                        cb:,
+                        this_arg:,
+                        ret_dst:,
+                        pending_phase: 0,
+                    ),
+                )
+            } else if op == "reduce" {
+                vm_set_top_frame(
+                    vm0,
+                    #fkArrHof(
+                        op:,
+                        src_arr_oid:,
+                        items:,
+                        idx: idx + 1,
+                        acc:,
+                        val_acc: cb_res,
+                        cb:,
+                        this_arg:,
+                        ret_dst:,
+                        pending_phase: 0,
+                    ),
+                )
+            } else if (op == "find" || op == "findIndex" || op == "some") && js_to_bool(cb_res) {
+                fin = if op == "find" { cur_el } else if op == "findIndex" { #jsInt(v: idx) } else {
+                    #jsBool(v: true)
+                };
+                finish_hof_exit(vm0, hfr, fin, ret_dst)
+            } else if op == "every" && !js_to_bool(cb_res) {
+                finish_hof_exit(vm0, hfr, #jsBool(v: false), ret_dst)
+            } else {
+                vm_set_top_frame(
+                    vm0,
+                    #fkArrHof(
+                        op:,
+                        src_arr_oid:,
+                        items:,
+                        idx: idx + 1,
+                        acc:,
+                        val_acc:,
+                        cb:,
+                        this_arg:,
+                        ret_dst:,
+                        pending_phase: 0,
+                    ),
+                )
+            }
+        } else if op == "__gen_collect" {
+            gob = obj_or_dummy(vm0.heap, src_arr_oid);
+            match gob.kind {
+                #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 {
+                    (h1, aid) = js_alloc_array(vm0.heap, acc);
+                    finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
+                } else {
+                    fr = #fkCode(
+                        fn_id: max(0, fn_id),
+                        pc: max(0, pc),
+                        env_id:,
+                        regs:,
+                        try_stack: [],
+                        ret_dst: -2,
+                        is_ctor: false,
+                        ctor_this: #jsUndef,
+                        gen_oid: src_arr_oid,
+                    );
+                    vm0 with { frames = vm0.frames.push(fr) }
+                },
+                _ -> {
+                    (h1, aid) = js_alloc_array(vm0.heap, acc);
+                    finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
+                },
+            }
+        } else if idx >= items.len {
+            (vm1, fin) = if op == "map" || op == "filter" {
+                (h1, aid) = js_alloc_array(vm0.heap, acc);
+                (vm0 with { heap = h1 }, #jsObj(id: aid))
+            } else if op == "reduce" { (vm0, val_acc) } else if op == "find" { (vm0, #jsUndef) } else if op
+                == "findIndex" { (vm0, #jsInt(v: -1)) } else if op == "some" {
+                (vm0, #jsBool(v: false))
+            } else if op == "every" { (vm0, #jsBool(v: true)) } else { (vm0, #jsUndef) };
+            finish_hof_exit(vm1, hfr, fin, ret_dst)
         } else {
-          vm_set_top_frame(
-            vm0 with { heap = h2 },
-            #fkArrHof(
-              op:,
-              src_arr_oid:,
-              items:,
-              idx:,
-              acc: acc.push(val_p),
-              val_acc:,
-              cb:,
-              this_arg:,
-              ret_dst:,
-              pending_phase: 0,
-            ),
-          )
+            el = items[idx];
+            call_args = if op == "reduce" { [val_acc, el, #jsInt(v: idx), #jsObj(id: src_arr_oid)] } else {
+                [el, #jsInt(v: idx), #jsObj(id: src_arr_oid)]
+            };
+            vm_call_value(vm0, cb, this_arg, call_args, -2, false)
         }
-      } else if op == "map" {
-        vm_set_top_frame(
-          vm0,
-          #fkArrHof(
-            op:,
-            src_arr_oid:,
-            items:,
-            idx: idx + 1,
-            acc: acc.push(cb_res),
-            val_acc:,
-            cb:,
-            this_arg:,
-            ret_dst:,
-            pending_phase: 0,
-          ),
-        )
-      } else if op == "filter" {
-        nacc = if js_to_bool(cb_res) { acc.push(cur_el) } else { acc };
-        vm_set_top_frame(
-          vm0,
-          #fkArrHof(
-            op:,
-            src_arr_oid:,
-            items:,
-            idx: idx + 1,
-            acc: nacc,
-            val_acc:,
-            cb:,
-            this_arg:,
-            ret_dst:,
-            pending_phase: 0,
-          ),
-        )
-      } else if op == "reduce" {
-        vm_set_top_frame(
-          vm0,
-          #fkArrHof(
-            op:,
-            src_arr_oid:,
-            items:,
-            idx: idx + 1,
-            acc:,
-            val_acc: cb_res,
-            cb:,
-            this_arg:,
-            ret_dst:,
-            pending_phase: 0,
-          ),
-        )
-      } else if (op == "find" || op == "findIndex" || op == "some") && js_to_bool(cb_res) {
-        fin = if op == "find" { cur_el } else if op == "findIndex" { #jsInt(v: idx) } else {
-          #jsBool(v: true)
-        };
-        finish_hof_exit(vm0, hfr, fin, ret_dst)
-      } else if op == "every" && !js_to_bool(cb_res) {
-        finish_hof_exit(vm0, hfr, #jsBool(v: false), ret_dst)
-      } else {
-        vm_set_top_frame(
-          vm0,
-          #fkArrHof(
-            op:,
-            src_arr_oid:,
-            items:,
-            idx: idx + 1,
-            acc:,
-            val_acc:,
-            cb:,
-            this_arg:,
-            ret_dst:,
-            pending_phase: 0,
-          ),
-        )
-      }
-    } else if op == "__gen_collect" {
-      gob = obj_or_dummy(vm0.heap, src_arr_oid);
-      match gob.kind {
-        #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 {
-          (h1, aid) = js_alloc_array(vm0.heap, acc);
-          finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
-        } else {
-          fr = #fkCode(
-            fn_id: max(0, fn_id),
-            pc: max(0, pc),
-            env_id:,
-            regs:,
-            try_stack: [],
-            ret_dst: -2,
-            is_ctor: false,
-            ctor_this: #jsUndef,
-            gen_oid: src_arr_oid,
-          );
-          vm0 with { frames = vm0.frames.push(fr) }
-        },
-        _ -> {
-          (h1, aid) = js_alloc_array(vm0.heap, acc);
-          finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
-        },
-      }
-    } else if idx >= items.len {
-      (vm1, fin) = if op == "map" || op == "filter" {
-        (h1, aid) = js_alloc_array(vm0.heap, acc);
-        (vm0 with { heap = h1 }, #jsObj(id: aid))
-      } else if op == "reduce" { (vm0, val_acc) } else if op == "find" { (vm0, #jsUndef) } else if op
-        == "findIndex" { (vm0, #jsInt(v: -1)) } else if op == "some" { (vm0, #jsBool(v: false)) } else if op
-        == "every" { (vm0, #jsBool(v: true)) } else { (vm0, #jsUndef) };
-      finish_hof_exit(vm1, hfr, fin, ret_dst)
-    } else {
-      el = items[idx];
-      call_args = if op == "reduce" { [val_acc, el, #jsInt(v: idx), #jsObj(id: src_arr_oid)] } else {
-        [el, #jsInt(v: idx), #jsObj(id: src_arr_oid)]
-      };
-      vm_call_value(vm0, cb, this_arg, call_args, -2, false)
-    }
-  },
-  _ -> vm0,
+    },
+    _ -> vm0,
 };
 
 /// Calls any JS function, bound function, native builtin, constructor, generator, or promise method.
 vm_call_value(
-  vm: JsVm,
-  callee: JsVal,
-  this_v: JsVal,
-  args: [JsVal],
-  ret_dst: int,
-  is_ctor: bool,
+    vm: JsVm,
+    callee: JsVal,
+    this_v: JsVal,
+    args: [JsVal],
+    ret_dst: int,
+    is_ctor: bool,
 ) -> JsVm = match callee {
-  #jsNativeFn(tag:, name: _) -> vm_call_native_tag(vm, tag, this_v, args, ret_dst),
-  #jsObj(id: oid) -> {
-    ob = obj_or_dummy(vm.heap, oid);
-    match ob.kind {
-      #okFunction(fn_id:, env_id:, bound_this:, bound_args:) -> if fn_id < 0 {
-        (_, tag_v) = js_get_prop_str(vm.heap, oid, "__native_tag");
-        vm_call_native_tag(vm, js_to_str(tag_v), this_v, args, ret_dst)
-      } else {
-        eff_args = js_concat_vals(bound_args, args);
-        if is_ctor {
-          (_, pv) = js_get_prop_str(vm.heap, oid, "prototype");
-          (_, sup_v) = js_get_prop_str(vm.heap, oid, "__super_ctor");
-          proto_id = match pv { #jsObj(id: pid) -> pid, _ -> vm.heap.obj_proto };
-          (h1, inst_id) = js_alloc_obj(vm.heap, #okPlain, proto_id);
-          inst = #jsObj(id: inst_id);
-          vm_c = vm_push_fn_frame(
-            vm with { heap = h1 },
-            max(0, fn_id),
-            env_id,
-            inst,
-            eff_args,
-            ret_dst,
-            true,
-            inst,
-            -1,
-          );
-          frs = vm_c.frames;
-          ti = frs.len - 1;
-          if !(sup_v is #jsUndef) && ti >= 0 && ti < frs.len {
-            top_f = frs[ti];
-            fenv = match top_f {
-              #fkCode(
-                fn_id: _,
-                pc: _,
-                env_id: fe,
-                regs: _,
-                try_stack: _,
-                ret_dst: _,
-                is_ctor: _,
-                ctor_this: _,
-                gen_oid: _,
-              ) -> fe,
-              _ -> -1,
-            };
-            (a1, sa) = js_atom_intern(vm_c.heap.atoms, "super");
-            h2 = js_env_set(vm_c.heap with { atoms = a1 }, fenv, sa, sup_v, true);
-            vm_c with { heap = h2 }
-          } else { vm_c }
-        } else {
-          eff_this = if !(bound_this is #jsUndef) { bound_this } else { this_v };
-          vm_push_fn_frame(vm, max(0, fn_id), env_id, eff_this, eff_args, ret_dst, false, #jsUndef, -1)
+    #jsNativeFn(tag:, name: _) -> vm_call_native_tag(vm, tag, this_v, args, ret_dst),
+    #jsObj(id: oid) -> {
+        ob = obj_or_dummy(vm.heap, oid);
+        match ob.kind {
+            #okFunction(fn_id:, env_id:, bound_this:, bound_args:) -> if fn_id < 0 {
+                (_, tag_v) = js_get_prop_str(vm.heap, oid, "__native_tag");
+                vm_call_native_tag(vm, js_to_str(tag_v), this_v, args, ret_dst)
+            } else {
+                eff_args = js_concat_vals(bound_args, args);
+                if is_ctor {
+                    (_, pv) = js_get_prop_str(vm.heap, oid, "prototype");
+                    (_, sup_v) = js_get_prop_str(vm.heap, oid, "__super_ctor");
+                    proto_id = match pv { #jsObj(id: pid) -> pid, _ -> vm.heap.obj_proto };
+                    (h1, inst_id) = js_alloc_obj(vm.heap, #okPlain, proto_id);
+                    inst = #jsObj(id: inst_id);
+                    vm_c = vm_push_fn_frame(
+                        vm with { heap = h1 },
+                        max(0, fn_id),
+                        env_id,
+                        inst,
+                        eff_args,
+                        ret_dst,
+                        true,
+                        inst,
+                        -1,
+                    );
+                    frs = vm_c.frames;
+                    ti = frs.len - 1;
+                    if !(sup_v is #jsUndef) && ti >= 0 && ti < frs.len {
+                        top_f = frs[ti];
+                        fenv = match top_f {
+                            #fkCode(
+                                fn_id: _,
+                                pc: _,
+                                env_id: fe,
+                                regs: _,
+                                try_stack: _,
+                                ret_dst: _,
+                                is_ctor: _,
+                                ctor_this: _,
+                                gen_oid: _,
+                            ) -> fe,
+                            _ -> -1,
+                        };
+                        (a1, sa) = js_atom_intern(vm_c.heap.atoms, "super");
+                        h2 = js_env_set(vm_c.heap with { atoms = a1 }, fenv, sa, sup_v, true);
+                        vm_c with { heap = h2 }
+                    } else { vm_c }
+                } else {
+                    eff_this = if !(bound_this is #jsUndef) { bound_this } else { this_v };
+                    vm_push_fn_frame(
+                        vm,
+                        max(0, fn_id),
+                        env_id,
+                        eff_this,
+                        eff_args,
+                        ret_dst,
+                        false,
+                        #jsUndef,
+                        -1,
+                    )
+                }
+            },
+            _ -> vm_throw_val(vm, #jsStr(v: "TypeError: value is not callable")),
         }
-      },
-      _ -> vm_throw_val(vm, #jsStr(v: "TypeError: value is not callable")),
-    }
-  },
-  _ -> vm_throw_val(vm, #jsStr(v: "TypeError: value is not a function")),
+    },
+    _ -> vm_throw_val(vm, #jsStr(v: "TypeError: value is not a function")),
 };
 
 local vm_call_native_tag(
-  vm: JsVm,
-  tag: Utf8String,
-  this_v: JsVal,
-  args: [JsVal],
-  ret_dst: int,
+    vm: JsVm,
+    tag: Utf8String,
+    this_v: JsVal,
+    args: [JsVal],
+    ret_dst: int,
 ) -> JsVm = if tag == "fn.call" || tag == "fn.apply" || tag == "fn.bind" {
-  if tag == "fn.call" {
-    ca = if args.len > 1 { args.slice(1, args.len) } else { empty_vals_c2() };
-    vm_call_value(vm, this_v, arg_c2(args, 0), ca, ret_dst, false)
-  } else if tag == "fn.apply" {
-    a1 = match arg_c2(args, 1) { #jsObj(id: aid) -> obj_or_dummy(vm.heap, aid).dense, _ -> empty_vals_c2() };
-    vm_call_value(vm, this_v, arg_c2(args, 0), a1, ret_dst, false)
-  } else {
-    match this_v {
-      #jsObj(id: foid) -> {
-        fob = obj_or_dummy(vm.heap, foid);
-        match fob.kind {
-          #okFunction(fn_id:, env_id:, bound_this: _, bound_args:) -> {
-            ba = if args.len > 1 { js_concat_vals(bound_args, args.slice(1, args.len)) } else { bound_args };
-            (h1, bid) = js_alloc_obj(
-              vm.heap,
-              #okFunction(fn_id:, env_id:, bound_this: arg_c2(args, 0), bound_args: ba),
-              vm.heap.fn_proto,
-            );
-            vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: bid))
-          },
-          _ -> vm_write_top_reg(vm, ret_dst, this_v),
+    if tag == "fn.call" {
+        ca = if args.len > 1 { args.slice(1, args.len) } else { empty_vals_c2() };
+        vm_call_value(vm, this_v, arg_c2(args, 0), ca, ret_dst, false)
+    } else if tag == "fn.apply" {
+        a1 = match arg_c2(args, 1) {
+            #jsObj(id: aid) -> obj_or_dummy(vm.heap, aid).dense,
+            _ -> empty_vals_c2(),
+        };
+        vm_call_value(vm, this_v, arg_c2(args, 0), a1, ret_dst, false)
+    } else {
+        match this_v {
+            #jsObj(id: foid) -> {
+                fob = obj_or_dummy(vm.heap, foid);
+                match fob.kind {
+                    #okFunction(fn_id:, env_id:, bound_this: _, bound_args:) -> {
+                        ba = if args.len > 1 { js_concat_vals(bound_args, args.slice(1, args.len)) } else {
+                            bound_args
+                        };
+                        (h1, bid) = js_alloc_obj(
+                            vm.heap,
+                            #okFunction(fn_id:, env_id:, bound_this: arg_c2(args, 0), bound_args: ba),
+                            vm.heap.fn_proto,
+                        );
+                        vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: bid))
+                    },
+                    _ -> vm_write_top_reg(vm, ret_dst, this_v),
+                }
+            },
+            _ -> vm_write_top_reg(vm, ret_dst, this_v),
         }
-      },
-      _ -> vm_write_top_reg(vm, ret_dst, this_v),
     }
-  }
 } else if tag == "ctor.Promise" {
-  (h1, pid) = vm_alloc_promise(vm.heap, 0, #jsUndef);
-  res_fn = #jsNativeFn(tag: "__prom_res:" ++ int_to_dec(pid), name: "resolve");
-  rej_fn = #jsNativeFn(tag: "__prom_rej:" ++ int_to_dec(pid), name: "reject");
-  vm1 = vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: pid));
-  exec = arg_c2(args, 0);
-  if exec is #jsUndef { vm1 } else { vm_call_value(vm1, exec, #jsUndef, [res_fn, rej_fn], -1, false) }
+    (h1, pid) = vm_alloc_promise(vm.heap, 0, #jsUndef);
+    res_fn = #jsNativeFn(tag: "__prom_res:" ++ int_to_dec(pid), name: "resolve");
+    rej_fn = #jsNativeFn(tag: "__prom_rej:" ++ int_to_dec(pid), name: "reject");
+    vm1 = vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: pid));
+    exec = arg_c2(args, 0);
+    if exec is #jsUndef { vm1 } else { vm_call_value(vm1, exec, #jsUndef, [res_fn, rej_fn], -1, false) }
 } else if tag.slice(0, min(11, tag.byte_len)) == "__prom_res:"
-  || tag.slice(0, min(11, tag.byte_len)) == "__prom_rej:" {
-  is_ok = tag.slice(0, min(11, tag.byte_len)) == "__prom_res:";
-  pid = parse_dec_int(tag.slice(11, tag.byte_len)) else #invalidInt -> @sentinel -1;
-  vm_write_top_reg(vm_resolve_promise(vm, pid, if is_ok { 1 } else { 2 }, arg_c2(args, 0)), ret_dst, #jsUndef)
+    || tag.slice(0, min(11, tag.byte_len)) == "__prom_rej:" {
+    is_ok = tag.slice(0, min(11, tag.byte_len)) == "__prom_res:";
+    pid = parse_dec_int(tag.slice(11, tag.byte_len)) else #invalidInt -> @sentinel -1;
+    vm_write_top_reg(
+        vm_resolve_promise(vm, pid, if is_ok { 1 } else { 2 }, arg_c2(args, 0)),
+        ret_dst,
+        #jsUndef,
+    )
 } else if tag == "Promise.resolve" || tag == "Promise.reject" {
-  (h1, pid) = vm_alloc_promise(vm.heap, if tag == "Promise.resolve" { 1 } else { 2 }, arg_c2(args, 0));
-  vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: pid))
+    (h1, pid) = vm_alloc_promise(vm.heap, if tag == "Promise.resolve" { 1 } else { 2 }, arg_c2(args, 0));
+    vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: pid))
 } else if tag == "prom.then" || tag == "prom.catch" || tag == "prom.finally" {
-  pid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  (on_ok, on_err) = if tag == "prom.then" { (arg_c2(args, 0), arg_c2(args, 1)) } else if tag == "prom.catch" {
-    (#jsUndef, arg_c2(args, 0))
-  } else { (arg_c2(args, 0), arg_c2(args, 0)) };
-  (vm1, ch) = vm_promise_then(vm, pid, on_ok, on_err);
-  vm_write_top_reg(vm1, ret_dst, ch)
+    pid = match this_v { #jsObj(id:) -> id, _ -> -1 };
+    (on_ok, on_err) = if tag == "prom.then" { (arg_c2(args, 0), arg_c2(args, 1)) } else if tag
+        == "prom.catch" { (#jsUndef, arg_c2(args, 0)) } else { (arg_c2(args, 0), arg_c2(args, 0)) };
+    (vm1, ch) = vm_promise_then(vm, pid, on_ok, on_err);
+    vm_write_top_reg(vm1, ret_dst, ch)
 } else if tag.slice(0, min(15, tag.byte_len)) == "__async_resume:" {
-  gid = parse_dec_int(tag.slice(15, tag.byte_len)) else #invalidInt -> @sentinel -1;
-  gob = obj_or_dummy(vm.heap, gid);
-  match gob.kind {
-    #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> {
-      ydst = match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 };
-      r2 = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
-      fr = #fkCode(
-        fn_id: max(0, fn_id),
-        pc: max(0, pc),
-        env_id:,
-        regs: r2,
-        try_stack: [],
-        ret_dst:,
-        is_ctor: false,
-        ctor_this: #jsUndef,
-        gen_oid: if state <= -100 { state } else { -1 },
-      );
-      vm with { halted = false, frames = vm.frames.push(fr) }
-    },
-    _ -> vm,
-  }
+    gid = parse_dec_int(tag.slice(15, tag.byte_len)) else #invalidInt -> @sentinel -1;
+    gob = obj_or_dummy(vm.heap, gid);
+    match gob.kind {
+        #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> {
+            ydst = match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 };
+            r2 = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
+            fr = #fkCode(
+                fn_id: max(0, fn_id),
+                pc: max(0, pc),
+                env_id:,
+                regs: r2,
+                try_stack: [],
+                ret_dst:,
+                is_ctor: false,
+                ctor_this: #jsUndef,
+                gen_oid: if state <= -100 { state } else { -1 },
+            );
+            vm with { halted = false, frames = vm.frames.push(fr) }
+        },
+        _ -> vm,
+    }
 } else if tag == "gen.next" || tag == "gen.return" {
-  match this_v {
-    #jsObj(id: gid) -> {
-      gob = obj_or_dummy(vm.heap, gid);
-      match gob.kind {
-        #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 || tag == "gen.return" {
-          (h1, ro) = js_alloc_plain(vm.heap);
-          h2 = js_set_prop_str(
-            js_set_prop_str(h1, ro, "value", arg_c2(args, 0)),
-            ro,
-            "done",
-            #jsBool(v: true),
-          );
-          vm_write_top_reg(vm with { heap = h2 }, ret_dst, #jsObj(id: ro))
-        } else {
-          ydst = if state == 1 {
-            match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 }
-          } else { -1 };
-          regs_resumed = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
-          fr = #fkCode(
-            fn_id: max(0, fn_id),
-            pc: max(0, pc),
-            env_id:,
-            regs: regs_resumed,
-            try_stack: [],
-            ret_dst:,
-            is_ctor: false,
-            ctor_this: #jsUndef,
-            gen_oid: gid,
-          );
-          vm with { frames = vm.frames.push(fr) }
+    match this_v {
+        #jsObj(id: gid) -> {
+            gob = obj_or_dummy(vm.heap, gid);
+            match gob.kind {
+                #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 || tag == "gen.return" {
+                    (h1, ro) = js_alloc_plain(vm.heap);
+                    h2 = js_set_prop_str(
+                        js_set_prop_str(h1, ro, "value", arg_c2(args, 0)),
+                        ro,
+                        "done",
+                        #jsBool(v: true),
+                    );
+                    vm_write_top_reg(vm with { heap = h2 }, ret_dst, #jsObj(id: ro))
+                } else {
+                    ydst = if state == 1 {
+                        match if regs.len > 0 { regs[0] } else { #jsUndef } { #jsInt(v: d) -> d, _ -> -1 }
+                    } else { -1 };
+                    regs_resumed = if ydst >= 0 { vm_set_reg(regs, ydst, arg_c2(args, 0)) } else { regs };
+                    fr = #fkCode(
+                        fn_id: max(0, fn_id),
+                        pc: max(0, pc),
+                        env_id:,
+                        regs: regs_resumed,
+                        try_stack: [],
+                        ret_dst:,
+                        is_ctor: false,
+                        ctor_this: #jsUndef,
+                        gen_oid: gid,
+                    );
+                    vm with { frames = vm.frames.push(fr) }
+                },
+                _ -> vm_write_top_reg(vm, ret_dst, #jsUndef),
+            }
         },
         _ -> vm_write_top_reg(vm, ret_dst, #jsUndef),
-      }
-    },
-    _ -> vm_write_top_reg(vm, ret_dst, #jsUndef),
-  }
+    }
 } else if tag == "arr.map"
-  || tag == "arr.filter"
-  || tag == "arr.reduce"
-  || tag == "arr.forEach"
-  || tag == "arr.find"
-  || tag == "arr.findIndex"
-  || tag == "arr.some"
-  || tag == "arr.every" {
-  op = tag.slice(4, tag.byte_len);
-  match this_v {
-    #jsObj(id: aid) -> {
-      items = obj_or_dummy(vm.heap, aid).dense;
-      (init_acc, start_i) = if op == "reduce" {
-        if args.len > 1 { (arg_c2(args, 1), 0) } else { (if items.len > 0 { items[0] } else { #jsUndef }, 1) }
-      } else { (#jsUndef, 0) };
-      fr = #fkArrHof(
-        op:,
-        src_arr_oid: aid,
-        items:,
-        idx: start_i,
-        acc: [],
-        val_acc: init_acc,
-        cb: arg_c2(args, 0),
-        this_arg: arg_c2(args, 1),
-        ret_dst:,
-        pending_phase: 0,
-      );
-      vm with { frames = vm.frames.push(fr) }
-    },
-    _ -> vm_write_top_reg(vm, ret_dst, #jsUndef),
-  }
+    || tag == "arr.filter"
+    || tag == "arr.reduce"
+    || tag == "arr.forEach"
+    || tag == "arr.find"
+    || tag == "arr.findIndex"
+    || tag == "arr.some"
+    || tag == "arr.every" {
+    op = tag.slice(4, tag.byte_len);
+    match this_v {
+        #jsObj(id: aid) -> {
+            items = obj_or_dummy(vm.heap, aid).dense;
+            (init_acc, start_i) = if op == "reduce" {
+                if args.len > 1 { (arg_c2(args, 1), 0) } else {
+                    (if items.len > 0 { items[0] } else { #jsUndef }, 1)
+                }
+            } else { (#jsUndef, 0) };
+            fr = #fkArrHof(
+                op:,
+                src_arr_oid: aid,
+                items:,
+                idx: start_i,
+                acc: [],
+                val_acc: init_acc,
+                cb: arg_c2(args, 0),
+                this_arg: arg_c2(args, 1),
+                ret_dst:,
+                pending_phase: 0,
+            );
+            vm with { frames = vm.frames.push(fr) }
+        },
+        _ -> vm_write_top_reg(vm, ret_dst, #jsUndef),
+    }
 } else if tag.slice(0, min(4, tag.byte_len)) == "str."
-  || tag.slice(0, min(4, tag.byte_len)) == "arr."
-  || tag.slice(0, min(4, tag.byte_len)) == "map."
-  || tag.slice(0, min(4, tag.byte_len)) == "set."
-  || tag.slice(0, min(5, tag.byte_len)) == "wmap."
-  || tag.slice(0, min(5, tag.byte_len)) == "wset."
-  || tag.slice(0, min(3, tag.byte_len)) == "re."
-  || tag.slice(0, min(4, tag.byte_len)) == "num."
-  || tag.slice(0, min(5, tag.byte_len)) == "bool."
-  || tag.slice(0, min(4, tag.byte_len)) == "err."
-  || tag.slice(0, min(4, tag.byte_len)) == "obj."
-  || tag.slice(0, min(3, tag.byte_len)) == "ta." {
-  (h1, rv) = js_call_instance_method(vm.heap, tag, this_v, args);
-  vm_write_top_reg(vm with { heap = h1 }, ret_dst, rv)
+    || tag.slice(0, min(4, tag.byte_len)) == "arr."
+    || tag.slice(0, min(4, tag.byte_len)) == "map."
+    || tag.slice(0, min(4, tag.byte_len)) == "set."
+    || tag.slice(0, min(5, tag.byte_len)) == "wmap."
+    || tag.slice(0, min(5, tag.byte_len)) == "wset."
+    || tag.slice(0, min(3, tag.byte_len)) == "re."
+    || tag.slice(0, min(4, tag.byte_len)) == "num."
+    || tag.slice(0, min(5, tag.byte_len)) == "bool."
+    || tag.slice(0, min(4, tag.byte_len)) == "err."
+    || tag.slice(0, min(4, tag.byte_len)) == "obj."
+    || tag.slice(0, min(3, tag.byte_len)) == "ta." {
+    (h1, rv) = js_call_instance_method(vm.heap, tag, this_v, args);
+    vm_write_top_reg(vm with { heap = h1 }, ret_dst, rv)
 } else if tag.slice(0, min(4, tag.byte_len)) == "web." {
-  vm with { halted = true, host_req = JsHostReq(active: true, tag:, this_v:, args:, ret_dst:) }
+    vm with { halted = true, host_req = JsHostReq(active: true, tag:, this_v:, args:, ret_dst:) }
 } else {
-  (h1, rv, ns) = js_call_pure_builtin(vm.heap, tag, this_v, args, vm.rng_seed, vm.now_ms);
-  vm_write_top_reg(vm with { heap = h1, rng_seed = ns }, ret_dst, rv)
+    (h1, rv, ns) = js_call_pure_builtin(vm.heap, tag, this_v, args, vm.rng_seed, vm.now_ms);
+    vm_write_top_reg(vm with { heap = h1, rng_seed = ns }, ret_dst, rv)
 };

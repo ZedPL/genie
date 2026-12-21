@@ -5,13 +5,13 @@
 //! hidden-subtree pruning, focusability filtering, and stable parent/child node IDs.
 
 import src.core.str_ops.{
-  collapse_ascii_ws,
-  get_int,
-  parse_dec_int,
-  split_ascii_ws,
-  str_eq_ascii_ci,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    collapse_ascii_ws,
+    get_int,
+    parse_dec_int,
+    split_ascii_ws,
+    str_eq_ascii_ci,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.restyle.{StyleMap, style_map_get};
 import src.dom.arena.{DomArena, DomNode, dom_dummy_node, dom_get_attr, dom_has_attr};
@@ -20,53 +20,53 @@ import src.layout.geom.{BoxFragment, LayoutRect, dummy_fragment, rect_zero};
 
 /// Closed `#atom` ARIA role discriminant.
 type A11yRole = #roleDocument
-  | #roleRegion
-  | #roleBanner
-  | #roleNav
-  | #roleMain
-  | #roleButton
-  | #roleLink
-  | #roleTextbox
-  | #roleCheckbox
-  | #roleHeading
-  | #roleList
-  | #roleListItem
-  | #roleImg
-  | #roleGroup
-  | #roleStaticText
-  | #roleGeneric;
+    | #roleRegion
+    | #roleBanner
+    | #roleNav
+    | #roleMain
+    | #roleButton
+    | #roleLink
+    | #roleTextbox
+    | #roleCheckbox
+    | #roleHeading
+    | #roleList
+    | #roleListItem
+    | #roleImg
+    | #roleGroup
+    | #roleStaticText
+    | #roleGeneric;
 
 /// Bijective ARIA role wire map (`A11Y_ROLE_MAP.inv` for reverse parsing; partial-inverse inferred).
 A11Y_ROLE_MAP = {
-  #roleDocument <-> "document",
-  #roleRegion <-> "region",
-  #roleBanner <-> "banner",
-  #roleNav <-> "navigation",
-  #roleMain <-> "main",
-  #roleButton <-> "button",
-  #roleLink <-> "link",
-  #roleTextbox <-> "textbox",
-  #roleCheckbox <-> "checkbox",
-  #roleHeading <-> "heading",
-  #roleList <-> "list",
-  #roleListItem <-> "listitem",
-  #roleImg <-> "img",
-  #roleGroup <-> "group",
-  #roleStaticText <-> "text",
-  #roleGeneric <-> "generic",
+    #roleDocument <-> "document",
+    #roleRegion <-> "region",
+    #roleBanner <-> "banner",
+    #roleNav <-> "navigation",
+    #roleMain <-> "main",
+    #roleButton <-> "button",
+    #roleLink <-> "link",
+    #roleTextbox <-> "textbox",
+    #roleCheckbox <-> "checkbox",
+    #roleHeading <-> "heading",
+    #roleList <-> "list",
+    #roleListItem <-> "listitem",
+    #roleImg <-> "img",
+    #roleGroup <-> "group",
+    #roleStaticText <-> "text",
+    #roleGeneric <-> "generic",
 };
 
 /// One synthesized accessibility node linked to its DOM node and M7 layout bounds.
 struct A11yNode {
-  a11y_id: int[0..],
-  dom_id: int,
-  parent_a11y_id: int,
-  child_a11y_ids: [int],
-  role: A11yRole,
-  name: Utf8String,
-  focusable: bool,
-  bounds: LayoutRect,
-  z_index: int,
+    a11y_id: int[0..],
+    dom_id: int,
+    parent_a11y_id: int,
+    child_a11y_ids: [int],
+    role: A11yRole,
+    name: Utf8String,
+    focusable: bool,
+    bounds: LayoutRect,
+    z_index: int,
 }
 
 /// Complete deterministic accessibility tree indexed by stable `a11y_id` and `dom_to_a11y`.
@@ -74,236 +74,239 @@ struct A11yTree { nodes: [A11yNode], dom_to_a11y: Map(int, int), root_id: int }
 
 /// Sentinel empty accessibility node for bounds-safe fallbacks.
 a11y_dummy_node() -> A11yNode = A11yNode(
-  a11y_id: 0,
-  dom_id: -1,
-  parent_a11y_id: -1,
-  child_a11y_ids: [],
-  role: #roleGeneric,
-  name: "",
-  focusable: false,
-  bounds: rect_zero(),
-  z_index: 0,
+    a11y_id: 0,
+    dom_id: -1,
+    parent_a11y_id: -1,
+    child_a11y_ids: [],
+    role: #roleGeneric,
+    name: "",
+    focusable: false,
+    bounds: rect_zero(),
+    z_index: 0,
 );
 
 local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
-  a.nodes[nid]
+    a.nodes[nid]
 } else { dom_dummy_node() };
 
 local attr_or(a: DomArena, nid: int, name: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
-  a,
-  nid,
-  name,
+    a,
+    nid,
+    name,
 )
-  else #notFound -> @sentinel def;
+    else #notFound -> @sentinel def;
 
 /// Maps typed [role] to its canonical ARIA role string.
 a11y_role_to_str(role: A11yRole) -> Utf8String = A11Y_ROLE_MAP[role] else #notFound -> @sentinel "";
 
 /// Parses an ARIA role string via `A11Y_ROLE_MAP.inv`, failing closed with `#unknownRole`.
 a11y_parse_role(raw: Utf8String) -> A11yRole | #unknownRole {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  A11Y_ROLE_MAP.inv[norm] else #notFound -> #unknownRole
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    A11Y_ROLE_MAP.inv[norm] else #notFound -> #unknownRole
 }
 
 /// Resolves explicit `role` attribute or implicit HTML tag ARIA role for DOM node [nid].
 a11y_resolve_role(a: DomArena, nid: int) -> A11yRole {
-  nd = node_or_dummy(a, nid);
-  if nd.kind is #document { #roleDocument } else if nd.kind is #text {
-    #roleStaticText
-  } else if !(nd.kind is #element) { #roleGeneric } else {
-    explicit = attr_or(a, nid, "role", "");
-    a11y_parse_role(explicit) else #unknownRole -> a11y_implicit_tag_role(a, nid, str_to_ascii_lower(nd.tag))
-  }
+    nd = node_or_dummy(a, nid);
+    if nd.kind is #document { #roleDocument } else if nd.kind is #text {
+        #roleStaticText
+    } else if !(nd.kind is #element) { #roleGeneric } else {
+        explicit = attr_or(a, nid, "role", "");
+        a11y_parse_role(explicit)
+            else #unknownRole -> a11y_implicit_tag_role(a, nid, str_to_ascii_lower(nd.tag))
+    }
 }
 
 /// Maps lowercase HTML [tag] and element attributes to its implicit ARIA role.
 local a11y_implicit_tag_role(a: DomArena, nid: int, tag: Utf8String) -> A11yRole = if tag == "button" {
-  #roleButton
+    #roleButton
 } else if tag == "a" && dom_has_attr(a, nid, "href") { #roleLink } else if tag == "input" {
-  itype = attr_or(a, nid, "type", "text");
-  if str_eq_ascii_ci(itype, "checkbox") { #roleCheckbox } else { #roleTextbox }
+    itype = attr_or(a, nid, "type", "text");
+    if str_eq_ascii_ci(itype, "checkbox") { #roleCheckbox } else { #roleTextbox }
 } else if tag == "textarea" { #roleTextbox } else if tag == "h1"
-  || tag == "h2"
-  || tag == "h3"
-  || tag == "h4"
-  || tag == "h5"
-  || tag == "h6" { #roleHeading } else if tag == "nav" { #roleNav } else if tag == "main" {
-  #roleMain
+    || tag == "h2"
+    || tag == "h3"
+    || tag == "h4"
+    || tag == "h5"
+    || tag == "h6" { #roleHeading } else if tag == "nav" { #roleNav } else if tag == "main" {
+    #roleMain
 } else if tag == "header" { #roleBanner } else if tag == "ul" || tag == "ol" { #roleList } else if tag
-  == "li" { #roleListItem } else if tag == "img" { #roleImg } else if tag == "section" || tag == "article" {
-  #roleRegion
+    == "li" { #roleListItem } else if tag == "img" { #roleImg } else if tag == "section" || tag == "article" {
+    #roleRegion
 } else { #roleGeneric };
 
 /// Resolves space-separated `aria-labelledby` element IDs into a joined accessible name.
 local resolve_labelledby_name(a: DomArena, raw_ids: Utf8String) -> Utf8String {
-  toks = split_ascii_ws(raw_ids);
-  parts = loop i {
-    initial .out: [Utf8String] = [];
-    while i < toks.len;
-    id_tok = toks[i];
-    if id_tok != "" {
-      tid = dom_get_element_by_id(a, a.document_id, id_tok) else #notFound -> @sentinel -1;
-      if tid >= 0 {
-        txt = collapse_ascii_ws(dom_text_content(a, tid));
-        if txt != "" {
-          out' = out.push(txt);
+    toks = split_ascii_ws(raw_ids);
+    parts = loop i {
+        initial .out: [Utf8String] = [];
+        while i < toks.len;
+        id_tok = toks[i];
+        if id_tok != "" {
+            tid = dom_get_element_by_id(a, a.document_id, id_tok) else #notFound -> @sentinel -1;
+            if tid >= 0 {
+                txt = collapse_ascii_ws(dom_text_content(a, tid));
+                if txt != "" {
+                    out' = out.push(txt);
+                };
+            };
         };
-      };
-    };
-  }.out;
-  parts.concat(" ")
+    }.out;
+    parts.concat(" ")
 }
 
 /// Computes W3C AccName accessible name: `aria-label` > `aria-labelledby` > `alt`/`placeholder` > `title`
 /// > collapsed descendant text content.
 a11y_compute_name(a: DomArena, nid: int) -> Utf8String {
-  al = collapse_ascii_ws(attr_or(a, nid, "aria-label", ""));
-  if al != "" { al } else {
-    alb_raw = str_trim_ascii(attr_or(a, nid, "aria-labelledby", ""));
-    alb = if alb_raw != "" { resolve_labelledby_name(a, alb_raw) } else { "" };
-    if alb != "" { alb } else {
-      alt_v = collapse_ascii_ws(attr_or(a, nid, "alt", ""));
-      if alt_v != "" { alt_v } else {
-        ph_v = collapse_ascii_ws(attr_or(a, nid, "placeholder", ""));
-        if ph_v != "" { ph_v } else {
-          ti_v = collapse_ascii_ws(attr_or(a, nid, "title", ""));
-          if ti_v != "" { ti_v } else { collapse_ascii_ws(dom_text_content(a, nid)) }
+    al = collapse_ascii_ws(attr_or(a, nid, "aria-label", ""));
+    if al != "" { al } else {
+        alb_raw = str_trim_ascii(attr_or(a, nid, "aria-labelledby", ""));
+        alb = if alb_raw != "" { resolve_labelledby_name(a, alb_raw) } else { "" };
+        if alb != "" { alb } else {
+            alt_v = collapse_ascii_ws(attr_or(a, nid, "alt", ""));
+            if alt_v != "" { alt_v } else {
+                ph_v = collapse_ascii_ws(attr_or(a, nid, "placeholder", ""));
+                if ph_v != "" { ph_v } else {
+                    ti_v = collapse_ascii_ws(attr_or(a, nid, "title", ""));
+                    if ti_v != "" { ti_v } else { collapse_ascii_ws(dom_text_content(a, nid)) }
+                }
+            }
         }
-      }
     }
-  }
 }
 
 /// Returns `true` when DOM node [nid] is hidden from assistive technology via CSS or ARIA/HTML attributes.
 a11y_is_hidden(a: DomArena, sm: StyleMap, nid: int) -> bool {
-  nd = node_or_dummy(a, nid);
-  if !(nd.kind is #element) { false } else {
-    st = style_map_get(sm, nid);
-    ah = str_to_ascii_lower(str_trim_ascii(attr_or(a, nid, "aria-hidden", "")));
-    st.display == "none"
-      || st.visibility == "hidden"
-      || st.opacity <= 0.0
-      || ah == "true"
-      || dom_has_attr(a, nid, "hidden")
-  }
+    nd = node_or_dummy(a, nid);
+    if !(nd.kind is #element) { false } else {
+        st = style_map_get(sm, nid);
+        ah = str_to_ascii_lower(str_trim_ascii(attr_or(a, nid, "aria-hidden", "")));
+        st.display == "none"
+            || st.visibility == "hidden"
+            || st.opacity <= 0.0
+            || ah == "true"
+            || dom_has_attr(a, nid, "hidden")
+    }
 }
 
 /// Returns `true` when DOM node [nid] is keyboard-focusable (not hidden, not disabled, tabindex/native).
 a11y_is_focusable(a: DomArena, sm: StyleMap, nid: int) -> bool {
-  nd = node_or_dummy(a, nid);
-  if !(nd.kind is #element) || a11y_is_hidden(a, sm, nid) || dom_has_attr(a, nid, "disabled") { false } else {
-    ti_raw = str_trim_ascii(attr_or(a, nid, "tabindex", ""));
-    if ti_raw != "" { match parse_dec_int(ti_raw) { #invalidInt -> false, v -> v >= 0 } } else {
-      tag = str_to_ascii_lower(nd.tag);
-      tag == "button"
-        || tag == "input"
-        || tag == "select"
-        || tag == "textarea"
-        || tag == "a" && dom_has_attr(a, nid, "href")
+    nd = node_or_dummy(a, nid);
+    if !(nd.kind is #element) || a11y_is_hidden(a, sm, nid) || dom_has_attr(a, nid, "disabled") {
+        false
+    } else {
+        ti_raw = str_trim_ascii(attr_or(a, nid, "tabindex", ""));
+        if ti_raw != "" { match parse_dec_int(ti_raw) { #invalidInt -> false, v -> v >= 0 } } else {
+            tag = str_to_ascii_lower(nd.tag);
+            tag == "button"
+                || tag == "input"
+                || tag == "select"
+                || tag == "textarea"
+                || tag == "a" && dom_has_attr(a, nid, "href")
+        }
     }
-  }
 }
 
 /// Indexes M7 [BoxFragment]s by `dom_id` in `O(F)` for fast accessibility bounds lookup.
 local index_frags_by_dom(frags: [BoxFragment]) -> Map(int, BoxFragment) = loop i {
-  initial .mp: Map(int, BoxFragment) = Map();
-  while i < frags.len;
-  f = frags[i];
-  if f.dom_id >= 0 {
-    mp' = mp.set(f.dom_id, f);
-  };
+    initial .mp: Map(int, BoxFragment) = Map();
+    while i < frags.len;
+    f = frags[i];
+    if f.dom_id >= 0 {
+        mp' = mp.set(f.dom_id, f);
+    };
 }.mp;
 
 /// Resolves nearest included ancestor `a11y_id` for DOM node [nid], returning `-1` if root.
 local find_parent_a11y(a: DomArena, dom_to_a11y: Map(int, int), nid: int) -> int = loop {
-  initial cur = node_or_dummy(a, nid).parent;
-  initial .found = -1;
-  initial guard = 0;
-  while cur >= 0 && found < 0 && guard <= a.nodes.len;
-  match dom_to_a11y.get(cur) {
-    #notFound -> {
-      cur' = node_or_dummy(a, cur).parent;
-    },
-    aid -> {
-      found' = aid;
-    },
-  };
-  guard' = guard + 1;
+    initial cur = node_or_dummy(a, nid).parent;
+    initial .found = -1;
+    initial guard = 0;
+    while cur >= 0 && found < 0 && guard <= a.nodes.len;
+    match dom_to_a11y.get(cur) {
+        #notFound -> {
+            cur' = node_or_dummy(a, cur).parent;
+        },
+        aid -> {
+            found' = aid;
+        },
+    };
+    guard' = guard + 1;
 }.found;
 
 /// Returns `true` when [role] is semantic enough to emit in the accessibility tree (or focusable/named).
 local should_include_element(role: A11yRole, name: Utf8String, focusable: bool, has_frag: bool) -> bool {
-  is_sem = !(role is #roleGeneric);
-  is_sem || focusable || has_frag && name != ""
+    is_sem = !(role is #roleGeneric);
+    is_sem || focusable || has_frag && name != ""
 }
 
 /// Populates `child_a11y_ids` across [nodes] in `O(N)` without in-place array `.set` aliasing.
 local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
-  cmap = loop i {
-    initial .mp: Map(int, [int]) = Map();
-    while i < nodes.len;
-    nd = nodes[i];
-    if nd.parent_a11y_id >= 0 {
-      prev: [int] = mp.get(nd.parent_a11y_id) else #notFound -> @sentinel [];
-      mp' = mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
-    };
-  }.mp;
-  loop i {
-    initial .out: [A11yNode] = [];
-    while i < nodes.len;
-    nd = nodes[i];
-    kids: [int] = cmap.get(nd.a11y_id) else #notFound -> @sentinel [];
-    out' = out.push(nd with { child_a11y_ids = kids });
-  }.out
+    cmap = loop i {
+        initial .mp: Map(int, [int]) = Map();
+        while i < nodes.len;
+        nd = nodes[i];
+        if nd.parent_a11y_id >= 0 {
+            prev: [int] = mp.get(nd.parent_a11y_id) else #notFound -> @sentinel [];
+            mp' = mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
+        };
+    }.mp;
+    loop i {
+        initial .out: [A11yNode] = [];
+        while i < nodes.len;
+        nd = nodes[i];
+        kids: [int] = cmap.get(nd.a11y_id) else #notFound -> @sentinel [];
+        out' = out.push(nd with { child_a11y_ids = kids });
+    }.out
 }
 
 /// Synthesizes a deterministic [A11yTree] from [a], [sm], and M7 layout [frags].
 a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
-  fmap = index_frags_by_dom(frags);
-  order = dom_descendants_preorder(a, a.document_id, true);
-  res = loop i {
-    initial .nodes: [A11yNode] = [];
-    initial .d2a: Map(int, int) = Map();
-    initial .hid: Map(int, bool) = Map();
-    while i < order.len;
-    nid = get_int(order, i, -1);
-    nd = node_or_dummy(a, nid);
-    par_hid = hid.get(nd.parent) else #notFound -> @sentinel false;
-    self_hid = par_hid || a11y_is_hidden(a, sm, nid);
-    if self_hid {
-      hid' = hid.set(nid, true);
-    } else if nd.kind is #document || nd.kind is #element {
-      role = a11y_resolve_role(a, nid);
-      name = if nd.kind is #document { "" } else { a11y_compute_name(a, nid) };
-      foc = a11y_is_focusable(a, sm, nid);
-      has_f = match fmap.get(nid) { #notFound -> false, _ -> true };
-      frag = fmap.get(nid) else #notFound -> @sentinel dummy_fragment();
-      if nd.kind is #document || should_include_element(role, name, foc, has_f) {
-        aid = nodes.len;
-        paid = find_parent_a11y(a, d2a, nid);
-        an = A11yNode(
-          a11y_id: aid,
-          dom_id: nid,
-          parent_a11y_id: paid,
-          child_a11y_ids: [],
-          role:,
-          name:,
-          focusable: foc,
-          bounds: frag.border_box,
-          z_index: frag.z_index,
-        );
-        nodes' = nodes.push(an);
-        d2a' = d2a.set(nid, aid);
-      };
+    fmap = index_frags_by_dom(frags);
+    order = dom_descendants_preorder(a, a.document_id, true);
+    res = loop i {
+        initial .nodes: [A11yNode] = [];
+        initial .d2a: Map(int, int) = Map();
+        initial .hid: Map(int, bool) = Map();
+        while i < order.len;
+        nid = get_int(order, i, -1);
+        nd = node_or_dummy(a, nid);
+        par_hid = hid.get(nd.parent) else #notFound -> @sentinel false;
+        self_hid = par_hid || a11y_is_hidden(a, sm, nid);
+        if self_hid {
+            hid' = hid.set(nid, true);
+        } else if nd.kind is #document || nd.kind is #element {
+            role = a11y_resolve_role(a, nid);
+            name = if nd.kind is #document { "" } else { a11y_compute_name(a, nid) };
+            foc = a11y_is_focusable(a, sm, nid);
+            has_f = match fmap.get(nid) { #notFound -> false, _ -> true };
+            frag = fmap.get(nid) else #notFound -> @sentinel dummy_fragment();
+            if nd.kind is #document || should_include_element(role, name, foc, has_f) {
+                aid = nodes.len;
+                paid = find_parent_a11y(a, d2a, nid);
+                an = A11yNode(
+                    a11y_id: aid,
+                    dom_id: nid,
+                    parent_a11y_id: paid,
+                    child_a11y_ids: [],
+                    role:,
+                    name:,
+                    focusable: foc,
+                    bounds: frag.border_box,
+                    z_index: frag.z_index,
+                );
+                nodes' = nodes.push(an);
+                d2a' = d2a.set(nid, aid);
+            };
+        };
     };
-  };
-  linked = attach_child_links(res.nodes);
-  root = if linked.len > 0 { 0 } else { -1 };
-  A11yTree(nodes: linked, dom_to_a11y: res.d2a, root_id: root)
+    linked = attach_child_links(res.nodes);
+    root = if linked.len > 0 { 0 } else { -1 };
+    A11yTree(nodes: linked, dom_to_a11y: res.d2a, root_id: root)
 }
 
 /// Looks up the [A11yNode] corresponding to DOM node [dom_id] in [tree].
 a11y_get_by_dom(tree: A11yTree, dom_id: int) -> A11yNode | #notFound = match tree.dom_to_a11y.get(dom_id) {
-  #notFound -> #notFound,
-  aid -> if aid >= 0 && aid < tree.nodes.len { tree.nodes[aid] } else { #notFound },
+    #notFound -> #notFound,
+    aid -> if aid >= 0 && aid < tree.nodes.len { tree.nodes[aid] } else { #notFound },
 };

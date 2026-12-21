@@ -3,206 +3,208 @@
 import src.core.str_ops.{b_get, b_str, is_ascii_digit_b, is_ascii_ws};
 import src.js.atoms_val.{JsVal, js_to_str};
 import src.js.heap.{
-  JsHeap,
-  dummy_js_obj,
-  js_alloc_array,
-  js_alloc_plain,
-  js_get_prop_str,
-  js_own_keys,
-  js_set_prop_str,
+    JsHeap,
+    dummy_js_obj,
+    js_alloc_array,
+    js_alloc_plain,
+    js_get_prop_str,
+    js_own_keys,
+    js_set_prop_str,
 };
 
 local skip_jws(bs: Bytes, p0: int) -> int = loop {
-  initial .p = p0;
-  while p < bs.len && is_ascii_ws(b_get(bs, p));
-  p' = p + 1;
+    initial .p = p0;
+    while p < bs.len && is_ascii_ws(b_get(bs, p));
+    p' = p + 1;
 }.p;
 
 local parse_jstr(bs: Bytes, p0: int) -> (int, Utf8String) {
-  r = loop {
-    initial .p = p0 + 1;
-    initial .seg = p0 + 1;
-    initial .parts: [Utf8String] = [];
-    initial .done = false;
-    while p < bs.len && !done;
-    b = b_get(bs, p);
-    if b == 34 {
-      parts' = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
-      seg' = p + 1;
-      p' = p + 1;
-      done' = true;
-    } else if b == 92 && p + 1 < bs.len {
-      nb = b_get(bs, p + 1);
-      esc = if nb == 110 { "\n" } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else {
-        b_str(bs, p + 1, p + 2)
-      };
-      p_base = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
-      parts' = p_base.push(esc);
-      seg' = p + 2;
-      p' = p + 2;
-    } else {
-      p' = p + 1;
+    r = loop {
+        initial .p = p0 + 1;
+        initial .seg = p0 + 1;
+        initial .parts: [Utf8String] = [];
+        initial .done = false;
+        while p < bs.len && !done;
+        b = b_get(bs, p);
+        if b == 34 {
+            parts' = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
+            seg' = p + 1;
+            p' = p + 1;
+            done' = true;
+        } else if b == 92 && p + 1 < bs.len {
+            nb = b_get(bs, p + 1);
+            esc = if nb == 110 { "\n" } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else {
+                b_str(bs, p + 1, p + 2)
+            };
+            p_base = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
+            parts' = p_base.push(esc);
+            seg' = p + 2;
+            p' = p + 2;
+        } else {
+            p' = p + 1;
+        };
     };
-  };
-  tail = if !r.done && r.p > r.seg { r.parts.push(b_str(bs, r.seg, r.p)) } else { r.parts };
-  (r.p, tail.concat(""))
+    tail = if !r.done && r.p > r.seg { r.parts.push(b_str(bs, r.seg, r.p)) } else { r.parts };
+    (r.p, tail.concat(""))
 }
 
 local parse_jnum(bs: Bytes, p0: int) -> (int, JsVal) {
-  n = bs.len;
-  neg = p0 < n && b_get(bs, p0) == 45;
-  p1 = if neg { p0 + 1 } else { p0 };
-  ist = loop {
-    initial .p = p1;
-    initial .acc = 0.0;
-    while p < n && is_ascii_digit_b(b_get(bs, p));
-    acc' = acc * 10.0 + f64(b_get(bs, p) - 48);
-    p' = p + 1;
-  };
-  (p2, val) = if ist.p < n && b_get(bs, ist.p) == 46 {
-    fst = loop {
-      initial .p = ist.p + 1;
-      initial .acc = ist.acc;
-      initial scale = 0.1;
-      while p < n && is_ascii_digit_b(b_get(bs, p));
-      acc' = acc + f64(b_get(bs, p) - 48) * scale;
-      scale' = scale * 0.1;
-      p' = p + 1;
+    n = bs.len;
+    neg = p0 < n && b_get(bs, p0) == 45;
+    p1 = if neg { p0 + 1 } else { p0 };
+    ist = loop {
+        initial .p = p1;
+        initial .acc = 0.0;
+        while p < n && is_ascii_digit_b(b_get(bs, p));
+        acc' = acc * 10.0 + f64(b_get(bs, p) - 48);
+        p' = p + 1;
     };
-    (fst.p, fst.acc)
-  } else { (ist.p, ist.acc) };
-  signed = if neg { 0.0 - val } else { val };
-  (if p2 <= p0 { p0 + 1 } else { p2 }, #jsNum(v: signed))
+    (p2, val) = if ist.p < n && b_get(bs, ist.p) == 46 {
+        fst = loop {
+            initial .p = ist.p + 1;
+            initial .acc = ist.acc;
+            initial scale = 0.1;
+            while p < n && is_ascii_digit_b(b_get(bs, p));
+            acc' = acc + f64(b_get(bs, p) - 48) * scale;
+            scale' = scale * 0.1;
+            p' = p + 1;
+        };
+        (fst.p, fst.acc)
+    } else { (ist.p, ist.acc) };
+    signed = if neg { 0.0 - val } else { val };
+    (if p2 <= p0 { p0 + 1 } else { p2 }, #jsNum(v: signed))
 }
 
 local json_parse_at(h: JsHeap, bs: Bytes, p0: int, depth: int) -> (JsHeap, int, JsVal) {
-  p = skip_jws(bs, p0);
-  if p >= bs.len || depth > 48 { (h, p, #jsUndef) } else {
-    b = b_get(bs, p);
-    if b == 34 {
-      (np, txt) = parse_jstr(bs, p);
-      (h, np, #jsStr(v: txt))
-    } else if b == 123 {
-      (h1, oid) = js_alloc_plain(h);
-      st = loop {
-        initial .hc = h1;
-        initial .pc = skip_jws(bs, p + 1);
-        initial done = false;
-        while pc < bs.len && !done;
-        if b_get(bs, pc) == 125 {
-          pc' = pc + 1;
-          done' = true;
+    p = skip_jws(bs, p0);
+    if p >= bs.len || depth > 48 { (h, p, #jsUndef) } else {
+        b = b_get(bs, p);
+        if b == 34 {
+            (np, txt) = parse_jstr(bs, p);
+            (h, np, #jsStr(v: txt))
+        } else if b == 123 {
+            (h1, oid) = js_alloc_plain(h);
+            st = loop {
+                initial .hc = h1;
+                initial .pc = skip_jws(bs, p + 1);
+                initial done = false;
+                while pc < bs.len && !done;
+                if b_get(bs, pc) == 125 {
+                    pc' = pc + 1;
+                    done' = true;
+                } else {
+                    (p1, key) = parse_jstr(bs, pc);
+                    p2 = skip_jws(bs, p1);
+                    p3 = if b_get(bs, p2) == 58 { p2 + 1 } else { p2 };
+                    (h2, p4, v) = json_parse_at(hc, bs, p3, depth + 1);
+                    hc' = js_set_prop_str(h2, oid, key, v);
+                    p5 = skip_jws(bs, p4);
+                    if b_get(bs, p5) == 44 {
+                        pc' = skip_jws(bs, p5 + 1);
+                    } else {
+                        pc' = if b_get(bs, p5) == 125 { p5 + 1 } else { p5 };
+                        done' = true;
+                    };
+                };
+            };
+            (st.hc, st.pc, #jsObj(id: oid))
+        } else if b == 91 {
+            st = loop {
+                initial .hc = h;
+                initial .pc = skip_jws(bs, p + 1);
+                initial .items: [JsVal] = [];
+                initial done = false;
+                while pc < bs.len && !done;
+                if b_get(bs, pc) == 93 {
+                    pc' = pc + 1;
+                    done' = true;
+                } else {
+                    (h2, p2, v) = json_parse_at(hc, bs, pc, depth + 1);
+                    items' = items.push(v);
+                    hc' = h2;
+                    p3 = skip_jws(bs, p2);
+                    if b_get(bs, p3) == 44 {
+                        pc' = skip_jws(bs, p3 + 1);
+                    } else {
+                        pc' = if b_get(bs, p3) == 93 { p3 + 1 } else { p3 };
+                        done' = true;
+                    };
+                };
+            };
+            (hf, aid) = js_alloc_array(st.hc, st.items);
+            (hf, st.pc, #jsObj(id: aid))
+        } else if b_str(bs, p, p + 4) == "true" { (h, p + 4, #jsBool(v: true)) } else if b_str(bs, p, p + 5)
+            == "false" { (h, p + 5, #jsBool(v: false)) } else if b_str(bs, p, p + 4) == "null" {
+            (h, p + 4, #jsNull)
         } else {
-          (p1, key) = parse_jstr(bs, pc);
-          p2 = skip_jws(bs, p1);
-          p3 = if b_get(bs, p2) == 58 { p2 + 1 } else { p2 };
-          (h2, p4, v) = json_parse_at(hc, bs, p3, depth + 1);
-          hc' = js_set_prop_str(h2, oid, key, v);
-          p5 = skip_jws(bs, p4);
-          if b_get(bs, p5) == 44 {
-            pc' = skip_jws(bs, p5 + 1);
-          } else {
-            pc' = if b_get(bs, p5) == 125 { p5 + 1 } else { p5 };
-            done' = true;
-          };
-        };
-      };
-      (st.hc, st.pc, #jsObj(id: oid))
-    } else if b == 91 {
-      st = loop {
-        initial .hc = h;
-        initial .pc = skip_jws(bs, p + 1);
-        initial .items: [JsVal] = [];
-        initial done = false;
-        while pc < bs.len && !done;
-        if b_get(bs, pc) == 93 {
-          pc' = pc + 1;
-          done' = true;
-        } else {
-          (h2, p2, v) = json_parse_at(hc, bs, pc, depth + 1);
-          items' = items.push(v);
-          hc' = h2;
-          p3 = skip_jws(bs, p2);
-          if b_get(bs, p3) == 44 {
-            pc' = skip_jws(bs, p3 + 1);
-          } else {
-            pc' = if b_get(bs, p3) == 93 { p3 + 1 } else { p3 };
-            done' = true;
-          };
-        };
-      };
-      (hf, aid) = js_alloc_array(st.hc, st.items);
-      (hf, st.pc, #jsObj(id: aid))
-    } else if b_str(bs, p, p + 4) == "true" { (h, p + 4, #jsBool(v: true)) } else if b_str(bs, p, p + 5)
-      == "false" { (h, p + 5, #jsBool(v: false)) } else if b_str(bs, p, p + 4) == "null" {
-      (h, p + 4, #jsNull)
-    } else {
-      (np, nv) = parse_jnum(bs, p);
-      (h, np, nv)
+            (np, nv) = parse_jnum(bs, p);
+            (h, np, nv)
+        }
     }
-  }
 }
 
 /// Parses JSON string [src] into `(updated_heap, JsVal)`.
 js_json_parse(h: JsHeap, src: Utf8String) -> (JsHeap, JsVal) {
-  (h1, _, v) = json_parse_at(h, src.bytes(), 0, 0);
-  (h1, v)
+    (h1, _, v) = json_parse_at(h, src.bytes(), 0, 0);
+    (h1, v)
 }
 
 local escape_jstr(s: Utf8String) -> Utf8String {
-  bs = s.bytes();
-  r = loop i {
-    initial .seg = 0;
-    initial .parts: [Utf8String] = [];
-    while i < bs.len;
-    b = b_get(bs, i);
-    esc = if b == 34 { "\\\"" } else if b == 92 { "\\\\" } else if b == 10 { "\\n" } else if b == 13 {
-      "\\r"
-    } else if b == 9 { "\\t" } else { "" };
-    if esc != "" {
-      p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p_base.push(esc);
-      seg' = i + 1;
+    bs = s.bytes();
+    r = loop i {
+        initial .seg = 0;
+        initial .parts: [Utf8String] = [];
+        while i < bs.len;
+        b = b_get(bs, i);
+        esc = if b == 34 { "\\\"" } else if b == 92 { "\\\\" } else if b == 10 { "\\n" } else if b == 13 {
+            "\\r"
+        } else if b == 9 { "\\t" } else { "" };
+        if esc != "" {
+            p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p_base.push(esc);
+            seg' = i + 1;
+        };
     };
-  };
-  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
-  "\"" ++ tail.concat("") ++ "\""
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    "\"" ++ tail.concat("") ++ "\""
 }
 
 /// Serializes JS value [v] to JSON string (`depth <= 32`).
 js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32 { "null" } else {
-  match v {
-    #jsNull -> "null",
-    #jsBool(v: b) -> if b { "true" } else { "false" },
-    #jsInt(v: n) -> int_to_dec(n),
-    #jsNum(v: x) -> js_to_str(#jsNum(v: x)),
-    #jsStr(v: s) -> escape_jstr(s),
-    #jsObj(id:) -> {
-      ob = if id >= 0 && id < h.objs.len { h.objs[id] } else { dummy_js_obj() };
-      if ob.kind is #okArray {
-        parts = loop i {
-          initial .acc: [Utf8String] = [];
-          while i < ob.dense.len;
-          el = ob.dense[i];
-          s = if el is #jsUndef || el is #jsSym { "null" } else { js_json_stringify(h, el, depth + 1) };
-          acc' = acc.push(s);
-        }.acc;
-        "[" ++ parts.concat(",") ++ "]"
-      } else {
-        ks = js_own_keys(h, id);
-        parts = loop i {
-          initial .acc: [Utf8String] = [];
-          while i < ks.len;
-          k = ks[i];
-          (_, pv) = js_get_prop_str(h, id, k);
-          if !(pv is #jsUndef || pv is #jsNativeFn || pv is #jsSym) {
-            entry = escape_jstr(k) ++ ":" ++ js_json_stringify(h, pv, depth + 1);
-            acc' = acc.push(entry);
-          };
-        }.acc;
-        "{" ++ parts.concat(",") ++ "}"
-      }
-    },
-    _ -> "undefined",
-  }
+    match v {
+        #jsNull -> "null",
+        #jsBool(v: b) -> if b { "true" } else { "false" },
+        #jsInt(v: n) -> int_to_dec(n),
+        #jsNum(v: x) -> js_to_str(#jsNum(v: x)),
+        #jsStr(v: s) -> escape_jstr(s),
+        #jsObj(id:) -> {
+            ob = if id >= 0 && id < h.objs.len { h.objs[id] } else { dummy_js_obj() };
+            if ob.kind is #okArray {
+                parts = loop i {
+                    initial .acc: [Utf8String] = [];
+                    while i < ob.dense.len;
+                    el = ob.dense[i];
+                    s = if el is #jsUndef || el is #jsSym { "null" } else {
+                        js_json_stringify(h, el, depth + 1)
+                    };
+                    acc' = acc.push(s);
+                }.acc;
+                "[" ++ parts.concat(",") ++ "]"
+            } else {
+                ks = js_own_keys(h, id);
+                parts = loop i {
+                    initial .acc: [Utf8String] = [];
+                    while i < ks.len;
+                    k = ks[i];
+                    (_, pv) = js_get_prop_str(h, id, k);
+                    if !(pv is #jsUndef || pv is #jsNativeFn || pv is #jsSym) {
+                        entry = escape_jstr(k) ++ ":" ++ js_json_stringify(h, pv, depth + 1);
+                        acc' = acc.push(entry);
+                    };
+                }.acc;
+                "{" ++ parts.concat(",") ++ "}"
+            }
+        },
+        _ -> "undefined",
+    }
 };

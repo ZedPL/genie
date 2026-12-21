@@ -9,34 +9,34 @@ import src.layout.geom.{LayoutRect, fmax, fmin};
 
 /// Closed `#atom` paint opcode discriminant for Canvas 2D and SVG vector commands.
 type PaintOpcode = #opFillRect
-  | #opStrokeRect
-  | #opRoundRect
-  | #opMoveTo
-  | #opLineTo
-  | #opClosePath
-  | #opFillPath
-  | #opStrokePath
-  | #opPushClip
-  | #opPopClip
-  | #opSave
-  | #opRestore
-  | #opSetTransform;
+    | #opStrokeRect
+    | #opRoundRect
+    | #opMoveTo
+    | #opLineTo
+    | #opClosePath
+    | #opFillPath
+    | #opStrokePath
+    | #opPushClip
+    | #opPopClip
+    | #opSave
+    | #opRestore
+    | #opSetTransform;
 
 /// Bijective paint opcode wire table (`PAINT_OPCODE_MAP.inv` for reverse parsing; partial-inverse inferred).
 PAINT_OPCODE_MAP = {
-  #opFillRect <-> "fill_rect",
-  #opStrokeRect <-> "stroke_rect",
-  #opRoundRect <-> "round_rect",
-  #opMoveTo <-> "move_to",
-  #opLineTo <-> "line_to",
-  #opClosePath <-> "close_path",
-  #opFillPath <-> "fill_path",
-  #opStrokePath <-> "stroke_path",
-  #opPushClip <-> "push_clip",
-  #opPopClip <-> "pop_clip",
-  #opSave <-> "save",
-  #opRestore <-> "restore",
-  #opSetTransform <-> "set_transform",
+    #opFillRect <-> "fill_rect",
+    #opStrokeRect <-> "stroke_rect",
+    #opRoundRect <-> "round_rect",
+    #opMoveTo <-> "move_to",
+    #opLineTo <-> "line_to",
+    #opClosePath <-> "close_path",
+    #opFillPath <-> "fill_path",
+    #opStrokePath <-> "stroke_path",
+    #opPushClip <-> "push_clip",
+    #opPopClip <-> "pop_clip",
+    #opSave <-> "save",
+    #opRestore <-> "restore",
+    #opSetTransform <-> "set_transform",
 };
 
 /// Deterministic 8-bit-per-channel RGBA color.
@@ -47,23 +47,23 @@ struct Affine2D { a: f64, b: f64, c: f64, d: f64, tx: f64, ty: f64 }
 
 /// Encoded world-space Canvas 2D / SVG display-list command.
 type CanvasCmd = #cmdFillRect(rect: LayoutRect, color: Rgba8)
-  | #cmdStrokeRect(rect: LayoutRect, color: Rgba8, stroke_w: f64)
-  | #cmdRoundRect(rect: LayoutRect, radius: f64, color: Rgba8)
-  | #cmdPathSeg(x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba8, stroke_w: f64)
-  | #cmdPushClip(rect: LayoutRect)
-  | #cmdPopClip;
+    | #cmdStrokeRect(rect: LayoutRect, color: Rgba8, stroke_w: f64)
+    | #cmdRoundRect(rect: LayoutRect, radius: f64, color: Rgba8)
+    | #cmdPathSeg(x0: f64, y0: f64, x1: f64, y1: f64, color: Rgba8, stroke_w: f64)
+    | #cmdPushClip(rect: LayoutRect)
+    | #cmdPopClip;
 
 /// Stateful pure-Zed Canvas 2D + SVG display-list encoder.
 struct CanvasEncoder {
-  cmds: [CanvasCmd],
-  xform_stack: [Affine2D],
-  cur_xform: Affine2D,
-  clip_depth: int[0..],
-  path_x: f64,
-  path_y: f64,
-  path_start_x: f64,
-  path_start_y: f64,
-  has_path: bool,
+    cmds: [CanvasCmd],
+    xform_stack: [Affine2D],
+    cur_xform: Affine2D,
+    clip_depth: int[0..],
+    path_x: f64,
+    path_y: f64,
+    path_start_x: f64,
+    path_start_y: f64,
+    has_path: bool,
 }
 
 /// Maps typed [op] to its canonical wire string.
@@ -71,8 +71,8 @@ paint_opcode_to_str(op: PaintOpcode) -> Utf8String = PAINT_OPCODE_MAP[op] else #
 
 /// Parses a wire opcode string via `PAINT_OPCODE_MAP.inv`, failing closed with `#unknownOp`.
 paint_parse_opcode(raw: Utf8String) -> PaintOpcode | #unknownOp {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  PAINT_OPCODE_MAP.inv[norm] else #notFound -> #unknownOp
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    PAINT_OPCODE_MAP.inv[norm] else #notFound -> #unknownOp
 }
 
 /// Clamps an integer channel cleanly into `0..=255`.
@@ -83,22 +83,22 @@ rgba8_pack(c: Rgba8) -> int = ((c.r * 256 + c.g) * 256 + c.b) * 256 + c.a;
 
 /// Unpacks a deterministic RGBA8888 integer back into [Rgba8].
 rgba8_unpack(px: int) -> Rgba8 {
-  a = bitAnd(px, 255);
-  b = bitAnd(px div 256, 255);
-  g = bitAnd(px div 65536, 255);
-  r = bitAnd(px div 16777216, 255);
-  Rgba8(r:, g:, b:, a:)
+    a = bitAnd(px, 255);
+    b = bitAnd(px div 256, 255);
+    g = bitAnd(px div 65536, 255);
+    r = bitAnd(px div 16777216, 255);
+    Rgba8(r:, g:, b:, a:)
 }
 
 /// Performs deterministic integer Porter-Duff source-over alpha blending (`src` over `dst`).
 rgba8_blend_over(dst: Rgba8, src: Rgba8) -> Rgba8 = if src.a == 255 { src } else if src.a == 0 { dst } else {
-  sa = src.a;
-  inv = 255 - sa;
-  out_r = clamp_u8((src.r * sa + dst.r * inv + 127) div 255);
-  out_g = clamp_u8((src.g * sa + dst.g * inv + 127) div 255);
-  out_b = clamp_u8((src.b * sa + dst.b * inv + 127) div 255);
-  out_a = clamp_u8(sa + (dst.a * inv + 127) div 255);
-  Rgba8(r: out_r, g: out_g, b: out_b, a: out_a)
+    sa = src.a;
+    inv = 255 - sa;
+    out_r = clamp_u8((src.r * sa + dst.r * inv + 127) div 255);
+    out_g = clamp_u8((src.g * sa + dst.g * inv + 127) div 255);
+    out_b = clamp_u8((src.b * sa + dst.b * inv + 127) div 255);
+    out_a = clamp_u8(sa + (dst.a * inv + 127) div 255);
+    Rgba8(r: out_r, g: out_g, b: out_b, a: out_a)
 };
 
 /// Identity 2D affine transform.
@@ -112,138 +112,145 @@ affine_scale(sx: f64, sy: f64) -> Affine2D = Affine2D(a: sx, b: 0.0, c: 0.0, d: 
 
 /// Composes two 2D affine matrices (`m1 * m2`).
 affine_mul(m1: Affine2D, m2: Affine2D) -> Affine2D = Affine2D(
-  a: m1.a * m2.a + m1.c * m2.b,
-  b: m1.b * m2.a + m1.d * m2.b,
-  c: m1.a * m2.c + m1.c * m2.d,
-  d: m1.b * m2.c + m1.d * m2.d,
-  tx: m1.a * m2.tx + m1.c * m2.ty + m1.tx,
-  ty: m1.b * m2.tx + m1.d * m2.ty + m1.ty,
+    a: m1.a * m2.a + m1.c * m2.b,
+    b: m1.b * m2.a + m1.d * m2.b,
+    c: m1.a * m2.c + m1.c * m2.d,
+    d: m1.b * m2.c + m1.d * m2.d,
+    tx: m1.a * m2.tx + m1.c * m2.ty + m1.tx,
+    ty: m1.b * m2.tx + m1.d * m2.ty + m1.ty,
 );
 
 /// Transforms 2D point `(x, y)` through [m].
 affine_apply_pt(m: Affine2D, x: f64, y: f64) -> (f64, f64) = (
-  m.a * x + m.c * y + m.tx,
-  m.b * x + m.d * y + m.ty,
+    m.a * x + m.c * y + m.tx,
+    m.b * x + m.d * y + m.ty,
 );
 
 /// Transforms axis-aligned [r] through [m] and returns its tight axis-aligned bounding box.
 affine_apply_rect(m: Affine2D, r: LayoutRect) -> LayoutRect {
-  (x0, y0) = affine_apply_pt(m, r.x, r.y);
-  (x1, y1) = affine_apply_pt(m, r.x + r.w, r.y);
-  (x2, y2) = affine_apply_pt(m, r.x, r.y + r.h);
-  (x3, y3) = affine_apply_pt(m, r.x + r.w, r.y + r.h);
-  min_x = fmin(fmin(x0, x1), fmin(x2, x3));
-  min_y = fmin(fmin(y0, y1), fmin(y2, y3));
-  max_x = fmax(fmax(x0, x1), fmax(x2, x3));
-  max_y = fmax(fmax(y0, y1), fmax(y2, y3));
-  LayoutRect(x: min_x, y: min_y, w: max_x - min_x, h: max_y - min_y)
+    (x0, y0) = affine_apply_pt(m, r.x, r.y);
+    (x1, y1) = affine_apply_pt(m, r.x + r.w, r.y);
+    (x2, y2) = affine_apply_pt(m, r.x, r.y + r.h);
+    (x3, y3) = affine_apply_pt(m, r.x + r.w, r.y + r.h);
+    min_x = fmin(fmin(x0, x1), fmin(x2, x3));
+    min_y = fmin(fmin(y0, y1), fmin(y2, y3));
+    max_x = fmax(fmax(x0, x1), fmax(x2, x3));
+    max_y = fmax(fmax(y0, y1), fmax(y2, y3));
+    LayoutRect(x: min_x, y: min_y, w: max_x - min_x, h: max_y - min_y)
 }
 
 /// Creates a fresh [CanvasEncoder] with identity transform and empty command stream.
 canvas_encoder_new() -> CanvasEncoder = CanvasEncoder(
-  cmds: [],
-  xform_stack: [],
-  cur_xform: affine_identity(),
-  clip_depth: 0,
-  path_x: 0.0,
-  path_y: 0.0,
-  path_start_x: 0.0,
-  path_start_y: 0.0,
-  has_path: false,
+    cmds: [],
+    xform_stack: [],
+    cur_xform: affine_identity(),
+    clip_depth: 0,
+    path_x: 0.0,
+    path_y: 0.0,
+    path_start_x: 0.0,
+    path_start_y: 0.0,
+    has_path: false,
 );
 
 /// Pushes the current transform onto the encoder's transform stack (`CanvasRenderingContext2D.save`).
 canvas_save(enc: CanvasEncoder) -> CanvasEncoder = enc with {
-  xform_stack = enc.xform_stack.push(enc.cur_xform),
+    xform_stack = enc.xform_stack.push(enc.cur_xform),
 };
 
 /// Pops the top transform from `xform_stack` cleanly without `RC=2` `.pop` fallback capture.
 canvas_restore(enc: CanvasEncoder) -> CanvasEncoder {
-  n = enc.xform_stack.len;
-  if n == 0 { enc } else {
-    top = enc.xform_stack[n - 1];
-    rest = loop i {
-      initial .out: [Affine2D] = [];
-      while i < n - 1;
-      m = enc.xform_stack[i];
-      out' = out.push(m);
-    }.out;
-    enc with { xform_stack = rest, cur_xform = top }
-  }
+    n = enc.xform_stack.len;
+    if n == 0 { enc } else {
+        top = enc.xform_stack[n - 1];
+        rest = loop i {
+            initial .out: [Affine2D] = [];
+            while i < n - 1;
+            m = enc.xform_stack[i];
+            out' = out.push(m);
+        }.out;
+        enc with { xform_stack = rest, cur_xform = top }
+    }
 }
 
 /// Multiplies `cur_xform` by [m] (`cur_xform * m`).
 canvas_concat_transform(enc: CanvasEncoder, m: Affine2D) -> CanvasEncoder = enc with {
-  cur_xform = affine_mul(enc.cur_xform, m),
+    cur_xform = affine_mul(enc.cur_xform, m),
 };
 
 /// Pushes a world-space clip rect onto the display list.
 canvas_push_clip(enc: CanvasEncoder, r: LayoutRect) -> CanvasEncoder {
-  wr = affine_apply_rect(enc.cur_xform, r);
-  enc with { cmds = enc.cmds.push(#cmdPushClip(rect: wr)), clip_depth = enc.clip_depth + 1 }
+    wr = affine_apply_rect(enc.cur_xform, r);
+    enc with { cmds = enc.cmds.push(#cmdPushClip(rect: wr)), clip_depth = enc.clip_depth + 1 }
 }
 
 /// Pops the innermost clip rect if `clip_depth > 0`.
 canvas_pop_clip(enc: CanvasEncoder) -> CanvasEncoder {
-  d = enc.clip_depth;
-  if d <= 0 { enc } else { enc with { cmds = enc.cmds.push(#cmdPopClip), clip_depth = d - 1 } }
+    d = enc.clip_depth;
+    if d <= 0 { enc } else { enc with { cmds = enc.cmds.push(#cmdPopClip), clip_depth = d - 1 } }
 }
 
 /// Encodes a transformed filled rectangle command.
 canvas_fill_rect(enc: CanvasEncoder, r: LayoutRect, color: Rgba8) -> CanvasEncoder {
-  wr = affine_apply_rect(enc.cur_xform, r);
-  enc with { cmds = enc.cmds.push(#cmdFillRect(rect: wr, color:)) }
+    wr = affine_apply_rect(enc.cur_xform, r);
+    enc with { cmds = enc.cmds.push(#cmdFillRect(rect: wr, color:)) }
 }
 
 /// Encodes a transformed stroked rectangle command.
 canvas_stroke_rect(enc: CanvasEncoder, r: LayoutRect, color: Rgba8, stroke_w: f64) -> CanvasEncoder {
-  wr = affine_apply_rect(enc.cur_xform, r);
-  sw = fmax(1.0, stroke_w);
-  enc with { cmds = enc.cmds.push(#cmdStrokeRect(rect: wr, color:, stroke_w: sw)) }
+    wr = affine_apply_rect(enc.cur_xform, r);
+    sw = fmax(1.0, stroke_w);
+    enc with { cmds = enc.cmds.push(#cmdStrokeRect(rect: wr, color:, stroke_w: sw)) }
 }
 
 /// Encodes a transformed filled rounded-rectangle command.
 canvas_round_rect(enc: CanvasEncoder, r: LayoutRect, radius: f64, color: Rgba8) -> CanvasEncoder {
-  wr = affine_apply_rect(enc.cur_xform, r);
-  rad = fmax(0.0, fmin(radius, fmin(wr.w / 2.0, wr.h / 2.0)));
-  enc with { cmds = enc.cmds.push(#cmdRoundRect(rect: wr, radius: rad, color:)) }
+    wr = affine_apply_rect(enc.cur_xform, r);
+    rad = fmax(0.0, fmin(radius, fmin(wr.w / 2.0, wr.h / 2.0)));
+    enc with { cmds = enc.cmds.push(#cmdRoundRect(rect: wr, radius: rad, color:)) }
 }
 
 /// Starts a new SVG/Canvas subpath at `(x, y)` in current transform space.
 canvas_svg_move_to(enc: CanvasEncoder, x: f64, y: f64) -> CanvasEncoder {
-  (wx, wy) = affine_apply_pt(enc.cur_xform, x, y);
-  enc with { path_x = wx, path_y = wy, path_start_x = wx, path_start_y = wy, has_path = true }
+    (wx, wy) = affine_apply_pt(enc.cur_xform, x, y);
+    enc with { path_x = wx, path_y = wy, path_start_x = wx, path_start_y = wy, has_path = true }
 }
 
 /// Appends a stroked SVG/Canvas line segment from current subpath point to `(x, y)`.
 canvas_svg_line_to(enc: CanvasEncoder, x: f64, y: f64, color: Rgba8, stroke_w: f64) -> CanvasEncoder {
-  (wx, wy) = affine_apply_pt(enc.cur_xform, x, y);
-  if !enc.has_path {
-    enc with { path_x = wx, path_y = wy, path_start_x = wx, path_start_y = wy, has_path = true }
-  } else {
-    cmd = #cmdPathSeg(x0: enc.path_x, y0: enc.path_y, x1: wx, y1: wy, color:, stroke_w: fmax(1.0, stroke_w));
-    enc with { cmds = enc.cmds.push(cmd), path_x = wx, path_y = wy }
-  }
+    (wx, wy) = affine_apply_pt(enc.cur_xform, x, y);
+    if !enc.has_path {
+        enc with { path_x = wx, path_y = wy, path_start_x = wx, path_start_y = wy, has_path = true }
+    } else {
+        cmd = #cmdPathSeg(
+            x0: enc.path_x,
+            y0: enc.path_y,
+            x1: wx,
+            y1: wy,
+            color:,
+            stroke_w: fmax(1.0, stroke_w),
+        );
+        enc with { cmds = enc.cmds.push(cmd), path_x = wx, path_y = wy }
+    }
 }
 
 /// Closes the active SVG/Canvas subpath back to `(path_start_x, path_start_y)`.
 canvas_svg_close_path(enc: CanvasEncoder, color: Rgba8, stroke_w: f64) -> CanvasEncoder = if !enc.has_path {
-  enc
+    enc
 } else {
-  cmd = #cmdPathSeg(
-    x0: enc.path_x,
-    y0: enc.path_y,
-    x1: enc.path_start_x,
-    y1: enc.path_start_y,
-    color:,
-    stroke_w: fmax(1.0, stroke_w),
-  );
-  enc with { cmds = enc.cmds.push(cmd), path_x = enc.path_start_x, path_y = enc.path_start_y }
+    cmd = #cmdPathSeg(
+        x0: enc.path_x,
+        y0: enc.path_y,
+        x1: enc.path_start_x,
+        y1: enc.path_start_y,
+        color:,
+        stroke_w: fmax(1.0, stroke_w),
+    );
+    enc with { cmds = enc.cmds.push(cmd), path_x = enc.path_start_x, path_y = enc.path_start_y }
 };
 
 /// Finalizes the encoder, automatically closing any unpopped clips for balanced display lists.
 canvas_finish(enc: CanvasEncoder) -> [CanvasCmd] = loop k {
-  initial .out = enc.cmds;
-  while k < enc.clip_depth;
-  out' = out.push(#cmdPopClip);
+    initial .out = enc.cmds;
+    while k < enc.clip_depth;
+    out' = out.push(#cmdPopClip);
 }.out;

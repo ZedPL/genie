@@ -5,478 +5,479 @@
 
 import src.js.ast.{JsMethodDef, JsPat, JsPropDef};
 import src.js.parser_pat.{
-  JsParser,
-  expr_to_pat,
-  js_infix_bp,
-  js_is_assign_op,
-  looks_like_arrow_params,
-  p_alloc_deferred_fn,
-  p_alloc_expr,
-  p_bump,
-  p_eat_kw,
-  p_eat_prop_name,
-  p_eat_pun,
-  p_eat_rest_close,
-  p_eat_semi,
-  p_empty_ints,
-  p_is_inc_op,
-  p_is_kw,
-  p_is_prefix_unary,
-  p_is_pun,
-  p_is_yield_end,
-  p_mk_fn_expr,
-  p_opt_ident,
-  p_peek,
-  p_step_list,
-  p_tok_op_str,
+    JsParser,
+    expr_to_pat,
+    js_infix_bp,
+    js_is_assign_op,
+    looks_like_arrow_params,
+    p_alloc_deferred_fn,
+    p_alloc_expr,
+    p_bump,
+    p_eat_kw,
+    p_eat_prop_name,
+    p_eat_pun,
+    p_eat_rest_close,
+    p_eat_semi,
+    p_empty_ints,
+    p_is_inc_op,
+    p_is_kw,
+    p_is_prefix_unary,
+    p_is_pun,
+    p_is_yield_end,
+    p_mk_fn_expr,
+    p_opt_ident,
+    p_peek,
+    p_step_list,
+    p_tok_op_str,
 };
 
 /// Parses comma-separated call arguments `(...)` starting after `(`.
 local parse_call_args(p0: JsParser) -> (JsParser, [int]) {
-  st = loop {
-    initial .p = p0;
-    initial .args = p_empty_ints();
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    if p_is_pun(p, ")") {
-      p' = p_bump(p);
-      done' = true;
-    } else {
-      (p1, has_sp) = p_eat_pun(p, "...");
-      (p2, aid) = parse_assign_expr(p1);
-      (p3, eid) = if has_sp { p_alloc_expr(p2, #exSpread(arg: aid)) } else { (p2, aid) };
-      args' = args.push(eid);
-      (p4, cont) = p_step_list(p3, ")");
-      p' = p4;
-      done' = !cont;
+    st = loop {
+        initial .p = p0;
+        initial .args = p_empty_ints();
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        if p_is_pun(p, ")") {
+            p' = p_bump(p);
+            done' = true;
+        } else {
+            (p1, has_sp) = p_eat_pun(p, "...");
+            (p2, aid) = parse_assign_expr(p1);
+            (p3, eid) = if has_sp { p_alloc_expr(p2, #exSpread(arg: aid)) } else { (p2, aid) };
+            args' = args.push(eid);
+            (p4, cont) = p_step_list(p3, ")");
+            p' = p4;
+            done' = !cont;
+        };
     };
-  };
-  (st.p, st.args)
+    (st.p, st.args)
 }
 
 /// Parses optional `= default` on a parameter or destructuring binding pattern.
 local parse_opt_pat_default(p: JsParser, pat: JsPat) -> (JsParser, JsPat) = if p_is_pun(p, "=") {
-  (p1, def_id) = parse_assign_expr(p_bump(p));
-  (p1, #patAssign(pat:, default_idx: def_id))
+    (p1, def_id) = parse_assign_expr(p_bump(p));
+    (p1, #patAssign(pat:, default_idx: def_id))
 } else { (p, pat) };
 
 /// Parses parameter list `(...)` starting at `(` -> `(next_p, params, rest_name)`.
 parse_param_list(p0: JsParser) -> (JsParser, [JsPat], Utf8String) {
-  p1 = p_eat_pun(p0, "(")[0];
-  st = loop {
-    initial .p = p1;
-    initial .params: [JsPat] = [];
-    initial .rest = "";
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    if p_is_pun(p, ")") {
-      p' = p_bump(p);
-      done' = true;
-    } else if p_is_pun(p, "...") {
-      (p2, rn) = p_eat_rest_close(p, ")");
-      rest' = rn;
-      p' = p2;
-      done' = true;
-    } else {
-      (p2, pat) = parse_binding_pat(p);
-      (p3, fpat) = parse_opt_pat_default(p2, pat);
-      params' = params.push(fpat);
-      (p4, cont) = p_step_list(p3, ")");
-      p' = p4;
-      done' = !cont;
+    p1 = p_eat_pun(p0, "(")[0];
+    st = loop {
+        initial .p = p1;
+        initial .params: [JsPat] = [];
+        initial .rest = "";
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        if p_is_pun(p, ")") {
+            p' = p_bump(p);
+            done' = true;
+        } else if p_is_pun(p, "...") {
+            (p2, rn) = p_eat_rest_close(p, ")");
+            rest' = rn;
+            p' = p2;
+            done' = true;
+        } else {
+            (p2, pat) = parse_binding_pat(p);
+            (p3, fpat) = parse_opt_pat_default(p2, pat);
+            params' = params.push(fpat);
+            (p4, cont) = p_step_list(p3, ")");
+            p' = p4;
+            done' = !cont;
+        };
     };
-  };
-  (st.p, st.params, st.rest)
+    (st.p, st.params, st.rest)
 }
 
 /// Parses binding pattern (`ident`, `[a, ...r]`, `{ a, b: y = 1 }`).
 parse_binding_pat(p: JsParser) -> (JsParser, JsPat) = if p.depth > 32 {
-  (p_bump(p), #patIdent(name: "_"))
+    (p_bump(p), #patIdent(name: "_"))
 } else if p_is_pun(p, "[") {
-  p1 = p_bump(p with { depth = p.depth + 1 });
-  st = loop {
-    initial .cur = p1;
-    initial .ps: [JsPat] = [];
-    initial .rest = "";
-    initial done = false;
-    while cur.pos < cur.toks.len && !done;
-    if p_is_pun(cur, "]") {
-      cur' = p_bump(cur);
-      done' = true;
-    } else if p_is_pun(cur, ",") {
-      cur' = p_bump(cur);
-      ps' = ps.push(#patIdent(name: "_"));
-    } else if p_is_pun(cur, "...") {
-      (c1, rn) = p_eat_rest_close(cur, "]");
-      rest' = rn;
-      cur' = c1;
-      done' = true;
-    } else {
-      (c1, pat) = parse_binding_pat(cur);
-      (c2, fpat) = parse_opt_pat_default(c1, pat);
-      ps' = ps.push(fpat);
-      (c3, cont) = p_step_list(c2, "]");
-      cur' = c3;
-      done' = !cont;
-    };
-  };
-  (st.cur with { depth = p.depth }, #patArr(elems: st.ps, rest_name: st.rest))
-} else if p_is_pun(p, "{") {
-  p1 = p_bump(p with { depth = p.depth + 1 });
-  st = loop {
-    initial .cur = p1;
-    initial .fs: [(Utf8String, JsPat)] = [];
-    initial done = false;
-    while cur.pos < cur.toks.len && !done;
-    if p_is_pun(cur, "}") {
-      cur' = p_bump(cur);
-      done' = true;
-    } else {
-      (c1, kname, ok) = p_eat_prop_name(cur);
-      if !ok {
-        cur' = p_bump(cur);
-        done' = true;
-      } else {
-        (c2, sub_pat) = if p_is_pun(c1, ":") { parse_binding_pat(p_bump(c1)) } else {
-          (c1, #patIdent(name: kname))
+    p1 = p_bump(p with { depth = p.depth + 1 });
+    st = loop {
+        initial .cur = p1;
+        initial .ps: [JsPat] = [];
+        initial .rest = "";
+        initial done = false;
+        while cur.pos < cur.toks.len && !done;
+        if p_is_pun(cur, "]") {
+            cur' = p_bump(cur);
+            done' = true;
+        } else if p_is_pun(cur, ",") {
+            cur' = p_bump(cur);
+            ps' = ps.push(#patIdent(name: "_"));
+        } else if p_is_pun(cur, "...") {
+            (c1, rn) = p_eat_rest_close(cur, "]");
+            rest' = rn;
+            cur' = c1;
+            done' = true;
+        } else {
+            (c1, pat) = parse_binding_pat(cur);
+            (c2, fpat) = parse_opt_pat_default(c1, pat);
+            ps' = ps.push(fpat);
+            (c3, cont) = p_step_list(c2, "]");
+            cur' = c3;
+            done' = !cont;
         };
-        (c3, fpat) = parse_opt_pat_default(c2, sub_pat);
-        fs' = fs.push((kname, fpat));
-        (c4, cont) = p_step_list(c3, "}");
-        cur' = c4;
-        done' = !cont;
-      };
     };
-  };
-  (st.cur with { depth = p.depth }, #patObj(fields: st.fs))
+    (st.cur with { depth = p.depth }, #patArr(elems: st.ps, rest_name: st.rest))
+} else if p_is_pun(p, "{") {
+    p1 = p_bump(p with { depth = p.depth + 1 });
+    st = loop {
+        initial .cur = p1;
+        initial .fs: [(Utf8String, JsPat)] = [];
+        initial done = false;
+        while cur.pos < cur.toks.len && !done;
+        if p_is_pun(cur, "}") {
+            cur' = p_bump(cur);
+            done' = true;
+        } else {
+            (c1, kname, ok) = p_eat_prop_name(cur);
+            if !ok {
+                cur' = p_bump(cur);
+                done' = true;
+            } else {
+                (c2, sub_pat) = if p_is_pun(c1, ":") { parse_binding_pat(p_bump(c1)) } else {
+                    (c1, #patIdent(name: kname))
+                };
+                (c3, fpat) = parse_opt_pat_default(c2, sub_pat);
+                fs' = fs.push((kname, fpat));
+                (c4, cont) = p_step_list(c3, "}");
+                cur' = c4;
+                done' = !cont;
+            };
+        };
+    };
+    (st.cur with { depth = p.depth }, #patObj(fields: st.fs))
 } else {
-  (p1, nm) = p_opt_ident(p);
-  if nm == "" { (p_bump(p), #patIdent(name: "_")) } else { (p1, #patIdent(name: nm)) }
+    (p1, nm) = p_opt_ident(p);
+    if nm == "" { (p_bump(p), #patIdent(name: "_")) } else { (p1, #patIdent(name: nm)) }
 };
 
 /// Parses template literal starting at `#tkTplHead(head_str)`.
 local parse_template_expr(p0: JsParser, head_str: Utf8String) -> (JsParser, int[0..]) {
-  st = loop {
-    initial .p = p_bump(p0);
-    initial .quasis = [head_str];
-    initial .exprs = p_empty_ints();
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    (p1, eid) = parse_expr(p);
-    exprs' = exprs.push(eid);
-    match p_peek(p1) {
-      #tkTplMid(v:) -> {
-        quasis' = quasis.push(v);
-        p' = p_bump(p1);
-      },
-      #tkTplTail(v:) -> {
-        quasis' = quasis.push(v);
-        p' = p_bump(p1);
-        done' = true;
-      },
-      _ -> {
-        quasis' = quasis.push("");
-        p' = p1;
-        done' = true;
-      },
+    st = loop {
+        initial .p = p_bump(p0);
+        initial .quasis = [head_str];
+        initial .exprs = p_empty_ints();
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        (p1, eid) = parse_expr(p);
+        exprs' = exprs.push(eid);
+        match p_peek(p1) {
+            #tkTplMid(v:) -> {
+                quasis' = quasis.push(v);
+                p' = p_bump(p1);
+            },
+            #tkTplTail(v:) -> {
+                quasis' = quasis.push(v);
+                p' = p_bump(p1);
+                done' = true;
+            },
+            _ -> {
+                quasis' = quasis.push("");
+                p' = p1;
+                done' = true;
+            },
+        };
     };
-  };
-  p_alloc_expr(st.p, #exTemplate(quasis: st.quasis, exprs: st.exprs))
+    p_alloc_expr(st.p, #exTemplate(quasis: st.quasis, exprs: st.exprs))
 }
 
 /// Parses array literal `[...]`.
 local parse_array_lit(p0: JsParser) -> (JsParser, int[0..]) {
-  st = loop {
-    initial .p = p_bump(p0);
-    initial .elems = p_empty_ints();
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    if p_is_pun(p, "]") {
-      p' = p_bump(p);
-      done' = true;
-    } else if p_is_pun(p, ",") {
-      (pa, uid) = p_alloc_expr(p_bump(p), #exUndef);
-      elems' = elems.push(uid);
-      p' = pa;
-    } else {
-      (p2, is_sp) = p_eat_pun(p, "...");
-      (p3, eid) = parse_assign_expr(p2);
-      (p4, fin_id) = if is_sp { p_alloc_expr(p3, #exSpread(arg: eid)) } else { (p3, eid) };
-      elems' = elems.push(fin_id);
-      (p5, cont) = p_step_list(p4, "]");
-      p' = p5;
-      done' = !cont;
+    st = loop {
+        initial .p = p_bump(p0);
+        initial .elems = p_empty_ints();
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        if p_is_pun(p, "]") {
+            p' = p_bump(p);
+            done' = true;
+        } else if p_is_pun(p, ",") {
+            (pa, uid) = p_alloc_expr(p_bump(p), #exUndef);
+            elems' = elems.push(uid);
+            p' = pa;
+        } else {
+            (p2, is_sp) = p_eat_pun(p, "...");
+            (p3, eid) = parse_assign_expr(p2);
+            (p4, fin_id) = if is_sp { p_alloc_expr(p3, #exSpread(arg: eid)) } else { (p3, eid) };
+            elems' = elems.push(fin_id);
+            (p5, cont) = p_step_list(p4, "]");
+            p' = p5;
+            done' = !cont;
+        };
     };
-  };
-  p_alloc_expr(st.p, #exArray(elems: st.elems))
+    p_alloc_expr(st.p, #exArray(elems: st.elems))
 }
 
 /// Parses object literal `{ a: 1, [k]: 2, b, foo() {}, ...rest }`.
 local parse_object_lit(p0: JsParser) -> (JsParser, int[0..]) {
-  st = loop {
-    initial .p = p_bump(p0);
-    initial .props: [JsPropDef] = [];
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    if p_is_pun(p, "}") {
-      p' = p_bump(p);
-      done' = true;
-    } else if p_is_pun(p, "...") {
-      (p2, eid) = parse_assign_expr(p_bump(p));
-      props' = props.push(#propSpread(expr: eid));
-      (p3, cont) = p_step_list(p2, "}");
-      p' = p3;
-      done' = !cont;
-    } else if p_is_pun(p, "[") {
-      (p2, k_id) = parse_expr(p_bump(p));
-      p3 = p_eat_pun(p2, "]")[0];
-      (p4, v_id) = if p_is_pun(p3, "(") { parse_fn_after_name(p3, "", false, false) } else {
-        parse_assign_expr(p_eat_pun(p3, ":")[0])
-      };
-      props' = props.push(#propComputed(key_expr: k_id, val: v_id));
-      (p5, cont) = p_step_list(p4, "}");
-      p' = p5;
-      done' = !cont;
-    } else {
-      (p_is_as, is_async) = p_eat_kw(p, "async");
-      (p2, kname, ok) = p_eat_prop_name(p_is_as);
-      if !ok {
-        p' = p_bump(p);
-        done' = true;
-      } else {
-        (p3, val_id) = if p_is_pun(p2, "(") {
-          parse_fn_after_name(p2, kname, is_async, false)
-        } else if p_is_pun(p2, ":") { parse_assign_expr(p_bump(p2)) } else {
-          p_alloc_expr(p2, #exIdent(name: kname))
+    st = loop {
+        initial .p = p_bump(p0);
+        initial .props: [JsPropDef] = [];
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        if p_is_pun(p, "}") {
+            p' = p_bump(p);
+            done' = true;
+        } else if p_is_pun(p, "...") {
+            (p2, eid) = parse_assign_expr(p_bump(p));
+            props' = props.push(#propSpread(expr: eid));
+            (p3, cont) = p_step_list(p2, "}");
+            p' = p3;
+            done' = !cont;
+        } else if p_is_pun(p, "[") {
+            (p2, k_id) = parse_expr(p_bump(p));
+            p3 = p_eat_pun(p2, "]")[0];
+            (p4, v_id) = if p_is_pun(p3, "(") { parse_fn_after_name(p3, "", false, false) } else {
+                parse_assign_expr(p_eat_pun(p3, ":")[0])
+            };
+            props' = props.push(#propComputed(key_expr: k_id, val: v_id));
+            (p5, cont) = p_step_list(p4, "}");
+            p' = p5;
+            done' = !cont;
+        } else {
+            (p_is_as, is_async) = p_eat_kw(p, "async");
+            (p2, kname, ok) = p_eat_prop_name(p_is_as);
+            if !ok {
+                p' = p_bump(p);
+                done' = true;
+            } else {
+                (p3, val_id) = if p_is_pun(p2, "(") {
+                    parse_fn_after_name(p2, kname, is_async, false)
+                } else if p_is_pun(p2, ":") { parse_assign_expr(p_bump(p2)) } else {
+                    p_alloc_expr(p2, #exIdent(name: kname))
+                };
+                props' = props.push(#propKv(key: kname, val: val_id));
+                (p4, cont) = p_step_list(p3, "}");
+                p' = p4;
+                done' = !cont;
+            };
         };
-        props' = props.push(#propKv(key: kname, val: val_id));
-        (p4, cont) = p_step_list(p3, "}");
-        p' = p4;
-        done' = !cont;
-      };
     };
-  };
-  p_alloc_expr(st.p, #exObject(props: st.props))
+    p_alloc_expr(st.p, #exObject(props: st.props))
 }
 
 /// Parses function signature+deferred body starting at parameter `(`.
 local parse_fn_after_name(p0: JsParser, name: Utf8String, is_async: bool, is_gen: bool) -> (
-  JsParser,
-  int[0..],
+    JsParser,
+    int[0..],
 ) {
-  (p1, params, rest_param) = parse_param_list(p0);
-  p_alloc_deferred_fn(p1, name, params, rest_param, is_async, is_gen, false)
+    (p1, params, rest_param) = parse_param_list(p0);
+    p_alloc_deferred_fn(p1, name, params, rest_param, is_async, is_gen, false)
 }
 
 /// Parses arrow function body after `=>` (`{ deferred stmts }` or concise `assign_expr`).
 local parse_arrow_body(p0: JsParser, params: [JsPat], rest_param: Utf8String, is_async: bool) -> (
-  JsParser,
-  int[0..],
+    JsParser,
+    int[0..],
 ) {
-  p1 = p_eat_pun(p0, "=>")[0];
-  if p_is_pun(p1, "{") { p_alloc_deferred_fn(p1, "", params, rest_param, is_async, false, true) } else {
-    (p2, eid) = parse_assign_expr(p1);
-    p_alloc_expr(p2, p_mk_fn_expr("", params, rest_param, eid, is_async, false, true))
-  }
+    p1 = p_eat_pun(p0, "=>")[0];
+    if p_is_pun(p1, "{") { p_alloc_deferred_fn(p1, "", params, rest_param, is_async, false, true) } else {
+        (p2, eid) = parse_assign_expr(p1);
+        p_alloc_expr(p2, p_mk_fn_expr("", params, rest_param, eid, is_async, false, true))
+    }
 }
 
 /// Parses `class [Name] [extends Super] { constructor/methods }`.
 parse_class_body(p0: JsParser, cname: Utf8String) -> (JsParser, int, int, [JsMethodDef]) {
-  (p1, super_expr) = if p_is_kw(p0, "extends") { parse_lhs_expr(p_bump(p0)) } else { (p0, -1) };
-  st = loop {
-    initial .p = p_eat_pun(p1, "{")[0];
-    initial .ctor = -1;
-    initial .methods: [JsMethodDef] = [];
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    if p_is_pun(p, "}") || p_peek(p) is #tkEof {
-      p' = p_eat_pun(p, "}")[0];
-      done' = true;
-    } else if p_is_pun(p, ";") {
-      p' = p_bump(p);
-    } else {
-      (pa, is_static) = p_eat_kw(p, "static");
-      (pb, is_async) = p_eat_kw(pa, "async");
-      (pc, mname, ok) = p_eat_prop_name(pb);
-      if !ok {
-        p' = p_bump(p);
-      } else if p_is_pun(pc, "(") {
-        fn_nm = if mname == "constructor" { cname } else { mname };
-        (pd, fn_id) = parse_fn_after_name(pc, fn_nm, is_async, false);
-        if mname == "constructor" {
-          ctor' = fn_id;
+    (p1, super_expr) = if p_is_kw(p0, "extends") { parse_lhs_expr(p_bump(p0)) } else { (p0, -1) };
+    st = loop {
+        initial .p = p_eat_pun(p1, "{")[0];
+        initial .ctor = -1;
+        initial .methods: [JsMethodDef] = [];
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        if p_is_pun(p, "}") || p_peek(p) is #tkEof {
+            p' = p_eat_pun(p, "}")[0];
+            done' = true;
+        } else if p_is_pun(p, ";") {
+            p' = p_bump(p);
         } else {
-          methods' = methods.push(JsMethodDef(name: mname, is_static:, fn_expr: fn_id));
+            (pa, is_static) = p_eat_kw(p, "static");
+            (pb, is_async) = p_eat_kw(pa, "async");
+            (pc, mname, ok) = p_eat_prop_name(pb);
+            if !ok {
+                p' = p_bump(p);
+            } else if p_is_pun(pc, "(") {
+                fn_nm = if mname == "constructor" { cname } else { mname };
+                (pd, fn_id) = parse_fn_after_name(pc, fn_nm, is_async, false);
+                if mname == "constructor" {
+                    ctor' = fn_id;
+                } else {
+                    methods' = methods.push(JsMethodDef(name: mname, is_static:, fn_expr: fn_id));
+                };
+                p' = pd;
+            } else {
+                p' = p_eat_semi(pc);
+            };
         };
-        p' = pd;
-      } else {
-        p' = p_eat_semi(pc);
-      };
     };
-  };
-  (st.p, super_expr, st.ctor, st.methods)
+    (st.p, super_expr, st.ctor, st.methods)
 }
 
 /// Parses primary expressions, arrows, templates, `function`, `class`, `new`, literals.
 local parse_primary(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
-  p_alloc_expr(p_bump(p), #exUndef)
+    p_alloc_expr(p_bump(p), #exUndef)
 } else {
-  match p_peek(p) {
-    #tkNum(v:, is_int:) -> p_alloc_expr(p_bump(p), #exNum(v:, is_int:)),
-    #tkBigInt(dec:) -> p_alloc_expr(p_bump(p), #exBigInt(dec:)),
-    #tkStr(v:) -> p_alloc_expr(p_bump(p), #exStr(v:)),
-    #tkRegex(pat:, flags:) -> p_alloc_expr(p_bump(p), #exRegex(pat:, flags:)),
-    #tkTplNoSub(v:) -> p_alloc_expr(p_bump(p), #exStr(v:)),
-    #tkTplHead(v:) -> parse_template_expr(p, v),
-    #tkIdent(v:) -> {
-      p1 = p_bump(p);
-      if p_is_pun(p1, "=>") { parse_arrow_body(p1, [#patIdent(name: v)], "", false) } else {
-        p_alloc_expr(p1, #exIdent(name: v))
-      }
-    },
-    #tkKw(v:) -> if v == "true" || v == "false" { p_alloc_expr(p_bump(p), #exBool(v: v == "true")) } else if v
-      == "null" { p_alloc_expr(p_bump(p), #exNull) } else if v == "this" {
-      p_alloc_expr(p_bump(p), #exThis)
-    } else if v == "super" { p_alloc_expr(p_bump(p), #exSuper) } else if v == "async" {
-      p1 = p_bump(p);
-      if p_is_kw(p1, "function") {
-        (p2, is_gen) = p_eat_pun(p_bump(p1), "*");
-        (p3, fn_n) = p_opt_ident(p2);
-        parse_fn_after_name(p3, fn_n, true, is_gen)
-      } else if looks_like_arrow_params(p1) {
-        (p2, params, rest) = parse_param_list(p1);
-        parse_arrow_body(p2, params, rest, true)
-      } else {
-        (p2, pn) = p_opt_ident(p1);
-        if pn != "" && p_is_pun(p2, "=>") { parse_arrow_body(p2, [#patIdent(name: pn)], "", true) } else {
-          p_alloc_expr(p1, #exIdent(name: "async"))
-        }
-      }
-    } else if v == "function" {
-      (p1, is_gen) = p_eat_pun(p_bump(p), "*");
-      (p2, fn_n) = p_opt_ident(p1);
-      parse_fn_after_name(p2, fn_n, false, is_gen)
-    } else if v == "class" {
-      (p1, cname) = p_opt_ident(p_bump(p));
-      (p2, super_expr, ctor_fn, methods) = parse_class_body(p1, cname);
-      p_alloc_expr(p2, #exClass(name: cname, super_expr:, ctor_fn:, methods:))
-    } else if v == "new" {
-      (p1, callee) = parse_lhs_expr_mode(p_bump(p), false);
-      if p_is_pun(p1, "(") {
-        (p2, args) = parse_call_args(p_bump(p1));
-        p_alloc_expr(p2, #exNew(callee:, args:))
-      } else { p_alloc_expr(p1, #exNew(callee:, args: p_empty_ints())) }
-    } else { p_alloc_expr(p_bump(p), #exUndef) },
-    #tkPun(op:) -> if op == "(" {
-      if looks_like_arrow_params(p) {
-        (p1, params, rest) = parse_param_list(p);
-        parse_arrow_body(p1, params, rest, false)
-      } else {
-        (p1, inner) = parse_expr(p_bump(p));
-        (p_eat_pun(p1, ")")[0], inner)
-      }
-    } else if op == "[" { parse_array_lit(p) } else if op == "{" { parse_object_lit(p) } else {
-      p_alloc_expr(p_bump(p), #exUndef)
-    },
-    _ -> p_alloc_expr(p_bump(p), #exUndef),
-  }
+    match p_peek(p) {
+        #tkNum(v:, is_int:) -> p_alloc_expr(p_bump(p), #exNum(v:, is_int:)),
+        #tkBigInt(dec:) -> p_alloc_expr(p_bump(p), #exBigInt(dec:)),
+        #tkStr(v:) -> p_alloc_expr(p_bump(p), #exStr(v:)),
+        #tkRegex(pat:, flags:) -> p_alloc_expr(p_bump(p), #exRegex(pat:, flags:)),
+        #tkTplNoSub(v:) -> p_alloc_expr(p_bump(p), #exStr(v:)),
+        #tkTplHead(v:) -> parse_template_expr(p, v),
+        #tkIdent(v:) -> {
+            p1 = p_bump(p);
+            if p_is_pun(p1, "=>") { parse_arrow_body(p1, [#patIdent(name: v)], "", false) } else {
+                p_alloc_expr(p1, #exIdent(name: v))
+            }
+        },
+        #tkKw(v:) -> if v == "true" || v == "false" {
+            p_alloc_expr(p_bump(p), #exBool(v: v == "true"))
+        } else if v == "null" { p_alloc_expr(p_bump(p), #exNull) } else if v == "this" {
+            p_alloc_expr(p_bump(p), #exThis)
+        } else if v == "super" { p_alloc_expr(p_bump(p), #exSuper) } else if v == "async" {
+            p1 = p_bump(p);
+            if p_is_kw(p1, "function") {
+                (p2, is_gen) = p_eat_pun(p_bump(p1), "*");
+                (p3, fn_n) = p_opt_ident(p2);
+                parse_fn_after_name(p3, fn_n, true, is_gen)
+            } else if looks_like_arrow_params(p1) {
+                (p2, params, rest) = parse_param_list(p1);
+                parse_arrow_body(p2, params, rest, true)
+            } else {
+                (p2, pn) = p_opt_ident(p1);
+                if pn != "" && p_is_pun(p2, "=>") {
+                    parse_arrow_body(p2, [#patIdent(name: pn)], "", true)
+                } else { p_alloc_expr(p1, #exIdent(name: "async")) }
+            }
+        } else if v == "function" {
+            (p1, is_gen) = p_eat_pun(p_bump(p), "*");
+            (p2, fn_n) = p_opt_ident(p1);
+            parse_fn_after_name(p2, fn_n, false, is_gen)
+        } else if v == "class" {
+            (p1, cname) = p_opt_ident(p_bump(p));
+            (p2, super_expr, ctor_fn, methods) = parse_class_body(p1, cname);
+            p_alloc_expr(p2, #exClass(name: cname, super_expr:, ctor_fn:, methods:))
+        } else if v == "new" {
+            (p1, callee) = parse_lhs_expr_mode(p_bump(p), false);
+            if p_is_pun(p1, "(") {
+                (p2, args) = parse_call_args(p_bump(p1));
+                p_alloc_expr(p2, #exNew(callee:, args:))
+            } else { p_alloc_expr(p1, #exNew(callee:, args: p_empty_ints())) }
+        } else { p_alloc_expr(p_bump(p), #exUndef) },
+        #tkPun(op:) -> if op == "(" {
+            if looks_like_arrow_params(p) {
+                (p1, params, rest) = parse_param_list(p);
+                parse_arrow_body(p1, params, rest, false)
+            } else {
+                (p1, inner) = parse_expr(p_bump(p));
+                (p_eat_pun(p1, ")")[0], inner)
+            }
+        } else if op == "[" { parse_array_lit(p) } else if op == "{" { parse_object_lit(p) } else {
+            p_alloc_expr(p_bump(p), #exUndef)
+        },
+        _ -> p_alloc_expr(p_bump(p), #exUndef),
+    }
 };
 
 /// Parses left-hand-side chain, optionally stopping before `(args)` when parsing `new` targets.
 local parse_lhs_expr_mode(p0: JsParser, allow_call: bool) -> (JsParser, int[0..]) {
-  (p_init, e_init) = parse_primary(p0 with { depth = p0.depth + 1 });
-  st = loop {
-    initial .p = p_init;
-    initial .eid: int[0..] = e_init;
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    opt = p_is_pun(p, "?.");
-    p1 = if opt { p_bump(p) } else { p };
-    if allow_call && p_is_pun(p1, "(") {
-      (p2, args) = parse_call_args(p_bump(p1));
-      (p3, nid) = p_alloc_expr(p2, #exCall(callee: eid, args:, optional: opt));
-      p' = p3;
-      eid' = nid;
-    } else if p_is_pun(p1, "[") {
-      (p2, kid) = parse_expr(p_bump(p1));
-      (p3, nid) = p_alloc_expr(p_eat_pun(p2, "]")[0], #exIndex(obj: eid, key: kid, optional: opt));
-      p' = p3;
-      eid' = nid;
-    } else if opt || p_is_pun(p, ".") {
-      p_mem = if opt { p1 } else { p_bump(p) };
-      (p2, prop, _) = p_eat_prop_name(p_mem);
-      (p3, nid) = p_alloc_expr(p2, #exMember(obj: eid, prop:, optional: opt));
-      p' = p3;
-      eid' = nid;
-    } else {
-      done' = true;
+    (p_init, e_init) = parse_primary(p0 with { depth = p0.depth + 1 });
+    st = loop {
+        initial .p = p_init;
+        initial .eid: int[0..] = e_init;
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        opt = p_is_pun(p, "?.");
+        p1 = if opt { p_bump(p) } else { p };
+        if allow_call && p_is_pun(p1, "(") {
+            (p2, args) = parse_call_args(p_bump(p1));
+            (p3, nid) = p_alloc_expr(p2, #exCall(callee: eid, args:, optional: opt));
+            p' = p3;
+            eid' = nid;
+        } else if p_is_pun(p1, "[") {
+            (p2, kid) = parse_expr(p_bump(p1));
+            (p3, nid) = p_alloc_expr(p_eat_pun(p2, "]")[0], #exIndex(obj: eid, key: kid, optional: opt));
+            p' = p3;
+            eid' = nid;
+        } else if opt || p_is_pun(p, ".") {
+            p_mem = if opt { p1 } else { p_bump(p) };
+            (p2, prop, _) = p_eat_prop_name(p_mem);
+            (p3, nid) = p_alloc_expr(p2, #exMember(obj: eid, prop:, optional: opt));
+            p' = p3;
+            eid' = nid;
+        } else {
+            done' = true;
+        };
     };
-  };
-  (st.p with { depth = p0.depth }, st.eid)
+    (st.p with { depth = p0.depth }, st.eid)
 }
 
 parse_lhs_expr(p0: JsParser) -> (JsParser, int[0..]) = parse_lhs_expr_mode(p0, true);
 
 /// Parses unary prefix & postfix `++`/`--` expressions.
 local parse_unary_expr(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
-  p_alloc_expr(p_bump(p), #exUndef)
+    p_alloc_expr(p_bump(p), #exUndef)
 } else if p_is_inc_op(p) {
-  op = p_tok_op_str(p_peek(p), "++");
-  (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-  p_alloc_expr(p1 with { depth = p.depth }, #exUpdate(op:, prefix: true, arg:))
+    op = p_tok_op_str(p_peek(p), "++");
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
+    p_alloc_expr(p1 with { depth = p.depth }, #exUpdate(op:, prefix: true, arg:))
 } else if p_is_prefix_unary(p) {
-  op = p_tok_op_str(p_peek(p), "!");
-  (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-  p_alloc_expr(p1 with { depth = p.depth }, #exUnary(op:, arg:))
+    op = p_tok_op_str(p_peek(p), "!");
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
+    p_alloc_expr(p1 with { depth = p.depth }, #exUnary(op:, arg:))
 } else if p_is_kw(p, "await") {
-  (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-  p_alloc_expr(p1 with { depth = p.depth }, #exAwait(arg:))
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
+    p_alloc_expr(p1 with { depth = p.depth }, #exAwait(arg:))
 } else if p_is_kw(p, "yield") {
-  p1 = p_bump(p with { depth = p.depth + 1 });
-  if p_is_yield_end(p1) { p_alloc_expr(p1 with { depth = p.depth }, #exYield(arg: -1)) } else {
-    (p2, arg) = parse_assign_expr(p1);
-    p_alloc_expr(p2 with { depth = p.depth }, #exYield(arg:))
-  }
+    p1 = p_bump(p with { depth = p.depth + 1 });
+    if p_is_yield_end(p1) { p_alloc_expr(p1 with { depth = p.depth }, #exYield(arg: -1)) } else {
+        (p2, arg) = parse_assign_expr(p1);
+        p_alloc_expr(p2 with { depth = p.depth }, #exYield(arg:))
+    }
 } else {
-  (p1, lhs) = parse_lhs_expr(p);
-  if p_is_inc_op(p1) {
-    p_alloc_expr(p_bump(p1), #exUpdate(op: p_tok_op_str(p_peek(p1), "++"), prefix: false, arg: lhs))
-  } else { (p1, lhs) }
+    (p1, lhs) = parse_lhs_expr(p);
+    if p_is_inc_op(p1) {
+        p_alloc_expr(p_bump(p1), #exUpdate(op: p_tok_op_str(p_peek(p1), "++"), prefix: false, arg: lhs))
+    } else { (p1, lhs) }
 };
 
 /// Pratt infix climbing parser down to [min_bp].
 local parse_expr_bp(p0: JsParser, min_bp: int) -> (JsParser, int[0..]) = if p0.depth > 48 {
-  p_alloc_expr(p_bump(p0), #exUndef)
+    p_alloc_expr(p_bump(p0), #exUndef)
 } else {
-  (p_lhs, lhs0) = parse_unary_expr(p0 with { depth = p0.depth + 1 });
-  st = loop {
-    initial .p = p_lhs;
-    initial .lhs: int[0..] = lhs0;
-    initial done = false;
-    while p.pos < p.toks.len && !done;
-    tk = p_peek(p);
-    bp = js_infix_bp(tk);
-    if bp < min_bp {
-      done' = true;
-    } else {
-      (p_n, n_id) = if p_is_pun(p, "?") {
-        (p1, cons) = parse_expr(p_bump(p));
-        (p2, alt) = parse_expr_bp(p_eat_pun(p1, ":")[0], 2);
-        p_alloc_expr(p2, #exCond(cond_expr: lhs, cons:, alt:))
-      } else if match tk { #tkPun(op:) -> js_is_assign_op(op), _ -> false } {
-        op = p_tok_op_str(tk, "=");
-        (p1, rhs) = parse_expr_bp(p_bump(p), 2);
-        p_alloc_expr(p1, #exAssign(op:, lhs_pat: expr_to_pat(p1.ast, lhs, 0), lhs_expr: lhs, rhs:))
-      } else {
-        op = p_tok_op_str(tk, "+");
-        (p1, rhs) = parse_expr_bp(p_bump(p), if op == "**" { bp } else { bp + 1 });
-        p_alloc_expr(p1, #exBinary(op:, left: lhs, right: rhs))
-      };
-      p' = p_n;
-      lhs' = n_id;
+    (p_lhs, lhs0) = parse_unary_expr(p0 with { depth = p0.depth + 1 });
+    st = loop {
+        initial .p = p_lhs;
+        initial .lhs: int[0..] = lhs0;
+        initial done = false;
+        while p.pos < p.toks.len && !done;
+        tk = p_peek(p);
+        bp = js_infix_bp(tk);
+        if bp < min_bp {
+            done' = true;
+        } else {
+            (p_n, n_id) = if p_is_pun(p, "?") {
+                (p1, cons) = parse_expr(p_bump(p));
+                (p2, alt) = parse_expr_bp(p_eat_pun(p1, ":")[0], 2);
+                p_alloc_expr(p2, #exCond(cond_expr: lhs, cons:, alt:))
+            } else if match tk { #tkPun(op:) -> js_is_assign_op(op), _ -> false } {
+                op = p_tok_op_str(tk, "=");
+                (p1, rhs) = parse_expr_bp(p_bump(p), 2);
+                p_alloc_expr(p1, #exAssign(op:, lhs_pat: expr_to_pat(p1.ast, lhs, 0), lhs_expr: lhs, rhs:))
+            } else {
+                op = p_tok_op_str(tk, "+");
+                (p1, rhs) = parse_expr_bp(p_bump(p), if op == "**" { bp } else { bp + 1 });
+                p_alloc_expr(p1, #exBinary(op:, left: lhs, right: rhs))
+            };
+            p' = p_n;
+            lhs' = n_id;
+        };
     };
-  };
-  (st.p with { depth = p0.depth }, st.lhs)
+    (st.p with { depth = p0.depth }, st.lhs)
 };
 
 /// Parses a single assignment expression (stopping before `,`).
@@ -484,16 +485,16 @@ parse_assign_expr(p: JsParser) -> (JsParser, int[0..]) = parse_expr_bp(p, 2);
 
 /// Parses a full expression including comma sequence operator `(a, b)`.
 parse_expr(p: JsParser) -> (JsParser, int[0..]) {
-  (p1, first) = parse_assign_expr(p);
-  if !p_is_pun(p1, ",") { (p1, first) } else {
-    st = loop {
-      initial .cur = p1;
-      initial .es = [first];
-      while p_is_pun(cur, ",");
-      (c1, nxt) = parse_assign_expr(p_bump(cur));
-      es' = es.push(nxt);
-      cur' = c1;
-    };
-    p_alloc_expr(st.cur, #exSeq(exprs: st.es))
-  }
+    (p1, first) = parse_assign_expr(p);
+    if !p_is_pun(p1, ",") { (p1, first) } else {
+        st = loop {
+            initial .cur = p1;
+            initial .es = [first];
+            while p_is_pun(cur, ",");
+            (c1, nxt) = parse_assign_expr(p_bump(cur));
+            es' = es.push(nxt);
+            cur' = c1;
+        };
+        p_alloc_expr(st.cur, #exSeq(exprs: st.es))
+    }
 }

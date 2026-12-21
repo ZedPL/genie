@@ -5,12 +5,12 @@ import src.core.str_ops.{str_contains};
 import src.dom.arena_ops.{dom_get_element_by_id};
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 import src.protocol.handles.{
-  abi_is_safe_attr,
-  abi_sanitize_metric_pair,
-  handle_lookup_nid,
-  handle_resolve,
-  handle_table_new,
-  patches_to_json,
+    abi_is_safe_attr,
+    abi_sanitize_metric_pair,
+    handle_lookup_nid,
+    handle_resolve,
+    handle_table_new,
+    patches_to_json,
 };
 import src.protocol.patch.{dom_mirror_new, protocol_sync_dom};
 import src.webapi.window_lifecycle.{win_load_html};
@@ -20,153 +20,159 @@ local str_not_has(hay: Utf8String, needle: Utf8String) -> bool = !str_contains(h
 /// Verifies fail-closed opaque handle lookup/resolution & rejection of `0`, negative, unknown, and stale
 /// removed-node handles across both `handle_resolve` and JSON-RPC `dispatchEvent`/`queryMetrics`.
 prop_m6_opaque_handle_isolation_fail_closed() -> bool {
-  s0 = engine_session_new("https://app.genie.test/sec", 100.0, 7);
-  html = "<!DOCTYPE html><html><body><button id='b1'>One</button><div id='rm'>Gone</div></body></html>";
-  req_load = "{\"op\":\"loadHtml\",\"html\":\""
-    ++ "<!DOCTYPE html><html><body><button id='b1'>One</button><div id='rm'>Gone</div></body></html>"
-    ++ "\"}";
-  (s1, _) = bridge_handle_json(s0, req_load);
-  _ = html;
-  nid_b1 = dom_get_element_by_id(s1.agent.win.arena, 0, "b1") else #notFound -> @sentinel -1;
-  nid_rm = dom_get_element_by_id(s1.agent.win.arena, 0, "rm") else #notFound -> @sentinel -1;
-  h_b1 = handle_lookup_nid(s1.handles, nid_b1);
-  h_rm = handle_lookup_nid(s1.handles, nid_rm);
-  // Zero, negative, unmapped huge handle all fail closed.
-  r_zero = handle_resolve(s1.handles, s1.agent.win.arena, 0);
-  r_neg = handle_resolve(s1.handles, s1.agent.win.arena, -5);
-  r_big = handle_resolve(s1.handles, s1.agent.win.arena, 999999);
-  r_ok = handle_resolve(s1.handles, s1.agent.win.arena, h_b1);
-  (_, resp_bad) = bridge_handle_json(s1, "{\"op\":\"dispatchEvent\",\"handle\":-1,\"type\":\"click\"}");
-  (_, resp_zero) = bridge_handle_json(s1, "{\"op\":\"queryMetrics\",\"handle\":0}");
-  (_, resp_ghost) = bridge_handle_json(s1, "{\"op\":\"dispatchEvent\",\"handle\":88888,\"type\":\"click\"}");
-  // Remove `#rm` in JS and confirm its former handle `h_rm` becomes permanently invalid (no use-after-free).
-  (s2, _) = bridge_handle_json(s1, "{\"op\":\"eval\",\"code\":\"document.getElementById('rm').remove()\"}");
-  r_stale = handle_resolve(s2.handles, s2.agent.win.arena, h_rm);
-  (_, resp_stale) = bridge_handle_json(
-    s2,
-    "{\"op\":\"dispatchEvent\",\"handle\":" ++ int_to_dec(h_rm) ++ ",\"type\":\"click\"}",
-  );
-  h_b1 >= 2
-    && h_rm >= 2
-    && r_zero is #invalidHandle
-    && r_neg is #invalidHandle
-    && r_big is #invalidHandle
-    && match r_ok { #invalidHandle -> false, nid -> nid == nid_b1 }
-    && str_contains(resp_bad, "\"ok\":false")
-    && str_contains(resp_bad, "InvalidHandle")
-    && str_contains(resp_zero, "InvalidHandle")
-    && str_contains(resp_ghost, "InvalidHandle")
-    && r_stale is #invalidHandle
-    && str_contains(resp_stale, "InvalidHandle")
+    s0 = engine_session_new("https://app.genie.test/sec", 100.0, 7);
+    html = "<!DOCTYPE html><html><body><button id='b1'>One</button><div id='rm'>Gone</div></body></html>";
+    req_load = "{\"op\":\"loadHtml\",\"html\":\""
+        ++ "<!DOCTYPE html><html><body><button id='b1'>One</button><div id='rm'>Gone</div></body></html>"
+        ++ "\"}";
+    (s1, _) = bridge_handle_json(s0, req_load);
+    _ = html;
+    nid_b1 = dom_get_element_by_id(s1.agent.win.arena, 0, "b1") else #notFound -> @sentinel -1;
+    nid_rm = dom_get_element_by_id(s1.agent.win.arena, 0, "rm") else #notFound -> @sentinel -1;
+    h_b1 = handle_lookup_nid(s1.handles, nid_b1);
+    h_rm = handle_lookup_nid(s1.handles, nid_rm);
+    // Zero, negative, unmapped huge handle all fail closed.
+    r_zero = handle_resolve(s1.handles, s1.agent.win.arena, 0);
+    r_neg = handle_resolve(s1.handles, s1.agent.win.arena, -5);
+    r_big = handle_resolve(s1.handles, s1.agent.win.arena, 999999);
+    r_ok = handle_resolve(s1.handles, s1.agent.win.arena, h_b1);
+    (_, resp_bad) = bridge_handle_json(s1, "{\"op\":\"dispatchEvent\",\"handle\":-1,\"type\":\"click\"}");
+    (_, resp_zero) = bridge_handle_json(s1, "{\"op\":\"queryMetrics\",\"handle\":0}");
+    (_, resp_ghost) = bridge_handle_json(
+        s1,
+        "{\"op\":\"dispatchEvent\",\"handle\":88888,\"type\":\"click\"}",
+    );
+    // Remove `#rm` in JS and confirm its former handle `h_rm` becomes permanently invalid (no
+    // use-after-free).
+    (s2, _) = bridge_handle_json(s1, "{\"op\":\"eval\",\"code\":\"document.getElementById('rm').remove()\"}");
+    r_stale = handle_resolve(s2.handles, s2.agent.win.arena, h_rm);
+    (_, resp_stale) = bridge_handle_json(
+        s2,
+        "{\"op\":\"dispatchEvent\",\"handle\":" ++ int_to_dec(h_rm) ++ ",\"type\":\"click\"}",
+    );
+    h_b1 >= 2
+        && h_rm >= 2
+        && r_zero is #invalidHandle
+        && r_neg is #invalidHandle
+        && r_big is #invalidHandle
+        && match r_ok { #invalidHandle -> false, nid -> nid == nid_b1 }
+        && str_contains(resp_bad, "\"ok\":false")
+        && str_contains(resp_bad, "InvalidHandle")
+        && str_contains(resp_zero, "InvalidHandle")
+        && str_contains(resp_ghost, "InvalidHandle")
+        && r_stale is #invalidHandle
+        && str_contains(resp_stale, "InvalidHandle")
 }
 
 /// Verifies captive HTML `<script>`, `on*`, `javascript:`/`vbscript:`/`data:text/html`, and `srcdoc` NEVER
 /// leak into Head-View `PatchOp`s, while `<script>` still runs strictly inside Genie's JS VM.
 prop_m6_patch_sanitization_xss_neutralization() -> bool {
-  s0 = engine_session_new("https://app.genie.test/xss", 100.0, 9);
-  html = "<!DOCTYPE html><html><body>"
-    ++ "<div id='box' onclick='hostPwn()' onmouseover='x()' srcdoc='<b>pwn</b>'>hi</div>"
-    ++ "<a id='lnk' href='  jAvA\nScRiPt:alert(1)'>bad</a>"
-    ++ "<iframe id='fr' src='https://other.invalid/'></iframe>"
-    ++ "<script>window.__vmRan = 'yes'; document.getElementById('box').setAttribute('data-ok', '1');</script>"
-    ++ "</body></html>";
-  (ht1, _, ops) = protocol_sync_dom(
-    handle_table_new(),
-    dom_mirror_new(),
-    win_load_html(s0.agent.win, html, true),
-    true,
-  );
-  _ = ht1;
-  ops_json = patches_to_json(ops);
-  (s1, _) = bridge_handle_json(s0, "{\"op\":\"eval\",\"code\":\"document.body.innerHTML = ''\"}");
-  _ = s1;
-  safe_a = !abi_is_safe_attr("onclick", "1")
-    && !abi_is_safe_attr("ONERROR", "1")
-    && !abi_is_safe_attr("href", " \tjavascript:alert(1)")
-    && !abi_is_safe_attr("href", "data:text/html,<script>")
-    && !abi_is_safe_attr("srcdoc", "<script>")
-    && abi_is_safe_attr("href", "https://safe.example/x")
-    && abi_is_safe_attr("data-ok", "1");
-  (mw, mh) = abi_sanitize_metric_pair(0.0 / 0.0, -40.0);
-  (mw2, mh2) = abi_sanitize_metric_pair(9999999.0, 42.5);
-  safe_a
-    && mw == 0.0
-    && mh == 0.0
-    && mw2 == 100000.0
-    && mh2 == 42.5
-    && str_not_has(ops_json, "\"onclick\"")
-    && str_not_has(ops_json, "\"onmouseover\"")
-    && str_not_has(ops_json, "\"srcdoc\"")
-    && str_not_has(ops_json, "ScRiPt:")
-    && str_not_has(ops_json, "\"tag\":\"script\"")
-    && str_not_has(ops_json, "\"tag\":\"iframe\"")
-    && str_contains(ops_json, "\"name\":\"data-ok\"")
+    s0 = engine_session_new("https://app.genie.test/xss", 100.0, 9);
+    html = "<!DOCTYPE html><html><body>"
+        ++ "<div id='box' onclick='hostPwn()' onmouseover='x()' srcdoc='<b>pwn</b>'>hi</div>"
+        ++ "<a id='lnk' href='  jAvA\nScRiPt:alert(1)'>bad</a>"
+        ++ "<iframe id='fr' src='https://other.invalid/'></iframe>"
+        ++ "<script>window.__vmRan = 'yes'; document.getElementById('box').setAttribute('data-ok', '1');</script>"
+        ++ "</body></html>";
+    (ht1, _, ops) = protocol_sync_dom(
+        handle_table_new(),
+        dom_mirror_new(),
+        win_load_html(s0.agent.win, html, true),
+        true,
+    );
+    _ = ht1;
+    ops_json = patches_to_json(ops);
+    (s1, _) = bridge_handle_json(s0, "{\"op\":\"eval\",\"code\":\"document.body.innerHTML = ''\"}");
+    _ = s1;
+    safe_a = !abi_is_safe_attr("onclick", "1")
+        && !abi_is_safe_attr("ONERROR", "1")
+        && !abi_is_safe_attr("href", " \tjavascript:alert(1)")
+        && !abi_is_safe_attr("href", "data:text/html,<script>")
+        && !abi_is_safe_attr("srcdoc", "<script>")
+        && abi_is_safe_attr("href", "https://safe.example/x")
+        && abi_is_safe_attr("data-ok", "1");
+    (mw, mh) = abi_sanitize_metric_pair(0.0 / 0.0, -40.0);
+    (mw2, mh2) = abi_sanitize_metric_pair(9999999.0, 42.5);
+    safe_a
+        && mw == 0.0
+        && mh == 0.0
+        && mw2 == 100000.0
+        && mh2 == 42.5
+        && str_not_has(ops_json, "\"onclick\"")
+        && str_not_has(ops_json, "\"onmouseover\"")
+        && str_not_has(ops_json, "\"srcdoc\"")
+        && str_not_has(ops_json, "ScRiPt:")
+        && str_not_has(ops_json, "\"tag\":\"script\"")
+        && str_not_has(ops_json, "\"tag\":\"iframe\"")
+        && str_contains(ops_json, "\"name\":\"data-ok\"")
 }
 
 /// Verifies end-to-end JSON-RPC lifecycle (`init`, `loadHtml`, incremental DOM mutation diff without reset,
 /// `dispatchEvent`, `agentCmd`, `tick`, `queryMetrics`, `networkReply`) & anti-detection defaults.
 prop_m6_json_rpc_e2e_and_incremental_diff() -> bool {
-  s0 = engine_session_new("https://app.genie.test/", 0.0, 1);
-  (s1, r_init) = bridge_handle_json(
-    s0,
-    "{\"op\":\"init\",\"url\":\"https://app.genie.test/app\",\"width\":1024,\"height\":768}",
-  );
-  html = "<!DOCTYPE html><html><head><title>App</title><style>.h{display:none}</style></head><body>"
-    ++ "<input id='inp' type='text' value='a' />"
-    ++ "<button id='btn'>Go</button>"
-    ++ "<div id='msg'>init</div>"
-    ++ "<script>"
-    ++ "document.getElementById('btn').addEventListener('click', () => {"
-    ++ "  document.getElementById('msg').textContent = 'hi:' + document.getElementById('inp').value;"
-    ++ "});"
-    ++ "</script></body></html>";
-  (s2, r_load) = bridge_handle_json(s1, "{\"op\":\"loadHtml\",\"html\":" ++ "\"" ++ html ++ "\"}");
-  nid_inp = dom_get_element_by_id(s2.agent.win.arena, 0, "inp") else #notFound -> @sentinel -1;
-  nid_btn = dom_get_element_by_id(s2.agent.win.arena, 0, "btn") else #notFound -> @sentinel -1;
-  h_inp = handle_lookup_nid(s2.handles, nid_inp);
-  h_btn = handle_lookup_nid(s2.handles, nid_btn);
-  (s3, r_type) = bridge_handle_json(
-    s2,
-    "{\"op\":\"dispatchEvent\",\"handle\":" ++ int_to_dec(h_inp) ++ ",\"type\":\"input\",\"value\":\"zed\"}",
-  );
-  (s4, r_clk) = bridge_handle_json(
-    s3,
-    "{\"op\":\"dispatchEvent\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"type\":\"click\"}",
-  );
-  (s5, r_met) = bridge_handle_json(
-    s4,
-    "{\"op\":\"queryMetrics\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"prop\":\"display\"}",
-  );
-  (s5b, r_settxt) = bridge_handle_json(
-    s5,
-    "{\"op\":\"eval\",\"code\":\"document.getElementById('msg').firstChild.nodeValue = 'hi:v2'\"}",
-  );
-  (s6, r_anti) = bridge_handle_json(
-    s5b,
-    "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top === window.self\"}",
-  );
-  (s7, r_snap) = bridge_handle_json(s6, "{\"op\":\"snapshot\",\"flags\":\"-i\"}");
-  _ = s7;
-  str_contains(r_init, "\"width\":1024")
-    && str_contains(r_load, "\"op\":\"reset\"")
-    && str_contains(r_load, "\"op\":\"setStylesheet\"")
-    && str_contains(r_load, "\"title\":\"App\"")
-    && str_contains(r_type, "\"op\":\"setValue\"")
-    && str_not_has(r_type, "\"op\":\"reset\"")
-    && str_contains(r_clk, "\"op\":\"createText\"")
-    && str_contains(r_clk, "hi:zed")
-    && str_contains(r_clk, "\"op\":\"removeNode\"")
-    && str_not_has(r_clk, "\"op\":\"reset\"")
-    && str_contains(r_settxt, "\"op\":\"setText\"")
-    && str_contains(r_settxt, "hi:v2")
-    && str_contains(r_met, "\"computed\":\"inline-block\"")
-    && str_contains(r_anti, "\"output\":\"true\"")
-    && str_contains(r_snap, "\\\"Go\\\"")
-    && str_contains(r_snap, "@e2")
+    s0 = engine_session_new("https://app.genie.test/", 0.0, 1);
+    (s1, r_init) = bridge_handle_json(
+        s0,
+        "{\"op\":\"init\",\"url\":\"https://app.genie.test/app\",\"width\":1024,\"height\":768}",
+    );
+    html = "<!DOCTYPE html><html><head><title>App</title><style>.h{display:none}</style></head><body>"
+        ++ "<input id='inp' type='text' value='a' />"
+        ++ "<button id='btn'>Go</button>"
+        ++ "<div id='msg'>init</div>"
+        ++ "<script>"
+        ++ "document.getElementById('btn').addEventListener('click', () => {"
+        ++ "  document.getElementById('msg').textContent = 'hi:' + document.getElementById('inp').value;"
+        ++ "});"
+        ++ "</script></body></html>";
+    (s2, r_load) = bridge_handle_json(s1, "{\"op\":\"loadHtml\",\"html\":" ++ "\"" ++ html ++ "\"}");
+    nid_inp = dom_get_element_by_id(s2.agent.win.arena, 0, "inp") else #notFound -> @sentinel -1;
+    nid_btn = dom_get_element_by_id(s2.agent.win.arena, 0, "btn") else #notFound -> @sentinel -1;
+    h_inp = handle_lookup_nid(s2.handles, nid_inp);
+    h_btn = handle_lookup_nid(s2.handles, nid_btn);
+    (s3, r_type) = bridge_handle_json(
+        s2,
+        "{\"op\":\"dispatchEvent\",\"handle\":"
+            ++ int_to_dec(h_inp)
+            ++ ",\"type\":\"input\",\"value\":\"zed\"}",
+    );
+    (s4, r_clk) = bridge_handle_json(
+        s3,
+        "{\"op\":\"dispatchEvent\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"type\":\"click\"}",
+    );
+    (s5, r_met) = bridge_handle_json(
+        s4,
+        "{\"op\":\"queryMetrics\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"prop\":\"display\"}",
+    );
+    (s5b, r_settxt) = bridge_handle_json(
+        s5,
+        "{\"op\":\"eval\",\"code\":\"document.getElementById('msg').firstChild.nodeValue = 'hi:v2'\"}",
+    );
+    (s6, r_anti) = bridge_handle_json(
+        s5b,
+        "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top === window.self\"}",
+    );
+    (s7, r_snap) = bridge_handle_json(s6, "{\"op\":\"snapshot\",\"flags\":\"-i\"}");
+    _ = s7;
+    str_contains(r_init, "\"width\":1024")
+        && str_contains(r_load, "\"op\":\"reset\"")
+        && str_contains(r_load, "\"op\":\"setStylesheet\"")
+        && str_contains(r_load, "\"title\":\"App\"")
+        && str_contains(r_type, "\"op\":\"setValue\"")
+        && str_not_has(r_type, "\"op\":\"reset\"")
+        && str_contains(r_clk, "\"op\":\"createText\"")
+        && str_contains(r_clk, "hi:zed")
+        && str_contains(r_clk, "\"op\":\"removeNode\"")
+        && str_not_has(r_clk, "\"op\":\"reset\"")
+        && str_contains(r_settxt, "\"op\":\"setText\"")
+        && str_contains(r_settxt, "hi:v2")
+        && str_contains(r_met, "\"computed\":\"inline-block\"")
+        && str_contains(r_anti, "\"output\":\"true\"")
+        && str_contains(r_snap, "\\\"Go\\\"")
+        && str_contains(r_snap, "@e2")
 }
 
 main() -> int = if !prop_m6_opaque_handle_isolation_fail_closed() {
-  1
+    1
 } else if !prop_m6_patch_sanitization_xss_neutralization() {
-  2
+    2
 } else if !prop_m6_json_rpc_e2e_and_incremental_diff() { 3 } else { 0 };

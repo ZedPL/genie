@@ -3,164 +3,164 @@
 
 import src.layout.geom.{LayoutRect};
 import src.paint.canvas_svg_m9.{
-  PAINT_OPCODE_MAP,
-  Rgba8,
-  affine_scale,
-  affine_translate,
-  canvas_concat_transform,
-  canvas_encoder_new,
-  canvas_fill_rect,
-  canvas_finish,
-  canvas_pop_clip,
-  canvas_push_clip,
-  canvas_restore,
-  canvas_round_rect,
-  canvas_save,
-  canvas_stroke_rect,
-  canvas_svg_close_path,
-  canvas_svg_line_to,
-  canvas_svg_move_to,
-  paint_opcode_to_str,
-  paint_parse_opcode,
-  rgba8_blend_over,
-  rgba8_pack,
-  rgba8_unpack,
+    PAINT_OPCODE_MAP,
+    Rgba8,
+    affine_scale,
+    affine_translate,
+    canvas_concat_transform,
+    canvas_encoder_new,
+    canvas_fill_rect,
+    canvas_finish,
+    canvas_pop_clip,
+    canvas_push_clip,
+    canvas_restore,
+    canvas_round_rect,
+    canvas_save,
+    canvas_stroke_rect,
+    canvas_svg_close_path,
+    canvas_svg_line_to,
+    canvas_svg_move_to,
+    paint_opcode_to_str,
+    paint_parse_opcode,
+    rgba8_blend_over,
+    rgba8_pack,
+    rgba8_unpack,
 };
 import src.paint.tile_raster_m9.{
-  tile_grid_get_pixel,
-  tile_grid_invalidate_all,
-  tile_grid_invalidate_rect,
-  tile_grid_new,
-  tile_grid_render,
-  tile_grid_tile_info,
+    tile_grid_get_pixel,
+    tile_grid_invalidate_all,
+    tile_grid_invalidate_rect,
+    tile_grid_new,
+    tile_grid_render,
+    tile_grid_tile_info,
 };
 
 local rgba_eq(a: Rgba8, b: Rgba8) -> bool = a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 
 /// (a) Verifies BiMap paint opcode round-trips, RGBA8888 pack/unpack, and Porter-Duff alpha blending.
 prop_m9_opcode_bimap_and_alpha_blend() -> bool {
-  bm_ok = PAINT_OPCODE_MAP[#opFillRect] == "fill_rect"
-    && paint_opcode_to_str(#opRoundRect) == "round_rect"
-    && match paint_parse_opcode("  PUSH_CLIP ") { #opPushClip -> true, _ -> false }
-    && match paint_parse_opcode("bogus_op") { #unknownOp -> true, _ -> false };
-  c_red = Rgba8(r: 200, g: 40, b: 20, a: 255);
-  c_white = Rgba8(r: 255, g: 255, b: 255, a: 255);
-  c_half_blue = Rgba8(r: 0, g: 0, b: 255, a: 128);
-  c_clear = Rgba8(r: 10, g: 20, b: 30, a: 0);
-  pack_ok = rgba_eq(rgba8_unpack(rgba8_pack(c_red)), c_red);
-  opaque_ok = rgba_eq(rgba8_blend_over(c_white, c_red), c_red);
-  clear_ok = rgba_eq(rgba8_blend_over(c_white, c_clear), c_white);
-  blended = rgba8_blend_over(c_white, c_half_blue);
-  // (0*128 + 255*127 + 127)/255 = 127; b = (255*128 + 255*127 + 127)/255 = 255
-  half_ok = blended.r == 127 && blended.g == 127 && blended.b == 255 && blended.a == 255;
-  bm_ok && pack_ok && opaque_ok && clear_ok && half_ok
+    bm_ok = PAINT_OPCODE_MAP[#opFillRect] == "fill_rect"
+        && paint_opcode_to_str(#opRoundRect) == "round_rect"
+        && match paint_parse_opcode("  PUSH_CLIP ") { #opPushClip -> true, _ -> false }
+        && match paint_parse_opcode("bogus_op") { #unknownOp -> true, _ -> false };
+    c_red = Rgba8(r: 200, g: 40, b: 20, a: 255);
+    c_white = Rgba8(r: 255, g: 255, b: 255, a: 255);
+    c_half_blue = Rgba8(r: 0, g: 0, b: 255, a: 128);
+    c_clear = Rgba8(r: 10, g: 20, b: 30, a: 0);
+    pack_ok = rgba_eq(rgba8_unpack(rgba8_pack(c_red)), c_red);
+    opaque_ok = rgba_eq(rgba8_blend_over(c_white, c_red), c_red);
+    clear_ok = rgba_eq(rgba8_blend_over(c_white, c_clear), c_white);
+    blended = rgba8_blend_over(c_white, c_half_blue);
+    // (0*128 + 255*127 + 127)/255 = 127; b = (255*128 + 255*127 + 127)/255 = 255
+    half_ok = blended.r == 127 && blended.g == 127 && blended.b == 255 && blended.a == 255;
+    bm_ok && pack_ok && opaque_ok && clear_ok && half_ok
 }
 
 /// (b) Verifies affine transform stack save/restore, rounded rect, and SVG path encoding & raster.
 prop_m9_affine_stack_clip_and_svg_path() -> bool {
-  bg = Rgba8(r: 255, g: 255, b: 255, a: 255);
-  fg = Rgba8(r: 20, g: 120, b: 220, a: 255);
-  stroke_c = Rgba8(r: 220, g: 40, b: 40, a: 255);
-  e0 = canvas_encoder_new();
-  e1 = canvas_save(e0);
-  // Translate(10, 10) * Scale(2, 2) on rect(5, 5, 10, 10) -> world rect(20, 20, 20, 20)
-  e2 = canvas_concat_transform(e1, affine_translate(10.0, 10.0));
-  e3 = canvas_concat_transform(e2, affine_scale(2.0, 2.0));
-  e4 = canvas_fill_rect(e3, LayoutRect(x: 5.0, y: 5.0, w: 10.0, h: 10.0), fg);
-  e5 = canvas_restore(e4);
-  // After restore, identity transform applies to rounded rect and SVG triangle path
-  e6 = canvas_round_rect(e5, LayoutRect(x: 70.0, y: 10.0, w: 40.0, h: 40.0), 8.0, fg);
-  e7 = canvas_svg_move_to(e6, 10.0, 80.0);
-  e8 = canvas_svg_line_to(e7, 50.0, 80.0, stroke_c, 2.0);
-  e9 = canvas_svg_line_to(e8, 30.0, 110.0, stroke_c, 2.0);
-  e10 = canvas_svg_close_path(e9, stroke_c, 2.0);
-  cmds = canvas_finish(e10);
-  g0 = tile_grid_new(128, 128, bg);
-  (g1, st1) = tile_grid_render(g0, cmds);
-  // Check transformed rect pixel at (25, 25), outside at (12, 12), rounded-rect corner cut at (70, 10),
-  // rounded-rect center at (90, 30), and SVG horizontal edge at (30, 80)
-  p_in = tile_grid_get_pixel(g1, 25, 25);
-  p_out = tile_grid_get_pixel(g1, 12, 12);
-  p_rcorner = tile_grid_get_pixel(g1, 70, 10);
-  p_rcenter = tile_grid_get_pixel(g1, 90, 30);
-  p_path = tile_grid_get_pixel(g1, 30, 80);
-  st1.tiles_rendered == 4
-    && st1.tiles_skipped == 0
-    && rgba_eq(p_in, fg)
-    && rgba_eq(p_out, bg)
-    && rgba_eq(p_rcorner, bg)
-    && rgba_eq(p_rcenter, fg)
-    && rgba_eq(p_path, stroke_c)
+    bg = Rgba8(r: 255, g: 255, b: 255, a: 255);
+    fg = Rgba8(r: 20, g: 120, b: 220, a: 255);
+    stroke_c = Rgba8(r: 220, g: 40, b: 40, a: 255);
+    e0 = canvas_encoder_new();
+    e1 = canvas_save(e0);
+    // Translate(10, 10) * Scale(2, 2) on rect(5, 5, 10, 10) -> world rect(20, 20, 20, 20)
+    e2 = canvas_concat_transform(e1, affine_translate(10.0, 10.0));
+    e3 = canvas_concat_transform(e2, affine_scale(2.0, 2.0));
+    e4 = canvas_fill_rect(e3, LayoutRect(x: 5.0, y: 5.0, w: 10.0, h: 10.0), fg);
+    e5 = canvas_restore(e4);
+    // After restore, identity transform applies to rounded rect and SVG triangle path
+    e6 = canvas_round_rect(e5, LayoutRect(x: 70.0, y: 10.0, w: 40.0, h: 40.0), 8.0, fg);
+    e7 = canvas_svg_move_to(e6, 10.0, 80.0);
+    e8 = canvas_svg_line_to(e7, 50.0, 80.0, stroke_c, 2.0);
+    e9 = canvas_svg_line_to(e8, 30.0, 110.0, stroke_c, 2.0);
+    e10 = canvas_svg_close_path(e9, stroke_c, 2.0);
+    cmds = canvas_finish(e10);
+    g0 = tile_grid_new(128, 128, bg);
+    (g1, st1) = tile_grid_render(g0, cmds);
+    // Check transformed rect pixel at (25, 25), outside at (12, 12), rounded-rect corner cut at (70, 10),
+    // rounded-rect center at (90, 30), and SVG horizontal edge at (30, 80)
+    p_in = tile_grid_get_pixel(g1, 25, 25);
+    p_out = tile_grid_get_pixel(g1, 12, 12);
+    p_rcorner = tile_grid_get_pixel(g1, 70, 10);
+    p_rcenter = tile_grid_get_pixel(g1, 90, 30);
+    p_path = tile_grid_get_pixel(g1, 30, 80);
+    st1.tiles_rendered == 4
+        && st1.tiles_skipped == 0
+        && rgba_eq(p_in, fg)
+        && rgba_eq(p_out, bg)
+        && rgba_eq(p_rcorner, bg)
+        && rgba_eq(p_rcenter, fg)
+        && rgba_eq(p_path, stroke_c)
 }
 
 /// (c) Verifies dirty-tile skipping (5/6 skipped) and bit-exact incremental vs full RGBA checksum parity.
 prop_m9_dirty_tile_skip_and_bit_exact_parity() -> bool {
-  bg = Rgba8(r: 240, g: 240, b: 240, a: 255);
-  c1 = Rgba8(r: 30, g: 90, b: 200, a: 255);
-  c2 = Rgba8(r: 200, g: 60, b: 30, a: 255);
-  c3 = Rgba8(r: 40, g: 180, b: 80, a: 180);
-  // Frame 1: 192x128 (3x2 = 6 tiles of 64x64)
-  f1_e0 = canvas_encoder_new();
-  f1_e1 = canvas_fill_rect(f1_e0, LayoutRect(x: 8.0, y: 8.0, w: 32.0, h: 32.0), c1);
-  f1_e2 = canvas_stroke_rect(f1_e1, LayoutRect(x: 140.0, y: 76.0, w: 40.0, h: 36.0), c2, 3.0);
-  cmds1 = canvas_finish(f1_e2);
-  g0 = tile_grid_new(192, 128, bg);
-  (g1, st1) = tile_grid_render(g0, cmds1);
-  // Frame 2: overlay semi-transparent rect confined strictly to tile (0, 0)
-  dirty_r = LayoutRect(x: 16.0, y: 16.0, w: 28.0, h: 28.0);
-  cmds2 = canvas_finish(canvas_fill_rect(f1_e2, dirty_r, c3));
-  // Incremental update: invalidate ONLY dirty_r
-  g_inv = tile_grid_invalidate_rect(g1, dirty_r);
-  (g_inc, st_inc) = tile_grid_render(g_inv, cmds2);
-  // Full scratch render on cmds2
-  (g_full, st_full) = tile_grid_render(tile_grid_new(192, 128, bg), cmds2);
-  // Re-render without invalidating anything -> 0 rendered, 6 skipped
-  (_, st_noop) = tile_grid_render(g_inc, cmds2);
-  (_, rc00, _) = tile_grid_tile_info(g_inc, 0, 0);
-  (_, rc21, _) = tile_grid_tile_info(g_inc, 2, 1);
-  st1.tiles_rendered == 6
-    && st_inc.tiles_rendered == 1
-    && st_inc.tiles_skipped == 5
-    && st_noop.tiles_rendered == 0
-    && st_noop.tiles_skipped == 6
-    && rc00 == 2
-    && rc21 == 1
-    && st_inc.frame_checksum == st_full.frame_checksum
-    && st_inc.frame_checksum != st1.frame_checksum
-    && rgba_eq(tile_grid_get_pixel(g_inc, 20, 20), tile_grid_get_pixel(g_full, 20, 20))
+    bg = Rgba8(r: 240, g: 240, b: 240, a: 255);
+    c1 = Rgba8(r: 30, g: 90, b: 200, a: 255);
+    c2 = Rgba8(r: 200, g: 60, b: 30, a: 255);
+    c3 = Rgba8(r: 40, g: 180, b: 80, a: 180);
+    // Frame 1: 192x128 (3x2 = 6 tiles of 64x64)
+    f1_e0 = canvas_encoder_new();
+    f1_e1 = canvas_fill_rect(f1_e0, LayoutRect(x: 8.0, y: 8.0, w: 32.0, h: 32.0), c1);
+    f1_e2 = canvas_stroke_rect(f1_e1, LayoutRect(x: 140.0, y: 76.0, w: 40.0, h: 36.0), c2, 3.0);
+    cmds1 = canvas_finish(f1_e2);
+    g0 = tile_grid_new(192, 128, bg);
+    (g1, st1) = tile_grid_render(g0, cmds1);
+    // Frame 2: overlay semi-transparent rect confined strictly to tile (0, 0)
+    dirty_r = LayoutRect(x: 16.0, y: 16.0, w: 28.0, h: 28.0);
+    cmds2 = canvas_finish(canvas_fill_rect(f1_e2, dirty_r, c3));
+    // Incremental update: invalidate ONLY dirty_r
+    g_inv = tile_grid_invalidate_rect(g1, dirty_r);
+    (g_inc, st_inc) = tile_grid_render(g_inv, cmds2);
+    // Full scratch render on cmds2
+    (g_full, st_full) = tile_grid_render(tile_grid_new(192, 128, bg), cmds2);
+    // Re-render without invalidating anything -> 0 rendered, 6 skipped
+    (_, st_noop) = tile_grid_render(g_inc, cmds2);
+    (_, rc00, _) = tile_grid_tile_info(g_inc, 0, 0);
+    (_, rc21, _) = tile_grid_tile_info(g_inc, 2, 1);
+    st1.tiles_rendered == 6
+        && st_inc.tiles_rendered == 1
+        && st_inc.tiles_skipped == 5
+        && st_noop.tiles_rendered == 0
+        && st_noop.tiles_skipped == 6
+        && rc00 == 2
+        && rc21 == 1
+        && st_inc.frame_checksum == st_full.frame_checksum
+        && st_inc.frame_checksum != st1.frame_checksum
+        && rgba_eq(tile_grid_get_pixel(g_inc, 20, 20), tile_grid_get_pixel(g_full, 20, 20))
 }
 
 /// (d) Verifies clip push/pop isolation and multi-tile dirty-rect invalidation across a 64px boundary.
 prop_m9_clip_isolation_and_multi_tile_invalidation() -> bool {
-  bg = Rgba8(r: 255, g: 255, b: 255, a: 255);
-  c_fill = Rgba8(r: 10, g: 150, b: 100, a: 255);
-  c_upd = Rgba8(r: 180, g: 40, b: 180, a: 255);
-  e0 = canvas_encoder_new();
-  e1 = canvas_push_clip(e0, LayoutRect(x: 20.0, y: 20.0, w: 30.0, h: 30.0));
-  // Wide rect clipped strictly to [20..50, 20..50]
-  e2 = canvas_fill_rect(e1, LayoutRect(x: 0.0, y: 0.0, w: 120.0, h: 120.0), c_fill);
-  e3 = canvas_pop_clip(e2);
-  cmds1 = canvas_finish(e3);
-  (g1, _) = tile_grid_render(tile_grid_new(192, 128, bg), cmds1);
-  clip_ok = rgba_eq(tile_grid_get_pixel(g1, 30, 30), c_fill)
-    && rgba_eq(tile_grid_get_pixel(g1, 10, 10), bg)
-    && rgba_eq(tile_grid_get_pixel(g1, 60, 30), bg);
-  // Straddling dirty rect across x=64 boundary (tiles (0, 0) and (1, 0) only -> 2 rendered, 4 skipped)
-  straddle = LayoutRect(x: 56.0, y: 10.0, w: 24.0, h: 20.0);
-  cmds2 = canvas_finish(canvas_fill_rect(e3, straddle, c_upd));
-  (_g_inc, st_inc) = tile_grid_render(tile_grid_invalidate_rect(g1, straddle), cmds2);
-  (_, st_full) = tile_grid_render(tile_grid_invalidate_all(g1), cmds2);
-  clip_ok
-    && st_inc.tiles_rendered == 2
-    && st_inc.tiles_skipped == 4
-    && st_full.tiles_rendered == 6
-    && st_inc.frame_checksum == st_full.frame_checksum
+    bg = Rgba8(r: 255, g: 255, b: 255, a: 255);
+    c_fill = Rgba8(r: 10, g: 150, b: 100, a: 255);
+    c_upd = Rgba8(r: 180, g: 40, b: 180, a: 255);
+    e0 = canvas_encoder_new();
+    e1 = canvas_push_clip(e0, LayoutRect(x: 20.0, y: 20.0, w: 30.0, h: 30.0));
+    // Wide rect clipped strictly to [20..50, 20..50]
+    e2 = canvas_fill_rect(e1, LayoutRect(x: 0.0, y: 0.0, w: 120.0, h: 120.0), c_fill);
+    e3 = canvas_pop_clip(e2);
+    cmds1 = canvas_finish(e3);
+    (g1, _) = tile_grid_render(tile_grid_new(192, 128, bg), cmds1);
+    clip_ok = rgba_eq(tile_grid_get_pixel(g1, 30, 30), c_fill)
+        && rgba_eq(tile_grid_get_pixel(g1, 10, 10), bg)
+        && rgba_eq(tile_grid_get_pixel(g1, 60, 30), bg);
+    // Straddling dirty rect across x=64 boundary (tiles (0, 0) and (1, 0) only -> 2 rendered, 4 skipped)
+    straddle = LayoutRect(x: 56.0, y: 10.0, w: 24.0, h: 20.0);
+    cmds2 = canvas_finish(canvas_fill_rect(e3, straddle, c_upd));
+    (_g_inc, st_inc) = tile_grid_render(tile_grid_invalidate_rect(g1, straddle), cmds2);
+    (_, st_full) = tile_grid_render(tile_grid_invalidate_all(g1), cmds2);
+    clip_ok
+        && st_inc.tiles_rendered == 2
+        && st_inc.tiles_skipped == 4
+        && st_full.tiles_rendered == 6
+        && st_inc.frame_checksum == st_full.frame_checksum
 }
 
 main() -> int {
-  ok = prop_m9_opcode_bimap_and_alpha_blend()
-    && prop_m9_affine_stack_clip_and_svg_path()
-    && prop_m9_dirty_tile_skip_and_bit_exact_parity()
-    && prop_m9_clip_isolation_and_multi_tile_invalidation();
-  if ok { 0 } else { 1 }
+    ok = prop_m9_opcode_bimap_and_alpha_blend()
+        && prop_m9_affine_stack_clip_and_svg_path()
+        && prop_m9_dirty_tile_skip_and_bit_exact_parity()
+        && prop_m9_clip_isolation_and_multi_tile_invalidation();
+    if ok { 0 } else { 1 }
 }

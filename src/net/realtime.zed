@@ -1,45 +1,45 @@
 //! WHATWG WebSocket Protocol State Machine & Server-Sent Events (EventSource) Parser (`PortCaps = []`).
 
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  is_ascii_digit_b,
-  parse_dec_int,
-  str_contains,
-  str_eq_ascii_ci,
-  str_index_of_from,
-  str_slice_bytes,
-  str_starts_with,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    b_get,
+    b_str,
+    is_ascii_digit_b,
+    parse_dec_int,
+    str_contains,
+    str_eq_ascii_ci,
+    str_index_of_from,
+    str_slice_bytes,
+    str_starts_with,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.net.csp.{CspPolicy, csp_allows_url};
 import src.net.url.{Url, url_href, url_is_secure_context, url_parse};
 
 /// Inbound/outbound event emitted for a WebSocket instance.
 type WsEvent = #wsEvtOpen
-  | #wsEvtMessage(data: Utf8String, is_binary: bool)
-  | #wsEvtError(msg: Utf8String)
-  | #wsEvtClose(code: int, reason: Utf8String, was_clean: bool);
+    | #wsEvtMessage(data: Utf8String, is_binary: bool)
+    | #wsEvtError(msg: Utf8String)
+    | #wsEvtClose(code: int, reason: Utf8String, was_clean: bool);
 
 /// Outbound frame queued for host WebSocket transport transmission.
 struct WsOutFrame {
-  ws_id: int[1..],
-  kind: Utf8String,
-  data: Utf8String,
-  code: int,
-  reason: Utf8String,
-  is_binary: bool,
+    ws_id: int[1..],
+    kind: Utf8String,
+    data: Utf8String,
+    code: int,
+    reason: Utf8String,
+    is_binary: bool,
 }
 
 /// Active `WebSocket` record (`readyState`: 0 CONNECTING, 1 OPEN, 2 CLOSING, 3 CLOSED).
 struct WsRecord {
-  id: int[1..],
-  url: Utf8String,
-  protocol: Utf8String,
-  ready_state: int[0..=3],
-  buffered_amount: int[0..],
-  events: [WsEvent],
+    id: int[1..],
+    url: Utf8String,
+    protocol: Utf8String,
+    ready_state: int[0..=3],
+    buffered_amount: int[0..],
+    events: [WsEvent],
 }
 
 /// Pool holding all active WebSockets and outbound transport frames.
@@ -50,12 +50,12 @@ local empty_ws_evts() -> [WsEvent] = [];
 local empty_ws_out() -> [WsOutFrame] = [];
 
 local dummy_ws_rec() -> WsRecord = WsRecord(
-  id: 1,
-  url: "",
-  protocol: "",
-  ready_state: 3,
-  buffered_amount: 0,
-  events: [],
+    id: 1,
+    url: "",
+    protocol: "",
+    ready_state: 3,
+    buffered_amount: 0,
+    events: [],
 );
 
 /// Creates an empty [WsPool].
@@ -63,131 +63,145 @@ ws_pool_new() -> WsPool = WsPool(sockets: [], outbox: []);
 
 /// Validates a `ws:` / `wss:` URL against fragment rules, mixed content, and CSP `connect-src`.
 ws_validate_url(raw_url: Utf8String, base_url: Url | #none, csp: CspPolicy) -> (
-  Utf8String,
-  bool,
-  Utf8String,
+    Utf8String,
+    bool,
+    Utf8String,
 ) {
-  match url_parse(raw_url, base_url) {
-    #badUrl -> ("", false, "SyntaxError: Invalid WebSocket URL: " ++ raw_url),
-    u -> {
-      sl = str_to_ascii_lower(u.scheme);
-      if sl != "ws" && sl != "wss" {
-        ("", false, "SyntaxError: WebSocket URL scheme must be ws or wss")
-      } else if u.hash != "" { ("", false, "SyntaxError: WebSocket URL must not contain a fragment") } else {
-        mixed_bad = match base_url {
-          #none -> false,
-          bu -> url_is_secure_context(bu)
-            && sl == "ws"
-            && !str_eq_ascii_ci(u.host, "localhost")
-            && u.host != "127.0.0.1",
-        };
-        if mixed_bad { ("", false, "SecurityError: Insecure ws: blocked from secure https: context") } else {
-          href = url_href(u);
-          doc_u = base_url else #none -> @sentinel u;
-          if !csp_allows_url(csp, "connect-src", u, doc_u) {
-            ("", false, "SecurityError: WebSocket blocked by CSP connect-src")
-          } else { (href, true, "") }
-        }
-      }
-    },
-  }
+    match url_parse(raw_url, base_url) {
+        #badUrl -> ("", false, "SyntaxError: Invalid WebSocket URL: " ++ raw_url),
+        u -> {
+            sl = str_to_ascii_lower(u.scheme);
+            if sl != "ws" && sl != "wss" {
+                ("", false, "SyntaxError: WebSocket URL scheme must be ws or wss")
+            } else if u.hash != "" {
+                ("", false, "SyntaxError: WebSocket URL must not contain a fragment")
+            } else {
+                mixed_bad = match base_url {
+                    #none -> false,
+                    bu -> url_is_secure_context(bu)
+                        && sl == "ws"
+                        && !str_eq_ascii_ci(u.host, "localhost")
+                        && u.host != "127.0.0.1",
+                };
+                if mixed_bad {
+                    ("", false, "SecurityError: Insecure ws: blocked from secure https: context")
+                } else {
+                    href = url_href(u);
+                    doc_u = base_url else #none -> @sentinel u;
+                    if !csp_allows_url(csp, "connect-src", u, doc_u) {
+                        ("", false, "SecurityError: WebSocket blocked by CSP connect-src")
+                    } else { (href, true, "") }
+                }
+            }
+        },
+    }
 }
 
 /// Opens a new `WebSocket` (`CONNECTING = 0`) and queues host `"connect"` frame.
 ws_open(pool: WsPool, raw_url: Utf8String, protocol: Utf8String, base_url: Url | #none, csp: CspPolicy) -> (
-  WsPool,
-  int,
-  Utf8String,
+    WsPool,
+    int,
+    Utf8String,
 ) {
-  (href, ok, err) = ws_validate_url(raw_url, base_url, csp);
-  if !ok { (pool, -1, err) } else {
-    wid = pool.sockets.len + 1;
-    rec = WsRecord(id: wid, url: href, protocol:, ready_state: 0, buffered_amount: 0, events: []);
-    frame = WsOutFrame(ws_id: wid, kind: "open", data: href, code: 0, reason: protocol, is_binary: false);
-    (pool with { sockets = pool.sockets.push(rec), outbox = pool.outbox.push(frame) }, wid, "")
-  }
+    (href, ok, err) = ws_validate_url(raw_url, base_url, csp);
+    if !ok { (pool, -1, err) } else {
+        wid = pool.sockets.len + 1;
+        rec = WsRecord(id: wid, url: href, protocol:, ready_state: 0, buffered_amount: 0, events: []);
+        frame = WsOutFrame(ws_id: wid, kind: "open", data: href, code: 0, reason: protocol, is_binary: false);
+        (pool with { sockets = pool.sockets.push(rec), outbox = pool.outbox.push(frame) }, wid, "")
+    }
 }
 
 local ws_get_rec(pool: WsPool, wid: int) -> WsRecord = if wid < 1 || wid > pool.sockets.len {
-  dummy_ws_rec()
+    dummy_ws_rec()
 } else { pool.sockets[wid - 1] };
 
 local ws_put_rec(pool: WsPool, rec: WsRecord) -> WsPool {
-  idx = rec.id - 1;
-  if idx < 0 || idx >= pool.sockets.len { pool } else {
-    ss1: [WsRecord] = pool.sockets.set(idx, rec);
-    pool with { sockets = ss1 }
-  }
+    idx = rec.id - 1;
+    if idx < 0 || idx >= pool.sockets.len { pool } else {
+        ss1: [WsRecord] = pool.sockets.set(idx, rec);
+        pool with { sockets = ss1 }
+    }
 }
 
 /// Sends [data] over open WebSocket [wid] (returns `false` + error if `CONNECTING`).
 ws_send(pool: WsPool, wid: int, data: Utf8String, is_binary: bool) -> (WsPool, bool, Utf8String) {
-  r = ws_get_rec(pool, wid);
-  if r.ready_state == 0 {
-    (pool, false, "InvalidStateError: WebSocket is still CONNECTING")
-  } else if r.ready_state != 1 { (pool, false, "") } else {
-    r1 = r with { buffered_amount = r.buffered_amount + data.byte_len };
-    frame = WsOutFrame(ws_id: max(1, wid), kind: "send", data:, code: 0, reason: "", is_binary:);
-    p1 = ws_put_rec(pool, r1);
-    (p1 with { outbox = p1.outbox.push(frame) }, true, "")
-  }
+    r = ws_get_rec(pool, wid);
+    if r.ready_state == 0 {
+        (pool, false, "InvalidStateError: WebSocket is still CONNECTING")
+    } else if r.ready_state != 1 { (pool, false, "") } else {
+        r1 = r with { buffered_amount = r.buffered_amount + data.byte_len };
+        frame = WsOutFrame(ws_id: max(1, wid), kind: "send", data:, code: 0, reason: "", is_binary:);
+        p1 = ws_put_rec(pool, r1);
+        (p1 with { outbox = p1.outbox.push(frame) }, true, "")
+    }
 }
 
 /// Initiates graceful WebSocket close (`code` 1000 or 3000..4999).
 ws_close(pool: WsPool, wid: int, code: int, reason: Utf8String) -> (WsPool, bool, Utf8String) {
-  valid_code = code == 1000 || code >= 3000 && code <= 4999 || code == 0;
-  if !valid_code { (pool, false, "InvalidAccessError: Invalid WebSocket close code") } else if reason.byte_len
-    > 123 { (pool, false, "SyntaxError: Close reason exceeds 123 UTF-8 bytes") } else {
-    r = ws_get_rec(pool, wid);
-    if r.ready_state >= 2 { (pool, true, "") } else {
-      c = if code == 0 { 1005 } else { code };
-      r1 = r with { ready_state = 2 };
-      frame = WsOutFrame(ws_id: max(1, wid), kind: "close", data: "", code: c, reason:, is_binary: false);
-      p1 = ws_put_rec(pool, r1);
-      (p1 with { outbox = p1.outbox.push(frame) }, true, "")
+    valid_code = code == 1000 || code >= 3000 && code <= 4999 || code == 0;
+    if !valid_code {
+        (pool, false, "InvalidAccessError: Invalid WebSocket close code")
+    } else if reason.byte_len > 123 {
+        (pool, false, "SyntaxError: Close reason exceeds 123 UTF-8 bytes")
+    } else {
+        r = ws_get_rec(pool, wid);
+        if r.ready_state >= 2 { (pool, true, "") } else {
+            c = if code == 0 { 1005 } else { code };
+            r1 = r with { ready_state = 2 };
+            frame = WsOutFrame(
+                ws_id: max(1, wid),
+                kind: "close",
+                data: "",
+                code: c,
+                reason:,
+                is_binary: false,
+            );
+            p1 = ws_put_rec(pool, r1);
+            (p1 with { outbox = p1.outbox.push(frame) }, true, "")
+        }
     }
-  }
 }
 
 /// Host notifies WebSocket [wid] opened (`OPEN = 1`).
 ws_host_open(pool: WsPool, wid: int, protocol: Utf8String) -> WsPool {
-  r = ws_get_rec(pool, wid);
-  if r.ready_state != 0 { pool } else {
-    ws_put_rec(pool, r with { ready_state = 1, protocol = protocol, events = r.events.push(#wsEvtOpen) })
-  }
+    r = ws_get_rec(pool, wid);
+    if r.ready_state != 0 { pool } else {
+        ws_put_rec(pool, r with { ready_state = 1, protocol = protocol, events = r.events.push(#wsEvtOpen) })
+    }
 }
 
 /// Host delivers an incoming WebSocket message onto [wid].
 ws_host_message(pool: WsPool, wid: int, data: Utf8String, is_binary: bool) -> WsPool {
-  r = ws_get_rec(pool, wid);
-  if r.ready_state != 1 { pool } else {
-    ws_put_rec(pool, r with { events = r.events.push(#wsEvtMessage(data:, is_binary:)) })
-  }
+    r = ws_get_rec(pool, wid);
+    if r.ready_state != 1 { pool } else {
+        ws_put_rec(pool, r with { events = r.events.push(#wsEvtMessage(data:, is_binary:)) })
+    }
 }
 
 /// Host notifies WebSocket [wid] closed (`CLOSED = 3`).
 ws_host_close(pool: WsPool, wid: int, code: int, reason: Utf8String, was_clean: bool) -> WsPool {
-  r = ws_get_rec(pool, wid);
-  ws_put_rec(
-    pool,
-    r with {
-      ready_state = 3,
-      buffered_amount = 0,
-      events = r.events.push(#wsEvtClose(code:, reason:, was_clean:)),
-    },
-  )
+    r = ws_get_rec(pool, wid);
+    ws_put_rec(
+        pool,
+        r with {
+            ready_state = 3,
+            buffered_amount = 0,
+            events = r.events.push(#wsEvtClose(code:, reason:, was_clean:)),
+        },
+    )
 }
 
 /// Drains outbound host WebSocket frames.
 ws_take_outbox(pool: WsPool) -> (WsPool, [WsOutFrame]) {
-  out = pool.outbox;
-  (pool with { outbox = empty_ws_out() }, out)
+    out = pool.outbox;
+    (pool with { outbox = empty_ws_out() }, out)
 }
 
 /// Drains queued inbound events for WebSocket [wid].
 ws_take_events(pool: WsPool, wid: int) -> (WsPool, [WsEvent]) {
-  r = ws_get_rec(pool, wid);
-  (ws_put_rec(pool, r with { events = empty_ws_evts() }), r.events)
+    r = ws_get_rec(pool, wid);
+    (ws_put_rec(pool, r with { events = empty_ws_evts() }), r.events)
 }
 
 /// Single parsed Server-Sent Events (`EventSource`) event.
@@ -195,131 +209,131 @@ struct SseEvent { event_type: Utf8String, data: Utf8String, last_event_id: Utf8S
 
 /// Persistent Server-Sent Events client parser & reconnection state.
 struct EventSourceState {
-  id: int[1..],
-  url: Utf8String,
-  ready_state: int[0..=2],
-  with_credentials: bool,
-  last_event_id: Utf8String,
-  retry_ms: int,
-  buf: Utf8String,
-  cur_data: Utf8String,
-  cur_has_data: bool,
-  cur_event: Utf8String,
-  events: [SseEvent],
+    id: int[1..],
+    url: Utf8String,
+    ready_state: int[0..=2],
+    with_credentials: bool,
+    last_event_id: Utf8String,
+    retry_ms: int,
+    buf: Utf8String,
+    cur_data: Utf8String,
+    cur_has_data: bool,
+    cur_event: Utf8String,
+    events: [SseEvent],
 }
 
 local empty_sse_evts() -> [SseEvent] = [];
 
 /// Creates an initialized [EventSourceState] in `CONNECTING = 0`.
 sse_new(id: int[1..], url: Utf8String, with_credentials: bool) -> EventSourceState = EventSourceState(
-  id:,
-  url:,
-  ready_state: 0,
-  with_credentials:,
-  last_event_id: "",
-  retry_ms: 3000,
-  buf: "",
-  cur_data: "",
-  cur_has_data: false,
-  cur_event: "",
-  events: [],
+    id:,
+    url:,
+    ready_state: 0,
+    with_credentials:,
+    last_event_id: "",
+    retry_ms: 3000,
+    buf: "",
+    cur_data: "",
+    cur_has_data: false,
+    cur_event: "",
+    events: [],
 );
 
 local normalize_sse_newlines(s: Utf8String) -> Utf8String {
-  bs = s.bytes();
-  r = loop {
-    initial i = 0;
-    initial .seg = 0;
-    initial .parts: [Utf8String] = [];
-    while i < bs.len;
-    if b_get(bs, i) == 13 {
-      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p0.push("\n");
-      nxt = if i + 1 < bs.len && b_get(bs, i + 1) == 10 { i + 2 } else { i + 1 };
-      seg' = nxt;
-      i' = nxt;
-    } else {
-      i' = i + 1;
+    bs = s.bytes();
+    r = loop {
+        initial i = 0;
+        initial .seg = 0;
+        initial .parts: [Utf8String] = [];
+        while i < bs.len;
+        if b_get(bs, i) == 13 {
+            p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p0.push("\n");
+            nxt = if i + 1 < bs.len && b_get(bs, i + 1) == 10 { i + 2 } else { i + 1 };
+            seg' = nxt;
+            i' = nxt;
+        } else {
+            i' = i + 1;
+        };
     };
-  };
-  if r.seg == 0 { s } else {
-    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
-    tail.concat("")
-  }
+    if r.seg == 0 { s } else {
+        tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+        tail.concat("")
+    }
 }
 
 local sse_all_digits(s: Utf8String) -> bool = if s.byte_len == 0 { false } else {
-  bs = s.bytes();
-  loop i {
-    initial .ok = true;
-    while i < bs.len && ok;
-    if !is_ascii_digit_b(b_get(bs, i)) {
-      ok' = false;
-    };
-  }.ok
+    bs = s.bytes();
+    loop i {
+        initial .ok = true;
+        while i < bs.len && ok;
+        if !is_ascii_digit_b(b_get(bs, i)) {
+            ok' = false;
+        };
+    }.ok
 };
 
 local sse_dispatch_block(st: EventSourceState) -> EventSourceState {
-  if !st.cur_has_data { st with { cur_event = "", cur_data = "", cur_has_data = false } } else {
-    ev_type = if st.cur_event == "" { "message" } else { st.cur_event };
-    ev = SseEvent(event_type: ev_type, data: st.cur_data, last_event_id: st.last_event_id);
-    st with { events = st.events.push(ev), cur_event = "", cur_data = "", cur_has_data = false }
-  }
+    if !st.cur_has_data { st with { cur_event = "", cur_data = "", cur_has_data = false } } else {
+        ev_type = if st.cur_event == "" { "message" } else { st.cur_event };
+        ev = SseEvent(event_type: ev_type, data: st.cur_data, last_event_id: st.last_event_id);
+        st with { events = st.events.push(ev), cur_event = "", cur_data = "", cur_has_data = false }
+    }
 }
 
 local sse_process_line(st: EventSourceState, line: Utf8String) -> EventSourceState {
-  if line == "" { sse_dispatch_block(st) } else if b_get(line.bytes(), 0) == 58 { st } else {
-    (field, val) = match str_index_of_from(line, ":", 0) {
-      #notFound -> (line, ""),
-      colon_i -> {
-        f = str_slice_bytes(line, 0, colon_i);
-        raw_v = str_slice_bytes(line, colon_i + 1, line.byte_len);
-        v = if raw_v.byte_len > 0 && b_get(raw_v.bytes(), 0) == 32 {
-          str_slice_bytes(raw_v, 1, raw_v.byte_len)
-        } else { raw_v };
-        (f, v)
-      },
-    };
-    if field == "event" { st with { cur_event = val } } else if field == "data" {
-      nd = if st.cur_has_data { st.cur_data ++ "\n" ++ val } else { val };
-      st with { cur_data = nd, cur_has_data = true }
-    } else if field == "id" {
-      if str_contains(val, "\0") { st } else { st with { last_event_id = val } }
-    } else if field == "retry" {
-      if sse_all_digits(val) {
-        n = parse_dec_int(val) else #invalidInt -> @sentinel -1;
-        if n >= 0 { st with { retry_ms = n } } else { st }
-      } else { st }
-    } else { st }
-  }
+    if line == "" { sse_dispatch_block(st) } else if b_get(line.bytes(), 0) == 58 { st } else {
+        (field, val) = match str_index_of_from(line, ":", 0) {
+            #notFound -> (line, ""),
+            colon_i -> {
+                f = str_slice_bytes(line, 0, colon_i);
+                raw_v = str_slice_bytes(line, colon_i + 1, line.byte_len);
+                v = if raw_v.byte_len > 0 && b_get(raw_v.bytes(), 0) == 32 {
+                    str_slice_bytes(raw_v, 1, raw_v.byte_len)
+                } else { raw_v };
+                (f, v)
+            },
+        };
+        if field == "event" { st with { cur_event = val } } else if field == "data" {
+            nd = if st.cur_has_data { st.cur_data ++ "\n" ++ val } else { val };
+            st with { cur_data = nd, cur_has_data = true }
+        } else if field == "id" {
+            if str_contains(val, "\0") { st } else { st with { last_event_id = val } }
+        } else if field == "retry" {
+            if sse_all_digits(val) {
+                n = parse_dec_int(val) else #invalidInt -> @sentinel -1;
+                if n >= 0 { st with { retry_ms = n } } else { st }
+            } else { st }
+        } else { st }
+    }
 }
 
 /// Feeds an incremental SSE wire [chunk] into [st] per WHATWG EventSource line-framing rules.
 sse_feed_chunk(st: EventSourceState, chunk: Utf8String) -> EventSourceState {
-  combined = st.buf ++ normalize_sse_newlines(chunk);
-  st1 = st with { ready_state = 1, buf = "" };
-  res = loop {
-    initial pos = 0;
-    initial .cur = st1;
-    initial .done = false;
-    while !done;
-    match str_index_of_from(combined, "\n", pos) {
-      #notFound -> {
-        cur' = cur with { buf = str_slice_bytes(combined, pos, combined.byte_len) };
-        done' = true;
-      },
-      nl -> {
-        line = str_slice_bytes(combined, pos, nl);
-        cur' = sse_process_line(cur, line);
-        pos' = nl + 1;
-      },
+    combined = st.buf ++ normalize_sse_newlines(chunk);
+    st1 = st with { ready_state = 1, buf = "" };
+    res = loop {
+        initial pos = 0;
+        initial .cur = st1;
+        initial .done = false;
+        while !done;
+        match str_index_of_from(combined, "\n", pos) {
+            #notFound -> {
+                cur' = cur with { buf = str_slice_bytes(combined, pos, combined.byte_len) };
+                done' = true;
+            },
+            nl -> {
+                line = str_slice_bytes(combined, pos, nl);
+                cur' = sse_process_line(cur, line);
+                pos' = nl + 1;
+            },
+        };
     };
-  };
-  res.cur
+    res.cur
 }
 
 /// Drains parsed SSE events from [st].
 sse_take_events(st: EventSourceState) -> (EventSourceState, [SseEvent]) {
-  evs = st.events;
-  (st with { events = empty_sse_evts() }, evs)
+    evs = st.events;
+    (st with { events = empty_sse_evts() }, evs)
 }

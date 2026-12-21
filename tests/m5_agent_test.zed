@@ -11,250 +11,250 @@ import src.webapi.window_lifecycle.{win_load_html};
 import src.webapi.window_state.{win_ensure_layout};
 
 local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String {
-  lines = snap_out.split("\n");
-  loop i {
-    initial .found = "";
-    while i < lines.len && found == "";
-    ln = lines[i];
-    if str_contains(ln, needle) && str_contains(ln, "[ref=@e") {
-      parts = ln.split("[ref=");
-      if parts.len >= 2 {
-        tail = parts[1];
-        end_p = tail.split("]");
-        if end_p.len >= 1 {
-          found' = end_p[0];
+    lines = snap_out.split("\n");
+    loop i {
+        initial .found = "";
+        while i < lines.len && found == "";
+        ln = lines[i];
+        if str_contains(ln, needle) && str_contains(ln, "[ref=@e") {
+            parts = ln.split("[ref=");
+            if parts.len >= 2 {
+                tail = parts[1];
+                end_p = tail.split("]");
+                if end_p.len >= 1 {
+                    found' = end_p[0];
+                };
+            };
         };
-      };
-    };
-  }.found
+    }.found
 }
 
 /// Tests AccName precedence, password masking, Shadow/Slot flattening, and visibility pruning.
 prop_agent_ax_tree_accname_visibility_pruning() -> bool {
-  html = "<!DOCTYPE html><body><style>.hid{display:none;} .vh{visibility:hidden;} "
-    ++ ".vis{visibility:visible;} .z{width:0px;height:0px;}</style>"
-    ++ "<span id='lbl_sp'>User Name</span>"
-    ++ "<input id='u' aria-labelledby='lbl_sp' aria-label='fallback' type='text' value='alice' required />"
-    ++ "<input id='pw' type='password' placeholder='Password' value='hunter2' />"
-    ++ "<label for='em'>Email Addr</label><input id='em' type='email' />"
-    ++ "<button id='btn_vis' aria-label='Close Dialog'>X</button>"
-    ++ "<div class='hid'><button id='bad_disp'>No1</button></div>"
-    ++ "<div hidden><button id='bad_hid'>No2</button></div>"
-    ++ "<div inert><button id='bad_inert'>No3</button></div>"
-    ++ "<div aria-hidden='true'><button id='bad_aria'>No4</button></div>"
-    ++ "<div class='vh'><button id='bad_vh'>No5</button><button id='ok_unhide' c"
-    ++ "lass='vis'>Unhide</button></div>"
-    ++ "<dialog id='dlg_closed'><button id='bad_dlg'>ClosedDlg</button></dialog>"
-    ++ "<button id='bad_zero' class='z'>Zero</button>"
-    ++ "<input type='hidden' name='tok' value='secret' />"
-    ++ "<div id='host'><button id='sl_btn' slot='act'>SlotGo</button></div>"
-    ++ "<script>"
-    ++ "const sr = document.getElementById('host').attachShadow({ mode: 'open' });"
-    ++ "sr.innerHTML = '<div id=\"in_w\"><slot name=\"act\"></slot><button id=\""
-    ++ "sh_btn\">ShadowAct</button></div>';"
-    ++ "</script></body>";
-  s0 = agent_session_new("https://app.genie.test/ax", 100.0, 11);
-  w1 = win_ensure_layout(win_load_html(s0.win, html, true));
-  tree = ax_tree_build(w1, 0, false);
-  // Collect serialized summary checks
-  has_u = loop i {
-    initial .ok = false;
-    while i < tree.nodes.len && !ok;
-    n = tree.nodes[i];
-    if n.role == "textbox" && n.name == "User Name" && n.value == "alice" && n.states.required {
-      ok' = true;
-    };
-  }.ok;
-  pw_masked = loop i {
-    initial .ok = false;
-    while i < tree.nodes.len && !ok;
-    n = tree.nodes[i];
-    if n.role == "textbox" && n.name == "Password" && n.value == "***" {
-      ok' = true;
-    };
-  }.ok;
-  snap = agent_cmd_snapshot(s0 with { win = w1 }, snapshot_default_opts()).output;
-  has_u
-    && pw_masked
-    && str_contains(snap, "Email Addr")
-    && str_contains(snap, "Close Dialog")
-    && str_contains(snap, "Unhide")
-    && str_contains(snap, "SlotGo")
-    && str_contains(snap, "ShadowAct")
-    && !str_contains(snap, "No1")
-    && !str_contains(snap, "No2")
-    && !str_contains(snap, "No3")
-    && !str_contains(snap, "No4")
-    && !str_contains(snap, "No5")
-    && !str_contains(snap, "ClosedDlg")
-    && !str_contains(snap, "Zero")
+    html = "<!DOCTYPE html><body><style>.hid{display:none;} .vh{visibility:hidden;} "
+        ++ ".vis{visibility:visible;} .z{width:0px;height:0px;}</style>"
+        ++ "<span id='lbl_sp'>User Name</span>"
+        ++ "<input id='u' aria-labelledby='lbl_sp' aria-label='fallback' type='text' value='alice' required />"
+        ++ "<input id='pw' type='password' placeholder='Password' value='hunter2' />"
+        ++ "<label for='em'>Email Addr</label><input id='em' type='email' />"
+        ++ "<button id='btn_vis' aria-label='Close Dialog'>X</button>"
+        ++ "<div class='hid'><button id='bad_disp'>No1</button></div>"
+        ++ "<div hidden><button id='bad_hid'>No2</button></div>"
+        ++ "<div inert><button id='bad_inert'>No3</button></div>"
+        ++ "<div aria-hidden='true'><button id='bad_aria'>No4</button></div>"
+        ++ "<div class='vh'><button id='bad_vh'>No5</button><button id='ok_unhide' c"
+        ++ "lass='vis'>Unhide</button></div>"
+        ++ "<dialog id='dlg_closed'><button id='bad_dlg'>ClosedDlg</button></dialog>"
+        ++ "<button id='bad_zero' class='z'>Zero</button>"
+        ++ "<input type='hidden' name='tok' value='secret' />"
+        ++ "<div id='host'><button id='sl_btn' slot='act'>SlotGo</button></div>"
+        ++ "<script>"
+        ++ "const sr = document.getElementById('host').attachShadow({ mode: 'open' });"
+        ++ "sr.innerHTML = '<div id=\"in_w\"><slot name=\"act\"></slot><button id=\""
+        ++ "sh_btn\">ShadowAct</button></div>';"
+        ++ "</script></body>";
+    s0 = agent_session_new("https://app.genie.test/ax", 100.0, 11);
+    w1 = win_ensure_layout(win_load_html(s0.win, html, true));
+    tree = ax_tree_build(w1, 0, false);
+    // Collect serialized summary checks
+    has_u = loop i {
+        initial .ok = false;
+        while i < tree.nodes.len && !ok;
+        n = tree.nodes[i];
+        if n.role == "textbox" && n.name == "User Name" && n.value == "alice" && n.states.required {
+            ok' = true;
+        };
+    }.ok;
+    pw_masked = loop i {
+        initial .ok = false;
+        while i < tree.nodes.len && !ok;
+        n = tree.nodes[i];
+        if n.role == "textbox" && n.name == "Password" && n.value == "***" {
+            ok' = true;
+        };
+    }.ok;
+    snap = agent_cmd_snapshot(s0 with { win = w1 }, snapshot_default_opts()).output;
+    has_u
+        && pw_masked
+        && str_contains(snap, "Email Addr")
+        && str_contains(snap, "Close Dialog")
+        && str_contains(snap, "Unhide")
+        && str_contains(snap, "SlotGo")
+        && str_contains(snap, "ShadowAct")
+        && !str_contains(snap, "No1")
+        && !str_contains(snap, "No2")
+        && !str_contains(snap, "No3")
+        && !str_contains(snap, "No4")
+        && !str_contains(snap, "No5")
+        && !str_contains(snap, "ClosedDlg")
+        && !str_contains(snap, "Zero")
 }
 
 /// Tests `-i`, `-c`, `-u`, `-s`, `-d`, `[nth=...]`, `--delta`, and `--json` snapshot modes.
 prop_agent_snapshot_flags_compaction_delta_json() -> bool {
-  html = "<!DOCTYPE html><body><style>.ptr{cursor:pointer;}</style>"
-    ++ "<h1>Dashboard</h1>"
-    ++ "<div id='wrap'><div><button>Delete</button><button>Delete</button></div></div>"
-    ++ "<div id='panel'><a href='/settings'>Prefs</a><div id='card' class='ptr'>CardClick</div></div>"
-    ++ "</body>";
-  s0 = agent_session_new("https://app.genie.test/snap", 200.0, 22);
-  s1 = agent_exec(s0, "load \"" ++ html ++ "\"").session;
-  // 1. Default `-i` interactive only drops heading and cursor div:
-  r_i = agent_exec(s1, "snapshot -i");
-  // 2. `-i -u` promotes cursor:pointer CardClick:
-  r_u = agent_exec(r_i.session, "snapshot -i -u");
-  // 3. `-s #panel` scopes solely to panel:
-  r_s = agent_exec(r_u.session, "snapshot -s #panel -i -u");
-  // 4. `-c` compact drops redundant unlabelled generic wrapper while keeping heading + buttons:
-  r_c = agent_exec(r_s.session, "snapshot -c");
-  // 5. Reset baseline with `snapshot -i`, mutate DOM, then verify `--delta` and `--json`:
-  r_base = agent_exec(r_c.session, "snapshot -i");
-  w_mut = win_eval_js(
-    r_base.session.win,
-    "const b = document.createElement('button'); b.textContent = 'Create'; do"
-      ++ "cument.getElementById('panel').appendChild(b); 1;",
-  )[0];
-  r_delta = agent_exec(r_base.session with { win = w_mut }, "snapshot -i --delta");
-  r_delta2 = agent_exec(r_delta.session, "snapshot -i --delta");
-  r_json = agent_exec(r_delta2.session, "snapshot -i --json");
-  !str_contains(r_i.output, "Dashboard")
-    && !str_contains(r_i.output, "CardClick")
-    && str_contains(r_i.output, "[nth=0]")
-    && str_contains(r_i.output, "[nth=1]")
-    && str_contains(r_u.output, "CardClick")
-    && str_contains(r_s.output, "Prefs")
-    && !str_contains(r_s.output, "Delete")
-    && str_contains(r_c.output, "heading \"Dashboard\"")
-    && str_contains(r_delta.output, "+ - button \"Create\"")
-    && r_delta2.output == "(no changes)"
-    && str_contains(r_json.output, "\"refs\":{")
-    && str_contains(r_json.output, "\"rect\":{\"x\":")
+    html = "<!DOCTYPE html><body><style>.ptr{cursor:pointer;}</style>"
+        ++ "<h1>Dashboard</h1>"
+        ++ "<div id='wrap'><div><button>Delete</button><button>Delete</button></div></div>"
+        ++ "<div id='panel'><a href='/settings'>Prefs</a><div id='card' class='ptr'>CardClick</div></div>"
+        ++ "</body>";
+    s0 = agent_session_new("https://app.genie.test/snap", 200.0, 22);
+    s1 = agent_exec(s0, "load \"" ++ html ++ "\"").session;
+    // 1. Default `-i` interactive only drops heading and cursor div:
+    r_i = agent_exec(s1, "snapshot -i");
+    // 2. `-i -u` promotes cursor:pointer CardClick:
+    r_u = agent_exec(r_i.session, "snapshot -i -u");
+    // 3. `-s #panel` scopes solely to panel:
+    r_s = agent_exec(r_u.session, "snapshot -s #panel -i -u");
+    // 4. `-c` compact drops redundant unlabelled generic wrapper while keeping heading + buttons:
+    r_c = agent_exec(r_s.session, "snapshot -c");
+    // 5. Reset baseline with `snapshot -i`, mutate DOM, then verify `--delta` and `--json`:
+    r_base = agent_exec(r_c.session, "snapshot -i");
+    w_mut = win_eval_js(
+        r_base.session.win,
+        "const b = document.createElement('button'); b.textContent = 'Create'; do"
+            ++ "cument.getElementById('panel').appendChild(b); 1;",
+    )[0];
+    r_delta = agent_exec(r_base.session with { win = w_mut }, "snapshot -i --delta");
+    r_delta2 = agent_exec(r_delta.session, "snapshot -i --delta");
+    r_json = agent_exec(r_delta2.session, "snapshot -i --json");
+    !str_contains(r_i.output, "Dashboard")
+        && !str_contains(r_i.output, "CardClick")
+        && str_contains(r_i.output, "[nth=0]")
+        && str_contains(r_i.output, "[nth=1]")
+        && str_contains(r_u.output, "CardClick")
+        && str_contains(r_s.output, "Prefs")
+        && !str_contains(r_s.output, "Delete")
+        && str_contains(r_c.output, "heading \"Dashboard\"")
+        && str_contains(r_delta.output, "+ - button \"Create\"")
+        && r_delta2.output == "(no changes)"
+        && str_contains(r_json.output, "\"refs\":{")
+        && str_contains(r_json.output, "\"rect\":{\"x\":")
 }
 
 /// Tests monotonic non-recycling `@eN` tombstones, fail-closed `#staleRef` & disabled guards.
 prop_agent_refs_monotonic_non_recycling_fail_closed() -> bool {
-  html = "<!DOCTYPE html><body>"
-    ++ "<button id='b1'>One</button><button id='b2'>Two</button><button id='b3' disabled>Three</button>"
-    ++ "</body>";
-  s0 = agent_exec(
-    agent_session_new("https://app.genie.test/refs", 300.0, 33),
-    "load \"" ++ html ++ "\"",
-  ).session;
-  r1 = agent_exec(s0, "snapshot -i");
-  ref_one = find_ref_by_substr(r1.output, "\"One\"");
-  ref_two = find_ref_by_substr(r1.output, "\"Two\"");
-  ref_three = find_ref_by_substr(r1.output, "\"Three\"");
-  // Disabled ref must refuse click cleanly:
-  r_dis = agent_exec(r1.session, "click " ++ ref_three);
-  // Remove #b2 and append #b4:
-  w_mut = win_eval_js(
-    r1.session.win,
-    "document.getElementById('b2').remove(); const b4 = document.createElemen"
-      ++ "t('button'); b4.id='b4'; b4.textContent='Four'; document.body.appendChil"
-      ++ "d(b4); 1;",
-  )[0];
-  // Prior ref_two must already fail-closed even before re-snapshotting (`connected == false`):
-  pre_stale = refs_resolve(r1.session.refs, w_mut.arena, ref_two) is #staleRef;
-  r2 = agent_exec(r1.session with { win = w_mut }, "snapshot -i");
-  ref_one_after = find_ref_by_substr(r2.output, "\"One\"");
-  ref_four = find_ref_by_substr(r2.output, "\"Four\"");
-  r_click_stale = agent_exec(r2.session, "click " ++ ref_two);
-  r_unknown = agent_exec(r2.session, "click @e999");
-  // Open fresh page must keep next_id monotonic while tombstoning old refs:
-  r_nav = agent_exec(r2.session, "open https://app.genie.test/next");
-  r_nav_stale = agent_exec(r_nav.session, "click " ++ ref_one_after);
-  r_nav_load = agent_exec(r_nav.session, "load \"<button>Next</button>\"");
-  r_nav_snap = agent_exec(r_nav_load.session, "snapshot -i");
-  ref_next = find_ref_by_substr(r_nav_snap.output, "\"Next\"");
-  ref_one == "@e1"
-    && ref_two == "@e2"
-    && ref_three == "@e3"
-    && !r_dis.ok
-    && str_contains(r_dis.error, "ElementDisabled")
-    && pre_stale
-    && ref_one_after == "@e1"
-    && ref_four == "@e4"
-    && !r_click_stale.ok
-    && str_contains(r_click_stale.error, "StaleRef")
-    && !r_unknown.ok
-    && str_contains(r_unknown.error, "UnknownRef")
-    && !r_nav_stale.ok
-    && ref_next == "@e5"
+    html = "<!DOCTYPE html><body>"
+        ++ "<button id='b1'>One</button><button id='b2'>Two</button><button id='b3' disabled>Three</button>"
+        ++ "</body>";
+    s0 = agent_exec(
+        agent_session_new("https://app.genie.test/refs", 300.0, 33),
+        "load \"" ++ html ++ "\"",
+    ).session;
+    r1 = agent_exec(s0, "snapshot -i");
+    ref_one = find_ref_by_substr(r1.output, "\"One\"");
+    ref_two = find_ref_by_substr(r1.output, "\"Two\"");
+    ref_three = find_ref_by_substr(r1.output, "\"Three\"");
+    // Disabled ref must refuse click cleanly:
+    r_dis = agent_exec(r1.session, "click " ++ ref_three);
+    // Remove #b2 and append #b4:
+    w_mut = win_eval_js(
+        r1.session.win,
+        "document.getElementById('b2').remove(); const b4 = document.createElemen"
+            ++ "t('button'); b4.id='b4'; b4.textContent='Four'; document.body.appendChil"
+            ++ "d(b4); 1;",
+    )[0];
+    // Prior ref_two must already fail-closed even before re-snapshotting (`connected == false`):
+    pre_stale = refs_resolve(r1.session.refs, w_mut.arena, ref_two) is #staleRef;
+    r2 = agent_exec(r1.session with { win = w_mut }, "snapshot -i");
+    ref_one_after = find_ref_by_substr(r2.output, "\"One\"");
+    ref_four = find_ref_by_substr(r2.output, "\"Four\"");
+    r_click_stale = agent_exec(r2.session, "click " ++ ref_two);
+    r_unknown = agent_exec(r2.session, "click @e999");
+    // Open fresh page must keep next_id monotonic while tombstoning old refs:
+    r_nav = agent_exec(r2.session, "open https://app.genie.test/next");
+    r_nav_stale = agent_exec(r_nav.session, "click " ++ ref_one_after);
+    r_nav_load = agent_exec(r_nav.session, "load \"<button>Next</button>\"");
+    r_nav_snap = agent_exec(r_nav_load.session, "snapshot -i");
+    ref_next = find_ref_by_substr(r_nav_snap.output, "\"Next\"");
+    ref_one == "@e1"
+        && ref_two == "@e2"
+        && ref_three == "@e3"
+        && !r_dis.ok
+        && str_contains(r_dis.error, "ElementDisabled")
+        && pre_stale
+        && ref_one_after == "@e1"
+        && ref_four == "@e4"
+        && !r_click_stale.ok
+        && str_contains(r_click_stale.error, "StaleRef")
+        && !r_unknown.ok
+        && str_contains(r_unknown.error, "UnknownRef")
+        && !r_nav_stale.ok
+        && ref_next == "@e5"
 }
 
 /// Tests full E2E agent workflow (`fill`, `type`, `select`, `check`, `click`, `wait`, `hover`, `press`,
 /// `scroll`, `eval`, `read`, `cookies`, `storage`, `console`, `network`).
 prop_agent_commands_e2e_form_workflow() -> bool {
-  html = "<!DOCTYPE html><html><head><title>Portal</title></head><body>"
-    ++ "<form id='f'>"
-    ++ "<label for='u'>Email</label><input id='u' type='email' />"
-    ++ "<label for='n'>Note</label><input id='n' type='text' value='hi ' />"
-    ++ "<select id='role'><option value='user'>User</option><option value='admin'>Admin</option></select>"
-    ++ "<input id='agree' type='checkbox' />"
-    ++ "<button id='sub' type='button'>Save</button>"
-    ++ "</form><div id='out'></div>"
-    ++ "<script>"
-    ++ "document.cookie = 'sess=ok; Path=/';"
-    ++ "localStorage.setItem('theme', 'dark');"
-    ++ "document.getElementById('sub').addEventListener('click', () => {"
-    ++ "  console.log('saved:' + document.getElementById('u').value + ':' + docu"
-    ++ "ment.getElementById('role').value + ':' + document.getElementById('agree"
-    ++ "').checked);"
-    ++ "  setTimeout(() => {"
-    ++ "    const d = document.createElement('div'); d.className='toast'; d.text"
-    ++ "Content='Saved!'; document.getElementById('out').appendChild(d);"
-    ++ "  }, 20);"
-    ++ "});"
-    ++ "fetch('https://bad.invalid/ping').catch(() => {});"
-    ++ "</script></body></html>";
-  s0 = agent_session_new("https://app.genie.test/portal", 400.0, 44);
-  s1 = AgentSession(win: win_load_html(s0.win, html, true), refs: s0.refs, prev_lines: []);
-  r_snap = agent_exec(s1, "snapshot -i");
-  re_u = find_ref_by_substr(r_snap.output, "\"Email\"");
-  re_n = find_ref_by_substr(r_snap.output, "\"Note\"");
-  re_sel = find_ref_by_substr(r_snap.output, "combobox");
-  re_chk = find_ref_by_substr(r_snap.output, "checkbox");
-  re_btn = find_ref_by_substr(r_snap.output, "\"Save\"");
-  s2 = agent_exec(r_snap.session, "fill " ++ re_u ++ " a@genie.test").session;
-  s3 = agent_exec(s2, "type " ++ re_n ++ " there").session;
-  s4 = agent_exec(s3, "select " ++ re_sel ++ " Admin").session;
-  s5 = agent_exec(s4, "check " ++ re_chk).session;
-  s6 = agent_exec(s5, "click " ++ re_btn).session;
-  r_wait = agent_exec(s6, "wait .toast");
-  s7 = agent_exec(r_wait.session, "scroll 0 40").session;
-  r_ru = agent_exec(s7, "read " ++ re_u);
-  r_rn = agent_exec(s7, "read " ++ re_n);
-  r_rt = agent_exec(s7, "read title");
-  r_ck = agent_exec(s7, "cookies");
-  r_st = agent_exec(s7, "storage local");
-  r_cn = agent_exec(s7, "console");
-  r_nw = agent_exec(s7, "network");
-  r_ev = agent_exec(s7, "eval document.querySelector('.toast').textContent");
-  r_ev2 = agent_exec(s7, "eval \"document.querySelector('.toast').textContent\"");
-  r_hov = agent_exec(s7, "hover " ++ re_btn);
-  r_prs = agent_exec(r_hov.session, "press " ++ re_u ++ " Enter");
-  r_unchk = agent_exec(r_prs.session, "uncheck " ++ re_chk);
-  r_ev3 = agent_exec(r_unchk.session, "eval document.getElementById('agree').checked");
-  r_wait.ok
-    && r_ru.output == "a@genie.test"
-    && r_rn.output == "hi there"
-    && r_rt.output == "Portal"
-    && str_contains(r_ck.output, "sess=ok")
-    && str_contains(r_st.output, "theme")
-    && str_contains(r_cn.output, "saved:a@genie.test:admin:true")
-    && str_contains(r_nw.output, "GET https://bad.invalid/ping")
-    && r_ev.output == "Saved!"
-    && r_ev2.output == "Saved!"
-    && r_hov.ok
-    && r_prs.ok
-    && r_unchk.output == "unchecked"
-    && r_ev3.output == "false"
+    html = "<!DOCTYPE html><html><head><title>Portal</title></head><body>"
+        ++ "<form id='f'>"
+        ++ "<label for='u'>Email</label><input id='u' type='email' />"
+        ++ "<label for='n'>Note</label><input id='n' type='text' value='hi ' />"
+        ++ "<select id='role'><option value='user'>User</option><option value='admin'>Admin</option></select>"
+        ++ "<input id='agree' type='checkbox' />"
+        ++ "<button id='sub' type='button'>Save</button>"
+        ++ "</form><div id='out'></div>"
+        ++ "<script>"
+        ++ "document.cookie = 'sess=ok; Path=/';"
+        ++ "localStorage.setItem('theme', 'dark');"
+        ++ "document.getElementById('sub').addEventListener('click', () => {"
+        ++ "  console.log('saved:' + document.getElementById('u').value + ':' + docu"
+        ++ "ment.getElementById('role').value + ':' + document.getElementById('agree"
+        ++ "').checked);"
+        ++ "  setTimeout(() => {"
+        ++ "    const d = document.createElement('div'); d.className='toast'; d.text"
+        ++ "Content='Saved!'; document.getElementById('out').appendChild(d);"
+        ++ "  }, 20);"
+        ++ "});"
+        ++ "fetch('https://bad.invalid/ping').catch(() => {});"
+        ++ "</script></body></html>";
+    s0 = agent_session_new("https://app.genie.test/portal", 400.0, 44);
+    s1 = AgentSession(win: win_load_html(s0.win, html, true), refs: s0.refs, prev_lines: []);
+    r_snap = agent_exec(s1, "snapshot -i");
+    re_u = find_ref_by_substr(r_snap.output, "\"Email\"");
+    re_n = find_ref_by_substr(r_snap.output, "\"Note\"");
+    re_sel = find_ref_by_substr(r_snap.output, "combobox");
+    re_chk = find_ref_by_substr(r_snap.output, "checkbox");
+    re_btn = find_ref_by_substr(r_snap.output, "\"Save\"");
+    s2 = agent_exec(r_snap.session, "fill " ++ re_u ++ " a@genie.test").session;
+    s3 = agent_exec(s2, "type " ++ re_n ++ " there").session;
+    s4 = agent_exec(s3, "select " ++ re_sel ++ " Admin").session;
+    s5 = agent_exec(s4, "check " ++ re_chk).session;
+    s6 = agent_exec(s5, "click " ++ re_btn).session;
+    r_wait = agent_exec(s6, "wait .toast");
+    s7 = agent_exec(r_wait.session, "scroll 0 40").session;
+    r_ru = agent_exec(s7, "read " ++ re_u);
+    r_rn = agent_exec(s7, "read " ++ re_n);
+    r_rt = agent_exec(s7, "read title");
+    r_ck = agent_exec(s7, "cookies");
+    r_st = agent_exec(s7, "storage local");
+    r_cn = agent_exec(s7, "console");
+    r_nw = agent_exec(s7, "network");
+    r_ev = agent_exec(s7, "eval document.querySelector('.toast').textContent");
+    r_ev2 = agent_exec(s7, "eval \"document.querySelector('.toast').textContent\"");
+    r_hov = agent_exec(s7, "hover " ++ re_btn);
+    r_prs = agent_exec(r_hov.session, "press " ++ re_u ++ " Enter");
+    r_unchk = agent_exec(r_prs.session, "uncheck " ++ re_chk);
+    r_ev3 = agent_exec(r_unchk.session, "eval document.getElementById('agree').checked");
+    r_wait.ok
+        && r_ru.output == "a@genie.test"
+        && r_rn.output == "hi there"
+        && r_rt.output == "Portal"
+        && str_contains(r_ck.output, "sess=ok")
+        && str_contains(r_st.output, "theme")
+        && str_contains(r_cn.output, "saved:a@genie.test:admin:true")
+        && str_contains(r_nw.output, "GET https://bad.invalid/ping")
+        && r_ev.output == "Saved!"
+        && r_ev2.output == "Saved!"
+        && r_hov.ok
+        && r_prs.ok
+        && r_unchk.output == "unchecked"
+        && r_ev3.output == "false"
 }
 
 main() -> int = if !prop_agent_ax_tree_accname_visibility_pruning() {
-  1
+    1
 } else if !prop_agent_snapshot_flags_compaction_delta_json() {
-  2
+    2
 } else if !prop_agent_refs_monotonic_non_recycling_fail_closed() {
-  3
+    3
 } else if !prop_agent_commands_e2e_form_workflow() { 4 } else { 0 };

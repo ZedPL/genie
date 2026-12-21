@@ -3,13 +3,13 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{
-  f64_to_str,
-  join_strs,
-  parse_dec_int,
-  str_eq_ascii_ci,
-  str_starts_with,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    f64_to_str,
+    join_strs,
+    parse_dec_int,
+    str_eq_ascii_ci,
+    str_starts_with,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.bloom.{bloom_new};
 import src.css.selector_match.{sel_list_matches};
@@ -19,10 +19,10 @@ import src.css.tok.{css_tokenize};
 import src.dom.arena.{DomArena, DomNode, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
 import src.dom.arena_ops.{dom_descendants_preorder, dom_text_content};
 import src.dom.forms.{
-  form_control_checked,
-  form_control_value,
-  form_set_control_checked,
-  form_set_control_value,
+    form_control_checked,
+    form_control_value,
+    form_set_control_checked,
+    form_set_control_value,
 };
 import src.dom.serialize.{dom_serialize_outer_html};
 import src.js.atoms_val.{js_to_str};
@@ -36,11 +36,11 @@ import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_dom_d
 import src.agent.ax_tree.{ax_tree_build};
 import src.agent.refs.{RefRegistry, refs_invalidate_all, refs_normalize_key, refs_registry_new, refs_resolve};
 import src.agent.snapshot.{
-  SnapshotOptions,
-  agent_parse_cmd_argv,
-  agent_parse_snap_opts,
-  agent_take_snapshot,
-  snapshot_json_esc,
+    SnapshotOptions,
+    agent_parse_cmd_argv,
+    agent_parse_snap_opts,
+    agent_take_snapshot,
+    snapshot_json_esc,
 };
 
 /// Persistent automation session pairing a live captive [BrowserWindow] with non-recycling `@eN` refs.
@@ -51,406 +51,465 @@ struct AgentCmdResult { session: AgentSession, ok: bool, output: Utf8String, err
 
 /// Creates an initialized [AgentSession] navigated to [url_str] with Chrome captive defaults.
 agent_session_new(url_str: Utf8String, origin_ms: f64, seed: int) -> AgentSession = AgentSession(
-  win: browser_window_new(url_str, origin_ms, seed),
-  refs: refs_registry_new(),
-  prev_lines: [],
+    win: browser_window_new(url_str, origin_ms, seed),
+    refs: refs_registry_new(),
+    prev_lines: [],
 );
 
 local ok_res(s: AgentSession, out: Utf8String) -> AgentCmdResult = AgentCmdResult(
-  session: s,
-  ok: true,
-  output: out,
-  error: "",
+    session: s,
+    ok: true,
+    output: out,
+    error: "",
 );
 
 local err_res(s: AgentSession, msg: Utf8String) -> AgentCmdResult = AgentCmdResult(
-  session: s,
-  ok: false,
-  output: "",
-  error: msg,
+    session: s,
+    ok: false,
+    output: "",
+    error: msg,
 );
 
 local find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
-  toks = css_tokenize(sel_text);
-  (sp, lid) = sel_parse_tokens(sel_pool_new(), toks);
-  descs = dom_descendants_preorder(w.arena, w.arena.document_id, false);
-  bl = bloom_new();
-  loop i {
-    initial .found = -1;
-    while i < descs.len && found < 0;
-    nid = descs[i];
-    nd = node_or_dummy(w.arena, nid);
-    if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
-      found' = nid;
-    };
-  }.found
+    toks = css_tokenize(sel_text);
+    (sp, lid) = sel_parse_tokens(sel_pool_new(), toks);
+    descs = dom_descendants_preorder(w.arena, w.arena.document_id, false);
+    bl = bloom_new();
+    loop i {
+        initial .found = -1;
+        while i < descs.len && found < 0;
+        nid = descs[i];
+        nd = node_or_dummy(w.arena, nid);
+        if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
+            found' = nid;
+        };
+    }.found
 }
 
 local resolve_target(s: AgentSession, target: Utf8String) -> int | #err(msg: Utf8String) {
-  t = str_trim_ascii(target);
-  if t == "" { #err(msg: "TargetMissing: empty selector or ref") } else if str_starts_with(t, "@")
-    || str_starts_with(t, "e")
-      && (parse_dec_int(t.slice(1, t.byte_len)) else #invalidInt -> @sentinel -1) >= 1 {
-    match refs_resolve(s.refs, s.win.arena, t) {
-      #staleRef -> #err(msg: "StaleRef: " ++ refs_normalize_key(t) ++ " is no longer connected to live DOM"),
-      #unknownRef -> #err(msg: "UnknownRef: " ++ refs_normalize_key(t) ++ " was never issued"),
-      ent -> ent.dom_id,
+    t = str_trim_ascii(target);
+    if t == "" { #err(msg: "TargetMissing: empty selector or ref") } else if str_starts_with(t, "@")
+        || str_starts_with(t, "e")
+            && (parse_dec_int(t.slice(1, t.byte_len)) else #invalidInt -> @sentinel -1) >= 1 {
+        match refs_resolve(s.refs, s.win.arena, t) {
+            #staleRef -> #err(
+                msg: "StaleRef: " ++ refs_normalize_key(t) ++ " is no longer connected to live DOM",
+            ),
+            #unknownRef -> #err(msg: "UnknownRef: " ++ refs_normalize_key(t) ++ " was never issued"),
+            ent -> ent.dom_id,
+        }
+    } else {
+        nid = find_dom_by_selector(s.win, t);
+        if nid < 0 { #err(msg: "ElementNotFound: selector `" ++ t ++ "` matched no element") } else { nid }
     }
-  } else {
-    nid = find_dom_by_selector(s.win, t);
-    if nid < 0 { #err(msg: "ElementNotFound: selector `" ++ t ++ "` matched no element") } else { nid }
-  }
 }
 
 local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
-  arena,
-  nid,
-  k,
+    arena,
+    nid,
+    k,
 )
-  else #notFound -> @sentinel def;
+    else #notFound -> @sentinel def;
 
 local node_or_dummy(arena: DomArena, nid: int) -> DomNode = dom_get_node(arena, nid)
-  else #outOfBounds -> @sentinel dom_dummy_node();
+    else #outOfBounds -> @sentinel dom_dummy_node();
 
 local target_is_disabled(w: BrowserWindow, nid: int) -> bool = dom_has_attr(w.arena, nid, "disabled")
-  || str_eq_ascii_ci(attr_or(w.arena, nid, "aria-disabled", ""), "true");
+    || str_eq_ascii_ci(attr_or(w.arena, nid, "aria-disabled", ""), "true");
 
 local elem_center(w: BrowserWindow, nid: int) -> (BrowserWindow, f64, f64) {
-  w1 = win_ensure_layout(w);
-  r = cssom_get_bounding_client_rect(w1.layout, nid);
-  (w1, r.x + r.w / 2.0, r.y + r.h / 2.0)
+    w1 = win_ensure_layout(w);
+    r = cssom_get_bounding_client_rect(w1.layout, nid);
+    (w1, r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
 /// Runs `snapshot` updating `@eN` refs & delta baseline on [s].
 agent_cmd_snapshot(s: AgentSession, opts: SnapshotOptions) -> AgentCmdResult {
-  snap = agent_take_snapshot(s.win, s.refs, s.prev_lines, opts);
-  next_s = AgentSession(win: win_ensure_layout(s.win), refs: snap.next_refs, prev_lines: snap.lines);
-  ok_res(next_s, snap.text)
+    snap = agent_take_snapshot(s.win, s.refs, s.prev_lines, opts);
+    next_s = AgentSession(win: win_ensure_layout(s.win), refs: snap.next_refs, prev_lines: snap.lines);
+    ok_res(next_s, snap.text)
 }
 
 /// Dispatches realistic pointer + click event at element center (with fail-closed `@eN` validation).
 agent_cmd_click(s: AgentSession, target: Utf8String) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> if target_is_disabled(s.win, nid) { err_res(s, "ElementDisabled: cannot click " ++ target) } else {
-    (w1, cx, cy) = elem_center(s.win, nid);
-    w2 = w1 with { ui = w1.ui with { focus_id = nid, active_id = nid } };
-    (w3, _) = win_dispatch_dom_event(w2, nid, "mousedown", true, true, true, #jsInt(v: 1), cx, cy, true);
-    (w4, _) = win_dispatch_dom_event(w3, nid, "mouseup", true, true, true, #jsInt(v: 1), cx, cy, true);
-    (w5, _) = win_dispatch_dom_event(w4, nid, "click", true, true, true, #jsInt(v: 1), cx, cy, true);
-    w6 = w5 with { ui = w5.ui with { active_id = -1 } };
-    ok_res(s with { win = win_ensure_layout(w6) }, "clicked " ++ target)
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> if target_is_disabled(s.win, nid) { err_res(s, "ElementDisabled: cannot click " ++ target) } else {
+        (w1, cx, cy) = elem_center(s.win, nid);
+        w2 = w1 with { ui = w1.ui with { focus_id = nid, active_id = nid } };
+        (w3, _) = win_dispatch_dom_event(w2, nid, "mousedown", true, true, true, #jsInt(v: 1), cx, cy, true);
+        (w4, _) = win_dispatch_dom_event(w3, nid, "mouseup", true, true, true, #jsInt(v: 1), cx, cy, true);
+        (w5, _) = win_dispatch_dom_event(w4, nid, "click", true, true, true, #jsInt(v: 1), cx, cy, true);
+        w6 = w5 with { ui = w5.ui with { active_id = -1 } };
+        ok_res(s with { win = win_ensure_layout(w6) }, "clicked " ++ target)
+    },
 };
 
 /// Sets form input/textarea value cleanly, firing `focus`, `input`, and `change` events.
 agent_cmd_fill(s: AgentSession, target: Utf8String, val: Utf8String) -> AgentCmdResult = match resolve_target(
-  s,
-  target,
+    s,
+    target,
 ) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> if target_is_disabled(s.win, nid) || dom_has_attr(s.win.arena, nid, "readonly") {
-    err_res(s, "ElementNotEditable: " ++ target)
-  } else {
-    w1 = s.win with { ui = s.win.ui with { focus_id = nid } };
-    (w2, _) = win_dispatch_dom_event(w1, nid, "focus", false, false, true, #jsNull, 0.0, 0.0, true);
-    w3 = win_mark_dom_dirty(w2 with { arena = form_set_control_value(w2.arena, nid, val) });
-    (w4, _) = win_dispatch_dom_event(w3, nid, "input", true, false, true, #jsStr(v: val), 0.0, 0.0, true);
-    (w5, _) = win_dispatch_dom_event(w4, nid, "change", true, false, true, #jsStr(v: val), 0.0, 0.0, true);
-    ok_res(s with { win = win_ensure_layout(w5) }, "filled " ++ target)
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> if target_is_disabled(s.win, nid) || dom_has_attr(s.win.arena, nid, "readonly") {
+        err_res(s, "ElementNotEditable: " ++ target)
+    } else {
+        w1 = s.win with { ui = s.win.ui with { focus_id = nid } };
+        (w2, _) = win_dispatch_dom_event(w1, nid, "focus", false, false, true, #jsNull, 0.0, 0.0, true);
+        w3 = win_mark_dom_dirty(w2 with { arena = form_set_control_value(w2.arena, nid, val) });
+        (w4, _) = win_dispatch_dom_event(w3, nid, "input", true, false, true, #jsStr(v: val), 0.0, 0.0, true);
+        (w5, _) = win_dispatch_dom_event(
+            w4,
+            nid,
+            "change",
+            true,
+            false,
+            true,
+            #jsStr(v: val),
+            0.0,
+            0.0,
+            true,
+        );
+        ok_res(s with { win = win_ensure_layout(w5) }, "filled " ++ target)
+    },
 };
 
 /// Appends typed [text] onto editable control [target], firing `keydown`, `input`, and `keyup`.
 agent_cmd_type(
-  s: AgentSession,
-  target: Utf8String,
-  text: Utf8String,
+    s: AgentSession,
+    target: Utf8String,
+    text: Utf8String,
 ) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> if target_is_disabled(s.win, nid) || dom_has_attr(s.win.arena, nid, "readonly") {
-    err_res(s, "ElementNotEditable: " ++ target)
-  } else {
-    cur = form_control_value(s.win.arena, nid);
-    next_v = cur ++ text;
-    w1 = win_mark_dom_dirty(
-      s.win with {
-        ui = s.win.ui with { focus_id = nid },
-        arena = form_set_control_value(s.win.arena, nid, next_v),
-      },
-    );
-    (w2, _) = win_dispatch_dom_event(w1, nid, "keydown", true, true, true, #jsStr(v: text), 0.0, 0.0, true);
-    (w3, _) = win_dispatch_dom_event(w2, nid, "input", true, false, true, #jsStr(v: text), 0.0, 0.0, true);
-    (w4, _) = win_dispatch_dom_event(w3, nid, "keyup", true, true, true, #jsStr(v: text), 0.0, 0.0, true);
-    ok_res(s with { win = win_ensure_layout(w4) }, "typed " ++ target)
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> if target_is_disabled(s.win, nid) || dom_has_attr(s.win.arena, nid, "readonly") {
+        err_res(s, "ElementNotEditable: " ++ target)
+    } else {
+        cur = form_control_value(s.win.arena, nid);
+        next_v = cur ++ text;
+        w1 = win_mark_dom_dirty(
+            s.win with {
+                ui = s.win.ui with { focus_id = nid },
+                arena = form_set_control_value(s.win.arena, nid, next_v),
+            },
+        );
+        (w2, _) = win_dispatch_dom_event(
+            w1,
+            nid,
+            "keydown",
+            true,
+            true,
+            true,
+            #jsStr(v: text),
+            0.0,
+            0.0,
+            true,
+        );
+        (w3, _) = win_dispatch_dom_event(
+            w2,
+            nid,
+            "input",
+            true,
+            false,
+            true,
+            #jsStr(v: text),
+            0.0,
+            0.0,
+            true,
+        );
+        (w4, _) = win_dispatch_dom_event(w3, nid, "keyup", true, true, true, #jsStr(v: text), 0.0, 0.0, true);
+        ok_res(s with { win = win_ensure_layout(w4) }, "typed " ++ target)
+    },
 };
 
 /// Selects `<option>` matching [opt_val] (value or text) on `<select>` [target].
 agent_cmd_select(
-  s: AgentSession,
-  target: Utf8String,
-  opt_val: Utf8String,
+    s: AgentSession,
+    target: Utf8String,
+    opt_val: Utf8String,
 ) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> {
-    nd = node_or_dummy(s.win.arena, nid);
-    if str_to_ascii_lower(nd.tag) != "select" { err_res(s, "NotSelectElement: " ++ target) } else {
-      descs = dom_descendants_preorder(s.win.arena, nid, false);
-      chosen = loop i {
-        initial .found = "";
-        initial .matched = false;
-        while i < descs.len && !matched;
-        oid = descs[i];
-        on = node_or_dummy(s.win.arena, oid);
-        if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
-          ov = dom_get_attr(s.win.arena, oid, "value")
-            else #notFound -> @sentinel dom_text_content(s.win.arena, oid);
-          ot = str_trim_ascii(dom_text_content(s.win.arena, oid));
-          if ov == opt_val || ot == opt_val {
-            found' = ov;
-            matched' = true;
-          };
-        };
-      };
-      if !chosen.matched { err_res(s, "OptionNotFound: " ++ opt_val) } else {
-        w1 = win_mark_dom_dirty(
-          s.win with { arena = form_set_control_value(s.win.arena, nid, chosen.found) },
-        );
-        (w2, _) = win_dispatch_dom_event(
-          w1,
-          nid,
-          "input",
-          true,
-          false,
-          true,
-          #jsStr(v: chosen.found),
-          0.0,
-          0.0,
-          true,
-        );
-        (w3, _) = win_dispatch_dom_event(
-          w2,
-          nid,
-          "change",
-          true,
-          false,
-          true,
-          #jsStr(v: chosen.found),
-          0.0,
-          0.0,
-          true,
-        );
-        ok_res(s with { win = win_ensure_layout(w3) }, chosen.found)
-      }
-    }
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> {
+        nd = node_or_dummy(s.win.arena, nid);
+        if str_to_ascii_lower(nd.tag) != "select" { err_res(s, "NotSelectElement: " ++ target) } else {
+            descs = dom_descendants_preorder(s.win.arena, nid, false);
+            chosen = loop i {
+                initial .found = "";
+                initial .matched = false;
+                while i < descs.len && !matched;
+                oid = descs[i];
+                on = node_or_dummy(s.win.arena, oid);
+                if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
+                    ov = dom_get_attr(s.win.arena, oid, "value")
+                        else #notFound -> @sentinel dom_text_content(s.win.arena, oid);
+                    ot = str_trim_ascii(dom_text_content(s.win.arena, oid));
+                    if ov == opt_val || ot == opt_val {
+                        found' = ov;
+                        matched' = true;
+                    };
+                };
+            };
+            if !chosen.matched { err_res(s, "OptionNotFound: " ++ opt_val) } else {
+                w1 = win_mark_dom_dirty(
+                    s.win with { arena = form_set_control_value(s.win.arena, nid, chosen.found) },
+                );
+                (w2, _) = win_dispatch_dom_event(
+                    w1,
+                    nid,
+                    "input",
+                    true,
+                    false,
+                    true,
+                    #jsStr(v: chosen.found),
+                    0.0,
+                    0.0,
+                    true,
+                );
+                (w3, _) = win_dispatch_dom_event(
+                    w2,
+                    nid,
+                    "change",
+                    true,
+                    false,
+                    true,
+                    #jsStr(v: chosen.found),
+                    0.0,
+                    0.0,
+                    true,
+                );
+                ok_res(s with { win = win_ensure_layout(w3) }, chosen.found)
+            }
+        }
+    },
 };
 
 /// Sets checkbox/radio [target] checked state to [want_checked] if different.
 agent_cmd_set_check(
-  s: AgentSession,
-  target: Utf8String,
-  want_checked: bool,
+    s: AgentSession,
+    target: Utf8String,
+    want_checked: bool,
 ) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> if target_is_disabled(s.win, nid) { err_res(s, "ElementDisabled: " ++ target) } else {
-    cur = form_control_checked(s.win.arena, nid);
-    if cur == want_checked { ok_res(s, if want_checked { "checked" } else { "unchecked" }) } else {
-      tn = node_or_dummy(s.win.arena, nid);
-      itype = attr_or(s.win.arena, nid, "type", "");
-      is_native_cb = tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox");
-      w1 = if is_native_cb { s.win } else {
-        win_mark_dom_dirty(s.win with { arena = form_set_control_checked(s.win.arena, nid, want_checked) })
-      };
-      (w2, _) = win_dispatch_dom_event(w1, nid, "click", true, true, true, #jsNull, 0.0, 0.0, true);
-      (w3, _) = win_dispatch_dom_event(w2, nid, "input", true, false, true, #jsNull, 0.0, 0.0, true);
-      (w4, _) = win_dispatch_dom_event(w3, nid, "change", true, false, true, #jsNull, 0.0, 0.0, true);
-      ok_res(s with { win = win_ensure_layout(w4) }, if want_checked { "checked" } else { "unchecked" })
-    }
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> if target_is_disabled(s.win, nid) { err_res(s, "ElementDisabled: " ++ target) } else {
+        cur = form_control_checked(s.win.arena, nid);
+        if cur == want_checked { ok_res(s, if want_checked { "checked" } else { "unchecked" }) } else {
+            tn = node_or_dummy(s.win.arena, nid);
+            itype = attr_or(s.win.arena, nid, "type", "");
+            is_native_cb = tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox");
+            w1 = if is_native_cb { s.win } else {
+                win_mark_dom_dirty(
+                    s.win with { arena = form_set_control_checked(s.win.arena, nid, want_checked) },
+                )
+            };
+            (w2, _) = win_dispatch_dom_event(w1, nid, "click", true, true, true, #jsNull, 0.0, 0.0, true);
+            (w3, _) = win_dispatch_dom_event(w2, nid, "input", true, false, true, #jsNull, 0.0, 0.0, true);
+            (w4, _) = win_dispatch_dom_event(w3, nid, "change", true, false, true, #jsNull, 0.0, 0.0, true);
+            ok_res(s with { win = win_ensure_layout(w4) }, if want_checked { "checked" } else { "unchecked" })
+        }
+    },
 };
 
 /// Sends `keydown`/`keyup` (`Enter` also activates focused buttons/links) to [target_opt] or current focus.
 agent_cmd_press(s: AgentSession, target_opt: Utf8String, key: Utf8String) -> AgentCmdResult {
-  tgt_res: int | #err(msg: Utf8String) = if target_opt == "" {
-    if s.win.ui.focus_id >= 0 { s.win.ui.focus_id } else { s.win.arena.document_id }
-  } else { resolve_target(s, target_opt) };
-  match tgt_res {
-    #err(msg:) -> err_res(s, msg),
-    nid -> {
-      (w1, _) = win_dispatch_dom_event(
-        s.win,
-        nid,
-        "keydown",
-        true,
-        true,
-        true,
-        #jsStr(v: key),
-        0.0,
-        0.0,
-        true,
-      );
-      w2 = if key == "Enter" && nid > 0 {
-        win_dispatch_dom_event(w1, nid, "click", true, true, true, #jsNull, 0.0, 0.0, true)[0]
-      } else { w1 };
-      (w3, _) = win_dispatch_dom_event(w2, nid, "keyup", true, true, true, #jsStr(v: key), 0.0, 0.0, true);
-      ok_res(s with { win = win_ensure_layout(w3) }, "pressed " ++ key)
-    },
-  }
+    tgt_res: int | #err(msg: Utf8String) = if target_opt == "" {
+        if s.win.ui.focus_id >= 0 { s.win.ui.focus_id } else { s.win.arena.document_id }
+    } else { resolve_target(s, target_opt) };
+    match tgt_res {
+        #err(msg:) -> err_res(s, msg),
+        nid -> {
+            (w1, _) = win_dispatch_dom_event(
+                s.win,
+                nid,
+                "keydown",
+                true,
+                true,
+                true,
+                #jsStr(v: key),
+                0.0,
+                0.0,
+                true,
+            );
+            w2 = if key == "Enter" && nid > 0 {
+                win_dispatch_dom_event(w1, nid, "click", true, true, true, #jsNull, 0.0, 0.0, true)[0]
+            } else { w1 };
+            (w3, _) = win_dispatch_dom_event(
+                w2,
+                nid,
+                "keyup",
+                true,
+                true,
+                true,
+                #jsStr(v: key),
+                0.0,
+                0.0,
+                true,
+            );
+            ok_res(s with { win = win_ensure_layout(w3) }, "pressed " ++ key)
+        },
+    }
 }
 
 /// Moves hover state over [target] and updates layout/hover styles.
 agent_cmd_hover(s: AgentSession, target: Utf8String) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> {
-    (w1, cx, cy) = elem_center(s.win, nid);
-    w2 = win_mark_dom_dirty(w1 with { ui = w1.ui with { hover_id = nid } });
-    (w3, _) = win_dispatch_dom_event(w2, nid, "mouseover", true, true, true, #jsNull, cx, cy, true);
-    ok_res(s with { win = win_ensure_layout(w3) }, "hovered " ++ target)
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> {
+        (w1, cx, cy) = elem_center(s.win, nid);
+        w2 = win_mark_dom_dirty(w1 with { ui = w1.ui with { hover_id = nid } });
+        (w3, _) = win_dispatch_dom_event(w2, nid, "mouseover", true, true, true, #jsNull, cx, cy, true);
+        ok_res(s with { win = win_ensure_layout(w3) }, "hovered " ++ target)
+    },
 };
 
 /// Moves keyboard focus to [target].
 agent_cmd_focus(s: AgentSession, target: Utf8String) -> AgentCmdResult = match resolve_target(s, target) {
-  #err(msg:) -> err_res(s, msg),
-  nid -> {
-    w1 = s.win with { ui = s.win.ui with { focus_id = nid } };
-    (w2, _) = win_dispatch_dom_event(w1, nid, "focus", false, false, true, #jsNull, 0.0, 0.0, true);
-    ok_res(s with { win = win_ensure_layout(w2) }, "focused " ++ target)
-  },
+    #err(msg:) -> err_res(s, msg),
+    nid -> {
+        w1 = s.win with { ui = s.win.ui with { focus_id = nid } };
+        (w2, _) = win_dispatch_dom_event(w1, nid, "focus", false, false, true, #jsNull, 0.0, 0.0, true);
+        ok_res(s with { win = win_ensure_layout(w2) }, "focused " ++ target)
+    },
 };
 
 /// Scrolls viewport by `(dx, dy)` pixels and pumps scroll/IntersectionObserver callbacks.
 agent_cmd_scroll(s: AgentSession, dx: f64, dy: f64) -> AgentCmdResult {
-  nx = s.win.screen.scroll_x + dx;
-  ny = s.win.screen.scroll_y + dy;
-  sc1 = s.win.screen with {
-    scroll_x = if nx < 0.0 { 0.0 } else { nx },
-    scroll_y = if ny < 0.0 { 0.0 } else { ny },
-  };
-  w1 = win_dispatch_dom_event(
-    s.win with { screen = sc1, layout_dirty = true },
-    s.win.arena.document_id,
-    "scroll",
-    false,
-    false,
-    false,
-    #jsNull,
-    0.0,
-    0.0,
-    true,
-  )[0];
-  ok_res(s with { win = win_tick(w1, 0.0) }, f64_to_str(sc1.scroll_x) ++ "," ++ f64_to_str(sc1.scroll_y))
+    nx = s.win.screen.scroll_x + dx;
+    ny = s.win.screen.scroll_y + dy;
+    sc1 = s.win.screen with {
+        scroll_x = if nx < 0.0 { 0.0 } else { nx },
+        scroll_y = if ny < 0.0 { 0.0 } else { ny },
+    };
+    w1 = win_dispatch_dom_event(
+        s.win with { screen = sc1, layout_dirty = true },
+        s.win.arena.document_id,
+        "scroll",
+        false,
+        false,
+        false,
+        #jsNull,
+        0.0,
+        0.0,
+        true,
+    )[0];
+    ok_res(s with { win = win_tick(w1, 0.0) }, f64_to_str(sc1.scroll_x) ++ "," ++ f64_to_str(sc1.scroll_y))
 }
 
 /// Waits either `[ms]` milliseconds or until CSS selector [arg] appears visibly in `AxTree`.
 agent_cmd_wait(s: AgentSession, arg: Utf8String) -> AgentCmdResult {
-  ms = parse_dec_int(str_trim_ascii(arg)) else #invalidInt -> @sentinel -1;
-  if ms >= 0 { ok_res(s with { win = win_tick(s.win, f64(ms)) }, "waited " ++ int_to_dec(ms) ++ "ms") } else {
-    st = loop i {
-      initial .w = s.win;
-      initial .found = -1;
-      while i < 40 && found < 0;
-      w_l = win_ensure_layout(w);
-      nid = find_dom_by_selector(w_l, arg);
-      tree = ax_tree_build(w_l, w_l.arena.document_id, true);
-      if nid >= 0 && tree.dom_to_ax.contains(nid) {
-        w' = w_l;
-        found' = nid;
-      } else {
-        w' = win_tick(w_l, 50.0);
-      };
-    };
-    if st.found >= 0 { ok_res(s with { win = st.w }, "visible " ++ arg) } else {
-      err_res(s with { win = st.w }, "WaitTimeout: " ++ arg)
+    ms = parse_dec_int(str_trim_ascii(arg)) else #invalidInt -> @sentinel -1;
+    if ms >= 0 {
+        ok_res(s with { win = win_tick(s.win, f64(ms)) }, "waited " ++ int_to_dec(ms) ++ "ms")
+    } else {
+        st = loop i {
+            initial .w = s.win;
+            initial .found = -1;
+            while i < 40 && found < 0;
+            w_l = win_ensure_layout(w);
+            nid = find_dom_by_selector(w_l, arg);
+            tree = ax_tree_build(w_l, w_l.arena.document_id, true);
+            if nid >= 0 && tree.dom_to_ax.contains(nid) {
+                w' = w_l;
+                found' = nid;
+            } else {
+                w' = win_tick(w_l, 50.0);
+            };
+        };
+        if st.found >= 0 { ok_res(s with { win = st.w }, "visible " ++ arg) } else {
+            err_res(s with { win = st.w }, "WaitTimeout: " ++ arg)
+        }
     }
-  }
 }
 
 /// Executes an `agent-browser` command string cleanly against [s] without CDP.
 agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
-  argv = agent_parse_cmd_argv(cmd_line);
-  if argv.len == 0 { err_res(s, "EmptyCommand") } else {
-    cmd = str_to_ascii_lower(if argv.len > 0 { argv[0] } else { "" });
-    a1 = if argv.len > 1 { argv[1] } else { "" };
-    a2 = if argv.len > 2 { argv[2] } else { "" };
-    if cmd == "snapshot" { agent_cmd_snapshot(s, agent_parse_snap_opts(argv)) } else if cmd == "click" {
-      agent_cmd_click(s, a1)
-    } else if cmd == "fill" { agent_cmd_fill(s, a1, a2) } else if cmd == "type" {
-      agent_cmd_type(s, a1, a2)
-    } else if cmd == "select" { agent_cmd_select(s, a1, a2) } else if cmd == "check" {
-      agent_cmd_set_check(s, a1, true)
-    } else if cmd == "uncheck" { agent_cmd_set_check(s, a1, false) } else if cmd == "press" {
-      if argv.len >= 3 { agent_cmd_press(s, a1, a2) } else { agent_cmd_press(s, "", a1) }
-    } else if cmd == "hover" { agent_cmd_hover(s, a1) } else if cmd == "focus" {
-      agent_cmd_focus(s, a1)
-    } else if cmd == "scroll" {
-      dx = f64(parse_dec_int(a1) else #invalidInt -> @sentinel 0);
-      dy = f64(parse_dec_int(if argv.len >= 3 { a2 } else { a1 }) else #invalidInt -> @sentinel 0);
-      agent_cmd_scroll(s, if argv.len >= 3 { dx } else { 0.0 }, dy)
-    } else if cmd == "wait" { agent_cmd_wait(s, a1) } else if cmd == "eval" {
-      rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.byte_len, 4), cmd_line.byte_len));
-      js_code = if rest_js.byte_len >= 2 {
-        q0 = rest_js.slice(0, 1);
-        q1 = rest_js.slice(rest_js.byte_len - 1, rest_js.byte_len);
-        if (q0 == "\"" || q0 == "'") && q0 == q1 {
-          inner = rest_js.slice(1, rest_js.byte_len - 1);
-          has_unwrapped_q = loop i {
-            initial .found = false;
-            initial .esc = false;
-            while i < inner.byte_len && !found;
-            ch = inner.slice(i, i + 1);
-            esc' = !esc && ch == "\\";
-            found' = !esc && ch == q0;
-          }.found;
-          if has_unwrapped_q { rest_js } else { inner }
-        } else { rest_js }
-      } else { rest_js };
-      r = win_eval_js(s.win, js_code);
-      if r[0].last_error != "" { err_res(s with { win = r[0] }, r[0].last_error) } else {
-        ok_res(s with { win = r[0] }, js_to_str(r[1]))
-      }
-    } else if cmd == "read" {
-      if a1 == "url" { ok_res(s, url_href(s.win.url)) } else if a1 == "html" {
-        ok_res(s, dom_serialize_outer_html(s.win.arena, s.win.arena.document_id))
-      } else if a1 == "title" { ok_res(s, js_to_str(win_eval_js(s.win, "document.title")[1])) } else {
-        match resolve_target(s, a1) {
-          #err(msg:) -> err_res(s, msg),
-          nid -> {
-            v = form_control_value(s.win.arena, nid);
-            ok_res(s, if v != "" { v } else { str_trim_ascii(dom_text_content(s.win.arena, nid)) })
-          },
-        }
-      }
-    } else if cmd == "cookies" {
-      now_s = int(s.win.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
-      ok_res(s, cookie_jar_get_document_cookie(s.win.cookies, s.win.url, now_s))
-    } else if cmd == "storage" {
-      area = storage_pool_get_area(s.win.storage, origin_to_str(url_origin(s.win.url)), a1 == "session");
-      ok_res(s, join_strs(area.keys, ","))
-    } else if cmd == "console" {
-      cs = loop i {
-        initial .out: [Utf8String] = [];
-        while i < s.win.console.entries.len;
-        e = s.win.console.entries[i];
-        out' = out.push("[" ++ e.level ++ "] " ++ e.text);
-      }.out;
-      ok_res(s, join_strs(cs, "\n"))
-    } else if cmd == "network" {
-      ns = loop i {
-        initial .out: [Utf8String] = [];
-        while i < s.win.net.logs.len;
-        lg = s.win.net.logs[i];
-        st_s = if lg.blocked_reason != "" { "BLOCKED:" ++ lg.blocked_reason } else { int_to_dec(lg.status) };
-        out' = out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
-      }.out;
-      ok_res(s, join_strs(ns, "\n"))
-    } else if cmd == "load" {
-      w1 = win_load_html(s.win, a1, true);
-      ok_res(AgentSession(win: w1, refs: refs_invalidate_all(s.refs), prev_lines: []), "loaded")
-    } else if cmd == "open" {
-      w0 = browser_window_new(a1, s.win.event_loop.now_ms, s.win.vm.rng_seed);
-      ok_res(AgentSession(win: w0, refs: refs_invalidate_all(s.refs), prev_lines: []), url_href(w0.url))
-    } else { err_res(s, "UnknownCommand: " ++ snapshot_json_esc(cmd)) }
-  }
+    argv = agent_parse_cmd_argv(cmd_line);
+    if argv.len == 0 { err_res(s, "EmptyCommand") } else {
+        cmd = str_to_ascii_lower(if argv.len > 0 { argv[0] } else { "" });
+        a1 = if argv.len > 1 { argv[1] } else { "" };
+        a2 = if argv.len > 2 { argv[2] } else { "" };
+        if cmd == "snapshot" { agent_cmd_snapshot(s, agent_parse_snap_opts(argv)) } else if cmd == "click" {
+            agent_cmd_click(s, a1)
+        } else if cmd == "fill" { agent_cmd_fill(s, a1, a2) } else if cmd == "type" {
+            agent_cmd_type(s, a1, a2)
+        } else if cmd == "select" { agent_cmd_select(s, a1, a2) } else if cmd == "check" {
+            agent_cmd_set_check(s, a1, true)
+        } else if cmd == "uncheck" { agent_cmd_set_check(s, a1, false) } else if cmd == "press" {
+            if argv.len >= 3 { agent_cmd_press(s, a1, a2) } else { agent_cmd_press(s, "", a1) }
+        } else if cmd == "hover" { agent_cmd_hover(s, a1) } else if cmd == "focus" {
+            agent_cmd_focus(s, a1)
+        } else if cmd == "scroll" {
+            dx = f64(parse_dec_int(a1) else #invalidInt -> @sentinel 0);
+            dy = f64(parse_dec_int(if argv.len >= 3 { a2 } else { a1 }) else #invalidInt -> @sentinel 0);
+            agent_cmd_scroll(s, if argv.len >= 3 { dx } else { 0.0 }, dy)
+        } else if cmd == "wait" { agent_cmd_wait(s, a1) } else if cmd == "eval" {
+            rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.byte_len, 4), cmd_line.byte_len));
+            js_code = if rest_js.byte_len >= 2 {
+                q0 = rest_js.slice(0, 1);
+                q1 = rest_js.slice(rest_js.byte_len - 1, rest_js.byte_len);
+                if (q0 == "\"" || q0 == "'") && q0 == q1 {
+                    inner = rest_js.slice(1, rest_js.byte_len - 1);
+                    has_unwrapped_q = loop i {
+                        initial .found = false;
+                        initial .esc = false;
+                        while i < inner.byte_len && !found;
+                        ch = inner.slice(i, i + 1);
+                        esc' = !esc && ch == "\\";
+                        found' = !esc && ch == q0;
+                    }.found;
+                    if has_unwrapped_q { rest_js } else { inner }
+                } else { rest_js }
+            } else { rest_js };
+            r = win_eval_js(s.win, js_code);
+            if r[0].last_error != "" { err_res(s with { win = r[0] }, r[0].last_error) } else {
+                ok_res(s with { win = r[0] }, js_to_str(r[1]))
+            }
+        } else if cmd == "read" {
+            if a1 == "url" { ok_res(s, url_href(s.win.url)) } else if a1 == "html" {
+                ok_res(s, dom_serialize_outer_html(s.win.arena, s.win.arena.document_id))
+            } else if a1 == "title" { ok_res(s, js_to_str(win_eval_js(s.win, "document.title")[1])) } else {
+                match resolve_target(s, a1) {
+                    #err(msg:) -> err_res(s, msg),
+                    nid -> {
+                        v = form_control_value(s.win.arena, nid);
+                        ok_res(
+                            s,
+                            if v != "" { v } else { str_trim_ascii(dom_text_content(s.win.arena, nid)) },
+                        )
+                    },
+                }
+            }
+        } else if cmd == "cookies" {
+            now_s = int(s.win.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
+            ok_res(s, cookie_jar_get_document_cookie(s.win.cookies, s.win.url, now_s))
+        } else if cmd == "storage" {
+            area = storage_pool_get_area(
+                s.win.storage,
+                origin_to_str(url_origin(s.win.url)),
+                a1 == "session",
+            );
+            ok_res(s, join_strs(area.keys, ","))
+        } else if cmd == "console" {
+            cs = loop i {
+                initial .out: [Utf8String] = [];
+                while i < s.win.console.entries.len;
+                e = s.win.console.entries[i];
+                out' = out.push("[" ++ e.level ++ "] " ++ e.text);
+            }.out;
+            ok_res(s, join_strs(cs, "\n"))
+        } else if cmd == "network" {
+            ns = loop i {
+                initial .out: [Utf8String] = [];
+                while i < s.win.net.logs.len;
+                lg = s.win.net.logs[i];
+                st_s = if lg.blocked_reason != "" { "BLOCKED:" ++ lg.blocked_reason } else {
+                    int_to_dec(lg.status)
+                };
+                out' = out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
+            }.out;
+            ok_res(s, join_strs(ns, "\n"))
+        } else if cmd == "load" {
+            w1 = win_load_html(s.win, a1, true);
+            ok_res(AgentSession(win: w1, refs: refs_invalidate_all(s.refs), prev_lines: []), "loaded")
+        } else if cmd == "open" {
+            w0 = browser_window_new(a1, s.win.event_loop.now_ms, s.win.vm.rng_seed);
+            ok_res(AgentSession(win: w0, refs: refs_invalidate_all(s.refs), prev_lines: []), url_href(w0.url))
+        } else { err_res(s, "UnknownCommand: " ++ snapshot_json_esc(cmd)) }
+    }
 }

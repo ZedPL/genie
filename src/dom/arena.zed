@@ -6,12 +6,12 @@
 //! `.set(...)`.
 
 import src.core.str_ops.{
-  b_str,
-  join_strs,
-  split_ascii_ws,
-  str_eq_ascii_ci,
-  str_starts_with,
-  str_to_ascii_lower,
+    b_str,
+    join_strs,
+    split_ascii_ws,
+    str_eq_ascii_ci,
+    str_starts_with,
+    str_to_ascii_lower,
 };
 
 /// DOM node classification matching WHATWG DOM `nodeType`.
@@ -34,85 +34,85 @@ type MutationKind = #childList | #attributes | #characterData;
 
 /// Buffered `MutationRecord` emitted on DOM mutations.
 struct MutationRecord {
-  kind: MutationKind,
-  target_id: int,
-  added_ids: [int],
-  removed_ids: [int],
-  prev_sibling_id: int,
-  next_sibling_id: int,
-  attr_name: Utf8String,
-  old_value: Utf8String,
+    kind: MutationKind,
+    target_id: int,
+    added_ids: [int],
+    removed_ids: [int],
+    prev_sibling_id: int,
+    next_sibling_id: int,
+    attr_name: Utf8String,
+    old_value: Utf8String,
 }
 
 /// Single DOM node record inside [DomArena].
 struct DomNode {
-  id: int[0..],
-  kind: NodeKind,
-  ns: DomNamespace,
-  tag: Utf8String,
-  text: Utf8String,
-  public_id: Utf8String,
-  system_id: Utf8String,
-  attrs: [DomAttr],
-  parent: int,
-  first_child: int,
-  last_child: int,
-  prev_sibling: int,
-  next_sibling: int,
-  template_content: int,
-  shadow_root: int,
-  shadow_mode: ShadowMode,
-  assigned_slot: int,
-  form_value: Utf8String,
-  form_checked: bool,
-  form_dirty_value: bool,
-  form_dirty_checked: bool,
-  custom_validity: Utf8String,
-  connected: bool,
-  gen: int[0..],
+    id: int[0..],
+    kind: NodeKind,
+    ns: DomNamespace,
+    tag: Utf8String,
+    text: Utf8String,
+    public_id: Utf8String,
+    system_id: Utf8String,
+    attrs: [DomAttr],
+    parent: int,
+    first_child: int,
+    last_child: int,
+    prev_sibling: int,
+    next_sibling: int,
+    template_content: int,
+    shadow_root: int,
+    shadow_mode: ShadowMode,
+    assigned_slot: int,
+    form_value: Utf8String,
+    form_checked: bool,
+    form_dirty_value: bool,
+    form_dirty_checked: bool,
+    custom_validity: Utf8String,
+    connected: bool,
+    gen: int[0..],
 }
 
 /// Flat Perceus-friendly DOM tree arena.
 struct DomArena {
-  nodes: [DomNode],
-  document_id: int[0..],
-  quirks: QuirksMode,
-  mutations: [MutationRecord],
-  next_gen: int[0..],
+    nodes: [DomNode],
+    document_id: int[0..],
+    quirks: QuirksMode,
+    mutations: [MutationRecord],
+    next_gen: int[0..],
 }
 
 /// Creates a blank sentinel [DomNode] for unreachable `#outOfBounds` fallbacks.
 dom_dummy_node() -> DomNode = DomNode(
-  id: 0,
-  kind: #comment,
-  ns: #html,
-  tag: "",
-  text: "",
-  public_id: "",
-  system_id: "",
-  attrs: [],
-  parent: -1,
-  first_child: -1,
-  last_child: -1,
-  prev_sibling: -1,
-  next_sibling: -1,
-  template_content: -1,
-  shadow_root: -1,
-  shadow_mode: #open,
-  assigned_slot: -1,
-  form_value: "",
-  form_checked: false,
-  form_dirty_value: false,
-  form_dirty_checked: false,
-  custom_validity: "",
-  connected: false,
-  gen: 0,
+    id: 0,
+    kind: #comment,
+    ns: #html,
+    tag: "",
+    text: "",
+    public_id: "",
+    system_id: "",
+    attrs: [],
+    parent: -1,
+    first_child: -1,
+    last_child: -1,
+    prev_sibling: -1,
+    next_sibling: -1,
+    template_content: -1,
+    shadow_root: -1,
+    shadow_mode: #open,
+    assigned_slot: -1,
+    form_value: "",
+    form_checked: false,
+    form_dirty_value: false,
+    form_dirty_checked: false,
+    custom_validity: "",
+    connected: false,
+    gen: 0,
 );
 
 /// Initializes a new [DomArena] containing root `#document` node `0`.
 dom_new() -> DomArena {
-  root = dom_dummy_node() with { id = 0, kind = #document, tag = "#document", connected = true, gen = 1 };
-  DomArena(nodes: [root], document_id: 0, quirks: #noQuirks, mutations: [], next_gen: 2)
+    root = dom_dummy_node() with { id = 0, kind = #document, tag = "#document", connected = true, gen = 1 };
+    DomArena(nodes: [root], document_id: 0, quirks: #noQuirks, mutations: [], next_gen: 2)
 }
 
 /// Returns `true` when [nid] refers to a valid slot in [a].
@@ -120,242 +120,242 @@ dom_valid_id(a: DomArena, nid: int) -> bool = nid >= 0 && nid < a.nodes.len;
 
 /// Fetches node [nid] from [a], or `#outOfBounds`.
 dom_get_node(a: DomArena, nid: int) -> DomNode | #outOfBounds = if nid < 0 || nid >= a.nodes.len {
-  #outOfBounds
+    #outOfBounds
 } else { a.nodes[nid] };
 
 /// Updates node [nid] in place (`RC=1`) inside [a].
 dom_put_node(a: DomArena, nid: int, node: DomNode) -> DomArena = if nid >= 0 && nid < a.nodes.len {
-  next_nodes = a.nodes.set(nid, node);
-  a with { nodes = next_nodes }
+    next_nodes = a.nodes.set(nid, node);
+    a with { nodes = next_nodes }
 } else { a };
 
 /// Allocates a new detached node in [a], returning `(updated_arena, new_id)`.
 dom_alloc_node(a: DomArena, kind: NodeKind, ns: DomNamespace, tag: Utf8String, text: Utf8String) -> (
-  DomArena,
-  int[0..],
+    DomArena,
+    int[0..],
 ) {
-  nid = a.nodes.len;
-  node = dom_dummy_node() with {
-    id = nid,
-    kind = kind,
-    ns = ns,
-    tag = tag,
-    text = text,
-    connected = false,
-    gen = a.next_gen,
-  };
-  (a with { nodes = a.nodes.push(node), next_gen = a.next_gen + 1 }, nid)
+    nid = a.nodes.len;
+    node = dom_dummy_node() with {
+        id = nid,
+        kind = kind,
+        ns = ns,
+        tag = tag,
+        text = text,
+        connected = false,
+        gen = a.next_gen,
+    };
+    (a with { nodes = a.nodes.push(node), next_gen = a.next_gen + 1 }, nid)
 }
 
 /// Allocates an element node (`<template>` automatically receives an inert `DocumentFragment` content root).
 local node_or_dummy(a: DomArena, nid: int) -> DomNode = dom_get_node(a, nid)
-  else #outOfBounds -> @sentinel dom_dummy_node();
+    else #outOfBounds -> @sentinel dom_dummy_node();
 
 dom_create_element_ns(a: DomArena, ns: DomNamespace, tag: Utf8String) -> (DomArena, int[0..]) {
-  canonical_tag = if ns is #html { str_to_ascii_lower(tag) } else { tag };
-  (a1, eid) = dom_alloc_node(a, #element, ns, canonical_tag, "");
-  if ns is #html && canonical_tag == "template" {
-    (a2, frag_id) = dom_alloc_node(a1, #docFragment, #html, "#document-fragment", "");
-    enode = node_or_dummy(a2, eid);
-    (dom_put_node(a2, eid, enode with { template_content = frag_id }), eid)
-  } else { (a1, eid) }
+    canonical_tag = if ns is #html { str_to_ascii_lower(tag) } else { tag };
+    (a1, eid) = dom_alloc_node(a, #element, ns, canonical_tag, "");
+    if ns is #html && canonical_tag == "template" {
+        (a2, frag_id) = dom_alloc_node(a1, #docFragment, #html, "#document-fragment", "");
+        enode = node_or_dummy(a2, eid);
+        (dom_put_node(a2, eid, enode with { template_content = frag_id }), eid)
+    } else { (a1, eid) }
 }
 
 /// Allocates an HTML element node.
 dom_create_element(a: DomArena, tag: Utf8String) -> (DomArena, int[0..]) = dom_create_element_ns(
-  a,
-  #html,
-  tag,
+    a,
+    #html,
+    tag,
 );
 
 /// Allocates a `#text` node.
 dom_create_text(a: DomArena, text: Utf8String) -> (DomArena, int[0..]) = dom_alloc_node(
-  a,
-  #text,
-  #html,
-  "#text",
-  text,
+    a,
+    #text,
+    #html,
+    "#text",
+    text,
 );
 
 /// Allocates a `#comment` node.
 dom_create_comment(a: DomArena, text: Utf8String) -> (DomArena, int[0..]) = dom_alloc_node(
-  a,
-  #comment,
-  #html,
-  "#comment",
-  text,
+    a,
+    #comment,
+    #html,
+    "#comment",
+    text,
 );
 
 /// Allocates a `#docFragment` node.
 dom_create_fragment(a: DomArena) -> (DomArena, int[0..]) = dom_alloc_node(
-  a,
-  #docFragment,
-  #html,
-  "#document-fragment",
-  "",
+    a,
+    #docFragment,
+    #html,
+    "#document-fragment",
+    "",
 );
 
 /// Allocates a `#docType` node.
 dom_create_doctype(a: DomArena, name: Utf8String, public_id: Utf8String, system_id: Utf8String) -> (
-  DomArena,
-  int[0..],
+    DomArena,
+    int[0..],
 ) {
-  (a1, did) = dom_alloc_node(a, #docType, #html, name, "");
-  dn = node_or_dummy(a1, did);
-  (dom_put_node(a1, did, dn with { public_id = public_id, system_id = system_id }), did)
+    (a1, did) = dom_alloc_node(a, #docType, #html, name, "");
+    dn = node_or_dummy(a1, did);
+    (dom_put_node(a1, did, dn with { public_id = public_id, system_id = system_id }), did)
 }
 
 /// Returns direct child node IDs of [pid] in document order (`O(children)`).
 dom_children(a: DomArena, pid: int) -> [int] = match dom_get_node(a, pid) {
-  #outOfBounds -> [],
-  pnode -> loop {
-    initial cur = pnode.first_child;
-    initial guard = 0;
-    initial .out: [int] = [];
-    while cur >= 0 && guard <= a.nodes.len;
-    cn = node_or_dummy(a, cur);
-    out' = out.push(cur);
-    cur' = cn.next_sibling;
-    guard' = guard + 1;
-  }.out,
+    #outOfBounds -> [],
+    pnode -> loop {
+        initial cur = pnode.first_child;
+        initial guard = 0;
+        initial .out: [int] = [];
+        while cur >= 0 && guard <= a.nodes.len;
+        cn = node_or_dummy(a, cur);
+        out' = out.push(cur);
+        cur' = cn.next_sibling;
+        guard' = guard + 1;
+    }.out,
 };
 
 /// Returns direct `#element` child node IDs of [pid].
 dom_child_elements(a: DomArena, pid: int) -> [int] {
-  all = dom_children(a, pid);
-  loop i {
-    initial .out: [int] = [];
-    while i < all.len;
-    cid = all[i];
-    cn = node_or_dummy(a, cid);
-    if cn.kind is #element {
-      out' = out.push(cid);
-    };
-  }.out
+    all = dom_children(a, pid);
+    loop i {
+        initial .out: [int] = [];
+        while i < all.len;
+        cid = all[i];
+        cn = node_or_dummy(a, cid);
+        if cn.kind is #element {
+            out' = out.push(cid);
+        };
+    }.out
 }
 
 /// Returns `true` when [anc] is an ancestor of (or equal to) [node].
 dom_is_ancestor_or_self(a: DomArena, anc: int, node: int) -> bool = if !dom_valid_id(a, anc)
-  || !dom_valid_id(a, node) { false } else {
-  loop {
-    initial cur = node;
-    initial guard = 0;
-    initial .hit = false;
-    while cur >= 0 && !hit && guard <= a.nodes.len;
-    if cur == anc {
-      hit' = true;
-    } else {
-      cn = node_or_dummy(a, cur);
-      cur' = cn.parent;
-      guard' = guard + 1;
-    }
-  }.hit
+    || !dom_valid_id(a, node) { false } else {
+    loop {
+        initial cur = node;
+        initial guard = 0;
+        initial .hit = false;
+        while cur >= 0 && !hit && guard <= a.nodes.len;
+        if cur == anc {
+            hit' = true;
+        } else {
+            cn = node_or_dummy(a, cur);
+            cur' = cn.parent;
+            guard' = guard + 1;
+        }
+    }.hit
 };
 
 /// Finds attribute [name] (ASCII CI for HTML elements) on [eid], returning its value or `#notFound`.
 dom_get_attr(a: DomArena, eid: int, name: Utf8String) -> Utf8String | #notFound = match dom_get_node(a, eid) {
-  #outOfBounds -> #notFound,
-  node -> {
-    ci = node.ns is #html;
-    st = loop {
-      initial i = 0;
-      initial .found = false;
-      initial .val = "";
-      while i < node.attrs.len && !found;
-      attr = node.attrs[i];
-      hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
-      if hit {
-        found' = true;
-        val' = attr.value;
-      } else {
-        i' = i + 1;
-      }
-    };
-    if st.found { st.val } else { #notFound }
-  },
+    #outOfBounds -> #notFound,
+    node -> {
+        ci = node.ns is #html;
+        st = loop {
+            initial i = 0;
+            initial .found = false;
+            initial .val = "";
+            while i < node.attrs.len && !found;
+            attr = node.attrs[i];
+            hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
+            if hit {
+                found' = true;
+                val' = attr.value;
+            } else {
+                i' = i + 1;
+            }
+        };
+        if st.found { st.val } else { #notFound }
+    },
 };
 
 /// Sets attribute [name] to [value] on [eid] and records a `#attributes` mutation.
 dom_set_attr(a: DomArena, eid: int, name: Utf8String, value: Utf8String) -> DomArena = match dom_get_node(
-  a,
-  eid,
+    a,
+    eid,
 ) {
-  #outOfBounds -> a,
-  node -> {
-    ci = node.ns is #html;
-    cname = if ci { str_to_ascii_lower(name) } else { name };
-    st = loop {
-      initial i = 0;
-      initial .idx = -1;
-      initial .old_v = "";
-      while i < node.attrs.len && idx < 0;
-      attr = node.attrs[i];
-      hit = if ci { str_eq_ascii_ci(attr.name, cname) } else { attr.name == cname };
-      if hit {
-        idx' = i;
-        old_v' = attr.value;
-      } else {
-        i' = i + 1;
-      }
-    };
-    next_attrs = if st.idx >= 0 && st.idx < node.attrs.len {
-      node.attrs.set(st.idx, DomAttr(ns: node.ns, name: cname, value:))
-    } else { node.attrs.push(DomAttr(ns: node.ns, name: cname, value:)) };
-    rec = MutationRecord(
-      kind: #attributes,
-      target_id: eid,
-      added_ids: [],
-      removed_ids: [],
-      prev_sibling_id: -1,
-      next_sibling_id: -1,
-      attr_name: cname,
-      old_value: st.old_v,
-    );
-    a1 = dom_put_node(a, eid, node with { attrs = next_attrs });
-    a1 with { mutations = a1.mutations.push(rec) }
-  },
+    #outOfBounds -> a,
+    node -> {
+        ci = node.ns is #html;
+        cname = if ci { str_to_ascii_lower(name) } else { name };
+        st = loop {
+            initial i = 0;
+            initial .idx = -1;
+            initial .old_v = "";
+            while i < node.attrs.len && idx < 0;
+            attr = node.attrs[i];
+            hit = if ci { str_eq_ascii_ci(attr.name, cname) } else { attr.name == cname };
+            if hit {
+                idx' = i;
+                old_v' = attr.value;
+            } else {
+                i' = i + 1;
+            }
+        };
+        next_attrs = if st.idx >= 0 && st.idx < node.attrs.len {
+            node.attrs.set(st.idx, DomAttr(ns: node.ns, name: cname, value:))
+        } else { node.attrs.push(DomAttr(ns: node.ns, name: cname, value:)) };
+        rec = MutationRecord(
+            kind: #attributes,
+            target_id: eid,
+            added_ids: [],
+            removed_ids: [],
+            prev_sibling_id: -1,
+            next_sibling_id: -1,
+            attr_name: cname,
+            old_value: st.old_v,
+        );
+        a1 = dom_put_node(a, eid, node with { attrs = next_attrs });
+        a1 with { mutations = a1.mutations.push(rec) }
+    },
 };
 
 /// Removes attribute [name] from [eid] if present and records a `#attributes` mutation.
 dom_remove_attr(a: DomArena, eid: int, name: Utf8String) -> DomArena = match dom_get_node(a, eid) {
-  #outOfBounds -> a,
-  node -> {
-    ci = node.ns is #html;
-    res = loop i {
-      initial .out: [DomAttr] = [];
-      initial .removed = false;
-      initial .old_v = "";
-      while i < node.attrs.len;
-      attr = node.attrs[i];
-      hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
-      if hit {
-        removed' = true;
-        old_v' = attr.value;
-      } else {
-        out' = out.push(attr);
-      }
-    };
-    if !res.removed { a } else {
-      rec = MutationRecord(
-        kind: #attributes,
-        target_id: eid,
-        added_ids: [],
-        removed_ids: [],
-        prev_sibling_id: -1,
-        next_sibling_id: -1,
-        attr_name: if ci { str_to_ascii_lower(name) } else { name },
-        old_value: res.old_v,
-      );
-      a1 = dom_put_node(a, eid, node with { attrs = res.out });
-      a1 with { mutations = a1.mutations.push(rec) }
-    }
-  },
+    #outOfBounds -> a,
+    node -> {
+        ci = node.ns is #html;
+        res = loop i {
+            initial .out: [DomAttr] = [];
+            initial .removed = false;
+            initial .old_v = "";
+            while i < node.attrs.len;
+            attr = node.attrs[i];
+            hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
+            if hit {
+                removed' = true;
+                old_v' = attr.value;
+            } else {
+                out' = out.push(attr);
+            }
+        };
+        if !res.removed { a } else {
+            rec = MutationRecord(
+                kind: #attributes,
+                target_id: eid,
+                added_ids: [],
+                removed_ids: [],
+                prev_sibling_id: -1,
+                next_sibling_id: -1,
+                attr_name: if ci { str_to_ascii_lower(name) } else { name },
+                old_value: res.old_v,
+            );
+            a1 = dom_put_node(a, eid, node with { attrs = res.out });
+            a1 with { mutations = a1.mutations.push(rec) }
+        }
+    },
 };
 
 /// Returns `true` iff [eid] carries attribute [name].
 dom_has_attr(a: DomArena, eid: int, name: Utf8String) -> bool = match dom_get_attr(a, eid, name) {
-  #notFound -> false,
-  _ -> true,
+    #notFound -> false,
+    _ -> true,
 };
 
 /// Returns the `id` attribute of [eid], or `""`.
@@ -363,77 +363,77 @@ dom_attr_id(a: DomArena, eid: int) -> Utf8String = dom_get_attr(a, eid, "id") el
 
 /// Returns the whitespace-split `classList` tokens of [eid].
 dom_class_list(a: DomArena, eid: int) -> [Utf8String] = match dom_get_attr(a, eid, "class") {
-  #notFound -> [],
-  cls -> split_ascii_ws(cls),
+    #notFound -> [],
+    cls -> split_ascii_ws(cls),
 };
 
 /// Returns `true` when [eid]'s `class` list contains [token].
 dom_class_contains(a: DomArena, eid: int, token: Utf8String) -> bool {
-  xs = dom_class_list(a, eid);
-  loop i {
-    initial .hit = false;
-    while i < xs.len && !hit;
-    if xs[i] == token {
-      hit' = true;
-    };
-  }.hit
+    xs = dom_class_list(a, eid);
+    loop i {
+        initial .hit = false;
+        while i < xs.len && !hit;
+        if xs[i] == token {
+            hit' = true;
+        };
+    }.hit
 }
 
 /// Adds [token] to [eid]'s `class` attribute if absent (`DOMTokenList.add`).
 dom_class_add(a: DomArena, eid: int, token: Utf8String) -> DomArena = if token == ""
-  || dom_class_contains(a, eid, token) { a } else {
-  xs = dom_class_list(a, eid).push(token);
-  dom_set_attr(a, eid, "class", join_strs(xs, " "))
+    || dom_class_contains(a, eid, token) { a } else {
+    xs = dom_class_list(a, eid).push(token);
+    dom_set_attr(a, eid, "class", join_strs(xs, " "))
 };
 
 /// Removes [token] from [eid]'s `class` attribute if present (`DOMTokenList.remove`).
 dom_class_remove(a: DomArena, eid: int, token: Utf8String) -> DomArena {
-  xs = dom_class_list(a, eid);
-  kept = loop i {
-    initial .out: [Utf8String] = [];
-    initial .changed = false;
-    while i < xs.len;
-    t = xs[i];
-    if t == token {
-      changed' = true;
-    } else {
-      out' = out.push(t);
-    }
-  };
-  if !kept.changed { a } else { dom_set_attr(a, eid, "class", join_strs(kept.out, " ")) }
+    xs = dom_class_list(a, eid);
+    kept = loop i {
+        initial .out: [Utf8String] = [];
+        initial .changed = false;
+        while i < xs.len;
+        t = xs[i];
+        if t == token {
+            changed' = true;
+        } else {
+            out' = out.push(t);
+        }
+    };
+    if !kept.changed { a } else { dom_set_attr(a, eid, "class", join_strs(kept.out, " ")) }
 }
 
 /// Converts `camelCase` dataset key to `data-kebab-case` attribute name.
 dom_dataset_attr_name(key: Utf8String) -> Utf8String {
-  bs = key.bytes();
-  r = loop i {
-    initial .seg = 0;
-    initial .parts: [Utf8String] = ["data-"];
-    while i < bs.len;
-    b = bs[i];
-    if b >= 65 && b <= 90 {
-      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p0.push("-").push(from_codepoint(b + 32));
-      seg' = i + 1;
+    bs = key.bytes();
+    r = loop i {
+        initial .seg = 0;
+        initial .parts: [Utf8String] = ["data-"];
+        while i < bs.len;
+        b = bs[i];
+        if b >= 65 && b <= 90 {
+            p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p0.push("-").push(from_codepoint(b + 32));
+            seg' = i + 1;
+        };
     };
-  };
-  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
-  tail.concat("")
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
 }
 
 /// Reads `element.dataset[key]`.
 dom_dataset_get(a: DomArena, eid: int, key: Utf8String) -> Utf8String | #notFound = dom_get_attr(
-  a,
-  eid,
-  dom_dataset_attr_name(key),
+    a,
+    eid,
+    dom_dataset_attr_name(key),
 );
 
 /// Sets `element.dataset[key] = value`.
 dom_dataset_set(a: DomArena, eid: int, key: Utf8String, value: Utf8String) -> DomArena = dom_set_attr(
-  a,
-  eid,
-  dom_dataset_attr_name(key),
-  value,
+    a,
+    eid,
+    dom_dataset_attr_name(key),
+    value,
 );
 
 /// Returns `true` when [s] starts with `"data-"`.

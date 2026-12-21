@@ -15,367 +15,385 @@ import src.webapi.url_bindings.{dispatch_url_host, seed_headers_from_js, wrap_he
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 local empty_resp_n() -> FetchResponse = FetchResponse(
-  status: 0,
-  status_text: "",
-  url: "",
-  headers: headers_new(#hgResponse),
-  body: "",
-  redirected: false,
-  resp_type: "default",
-  network_error: "",
+    status: 0,
+    status_text: "",
+    url: "",
+    headers: headers_new(#hgResponse),
+    body: "",
+    redirected: false,
+    resp_type: "default",
+    network_error: "",
 );
 
 local empty_xhr_rec() -> (int, Utf8String, Utf8String, int, int, bool, FetchResponse) = (
-  0,
-  "GET",
-  "",
-  -1,
-  -1,
-  false,
-  empty_resp_n(),
+    0,
+    "GET",
+    "",
+    -1,
+    -1,
+    false,
+    empty_resp_n(),
 );
 
 /// Materializes a JS `Response` wrapper object onto `w.vm.heap`.
 wrap_response_obj(w: BrowserWindow, resp: FetchResponse) -> WinJsRes {
-  rid = w.responses_list.len;
-  (w1, hdr_v) = wrap_headers_obj(w with { responses_list = w.responses_list.push(resp) }, resp.headers);
-  (h1, oid) = alloc_tagged_methods_obj(
-    w1.vm.heap,
-    "response",
-    rid,
-    [("text", "web.net.respText"), ("json", "web.net.respJson"), ("arrayBuffer", "web.net.respBuf")],
-  );
-  ok_b = resp.status >= 200 && resp.status < 300;
-  h2 = install_props_table(
-    h1,
-    oid,
-    [
-      ("status", #jsInt(v: resp.status)),
-      ("statusText", #jsStr(v: resp.status_text)),
-      ("ok", #jsBool(v: ok_b)),
-      ("url", #jsStr(v: resp.url)),
-      ("redirected", #jsBool(v: resp.redirected)),
-      ("type", #jsStr(v: resp.resp_type)),
-      ("headers", hdr_v),
-    ],
-  );
-  wres(w1 with { vm = w1.vm with { heap = h2 } }, #jsObj(id: oid))
+    rid = w.responses_list.len;
+    (w1, hdr_v) = wrap_headers_obj(w with { responses_list = w.responses_list.push(resp) }, resp.headers);
+    (h1, oid) = alloc_tagged_methods_obj(
+        w1.vm.heap,
+        "response",
+        rid,
+        [("text", "web.net.respText"), ("json", "web.net.respJson"), ("arrayBuffer", "web.net.respBuf")],
+    );
+    ok_b = resp.status >= 200 && resp.status < 300;
+    h2 = install_props_table(
+        h1,
+        oid,
+        [
+            ("status", #jsInt(v: resp.status)),
+            ("statusText", #jsStr(v: resp.status_text)),
+            ("ok", #jsBool(v: ok_b)),
+            ("url", #jsStr(v: resp.url)),
+            ("redirected", #jsBool(v: resp.redirected)),
+            ("type", #jsStr(v: resp.resp_type)),
+            ("headers", hdr_v),
+        ],
+    );
+    wres(w1 with { vm = w1.vm with { heap = h2 } }, #jsObj(id: oid))
 }
 
 local settled_np(w: BrowserWindow, state: int, val: JsVal) -> WinJsRes {
-  (h1, pid) = vm_alloc_promise(w.vm.heap, state, val);
-  wres(w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
+    (h1, pid) = vm_alloc_promise(w.vm.heap, state, val);
+    wres(w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
 }
 
 /// Dispatches Fetch, Request, Response, XHR, WebSocket, EventSource & URL/Headers/FormData bindings.
 dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = if args.len > 0 { args[0] } else { #jsUndef };
-  a1 = if args.len > 1 { args[1] } else { #jsUndef };
-  if tag == "web.net.ctor.URL"
-    || tag == "web.net.urlToString"
-    || tag == "web.proxy.url.get"
-    || tag == "web.proxy.url.set"
-    || tag == "web.net.ctor.URLSearchParams"
-    || tag.slice(0, min(10, tag.byte_len)) == "web.net.sp"
-    || tag == "web.net.ctor.Headers"
-    || tag.slice(0, min(11, tag.byte_len)) == "web.net.hdr"
-    || tag == "web.net.ctor.FormData"
-    || tag.slice(0, min(10, tag.byte_len)) == "web.net.fd"
-    || tag == "web.net.ctor.AbortController"
-    || tag == "web.net.ctrlAbort"
-    || tag == "web.net.abortSignalAbort"
-    || tag == "web.net.abortSignalTimeout"
-    || tag == "web.proxy.sig.get" { dispatch_url_host(w0, tag, this_v, args) } else if tag
-    == "web.net.ctor.Response" {
-    body_s = if a0 is #jsUndef || a0 is #jsNull { "" } else { js_to_str(a0) };
-    (st, stt, hdr) = match a1 {
-      #jsObj(id: oid) -> {
-        (_, sv) = js_get_prop_str(w0.vm.heap, oid, "status");
-        (_, tv) = js_get_prop_str(w0.vm.heap, oid, "statusText");
-        (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
-        (
-          if sv is #jsUndef { 200 } else { js_to_i32(sv) },
-          if tv is #jsUndef { "OK" } else { js_to_str(tv) },
-          seed_headers_from_js(w0.vm.heap, headers_new(#hgResponse), hv),
+    a0 = if args.len > 0 { args[0] } else { #jsUndef };
+    a1 = if args.len > 1 { args[1] } else { #jsUndef };
+    if tag == "web.net.ctor.URL"
+        || tag == "web.net.urlToString"
+        || tag == "web.proxy.url.get"
+        || tag == "web.proxy.url.set"
+        || tag == "web.net.ctor.URLSearchParams"
+        || tag.slice(0, min(10, tag.byte_len)) == "web.net.sp"
+        || tag == "web.net.ctor.Headers"
+        || tag.slice(0, min(11, tag.byte_len)) == "web.net.hdr"
+        || tag == "web.net.ctor.FormData"
+        || tag.slice(0, min(10, tag.byte_len)) == "web.net.fd"
+        || tag == "web.net.ctor.AbortController"
+        || tag == "web.net.ctrlAbort"
+        || tag == "web.net.abortSignalAbort"
+        || tag == "web.net.abortSignalTimeout"
+        || tag == "web.proxy.sig.get" { dispatch_url_host(w0, tag, this_v, args) } else if tag
+        == "web.net.ctor.Response" {
+        body_s = if a0 is #jsUndef || a0 is #jsNull { "" } else { js_to_str(a0) };
+        (st, stt, hdr) = match a1 {
+            #jsObj(id: oid) -> {
+                (_, sv) = js_get_prop_str(w0.vm.heap, oid, "status");
+                (_, tv) = js_get_prop_str(w0.vm.heap, oid, "statusText");
+                (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
+                (
+                    if sv is #jsUndef { 200 } else { js_to_i32(sv) },
+                    if tv is #jsUndef { "OK" } else { js_to_str(tv) },
+                    seed_headers_from_js(w0.vm.heap, headers_new(#hgResponse), hv),
+                )
+            },
+            _ -> (200, "OK", headers_new(#hgResponse)),
+        };
+        wrap_response_obj(
+            w0,
+            FetchResponse(
+                status: st,
+                status_text: stt,
+                url: url_href(w0.url),
+                headers: hdr,
+                body: body_s,
+                redirected: false,
+                resp_type: "default",
+                network_error: "",
+            ),
         )
-      },
-      _ -> (200, "OK", headers_new(#hgResponse)),
-    };
-    wrap_response_obj(
-      w0,
-      FetchResponse(
-        status: st,
-        status_text: stt,
-        url: url_href(w0.url),
-        headers: hdr,
-        body: body_s,
-        redirected: false,
-        resp_type: "default",
-        network_error: "",
-      ),
-    )
-  } else if tag == "web.net.ctor.Request" {
-    u_s = js_to_str(a0);
-    (m, b, mode_s, cred_s, hdr) = match a1 {
-      #jsObj(id: oid) -> {
-        (_, mv) = js_get_prop_str(w0.vm.heap, oid, "method");
-        (_, bv) = js_get_prop_str(w0.vm.heap, oid, "body");
-        (_, md) = js_get_prop_str(w0.vm.heap, oid, "mode");
-        (_, cr) = js_get_prop_str(w0.vm.heap, oid, "credentials");
-        (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
-        (
-          if mv is #jsUndef { "GET" } else { js_to_str(mv) },
-          if bv is #jsUndef || bv is #jsNull { "" } else { js_to_str(bv) },
-          if md is #jsUndef { "cors" } else { js_to_str(md) },
-          if cr is #jsUndef { "same-origin" } else { js_to_str(cr) },
-          seed_headers_from_js(w0.vm.heap, headers_new(#hgRequest), hv),
+    } else if tag == "web.net.ctor.Request" {
+        u_s = js_to_str(a0);
+        (m, b, mode_s, cred_s, hdr) = match a1 {
+            #jsObj(id: oid) -> {
+                (_, mv) = js_get_prop_str(w0.vm.heap, oid, "method");
+                (_, bv) = js_get_prop_str(w0.vm.heap, oid, "body");
+                (_, md) = js_get_prop_str(w0.vm.heap, oid, "mode");
+                (_, cr) = js_get_prop_str(w0.vm.heap, oid, "credentials");
+                (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
+                (
+                    if mv is #jsUndef { "GET" } else { js_to_str(mv) },
+                    if bv is #jsUndef || bv is #jsNull { "" } else { js_to_str(bv) },
+                    if md is #jsUndef { "cors" } else { js_to_str(md) },
+                    if cr is #jsUndef { "same-origin" } else { js_to_str(cr) },
+                    seed_headers_from_js(w0.vm.heap, headers_new(#hgRequest), hv),
+                )
+            },
+            _ -> ("GET", "", "cors", "same-origin", headers_new(#hgRequest)),
+        };
+        (w1, hdr_v) = wrap_headers_obj(w0, hdr);
+        req = FetchRequest(
+            id: w1.requests_list.len + 1,
+            method: m,
+            url: u_s,
+            headers: hdr,
+            body: b,
+            mode: mode_s,
+            credentials: cred_s,
+            redirect: "follow",
+            signal_id: -1,
+        );
+        idx = w1.requests_list.len;
+        (h1, oid) = alloc_tagged_methods_obj(w1.vm.heap, "request", idx, []);
+        h2 = install_props_table(
+            h1,
+            oid,
+            [
+                ("url", #jsStr(v: u_s)),
+                ("method", #jsStr(v: m)),
+                ("headers", hdr_v),
+                ("mode", #jsStr(v: mode_s)),
+            ],
+        );
+        wres(
+            w1 with { requests_list = w1.requests_list.push(req), vm = w1.vm with { heap = h2 } },
+            #jsObj(id: oid),
         )
-      },
-      _ -> ("GET", "", "cors", "same-origin", headers_new(#hgRequest)),
-    };
-    (w1, hdr_v) = wrap_headers_obj(w0, hdr);
-    req = FetchRequest(
-      id: w1.requests_list.len + 1,
-      method: m,
-      url: u_s,
-      headers: hdr,
-      body: b,
-      mode: mode_s,
-      credentials: cred_s,
-      redirect: "follow",
-      signal_id: -1,
-    );
-    idx = w1.requests_list.len;
-    (h1, oid) = alloc_tagged_methods_obj(w1.vm.heap, "request", idx, []);
-    h2 = install_props_table(
-      h1,
-      oid,
-      [("url", #jsStr(v: u_s)), ("method", #jsStr(v: m)), ("headers", hdr_v), ("mode", #jsStr(v: mode_s))],
-    );
-    wres(
-      w1 with { requests_list = w1.requests_list.push(req), vm = w1.vm with { heap = h2 } },
-      #jsObj(id: oid),
-    )
-  } else if tag == "web.net.fetch" {
-    url_str = match a0 {
-      #jsObj(id: roid) -> {
-        (_, uv) = js_get_prop_str(w0.vm.heap, roid, "url");
-        if uv is #jsUndef { js_to_str(a0) } else { js_to_str(uv) }
-      },
-      _ -> js_to_str(a0),
-    };
-    (m, b, mode_s, cred_s, hdr, sig_aborted) = match a1 {
-      #jsObj(id: oid) -> {
-        (_, mv) = js_get_prop_str(w0.vm.heap, oid, "method");
-        (_, bv) = js_get_prop_str(w0.vm.heap, oid, "body");
-        (_, md) = js_get_prop_str(w0.vm.heap, oid, "mode");
-        (_, cr) = js_get_prop_str(w0.vm.heap, oid, "credentials");
-        (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
-        (_, sv) = js_get_prop_str(w0.vm.heap, oid, "signal");
-        sid = win_read_obj_id(w0, sv);
-        ab = sid >= 0 && sid < w0.signals.len && w0.signals[sid].aborted;
-        (
-          if mv is #jsUndef { "GET" } else { js_to_str(mv) },
-          if bv is #jsUndef || bv is #jsNull { "" } else { js_to_str(bv) },
-          if md is #jsUndef { "cors" } else { js_to_str(md) },
-          if cr is #jsUndef { "same-origin" } else { js_to_str(cr) },
-          seed_headers_from_js(w0.vm.heap, headers_new(#hgRequest), hv),
-          ab,
+    } else if tag == "web.net.fetch" {
+        url_str = match a0 {
+            #jsObj(id: roid) -> {
+                (_, uv) = js_get_prop_str(w0.vm.heap, roid, "url");
+                if uv is #jsUndef { js_to_str(a0) } else { js_to_str(uv) }
+            },
+            _ -> js_to_str(a0),
+        };
+        (m, b, mode_s, cred_s, hdr, sig_aborted) = match a1 {
+            #jsObj(id: oid) -> {
+                (_, mv) = js_get_prop_str(w0.vm.heap, oid, "method");
+                (_, bv) = js_get_prop_str(w0.vm.heap, oid, "body");
+                (_, md) = js_get_prop_str(w0.vm.heap, oid, "mode");
+                (_, cr) = js_get_prop_str(w0.vm.heap, oid, "credentials");
+                (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
+                (_, sv) = js_get_prop_str(w0.vm.heap, oid, "signal");
+                sid = win_read_obj_id(w0, sv);
+                ab = sid >= 0 && sid < w0.signals.len && w0.signals[sid].aborted;
+                (
+                    if mv is #jsUndef { "GET" } else { js_to_str(mv) },
+                    if bv is #jsUndef || bv is #jsNull { "" } else { js_to_str(bv) },
+                    if md is #jsUndef { "cors" } else { js_to_str(md) },
+                    if cr is #jsUndef { "same-origin" } else { js_to_str(cr) },
+                    seed_headers_from_js(w0.vm.heap, headers_new(#hgRequest), hv),
+                    ab,
+                )
+            },
+            _ -> ("GET", "", "cors", "same-origin", headers_new(#hgRequest), false),
+        };
+        if sig_aborted { settled_np(w0, 2, #jsStr(v: "AbortError: Fetch aborted")) } else {
+            req = FetchRequest(
+                id: 1,
+                method: m,
+                url: url_str,
+                headers: hdr,
+                body: b,
+                mode: mode_s,
+                credentials: cred_s,
+                redirect: "follow",
+                signal_id: -1,
+            );
+            (nb1, req_id, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
+            w1 = w0 with { net = nb1 };
+            match out {
+                #blocked(msg:) -> settled_np(w1, 2, #jsStr(v: msg)),
+                #pending -> {
+                    (h1, pid) = vm_alloc_promise(w1.vm.heap, 0, #jsUndef);
+                    wres(
+                        w1 with {
+                            vm = w1.vm with { heap = h1 },
+                            fetch_promises = w1.fetch_promises.set(req_id, pid),
+                        },
+                        #jsObj(id: pid),
+                    )
+                },
+                resp -> {
+                    rr = wrap_response_obj(w1, resp);
+                    settled_np(rr.w, 1, rr.val)
+                },
+            }
+        }
+    } else if tag == "web.net.respText" {
+        rid = win_read_obj_id(w0, this_v);
+        r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
+        settled_np(w0, 1, #jsStr(v: r.body))
+    } else if tag == "web.net.respJson" {
+        rid = win_read_obj_id(w0, this_v);
+        r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
+        (h1, jv) = js_json_parse(w0.vm.heap, r.body);
+        settled_np(w0 with { vm = w0.vm with { heap = h1 } }, 1, jv)
+    } else if tag == "web.net.respBuf" {
+        rid = win_read_obj_id(w0, this_v);
+        r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
+        (h1, ab_id) = js_alloc_obj(
+            w0.vm.heap,
+            #okArrayBuf(bytes: bytes_to_list(r.body.bytes())),
+            w0.vm.heap.obj_proto,
+        );
+        settled_np(w0 with { vm = w0.vm with { heap = h1 } }, 1, #jsObj(id: ab_id))
+    } else if tag == "web.net.ctor.WebSocket" {
+        proto = if args.len > 1 && !(a1 is #jsUndef) { js_to_str(a1) } else { "" };
+        (wsp1, wid, err) = ws_open(w0.ws_pool, js_to_str(a0), proto, w0.url, w0.csp);
+        if wid < 0 { wres(w0 with { last_error = err }, #jsNull) } else {
+            (h1, oid) = alloc_tagged_methods_obj(
+                w0.vm.heap,
+                "webSocket",
+                wid,
+                [
+                    ("send", "web.net.wsSend"),
+                    ("close", "web.net.wsClose"),
+                    ("addEventListener", "web.evt.wsAddListener"),
+                ],
+            );
+            h2 = install_props_table(
+                h1,
+                oid,
+                [
+                    ("url", #jsStr(v: js_to_str(a0))),
+                    ("readyState", #jsInt(v: 0)),
+                    ("protocol", #jsStr(v: proto)),
+                    ("bufferedAmount", #jsInt(v: 0)),
+                ],
+            );
+            wv = #jsObj(id: oid);
+            wres(
+                w0 with {
+                    ws_pool = wsp1,
+                    vm = w0.vm with { heap = h2 },
+                    ws_js_objs = w0.ws_js_objs.set(wid, wv),
+                },
+                wv,
+            )
+        }
+    } else if tag == "web.net.wsSend" {
+        wid = win_read_obj_id(w0, this_v);
+        (wsp1, ok, err) = ws_send(w0.ws_pool, wid, js_to_str(a0), false);
+        wres(w0 with { ws_pool = wsp1, last_error = if ok { w0.last_error } else { err } }, #jsUndef)
+    } else if tag == "web.net.wsClose" {
+        wid = win_read_obj_id(w0, this_v);
+        code = if args.len > 0 && !(a0 is #jsUndef) { js_to_i32(a0) } else { 0 };
+        reason = if args.len > 1 && !(a1 is #jsUndef) { js_to_str(a1) } else { "" };
+        (wsp1, _, _) = ws_close(w0.ws_pool, wid, code, reason);
+        wres(w0 with { ws_pool = wsp1 }, #jsUndef)
+    } else if tag == "web.net.ctor.EventSource" {
+        esid = w0.sse_clients.len + 1;
+        st = sse_new(esid, js_to_str(a0), false);
+        (h1, oid) = alloc_tagged_methods_obj(
+            w0.vm.heap,
+            "eventSource",
+            esid,
+            [("close", "web.net.esClose"), ("addEventListener", "web.evt.esAddListener")],
+        );
+        h2 = install_props_table(h1, oid, [("url", #jsStr(v: st.url)), ("readyState", #jsInt(v: 0))]);
+        ev = #jsObj(id: oid);
+        wres(
+            w0 with {
+                sse_clients = w0.sse_clients.push(st),
+                vm = w0.vm with { heap = h2 },
+                es_js_objs = w0.es_js_objs.set(esid, ev),
+            },
+            ev,
         )
-      },
-      _ -> ("GET", "", "cors", "same-origin", headers_new(#hgRequest), false),
-    };
-    if sig_aborted { settled_np(w0, 2, #jsStr(v: "AbortError: Fetch aborted")) } else {
-      req = FetchRequest(
-        id: 1,
-        method: m,
-        url: url_str,
-        headers: hdr,
-        body: b,
-        mode: mode_s,
-        credentials: cred_s,
-        redirect: "follow",
-        signal_id: -1,
-      );
-      (nb1, req_id, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
-      w1 = w0 with { net = nb1 };
-      match out {
-        #blocked(msg:) -> settled_np(w1, 2, #jsStr(v: msg)),
-        #pending -> {
-          (h1, pid) = vm_alloc_promise(w1.vm.heap, 0, #jsUndef);
-          wres(
-            w1 with { vm = w1.vm with { heap = h1 }, fetch_promises = w1.fetch_promises.set(req_id, pid) },
-            #jsObj(id: pid),
-          )
-        },
-        resp -> {
-          rr = wrap_response_obj(w1, resp);
-          settled_np(rr.w, 1, rr.val)
-        },
-      }
-    }
-  } else if tag == "web.net.respText" {
-    rid = win_read_obj_id(w0, this_v);
-    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
-    settled_np(w0, 1, #jsStr(v: r.body))
-  } else if tag == "web.net.respJson" {
-    rid = win_read_obj_id(w0, this_v);
-    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
-    (h1, jv) = js_json_parse(w0.vm.heap, r.body);
-    settled_np(w0 with { vm = w0.vm with { heap = h1 } }, 1, jv)
-  } else if tag == "web.net.respBuf" {
-    rid = win_read_obj_id(w0, this_v);
-    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
-    (h1, ab_id) = js_alloc_obj(
-      w0.vm.heap,
-      #okArrayBuf(bytes: bytes_to_list(r.body.bytes())),
-      w0.vm.heap.obj_proto,
-    );
-    settled_np(w0 with { vm = w0.vm with { heap = h1 } }, 1, #jsObj(id: ab_id))
-  } else if tag == "web.net.ctor.WebSocket" {
-    proto = if args.len > 1 && !(a1 is #jsUndef) { js_to_str(a1) } else { "" };
-    (wsp1, wid, err) = ws_open(w0.ws_pool, js_to_str(a0), proto, w0.url, w0.csp);
-    if wid < 0 { wres(w0 with { last_error = err }, #jsNull) } else {
-      (h1, oid) = alloc_tagged_methods_obj(
-        w0.vm.heap,
-        "webSocket",
-        wid,
-        [
-          ("send", "web.net.wsSend"),
-          ("close", "web.net.wsClose"),
-          ("addEventListener", "web.evt.wsAddListener"),
-        ],
-      );
-      h2 = install_props_table(
-        h1,
-        oid,
-        [
-          ("url", #jsStr(v: js_to_str(a0))),
-          ("readyState", #jsInt(v: 0)),
-          ("protocol", #jsStr(v: proto)),
-          ("bufferedAmount", #jsInt(v: 0)),
-        ],
-      );
-      wv = #jsObj(id: oid);
-      wres(
-        w0 with { ws_pool = wsp1, vm = w0.vm with { heap = h2 }, ws_js_objs = w0.ws_js_objs.set(wid, wv) },
-        wv,
-      )
-    }
-  } else if tag == "web.net.wsSend" {
-    wid = win_read_obj_id(w0, this_v);
-    (wsp1, ok, err) = ws_send(w0.ws_pool, wid, js_to_str(a0), false);
-    wres(w0 with { ws_pool = wsp1, last_error = if ok { w0.last_error } else { err } }, #jsUndef)
-  } else if tag == "web.net.wsClose" {
-    wid = win_read_obj_id(w0, this_v);
-    code = if args.len > 0 && !(a0 is #jsUndef) { js_to_i32(a0) } else { 0 };
-    reason = if args.len > 1 && !(a1 is #jsUndef) { js_to_str(a1) } else { "" };
-    (wsp1, _, _) = ws_close(w0.ws_pool, wid, code, reason);
-    wres(w0 with { ws_pool = wsp1 }, #jsUndef)
-  } else if tag == "web.net.ctor.EventSource" {
-    esid = w0.sse_clients.len + 1;
-    st = sse_new(esid, js_to_str(a0), false);
-    (h1, oid) = alloc_tagged_methods_obj(
-      w0.vm.heap,
-      "eventSource",
-      esid,
-      [("close", "web.net.esClose"), ("addEventListener", "web.evt.esAddListener")],
-    );
-    h2 = install_props_table(h1, oid, [("url", #jsStr(v: st.url)), ("readyState", #jsInt(v: 0))]);
-    ev = #jsObj(id: oid);
-    wres(
-      w0 with {
-        sse_clients = w0.sse_clients.push(st),
-        vm = w0.vm with { heap = h2 },
-        es_js_objs = w0.es_js_objs.set(esid, ev),
-      },
-      ev,
-    )
-  } else if tag == "web.net.esClose" { wres(w0, #jsUndef) } else if tag == "web.net.ctor.XMLHttpRequest" {
-    xid = w0.xhr_list.len;
-    empty_r = empty_resp_n();
-    (h1, oid) = alloc_tagged_methods_obj(
-      w0.vm.heap,
-      "xhr",
-      xid,
-      [("open", "web.net.xhrOpen"), ("setRequestHeader", "web.net.xhrHdr"), ("send", "web.net.xhrSend")],
-    );
-    h2 = install_props_table(
-      h1,
-      oid,
-      [("readyState", #jsInt(v: 0)), ("status", #jsInt(v: 0)), ("responseText", #jsStr(v: ""))],
-    );
-    wres(
-      w0 with {
-        xhr_list = w0.xhr_list.push((0, "GET", "", -1, -1, false, empty_r)),
-        vm = w0.vm with { heap = h2 },
-      },
-      #jsObj(id: oid),
-    )
-  } else if tag == "web.net.xhrOpen" {
-    xid = win_read_obj_id(w0, this_v);
-    (_, _, _, _, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
-      empty_xhr_rec()
-    };
-    hid = w0.headers_list.len;
-    w1 = w0 with { headers_list = w0.headers_list.push(headers_new(#hgRequest)) };
-    xl1 = if xid >= 0 && xid < w1.xhr_list.len {
-      w1.xhr_list.set(xid, (1, js_to_str(a0), js_to_str(a1), hid, -1, wc, r0))
-    } else { w1.xhr_list };
-    h1 = match this_v {
-      #jsObj(id: oid) -> js_set_prop_str(w1.vm.heap, oid, "readyState", #jsInt(v: 1)),
-      _ -> w1.vm.heap,
-    };
-    wres(w1 with { xhr_list = xl1, vm = w1.vm with { heap = h1 } }, #jsUndef)
-  } else if tag == "web.net.xhrHdr" {
-    xid = win_read_obj_id(w0, this_v);
-    (_, _, _, hid, _, _, _) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
-      empty_xhr_rec()
-    };
-    if hid >= 0 && hid < w0.headers_list.len {
-      hr1 = headers_append(w0.headers_list[hid], js_to_str(a0), js_to_str(a1));
-      hl1 = w0.headers_list.set(hid, hr1);
-      wres(w0 with { headers_list = hl1 }, #jsUndef)
+    } else if tag == "web.net.esClose" { wres(w0, #jsUndef) } else if tag == "web.net.ctor.XMLHttpRequest" {
+        xid = w0.xhr_list.len;
+        empty_r = empty_resp_n();
+        (h1, oid) = alloc_tagged_methods_obj(
+            w0.vm.heap,
+            "xhr",
+            xid,
+            [
+                ("open", "web.net.xhrOpen"),
+                ("setRequestHeader", "web.net.xhrHdr"),
+                ("send", "web.net.xhrSend"),
+            ],
+        );
+        h2 = install_props_table(
+            h1,
+            oid,
+            [("readyState", #jsInt(v: 0)), ("status", #jsInt(v: 0)), ("responseText", #jsStr(v: ""))],
+        );
+        wres(
+            w0 with {
+                xhr_list = w0.xhr_list.push((0, "GET", "", -1, -1, false, empty_r)),
+                vm = w0.vm with { heap = h2 },
+            },
+            #jsObj(id: oid),
+        )
+    } else if tag == "web.net.xhrOpen" {
+        xid = win_read_obj_id(w0, this_v);
+        (_, _, _, _, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+            empty_xhr_rec()
+        };
+        hid = w0.headers_list.len;
+        w1 = w0 with { headers_list = w0.headers_list.push(headers_new(#hgRequest)) };
+        xl1 = if xid >= 0 && xid < w1.xhr_list.len {
+            w1.xhr_list.set(xid, (1, js_to_str(a0), js_to_str(a1), hid, -1, wc, r0))
+        } else { w1.xhr_list };
+        h1 = match this_v {
+            #jsObj(id: oid) -> js_set_prop_str(w1.vm.heap, oid, "readyState", #jsInt(v: 1)),
+            _ -> w1.vm.heap,
+        };
+        wres(w1 with { xhr_list = xl1, vm = w1.vm with { heap = h1 } }, #jsUndef)
+    } else if tag == "web.net.xhrHdr" {
+        xid = win_read_obj_id(w0, this_v);
+        (_, _, _, hid, _, _, _) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+            empty_xhr_rec()
+        };
+        if hid >= 0 && hid < w0.headers_list.len {
+            hr1 = headers_append(w0.headers_list[hid], js_to_str(a0), js_to_str(a1));
+            hl1 = w0.headers_list.set(hid, hr1);
+            wres(w0 with { headers_list = hl1 }, #jsUndef)
+        } else { wres(w0, #jsUndef) }
+    } else if tag == "web.net.xhrSend" {
+        xid = win_read_obj_id(w0, this_v);
+        (_, m, u_s, hid, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+            empty_xhr_rec()
+        };
+        hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else {
+            headers_new(#hgRequest)
+        };
+        req = FetchRequest(
+            id: 1,
+            method: m,
+            url: u_s,
+            headers: hr,
+            body: if a0 is #jsUndef || a0 is #jsNull { "" } else { js_to_str(a0) },
+            mode: "cors",
+            credentials: if wc { "include" } else { "same-origin" },
+            redirect: "follow",
+            signal_id: -1,
+        );
+        (nb1, _, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
+        r_fin = match out {
+            #blocked(msg:) -> @sentinel r0 with { network_error = msg },
+            #pending -> @sentinel r0,
+            fr -> fr,
+        };
+        st_fin = if out is #pending { 1 } else { 4 };
+        xl1 = if xid >= 0 && xid < w0.xhr_list.len {
+            w0.xhr_list.set(xid, (st_fin, m, u_s, hid, -1, wc, r_fin))
+        } else { w0.xhr_list };
+        h1 = match this_v {
+            #jsObj(id: oid) -> install_props_table(
+                w0.vm.heap,
+                oid,
+                [
+                    ("readyState", #jsInt(v: st_fin)),
+                    ("status", #jsInt(v: r_fin.status)),
+                    ("responseText", #jsStr(v: r_fin.body)),
+                ],
+            ),
+            _ -> w0.vm.heap,
+        };
+        wres(w0 with { net = nb1, xhr_list = xl1, vm = w0.vm with { heap = h1 } }, #jsUndef)
     } else { wres(w0, #jsUndef) }
-  } else if tag == "web.net.xhrSend" {
-    xid = win_read_obj_id(w0, this_v);
-    (_, m, u_s, hid, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
-      empty_xhr_rec()
-    };
-    hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else { headers_new(#hgRequest) };
-    req = FetchRequest(
-      id: 1,
-      method: m,
-      url: u_s,
-      headers: hr,
-      body: if a0 is #jsUndef || a0 is #jsNull { "" } else { js_to_str(a0) },
-      mode: "cors",
-      credentials: if wc { "include" } else { "same-origin" },
-      redirect: "follow",
-      signal_id: -1,
-    );
-    (nb1, _, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
-    r_fin = match out {
-      #blocked(msg:) -> @sentinel r0 with { network_error = msg },
-      #pending -> @sentinel r0,
-      fr -> fr,
-    };
-    st_fin = if out is #pending { 1 } else { 4 };
-    xl1 = if xid >= 0 && xid < w0.xhr_list.len {
-      w0.xhr_list.set(xid, (st_fin, m, u_s, hid, -1, wc, r_fin))
-    } else { w0.xhr_list };
-    h1 = match this_v {
-      #jsObj(id: oid) -> install_props_table(
-        w0.vm.heap,
-        oid,
-        [
-          ("readyState", #jsInt(v: st_fin)),
-          ("status", #jsInt(v: r_fin.status)),
-          ("responseText", #jsStr(v: r_fin.body)),
-        ],
-      ),
-      _ -> w0.vm.heap,
-    };
-    wres(w0 with { net = nb1, xhr_list = xl1, vm = w0.vm with { heap = h1 } }, #jsUndef)
-  } else { wres(w0, #jsUndef) }
 }

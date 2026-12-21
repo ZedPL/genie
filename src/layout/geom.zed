@@ -14,19 +14,19 @@ struct LineBoxInfo { x: f64, y: f64, w: f64, h: f64, baseline: f64 }
 
 /// Final positioned fragment produced by Quantum/Servo layout for one `LayoutBox`.
 struct BoxFragment {
-  box_id: int[0..],
-  dom_id: int,
-  border_box: LayoutRect,
-  content_box: LayoutRect,
-  margin: EdgeSizes,
-  padding: EdgeSizes,
-  border: EdgeSizes,
-  baseline: f64,
-  z_index: int,
-  creates_stacking: bool,
-  scroll_w: f64,
-  scroll_h: f64,
-  line_rects: [LayoutRect],
+    box_id: int[0..],
+    dom_id: int,
+    border_box: LayoutRect,
+    content_box: LayoutRect,
+    margin: EdgeSizes,
+    padding: EdgeSizes,
+    border: EdgeSizes,
+    baseline: f64,
+    z_index: int,
+    creates_stacking: bool,
+    scroll_w: f64,
+    scroll_h: f64,
+    line_rects: [LayoutRect],
 }
 
 /// Complete document layout result indexed by DOM node ID and stacking order.
@@ -40,19 +40,19 @@ edges_zero() -> EdgeSizes = EdgeSizes(top: 0.0, right: 0.0, bottom: 0.0, left: 0
 
 /// Sentinel empty fragment.
 dummy_fragment() -> BoxFragment = BoxFragment(
-  box_id: 0,
-  dom_id: -1,
-  border_box: rect_zero(),
-  content_box: rect_zero(),
-  margin: edges_zero(),
-  padding: edges_zero(),
-  border: edges_zero(),
-  baseline: 0.0,
-  z_index: 0,
-  creates_stacking: false,
-  scroll_w: 0.0,
-  scroll_h: 0.0,
-  line_rects: [],
+    box_id: 0,
+    dom_id: -1,
+    border_box: rect_zero(),
+    content_box: rect_zero(),
+    margin: edges_zero(),
+    padding: edges_zero(),
+    border: edges_zero(),
+    baseline: 0.0,
+    z_index: 0,
+    creates_stacking: false,
+    scroll_w: 0.0,
+    scroll_h: 0.0,
+    line_rects: [],
 );
 
 /// Maximum of two floats.
@@ -66,18 +66,18 @@ fclamp(x: f64, lo: f64, hi: f64) -> f64 = if x < lo { lo } else if x > hi { hi }
 
 /// Resolves horizontal & vertical padding from [st].
 resolve_padding(st: ComputedStyle) -> EdgeSizes = EdgeSizes(
-  top: fmax(0.0, st.padding_top),
-  right: fmax(0.0, st.padding_right),
-  bottom: fmax(0.0, st.padding_bottom),
-  left: fmax(0.0, st.padding_left),
+    top: fmax(0.0, st.padding_top),
+    right: fmax(0.0, st.padding_right),
+    bottom: fmax(0.0, st.padding_bottom),
+    left: fmax(0.0, st.padding_left),
 );
 
 /// Resolves border edge widths from [st].
 resolve_border(st: ComputedStyle) -> EdgeSizes = EdgeSizes(
-  top: fmax(0.0, st.border_top),
-  right: fmax(0.0, st.border_right),
-  bottom: fmax(0.0, st.border_bottom),
-  left: fmax(0.0, st.border_left),
+    top: fmax(0.0, st.border_top),
+    right: fmax(0.0, st.border_right),
+    bottom: fmax(0.0, st.border_bottom),
+    left: fmax(0.0, st.border_left),
 );
 
 /// Sum of left and right padding + border.
@@ -88,119 +88,119 @@ edges_vert(e: EdgeSizes) -> f64 = e.top + e.bottom;
 
 /// Converts CSS specified `width` into content-box width given [cb_w], [pad], and [bdr].
 resolve_content_width(st: ComputedStyle, cb_w: f64, pad: EdgeSizes, bdr: EdgeSizes, auto_w: f64) -> f64 {
-  extra = edges_horiz(pad) + edges_horiz(bdr);
-  raw = match st.width {
-    #auto -> auto_w,
-    _ -> {
-      w0 = css_len_to_px(st.width, cb_w, auto_w);
-      if st.box_sizing == "border-box" { fmax(0.0, w0 - extra) } else { fmax(0.0, w0) }
-    },
-  };
-  min_v = match st.min_width {
-    #auto -> 0.0,
-    #none -> 0.0,
-    _ -> {
-      mv = css_len_to_px(st.min_width, cb_w, 0.0);
-      if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
-    },
-  };
-  max_v = match st.max_width {
-    #none -> 100000000.0,
-    #auto -> 100000000.0,
-    _ -> {
-      mv = css_len_to_px(st.max_width, cb_w, 100000000.0);
-      if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
-    },
-  };
-  fclamp(raw, min_v, fmax(min_v, max_v))
+    extra = edges_horiz(pad) + edges_horiz(bdr);
+    raw = match st.width {
+        #auto -> auto_w,
+        _ -> {
+            w0 = css_len_to_px(st.width, cb_w, auto_w);
+            if st.box_sizing == "border-box" { fmax(0.0, w0 - extra) } else { fmax(0.0, w0) }
+        },
+    };
+    min_v = match st.min_width {
+        #auto -> 0.0,
+        #none -> 0.0,
+        _ -> {
+            mv = css_len_to_px(st.min_width, cb_w, 0.0);
+            if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
+        },
+    };
+    max_v = match st.max_width {
+        #none -> 100000000.0,
+        #auto -> 100000000.0,
+        _ -> {
+            mv = css_len_to_px(st.max_width, cb_w, 100000000.0);
+            if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
+        },
+    };
+    fclamp(raw, min_v, fmax(min_v, max_v))
 }
 
 /// Converts CSS specified `height` into content-box height given [cb_h], [pad], and [bdr].
 resolve_content_height(
-  st: ComputedStyle,
-  cb_h: f64,
-  pad: EdgeSizes,
-  bdr: EdgeSizes,
-  intrinsic_h: f64,
+    st: ComputedStyle,
+    cb_h: f64,
+    pad: EdgeSizes,
+    bdr: EdgeSizes,
+    intrinsic_h: f64,
 ) -> f64 {
-  extra = edges_vert(pad) + edges_vert(bdr);
-  raw = match st.height {
-    #auto -> intrinsic_h,
-    #pct(v:) -> if cb_h <= 0.0 { intrinsic_h } else {
-      h0 = cb_h * v / 100.0;
-      if st.box_sizing == "border-box" { fmax(0.0, h0 - extra) } else { fmax(0.0, h0) }
-    },
-    _ -> {
-      h0 = css_len_to_px(st.height, cb_h, intrinsic_h);
-      if st.box_sizing == "border-box" { fmax(0.0, h0 - extra) } else { fmax(0.0, h0) }
-    },
-  };
-  min_v = match st.min_height {
-    #auto -> 0.0,
-    #none -> 0.0,
-    _ -> {
-      mv = css_len_to_px(st.min_height, cb_h, 0.0);
-      if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
-    },
-  };
-  max_v = match st.max_height {
-    #none -> 100000000.0,
-    #auto -> 100000000.0,
-    _ -> {
-      mv = css_len_to_px(st.max_height, cb_h, 100000000.0);
-      if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
-    },
-  };
-  fclamp(raw, min_v, fmax(min_v, max_v))
+    extra = edges_vert(pad) + edges_vert(bdr);
+    raw = match st.height {
+        #auto -> intrinsic_h,
+        #pct(v:) -> if cb_h <= 0.0 { intrinsic_h } else {
+            h0 = cb_h * v / 100.0;
+            if st.box_sizing == "border-box" { fmax(0.0, h0 - extra) } else { fmax(0.0, h0) }
+        },
+        _ -> {
+            h0 = css_len_to_px(st.height, cb_h, intrinsic_h);
+            if st.box_sizing == "border-box" { fmax(0.0, h0 - extra) } else { fmax(0.0, h0) }
+        },
+    };
+    min_v = match st.min_height {
+        #auto -> 0.0,
+        #none -> 0.0,
+        _ -> {
+            mv = css_len_to_px(st.min_height, cb_h, 0.0);
+            if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
+        },
+    };
+    max_v = match st.max_height {
+        #none -> 100000000.0,
+        #auto -> 100000000.0,
+        _ -> {
+            mv = css_len_to_px(st.max_height, cb_h, 100000000.0);
+            if st.box_sizing == "border-box" { fmax(0.0, mv - extra) } else { fmax(0.0, mv) }
+        },
+    };
+    fclamp(raw, min_v, fmax(min_v, max_v))
 }
 
 /// Resolves block-level horizontal margins `(left, right)` implementing CSS2.1 §10.3.3 `margin: auto`
 /// centering.
 resolve_block_horiz_margins(st: ComputedStyle, cb_w: f64, border_w: f64) -> (f64, f64) {
-  ml_auto = st.margin_left is #auto;
-  mr_auto = st.margin_right is #auto;
-  ml_fixed = css_len_to_px(st.margin_left, cb_w, 0.0);
-  mr_fixed = css_len_to_px(st.margin_right, cb_w, 0.0);
-  if st.width is #auto || !ml_auto && !mr_auto { (ml_fixed, mr_fixed) } else {
-    rem = fmax(
-      0.0,
-      cb_w - border_w - if ml_auto { 0.0 } else { ml_fixed } - if mr_auto { 0.0 } else { mr_fixed },
-    );
-    if ml_auto && mr_auto { (rem * 0.5, rem * 0.5) } else if ml_auto { (rem, mr_fixed) } else {
-      (ml_fixed, rem)
+    ml_auto = st.margin_left is #auto;
+    mr_auto = st.margin_right is #auto;
+    ml_fixed = css_len_to_px(st.margin_left, cb_w, 0.0);
+    mr_fixed = css_len_to_px(st.margin_right, cb_w, 0.0);
+    if st.width is #auto || !ml_auto && !mr_auto { (ml_fixed, mr_fixed) } else {
+        rem = fmax(
+            0.0,
+            cb_w - border_w - if ml_auto { 0.0 } else { ml_fixed } - if mr_auto { 0.0 } else { mr_fixed },
+        );
+        if ml_auto && mr_auto { (rem * 0.5, rem * 0.5) } else if ml_auto { (rem, mr_fixed) } else {
+            (ml_fixed, rem)
+        }
     }
-  }
 }
 
 /// CSS2.1 §8.3.1 margin collapsing across two adjacent vertical margins [m1] and [m2].
 collapse_margins(m1: f64, m2: f64) -> f64 = if m1 >= 0.0 && m2 >= 0.0 { fmax(m1, m2) } else if m1 < 0.0
-  && m2 < 0.0 { fmin(m1, m2) } else { m1 + m2 };
+    && m2 < 0.0 { fmin(m1, m2) } else { m1 + m2 };
 
 /// Shifts a [BoxFragment] by `(dx, dy)` in place.
 frag_translate(f: BoxFragment, dx: f64, dy: f64) -> BoxFragment {
-  shifted_lines = loop i {
-    initial .out: [LayoutRect] = [];
-    while i < f.line_rects.len;
-    lr = f.line_rects[i];
-    out' = out.push(lr with { x = lr.x + dx, y = lr.y + dy });
-  }.out;
-  f with {
-    border_box = f.border_box with { x = f.border_box.x + dx, y = f.border_box.y + dy },
-    content_box = f.content_box with { x = f.content_box.x + dx, y = f.content_box.y + dy },
-    line_rects = shifted_lines,
-  }
+    shifted_lines = loop i {
+        initial .out: [LayoutRect] = [];
+        while i < f.line_rects.len;
+        lr = f.line_rects[i];
+        out' = out.push(lr with { x = lr.x + dx, y = lr.y + dy });
+    }.out;
+    f with {
+        border_box = f.border_box with { x = f.border_box.x + dx, y = f.border_box.y + dy },
+        content_box = f.content_box with { x = f.content_box.x + dx, y = f.content_box.y + dy },
+        line_rects = shifted_lines,
+    }
 }
 
 /// Checks if [st] establishes a CSS stacking context.
 style_creates_stacking_context(st: ComputedStyle, is_root: bool) -> bool = is_root
-  || (st.position == "relative"
-    || st.position == "absolute"
+    || (st.position == "relative"
+        || st.position == "absolute"
+        || st.position == "fixed"
+        || st.position == "sticky")
+        && !st.z_index_auto
     || st.position == "fixed"
-    || st.position == "sticky")
-    && !st.z_index_auto
-  || st.position == "fixed"
-  || st.position == "sticky"
-  || st.opacity < 1.0;
+    || st.position == "sticky"
+    || st.opacity < 1.0;
 
 /// Returns default style for quick fallback helpers.
 geom_default_style() -> ComputedStyle = computed_style_initial();

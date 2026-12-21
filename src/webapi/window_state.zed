@@ -2,11 +2,11 @@
 
 import src.css.parse.{CssStylesheet, stylesheet_new};
 import src.css.restyle.{
-  StyleMap,
-  css_extract_document_stylesheet,
-  restyle_document,
-  restyle_incremental,
-  style_map_new,
+    StyleMap,
+    css_extract_document_stylesheet,
+    restyle_document,
+    restyle_incremental,
+    style_map_new,
 };
 import src.css.selector_match.{UiInteractionState, ui_state_empty};
 import src.dom.arena.{DomArena, dom_child_elements, dom_new};
@@ -31,140 +31,140 @@ import src.net.streams.{StreamPool, stream_pool_new};
 import src.net.url.{Url, url_parse_abs};
 import src.webapi.crypto.{CryptoKeyStore, CryptoRng, crypto_key_store_new, crypto_rng_new};
 import src.webapi.env.{
-  ConsoleBuffer,
-  NavigatorInfo,
-  ScreenMetrics,
-  console_new,
-  navigator_default,
-  screen_default,
-  screen_to_css_env,
+    ConsoleBuffer,
+    NavigatorInfo,
+    ScreenMetrics,
+    console_new,
+    navigator_default,
+    screen_default,
+    screen_to_css_env,
 };
 import src.webapi.events.{EventRegistry, event_registry_new};
 import src.webapi.obs.{ObserverPool, observer_pool_new};
 
 /// Unified state of an isolated Genie captive browser window (`PortCaps = []`).
 struct BrowserWindow {
-  arena: DomArena,
-  sheet: CssStylesheet,
-  styles: StyleMap,
-  box_tree: LayoutBoxTree,
-  layout: LayoutTree,
-  text_metrics: TextMetricsProvider,
-  ui: UiInteractionState,
-  style_dirty: bool,
-  layout_dirty: bool,
-  url: Url,
-  title: Utf8String,
-  history: SessionHistory,
-  cookies: CookieJar,
-  storage: StoragePool,
-  csp: CspPolicy,
-  nav: NavigatorInfo,
-  screen: ScreenMetrics,
-  console: ConsoleBuffer,
-  event_loop: EventLoop,
-  streams: StreamPool,
-  ws_pool: WsPool,
-  sse_clients: [EventSourceState],
-  net: NetBridge,
-  mut_reg: MutationRegistry,
-  obs_pool: ObserverPool,
-  evt_reg: EventRegistry,
-  signals: [AbortSignal],
-  forms: [FormDataStore],
-  headers_list: [HttpHeaders],
-  requests_list: [FetchRequest],
-  responses_list: [FetchResponse],
-  url_list: [Url],
-  search_params_list: [(Utf8String, [(Utf8String, Utf8String)], int)],
-  xhr_list: [(int, Utf8String, Utf8String, int, int, bool, FetchResponse)],
-  fetch_promises: Map(int, int),
-  ws_js_objs: Map(int, JsVal),
-  es_js_objs: Map(int, JsVal),
-  dom_node_proxies: Map(int, int),
-  style_proxies: Map(int, int),
-  dataset_proxies: Map(int, int),
-  classlist_objs: Map(int, int),
-  js_cbs: Map(int, JsVal),
-  next_cb_id: int[1..],
-  crypto_rng: CryptoRng,
-  key_store: CryptoKeyStore,
-  host_metrics_cache: Map(Utf8String, (f64, f64)),
-  last_error: Utf8String,
-  workers: int[1..],
-  vm: JsVm,
+    arena: DomArena,
+    sheet: CssStylesheet,
+    styles: StyleMap,
+    box_tree: LayoutBoxTree,
+    layout: LayoutTree,
+    text_metrics: TextMetricsProvider,
+    ui: UiInteractionState,
+    style_dirty: bool,
+    layout_dirty: bool,
+    url: Url,
+    title: Utf8String,
+    history: SessionHistory,
+    cookies: CookieJar,
+    storage: StoragePool,
+    csp: CspPolicy,
+    nav: NavigatorInfo,
+    screen: ScreenMetrics,
+    console: ConsoleBuffer,
+    event_loop: EventLoop,
+    streams: StreamPool,
+    ws_pool: WsPool,
+    sse_clients: [EventSourceState],
+    net: NetBridge,
+    mut_reg: MutationRegistry,
+    obs_pool: ObserverPool,
+    evt_reg: EventRegistry,
+    signals: [AbortSignal],
+    forms: [FormDataStore],
+    headers_list: [HttpHeaders],
+    requests_list: [FetchRequest],
+    responses_list: [FetchResponse],
+    url_list: [Url],
+    search_params_list: [(Utf8String, [(Utf8String, Utf8String)], int)],
+    xhr_list: [(int, Utf8String, Utf8String, int, int, bool, FetchResponse)],
+    fetch_promises: Map(int, int),
+    ws_js_objs: Map(int, JsVal),
+    es_js_objs: Map(int, JsVal),
+    dom_node_proxies: Map(int, int),
+    style_proxies: Map(int, int),
+    dataset_proxies: Map(int, int),
+    classlist_objs: Map(int, int),
+    js_cbs: Map(int, JsVal),
+    next_cb_id: int[1..],
+    crypto_rng: CryptoRng,
+    key_store: CryptoKeyStore,
+    host_metrics_cache: Map(Utf8String, (f64, f64)),
+    last_error: Utf8String,
+    workers: int[1..],
+    vm: JsVm,
 }
 
 local fallback_url() -> Url = Url(
-  scheme: "about",
-  username: "",
-  password: "",
-  host: "",
-  port: -1,
-  pathname: "blank",
-  search: "",
-  hash: "",
-  has_authority: false,
+    scheme: "about",
+    username: "",
+    password: "",
+    host: "",
+    port: -1,
+    pathname: "blank",
+    search: "",
+    hash: "",
+    has_authority: false,
 );
 
 /// Creates a fresh [BrowserWindow] navigated to [initial_url] (`1280x800` Chrome desktop defaults).
 browser_window_base(initial_url: Utf8String, origin_ms: f64, seed: int) -> BrowserWindow {
-  u = url_parse_abs(initial_url) else #badUrl -> @sentinel fallback_url();
-  a = dom_new();
-  sh = stylesheet_new();
-  sm = style_map_new(0);
-  vm0 = js_vm_new(JsModuleCode(funcs: [], main_fn: 0, atoms: js_atoms_new(), exports: []));
-  BrowserWindow(
-    arena: a,
-    sheet: sh,
-    styles: sm,
-    box_tree: LayoutBoxTree(boxes: [], dom_to_box: [], root_box: -1),
-    layout: LayoutTree(frags: [], dom_to_frag: [], stacking_order: [], vp_w: 1280.0, vp_h: 800.0),
-    text_metrics: text_metrics_builtin(),
-    ui: ui_state_empty(),
-    style_dirty: true,
-    layout_dirty: true,
-    url: u,
-    title: "",
-    history: history_new(u),
-    cookies: cookie_jar_new(),
-    storage: storage_pool_new(),
-    csp: csp_none(),
-    nav: navigator_default(),
-    screen: screen_default(),
-    console: console_new(),
-    event_loop: event_loop_new(origin_ms),
-    streams: stream_pool_new(),
-    ws_pool: ws_pool_new(),
-    sse_clients: [],
-    net: net_bridge_new(),
-    mut_reg: mutation_registry_new(),
-    obs_pool: observer_pool_new(),
-    evt_reg: event_registry_new(),
-    signals: [],
-    forms: [],
-    headers_list: [],
-    requests_list: [],
-    responses_list: [],
-    url_list: [],
-    search_params_list: [],
-    xhr_list: [],
-    fetch_promises: Map(),
-    ws_js_objs: Map(),
-    es_js_objs: Map(),
-    dom_node_proxies: Map(),
-    style_proxies: Map(),
-    dataset_proxies: Map(),
-    classlist_objs: Map(),
-    js_cbs: Map(),
-    next_cb_id: 1,
-    crypto_rng: crypto_rng_new(seed),
-    key_store: crypto_key_store_new(),
-    host_metrics_cache: Map(),
-    last_error: "",
-    workers: 1,
-    vm: vm0,
-  )
+    u = url_parse_abs(initial_url) else #badUrl -> @sentinel fallback_url();
+    a = dom_new();
+    sh = stylesheet_new();
+    sm = style_map_new(0);
+    vm0 = js_vm_new(JsModuleCode(funcs: [], main_fn: 0, atoms: js_atoms_new(), exports: []));
+    BrowserWindow(
+        arena: a,
+        sheet: sh,
+        styles: sm,
+        box_tree: LayoutBoxTree(boxes: [], dom_to_box: [], root_box: -1),
+        layout: LayoutTree(frags: [], dom_to_frag: [], stacking_order: [], vp_w: 1280.0, vp_h: 800.0),
+        text_metrics: text_metrics_builtin(),
+        ui: ui_state_empty(),
+        style_dirty: true,
+        layout_dirty: true,
+        url: u,
+        title: "",
+        history: history_new(u),
+        cookies: cookie_jar_new(),
+        storage: storage_pool_new(),
+        csp: csp_none(),
+        nav: navigator_default(),
+        screen: screen_default(),
+        console: console_new(),
+        event_loop: event_loop_new(origin_ms),
+        streams: stream_pool_new(),
+        ws_pool: ws_pool_new(),
+        sse_clients: [],
+        net: net_bridge_new(),
+        mut_reg: mutation_registry_new(),
+        obs_pool: observer_pool_new(),
+        evt_reg: event_registry_new(),
+        signals: [],
+        forms: [],
+        headers_list: [],
+        requests_list: [],
+        responses_list: [],
+        url_list: [],
+        search_params_list: [],
+        xhr_list: [],
+        fetch_promises: Map(),
+        ws_js_objs: Map(),
+        es_js_objs: Map(),
+        dom_node_proxies: Map(),
+        style_proxies: Map(),
+        dataset_proxies: Map(),
+        classlist_objs: Map(),
+        js_cbs: Map(),
+        next_cb_id: 1,
+        crypto_rng: crypto_rng_new(seed),
+        key_store: crypto_key_store_new(),
+        host_metrics_cache: Map(),
+        last_error: "",
+        workers: 1,
+        vm: vm0,
+    )
 }
 
 /// Marks CSS styles & layout dirty after DOM/style mutations.
@@ -172,50 +172,57 @@ win_mark_dom_dirty(w: BrowserWindow) -> BrowserWindow = w with { style_dirty = t
 
 /// Marks stylesheet dirty (e.g. `<style>` inserted or modified) so rules are re-extracted.
 win_mark_sheet_dirty(w: BrowserWindow) -> BrowserWindow {
-  sh = css_extract_document_stylesheet(w.arena, stylesheet_new());
-  w with { sheet = sh, style_dirty = true, layout_dirty = true }
+    sh = css_extract_document_stylesheet(w.arena, stylesheet_new());
+    w with { sheet = sh, style_dirty = true, layout_dirty = true }
 }
 
 /// Ensures Stylo style map and Quantum layout tree are synchronized before any CSSOM metric query.
 win_ensure_layout(w0: BrowserWindow) -> BrowserWindow {
-  env = screen_to_css_env(w0.screen);
-  w1 = if !w0.style_dirty { w0 } else {
-    sh = css_extract_document_stylesheet(w0.arena, stylesheet_new());
-    sm = if w0.styles.styles.len == w0.arena.nodes.len && w0.sheet.rules.len == sh.rules.len {
-      (sm_i, _) = restyle_incremental(w0.arena, sh, w0.styles, dom_child_elements(w0.arena, 0), env, w0.ui);
-      sm_i
-    } else { restyle_document(w0.arena, sh, env, w0.ui, w0.workers) };
-    w0 with { sheet = sh, styles = sm, style_dirty = false, layout_dirty = true }
-  };
-  if !w1.layout_dirty { w1 } else {
-    (bt, lt) = layout_document_at_scroll(
-      w1.arena,
-      w1.styles,
-      w1.text_metrics,
-      env,
-      w1.screen.scroll_y,
-      w1.workers,
-    );
-    w1 with { box_tree = bt, layout = lt, layout_dirty = false }
-  }
+    env = screen_to_css_env(w0.screen);
+    w1 = if !w0.style_dirty { w0 } else {
+        sh = css_extract_document_stylesheet(w0.arena, stylesheet_new());
+        sm = if w0.styles.styles.len == w0.arena.nodes.len && w0.sheet.rules.len == sh.rules.len {
+            (sm_i, _) = restyle_incremental(
+                w0.arena,
+                sh,
+                w0.styles,
+                dom_child_elements(w0.arena, 0),
+                env,
+                w0.ui,
+            );
+            sm_i
+        } else { restyle_document(w0.arena, sh, env, w0.ui, w0.workers) };
+        w0 with { sheet = sh, styles = sm, style_dirty = false, layout_dirty = true }
+    };
+    if !w1.layout_dirty { w1 } else {
+        (bt, lt) = layout_document_at_scroll(
+            w1.arena,
+            w1.styles,
+            w1.text_metrics,
+            env,
+            w1.screen.scroll_y,
+            w1.workers,
+        );
+        w1 with { box_tree = bt, layout = lt, layout_dirty = false }
+    }
 }
 
 /// Registers JS callback [cb] cleanly in `w.js_cbs` and returns `(updated_win, handle_id)`.
 win_reg_js_cb(w: BrowserWindow, cb: JsVal) -> (BrowserWindow, int[1..]) {
-  hid = w.next_cb_id;
-  (w with { js_cbs = w.js_cbs.set(hid, cb), next_cb_id = hid + 1 }, hid)
+    hid = w.next_cb_id;
+    (w with { js_cbs = w.js_cbs.set(hid, cb), next_cb_id = hid + 1 }, hid)
 }
 
 /// Allocates a plain host-backed JS object with integer tag/id properties.
 win_make_tagged_obj(w: BrowserWindow, kind_tag: Utf8String, rec_id: int) -> (BrowserWindow, int[0..]) {
-  (h1, oid) = js_alloc_plain(w.vm.heap);
-  h2 = js_set_prop_str(
-    js_set_prop_str(h1, oid, "__web_kind", #jsStr(v: kind_tag)),
-    oid,
-    "__web_id",
-    #jsInt(v: rec_id),
-  );
-  (w with { vm = w.vm with { heap = h2 } }, oid)
+    (h1, oid) = js_alloc_plain(w.vm.heap);
+    h2 = js_set_prop_str(
+        js_set_prop_str(h1, oid, "__web_kind", #jsStr(v: kind_tag)),
+        oid,
+        "__web_id",
+        #jsInt(v: rec_id),
+    );
+    (w with { vm = w.vm with { heap = h2 } }, oid)
 }
 
 /// Result bundle returned from `"web.*"` host handlers (avoids tuple variant widening bloat).
@@ -226,15 +233,15 @@ wres(w: BrowserWindow, val: JsVal) -> WinJsRes = WinJsRes(w:, val:);
 
 /// Reads `__web_id` integer handle stored on JS object or Proxy target [v].
 win_read_obj_id(w: BrowserWindow, v: JsVal) -> int = match v {
-  #jsObj(id: oid) -> {
-    ob = if oid >= 0 && oid < w.vm.heap.objs.len { w.vm.heap.objs[oid] } else { dummy_js_obj() };
-    match ob.kind {
-      #okProxy(target:, handler: _) -> win_read_obj_id(w, target),
-      _ -> {
-        (_, iv) = js_get_prop_str(w.vm.heap, oid, "__web_id");
-        match iv { #jsInt(v: x) -> x, _ -> -1 }
-      },
-    }
-  },
-  _ -> -1,
+    #jsObj(id: oid) -> {
+        ob = if oid >= 0 && oid < w.vm.heap.objs.len { w.vm.heap.objs[oid] } else { dummy_js_obj() };
+        match ob.kind {
+            #okProxy(target:, handler: _) -> win_read_obj_id(w, target),
+            _ -> {
+                (_, iv) = js_get_prop_str(w.vm.heap, oid, "__web_id");
+                match iv { #jsInt(v: x) -> x, _ -> -1 }
+            },
+        }
+    },
+    _ -> -1,
 };

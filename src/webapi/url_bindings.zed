@@ -3,37 +3,37 @@
 import src.js.atoms_val.{JsVal, js_atom_name, js_to_number, js_to_str};
 import src.js.heap.{JsHeap, JsShape, dummy_js_obj, js_alloc_array, js_get_prop_str, js_set_prop_str};
 import src.net.fetch.{
-  HttpHeaders,
-  headers_append,
-  headers_delete,
-  headers_get,
-  headers_has,
-  headers_new,
-  headers_set,
+    HttpHeaders,
+    headers_append,
+    headers_delete,
+    headers_get,
+    headers_has,
+    headers_new,
+    headers_set,
 };
 import src.net.formdata.{
-  AbortSignal,
-  abort_signal_abort,
-  abort_signal_new,
-  formdata_append_text,
-  formdata_delete,
-  formdata_get,
-  formdata_get_all,
-  formdata_has,
-  formdata_new,
-  formdata_set_text,
+    AbortSignal,
+    abort_signal_abort,
+    abort_signal_new,
+    formdata_append_text,
+    formdata_delete,
+    formdata_get,
+    formdata_get_all,
+    formdata_has,
+    formdata_new,
+    formdata_set_text,
 };
 import src.net.url.{
-  SearchParam,
-  Url,
-  origin_to_str,
-  search_params_parse,
-  search_params_serialize,
-  url_host_port,
-  url_href,
-  url_origin,
-  url_parse,
-  url_parse_abs,
+    SearchParam,
+    Url,
+    origin_to_str,
+    search_params_parse,
+    search_params_serialize,
+    url_host_port,
+    url_href,
+    url_origin,
+    url_parse,
+    url_parse_abs,
 };
 import src.webapi.dom_proxies.{alloc_proxy_obj, alloc_tagged_methods_obj};
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
@@ -43,329 +43,331 @@ local empty_sps() -> [SearchParam] = [];
 local empty_sp_pairs() -> [(Utf8String, Utf8String)] = [];
 
 local sp_list_get(w: BrowserWindow, spid: int) -> [SearchParam] {
-  item = if spid >= 0 && spid < w.search_params_list.len { w.search_params_list[spid] } else {
-    ("", empty_sp_pairs(), -1)
-  };
-  (raw, pairs, _) = item;
-  if pairs.len == 0 && raw != "" { search_params_parse(raw) } else {
-    loop i {
-      initial .out = empty_sps();
-      while i < pairs.len;
-      (k, v) = pairs[i];
-      out' = out.push(SearchParam(name: k, value: v));
-    }.out
-  }
+    item = if spid >= 0 && spid < w.search_params_list.len { w.search_params_list[spid] } else {
+        ("", empty_sp_pairs(), -1)
+    };
+    (raw, pairs, _) = item;
+    if pairs.len == 0 && raw != "" { search_params_parse(raw) } else {
+        loop i {
+            initial .out = empty_sps();
+            while i < pairs.len;
+            (k, v) = pairs[i];
+            out' = out.push(SearchParam(name: k, value: v));
+        }.out
+    }
 }
 
 local sp_list_put(w: BrowserWindow, spid: int, ps: [SearchParam]) -> BrowserWindow {
-  if spid < 0 || spid >= w.search_params_list.len { w } else {
-    (_, _, lid) = w.search_params_list[spid];
-    pairs = loop i {
-      initial .out: [(Utf8String, Utf8String)] = [];
-      while i < ps.len;
-      p = ps[i];
-      out' = out.push((p.name, p.value));
-    }.out;
-    raw = search_params_serialize(ps);
-    next_l = w.search_params_list.set(spid, (raw, pairs, lid));
-    w1 = w with { search_params_list = next_l };
-    if lid >= 0 && lid < w1.url_list.len {
-      u = w1.url_list[lid];
-      ns = if raw == "" { "" } else { "?" ++ raw };
-      ul1 = w1.url_list.set(lid, u with { search = ns });
-      w1 with { url_list = ul1 }
-    } else { w1 }
-  }
+    if spid < 0 || spid >= w.search_params_list.len { w } else {
+        (_, _, lid) = w.search_params_list[spid];
+        pairs = loop i {
+            initial .out: [(Utf8String, Utf8String)] = [];
+            while i < ps.len;
+            p = ps[i];
+            out' = out.push((p.name, p.value));
+        }.out;
+        raw = search_params_serialize(ps);
+        next_l = w.search_params_list.set(spid, (raw, pairs, lid));
+        w1 = w with { search_params_list = next_l };
+        if lid >= 0 && lid < w1.url_list.len {
+            u = w1.url_list[lid];
+            ns = if raw == "" { "" } else { "?" ++ raw };
+            ul1 = w1.url_list.set(lid, u with { search = ns });
+            w1 with { url_list = ul1 }
+        } else { w1 }
+    }
 }
 
 /// Allocates and wraps an [HttpHeaders] instance inside `w.headers_list`.
 wrap_headers_obj(w: BrowserWindow, hdr: HttpHeaders) -> (BrowserWindow, JsVal) {
-  hid = w.headers_list.len;
-  w1 = w with { headers_list = w.headers_list.push(hdr) };
-  (h1, oid) = alloc_tagged_methods_obj(
-    w1.vm.heap,
-    "headers",
-    hid,
-    [
-      ("append", "web.net.hdrAppend"),
-      ("set", "web.net.hdrSet"),
-      ("delete", "web.net.hdrDelete"),
-      ("get", "web.net.hdrGet"),
-      ("has", "web.net.hdrHas"),
-    ],
-  );
-  (w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
+    hid = w.headers_list.len;
+    w1 = w with { headers_list = w.headers_list.push(hdr) };
+    (h1, oid) = alloc_tagged_methods_obj(
+        w1.vm.heap,
+        "headers",
+        hid,
+        [
+            ("append", "web.net.hdrAppend"),
+            ("set", "web.net.hdrSet"),
+            ("delete", "web.net.hdrDelete"),
+            ("get", "web.net.hdrGet"),
+            ("has", "web.net.hdrHas"),
+        ],
+    );
+    (w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
 /// Populates an [HttpHeaders] container from a plain JS header init map.
 seed_headers_from_js(h: JsHeap, base: HttpHeaders, v: JsVal) -> HttpHeaders = match v {
-  #jsObj(id: oid) -> {
-    (_, hk) = js_get_prop_str(h, oid, "__web_kind");
-    if js_to_str(hk) == "headers" { base } else {
-      ob = if oid >= 0 && oid < h.objs.len { h.objs[oid] } else { dummy_js_obj() };
-      sh: JsShape = if ob.shape_id >= 0 && ob.shape_id < h.shapes.len { h.shapes[ob.shape_id] } else {
-        JsShape(id: 0, parent: -1, prop_atom: -1, slot_count: 0, prop_map: Map(), transitions: [])
-      };
-      ks = sh.prop_map.keys();
-      loop i {
-        initial .out = base;
-        while i < ks.len;
-        aid = ks[i];
-        kn = if aid >= 0 { js_atom_name(h.atoms, aid) } else { "" };
-        (_, kv) = js_get_prop_str(h, oid, kn);
-        out' = if kn != "" && !(kv is #jsUndef) { headers_set(out, kn, js_to_str(kv)) } else { out };
-      }.out
-    }
-  },
-  _ -> base,
+    #jsObj(id: oid) -> {
+        (_, hk) = js_get_prop_str(h, oid, "__web_kind");
+        if js_to_str(hk) == "headers" { base } else {
+            ob = if oid >= 0 && oid < h.objs.len { h.objs[oid] } else { dummy_js_obj() };
+            sh: JsShape = if ob.shape_id >= 0 && ob.shape_id < h.shapes.len { h.shapes[ob.shape_id] } else {
+                JsShape(id: 0, parent: -1, prop_atom: -1, slot_count: 0, prop_map: Map(), transitions: [])
+            };
+            ks = sh.prop_map.keys();
+            loop i {
+                initial .out = base;
+                while i < ks.len;
+                aid = ks[i];
+                kn = if aid >= 0 { js_atom_name(h.atoms, aid) } else { "" };
+                (_, kv) = js_get_prop_str(h, oid, kn);
+                out' = if kn != "" && !(kv is #jsUndef) { headers_set(out, kn, js_to_str(kv)) } else { out };
+            }.out
+        }
+    },
+    _ -> base,
 };
 
 local wrap_signal_obj(w: BrowserWindow, sig: AbortSignal) -> (BrowserWindow, JsVal) {
-  sid = w.signals.len;
-  w1 = w with { signals = w.signals.push(sig) };
-  (h1, pid) = alloc_proxy_obj(w1.vm.heap, "abortSignal", sid, "web.proxy.sig.get", "", []);
-  (w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: pid))
+    sid = w.signals.len;
+    w1 = w with { signals = w.signals.push(sig) };
+    (h1, pid) = alloc_proxy_obj(w1.vm.heap, "abortSignal", sid, "web.proxy.sig.get", "", []);
+    (w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: pid))
 }
 
 /// Dispatches `URL`, `URLSearchParams`, `Headers`, `FormData`, & `AbortController`/`AbortSignal` traps.
 dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = if args.len > 0 { args[0] } else { #jsUndef };
-  a1 = if args.len > 1 { args[1] } else { #jsUndef };
-  if tag == "web.net.ctor.URL" {
-    base_opt: Url | #none = if args.len > 1 && !(a1 is #jsUndef) {
-      url_parse_abs(js_to_str(a1)) else #badUrl -> #none
-    } else { #none };
-    match url_parse(js_to_str(a0), base_opt) {
-      #badUrl -> wres(w0, #jsUndef),
-      u -> {
-        uid = w0.url_list.len;
+    a0 = if args.len > 0 { args[0] } else { #jsUndef };
+    a1 = if args.len > 1 { args[1] } else { #jsUndef };
+    if tag == "web.net.ctor.URL" {
+        base_opt: Url | #none = if args.len > 1 && !(a1 is #jsUndef) {
+            url_parse_abs(js_to_str(a1)) else #badUrl -> #none
+        } else { #none };
+        match url_parse(js_to_str(a0), base_opt) {
+            #badUrl -> wres(w0, #jsUndef),
+            u -> {
+                uid = w0.url_list.len;
+                spid = w0.search_params_list.len;
+                w1 = w0 with {
+                    url_list = w0.url_list.push(u),
+                    search_params_list = w0.search_params_list.push((u.search, empty_sp_pairs(), uid)),
+                };
+                (h1, sp_oid) = alloc_tagged_methods_obj(
+                    w1.vm.heap,
+                    "urlSearchParams",
+                    spid,
+                    [
+                        ("get", "web.net.spGet"),
+                        ("getAll", "web.net.spGetAll"),
+                        ("has", "web.net.spHas"),
+                        ("set", "web.net.spSet"),
+                        ("append", "web.net.spAppend"),
+                        ("delete", "web.net.spDelete"),
+                        ("toString", "web.net.spToString"),
+                    ],
+                );
+                (h2, u_pid) = alloc_proxy_obj(
+                    h1,
+                    "url",
+                    uid,
+                    "web.proxy.url.get",
+                    "web.proxy.url.set",
+                    [("toString", "web.net.urlToString"), ("toJSON", "web.net.urlToString")],
+                );
+                h3 = js_set_prop_str(h2, u_pid, "searchParams", #jsObj(id: sp_oid));
+                wres(w1 with { vm = w1.vm with { heap = h3 } }, #jsObj(id: u_pid))
+            },
+        }
+    } else if tag == "web.net.urlToString" {
+        uid = win_read_obj_id(w0, this_v);
+        u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
+        wres(w0, #jsStr(v: url_href(u)))
+    } else if tag == "web.proxy.url.get" {
+        uid = win_read_obj_id(w0, a0);
+        p = js_to_str(a1);
+        u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
+        if p == "href" { wres(w0, #jsStr(v: url_href(u))) } else if p == "origin" {
+            wres(w0, #jsStr(v: origin_to_str(url_origin(u))))
+        } else if p == "protocol" { wres(w0, #jsStr(v: u.scheme ++ ":")) } else if p == "host" {
+            wres(w0, #jsStr(v: url_host_port(u)))
+        } else if p == "hostname" { wres(w0, #jsStr(v: u.host)) } else if p == "port" {
+            wres(w0, #jsStr(v: if u.port >= 0 { int_to_dec(u.port) } else { "" }))
+        } else if p == "pathname" { wres(w0, #jsStr(v: u.pathname)) } else if p == "search" {
+            wres(w0, #jsStr(v: u.search))
+        } else if p == "hash" { wres(w0, #jsStr(v: u.hash)) } else {
+            (_, mv) = js_get_prop_str(w0.vm.heap, match a0 { #jsObj(id: x) -> x, _ -> 0 }, p);
+            wres(w0, mv)
+        }
+    } else if tag == "web.proxy.url.set" {
+        uid = win_read_obj_id(w0, a0);
+        p = js_to_str(a1);
+        sv = js_to_str(if args.len > 2 { args[2] } else { #jsUndef });
+        u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
+        u1 = if p == "pathname" { u with { pathname = sv } } else if p == "hash" {
+            u with { hash = sv }
+        } else if p == "search" { u with { search = sv } } else { u };
+        ul1 = if uid >= 0 && uid < w0.url_list.len { w0.url_list.set(uid, u1) } else { w0.url_list };
+        wres(w0 with { url_list = ul1 }, #jsBool(v: true))
+    } else if tag == "web.net.ctor.URLSearchParams" {
         spid = w0.search_params_list.len;
-        w1 = w0 with {
-          url_list = w0.url_list.push(u),
-          search_params_list = w0.search_params_list.push((u.search, empty_sp_pairs(), uid)),
-        };
-        (h1, sp_oid) = alloc_tagged_methods_obj(
-          w1.vm.heap,
-          "urlSearchParams",
-          spid,
-          [
-            ("get", "web.net.spGet"),
-            ("getAll", "web.net.spGetAll"),
-            ("has", "web.net.spHas"),
-            ("set", "web.net.spSet"),
-            ("append", "web.net.spAppend"),
-            ("delete", "web.net.spDelete"),
-            ("toString", "web.net.spToString"),
-          ],
+        raw = if a0 is #jsUndef { "" } else { js_to_str(a0) };
+        w1 = w0 with { search_params_list = w0.search_params_list.push((raw, empty_sp_pairs(), -1)) };
+        (h1, oid) = alloc_tagged_methods_obj(
+            w1.vm.heap,
+            "urlSearchParams",
+            spid,
+            [
+                ("get", "web.net.spGet"),
+                ("getAll", "web.net.spGetAll"),
+                ("has", "web.net.spHas"),
+                ("set", "web.net.spSet"),
+                ("append", "web.net.spAppend"),
+                ("delete", "web.net.spDelete"),
+                ("toString", "web.net.spToString"),
+            ],
         );
-        (h2, u_pid) = alloc_proxy_obj(
-          h1,
-          "url",
-          uid,
-          "web.proxy.url.get",
-          "web.proxy.url.set",
-          [("toString", "web.net.urlToString"), ("toJSON", "web.net.urlToString")],
+        wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag.slice(0, min(10, tag.byte_len)) == "web.net.sp" {
+        spid = win_read_obj_id(w0, this_v);
+        ps = sp_list_get(w0, spid);
+        k = js_to_str(a0);
+        v = js_to_str(a1);
+        if tag == "web.net.spGet" {
+            found = loop i {
+                initial .hit: JsVal = #jsNull;
+                while i < ps.len && hit is #jsNull;
+                p = ps[i];
+                if p.name == k {
+                    hit' = #jsStr(v: p.value);
+                };
+            }.hit;
+            wres(w0, found)
+        } else if tag == "web.net.spGetAll" {
+            vals = loop i {
+                initial .out: [JsVal] = [];
+                while i < ps.len;
+                p = ps[i];
+                if p.name == k {
+                    out' = out.push(#jsStr(v: p.value));
+                };
+            }.out;
+            (h1, aid) = js_alloc_array(w0.vm.heap, vals);
+            wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))
+        } else if tag == "web.net.spHas" {
+            has = loop i {
+                initial .h = false;
+                while i < ps.len && !h;
+                if ps[i].name == k {
+                    h' = true;
+                };
+            }.h;
+            wres(w0, #jsBool(v: has))
+        } else if tag == "web.net.spAppend" {
+            wres(sp_list_put(w0, spid, ps.push(SearchParam(name: k, value: v))), #jsUndef)
+        } else if tag == "web.net.spSet" {
+            kept = loop i {
+                initial .out = empty_sps();
+                while i < ps.len;
+                p = ps[i];
+                if p.name != k {
+                    out' = out.push(p);
+                };
+            }.out;
+            wres(sp_list_put(w0, spid, kept.push(SearchParam(name: k, value: v))), #jsUndef)
+        } else if tag == "web.net.spDelete" {
+            kept = loop i {
+                initial .out = empty_sps();
+                while i < ps.len;
+                p = ps[i];
+                if p.name != k {
+                    out' = out.push(p);
+                };
+            }.out;
+            wres(sp_list_put(w0, spid, kept), #jsUndef)
+        } else { wres(w0, #jsStr(v: search_params_serialize(ps))) }
+    } else if tag == "web.net.ctor.Headers" {
+        base = seed_headers_from_js(w0.vm.heap, headers_new(#hgNone), a0);
+        (w1, hv) = wrap_headers_obj(w0, base);
+        wres(w1, hv)
+    } else if tag.slice(0, min(11, tag.byte_len)) == "web.net.hdr" {
+        hid = win_read_obj_id(w0, this_v);
+        hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else { headers_new(#hgNone) };
+        k = js_to_str(a0);
+        v = js_to_str(a1);
+        if tag == "web.net.hdrGet" {
+            match headers_get(hr, k) { #notFound -> wres(w0, #jsNull), s -> wres(w0, #jsStr(v: s)) }
+        } else if tag == "web.net.hdrHas" { wres(w0, #jsBool(v: headers_has(hr, k))) } else {
+            hr1 = if tag == "web.net.hdrAppend" { headers_append(hr, k, v) } else if tag == "web.net.hdrSet" {
+                headers_set(hr, k, v)
+            } else { headers_delete(hr, k) };
+            hl1 = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list.set(hid, hr1) } else {
+                w0.headers_list
+            };
+            wres(w0 with { headers_list = hl1 }, #jsUndef)
+        }
+    } else if tag == "web.net.ctor.FormData" {
+        fid = w0.forms.len;
+        w1 = w0 with { forms = w0.forms.push(formdata_new()) };
+        (h1, oid) = alloc_tagged_methods_obj(
+            w1.vm.heap,
+            "formData",
+            fid,
+            [
+                ("append", "web.net.fdAppend"),
+                ("set", "web.net.fdSet"),
+                ("delete", "web.net.fdDelete"),
+                ("get", "web.net.fdGet"),
+                ("getAll", "web.net.fdGetAll"),
+                ("has", "web.net.fdHas"),
+            ],
         );
-        h3 = js_set_prop_str(h2, u_pid, "searchParams", #jsObj(id: sp_oid));
-        wres(w1 with { vm = w1.vm with { heap = h3 } }, #jsObj(id: u_pid))
-      },
-    }
-  } else if tag == "web.net.urlToString" {
-    uid = win_read_obj_id(w0, this_v);
-    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
-    wres(w0, #jsStr(v: url_href(u)))
-  } else if tag == "web.proxy.url.get" {
-    uid = win_read_obj_id(w0, a0);
-    p = js_to_str(a1);
-    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
-    if p == "href" { wres(w0, #jsStr(v: url_href(u))) } else if p == "origin" {
-      wres(w0, #jsStr(v: origin_to_str(url_origin(u))))
-    } else if p == "protocol" { wres(w0, #jsStr(v: u.scheme ++ ":")) } else if p == "host" {
-      wres(w0, #jsStr(v: url_host_port(u)))
-    } else if p == "hostname" { wres(w0, #jsStr(v: u.host)) } else if p == "port" {
-      wres(w0, #jsStr(v: if u.port >= 0 { int_to_dec(u.port) } else { "" }))
-    } else if p == "pathname" { wres(w0, #jsStr(v: u.pathname)) } else if p == "search" {
-      wres(w0, #jsStr(v: u.search))
-    } else if p == "hash" { wres(w0, #jsStr(v: u.hash)) } else {
-      (_, mv) = js_get_prop_str(w0.vm.heap, match a0 { #jsObj(id: x) -> x, _ -> 0 }, p);
-      wres(w0, mv)
-    }
-  } else if tag == "web.proxy.url.set" {
-    uid = win_read_obj_id(w0, a0);
-    p = js_to_str(a1);
-    sv = js_to_str(if args.len > 2 { args[2] } else { #jsUndef });
-    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
-    u1 = if p == "pathname" { u with { pathname = sv } } else if p == "hash" {
-      u with { hash = sv }
-    } else if p == "search" { u with { search = sv } } else { u };
-    ul1 = if uid >= 0 && uid < w0.url_list.len { w0.url_list.set(uid, u1) } else { w0.url_list };
-    wres(w0 with { url_list = ul1 }, #jsBool(v: true))
-  } else if tag == "web.net.ctor.URLSearchParams" {
-    spid = w0.search_params_list.len;
-    raw = if a0 is #jsUndef { "" } else { js_to_str(a0) };
-    w1 = w0 with { search_params_list = w0.search_params_list.push((raw, empty_sp_pairs(), -1)) };
-    (h1, oid) = alloc_tagged_methods_obj(
-      w1.vm.heap,
-      "urlSearchParams",
-      spid,
-      [
-        ("get", "web.net.spGet"),
-        ("getAll", "web.net.spGetAll"),
-        ("has", "web.net.spHas"),
-        ("set", "web.net.spSet"),
-        ("append", "web.net.spAppend"),
-        ("delete", "web.net.spDelete"),
-        ("toString", "web.net.spToString"),
-      ],
-    );
-    wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag.slice(0, min(10, tag.byte_len)) == "web.net.sp" {
-    spid = win_read_obj_id(w0, this_v);
-    ps = sp_list_get(w0, spid);
-    k = js_to_str(a0);
-    v = js_to_str(a1);
-    if tag == "web.net.spGet" {
-      found = loop i {
-        initial .hit: JsVal = #jsNull;
-        while i < ps.len && hit is #jsNull;
-        p = ps[i];
-        if p.name == k {
-          hit' = #jsStr(v: p.value);
-        };
-      }.hit;
-      wres(w0, found)
-    } else if tag == "web.net.spGetAll" {
-      vals = loop i {
-        initial .out: [JsVal] = [];
-        while i < ps.len;
-        p = ps[i];
-        if p.name == k {
-          out' = out.push(#jsStr(v: p.value));
-        };
-      }.out;
-      (h1, aid) = js_alloc_array(w0.vm.heap, vals);
-      wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))
-    } else if tag == "web.net.spHas" {
-      has = loop i {
-        initial .h = false;
-        while i < ps.len && !h;
-        if ps[i].name == k {
-          h' = true;
-        };
-      }.h;
-      wres(w0, #jsBool(v: has))
-    } else if tag == "web.net.spAppend" {
-      wres(sp_list_put(w0, spid, ps.push(SearchParam(name: k, value: v))), #jsUndef)
-    } else if tag == "web.net.spSet" {
-      kept = loop i {
-        initial .out = empty_sps();
-        while i < ps.len;
-        p = ps[i];
-        if p.name != k {
-          out' = out.push(p);
-        };
-      }.out;
-      wres(sp_list_put(w0, spid, kept.push(SearchParam(name: k, value: v))), #jsUndef)
-    } else if tag == "web.net.spDelete" {
-      kept = loop i {
-        initial .out = empty_sps();
-        while i < ps.len;
-        p = ps[i];
-        if p.name != k {
-          out' = out.push(p);
-        };
-      }.out;
-      wres(sp_list_put(w0, spid, kept), #jsUndef)
-    } else { wres(w0, #jsStr(v: search_params_serialize(ps))) }
-  } else if tag == "web.net.ctor.Headers" {
-    base = seed_headers_from_js(w0.vm.heap, headers_new(#hgNone), a0);
-    (w1, hv) = wrap_headers_obj(w0, base);
-    wres(w1, hv)
-  } else if tag.slice(0, min(11, tag.byte_len)) == "web.net.hdr" {
-    hid = win_read_obj_id(w0, this_v);
-    hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else { headers_new(#hgNone) };
-    k = js_to_str(a0);
-    v = js_to_str(a1);
-    if tag == "web.net.hdrGet" {
-      match headers_get(hr, k) { #notFound -> wres(w0, #jsNull), s -> wres(w0, #jsStr(v: s)) }
-    } else if tag == "web.net.hdrHas" { wres(w0, #jsBool(v: headers_has(hr, k))) } else {
-      hr1 = if tag == "web.net.hdrAppend" { headers_append(hr, k, v) } else if tag == "web.net.hdrSet" {
-        headers_set(hr, k, v)
-      } else { headers_delete(hr, k) };
-      hl1 = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list.set(hid, hr1) } else {
-        w0.headers_list
-      };
-      wres(w0 with { headers_list = hl1 }, #jsUndef)
-    }
-  } else if tag == "web.net.ctor.FormData" {
-    fid = w0.forms.len;
-    w1 = w0 with { forms = w0.forms.push(formdata_new()) };
-    (h1, oid) = alloc_tagged_methods_obj(
-      w1.vm.heap,
-      "formData",
-      fid,
-      [
-        ("append", "web.net.fdAppend"),
-        ("set", "web.net.fdSet"),
-        ("delete", "web.net.fdDelete"),
-        ("get", "web.net.fdGet"),
-        ("getAll", "web.net.fdGetAll"),
-        ("has", "web.net.fdHas"),
-      ],
-    );
-    wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag.slice(0, min(10, tag.byte_len)) == "web.net.fd" {
-    fid = win_read_obj_id(w0, this_v);
-    fd = if fid >= 0 && fid < w0.forms.len { w0.forms[fid] } else { formdata_new() };
-    k = js_to_str(a0);
-    if tag == "web.net.fdGet" {
-      match formdata_get(fd, k) { #notFound -> wres(w0, #jsNull), s -> wres(w0, #jsStr(v: s)) }
-    } else if tag == "web.net.fdHas" { wres(w0, #jsBool(v: formdata_has(fd, k))) } else if tag
-      == "web.net.fdGetAll" {
-      vs = formdata_get_all(fd, k);
-      jvs = loop i {
-        initial .out: [JsVal] = [];
-        while i < vs.len;
-        out' = out.push(#jsStr(v: vs[i]));
-      }.out;
-      (h1, aid) = js_alloc_array(w0.vm.heap, jvs);
-      wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))
-    } else {
-      fd1 = if tag == "web.net.fdAppend" { formdata_append_text(fd, k, js_to_str(a1)) } else if tag
-        == "web.net.fdSet" { formdata_set_text(fd, k, js_to_str(a1)) } else { formdata_delete(fd, k) };
-      fl1 = if fid >= 0 && fid < w0.forms.len { w0.forms.set(fid, fd1) } else { w0.forms };
-      wres(w0 with { forms = fl1 }, #jsUndef)
-    }
-  } else if tag == "web.net.ctor.AbortController" {
-    (w1, sig_v) = wrap_signal_obj(w0, abort_signal_new(w0.signals.len + 1));
-    sid = win_read_obj_id(w1, sig_v);
-    (h1, cid) = alloc_tagged_methods_obj(w1.vm.heap, "abortCtrl", sid, [("abort", "web.net.ctrlAbort")]);
-    h2 = js_set_prop_str(h1, cid, "signal", sig_v);
-    wres(w1 with { vm = w1.vm with { heap = h2 } }, #jsObj(id: cid))
-  } else if tag == "web.net.ctrlAbort" {
-    sid = win_read_obj_id(w0, this_v);
-    if sid >= 0 && sid < w0.signals.len {
-      s = w0.signals[sid];
-      sl1 = w0.signals.set(sid, abort_signal_abort(s, if a0 is #jsUndef { "" } else { js_to_str(a0) }));
-      wres(w0 with { signals = sl1 }, #jsUndef)
+        wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag.slice(0, min(10, tag.byte_len)) == "web.net.fd" {
+        fid = win_read_obj_id(w0, this_v);
+        fd = if fid >= 0 && fid < w0.forms.len { w0.forms[fid] } else { formdata_new() };
+        k = js_to_str(a0);
+        if tag == "web.net.fdGet" {
+            match formdata_get(fd, k) { #notFound -> wres(w0, #jsNull), s -> wres(w0, #jsStr(v: s)) }
+        } else if tag == "web.net.fdHas" { wres(w0, #jsBool(v: formdata_has(fd, k))) } else if tag
+            == "web.net.fdGetAll" {
+            vs = formdata_get_all(fd, k);
+            jvs = loop i {
+                initial .out: [JsVal] = [];
+                while i < vs.len;
+                out' = out.push(#jsStr(v: vs[i]));
+            }.out;
+            (h1, aid) = js_alloc_array(w0.vm.heap, jvs);
+            wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))
+        } else {
+            fd1 = if tag == "web.net.fdAppend" { formdata_append_text(fd, k, js_to_str(a1)) } else if tag
+                == "web.net.fdSet" { formdata_set_text(fd, k, js_to_str(a1)) } else {
+                formdata_delete(fd, k)
+            };
+            fl1 = if fid >= 0 && fid < w0.forms.len { w0.forms.set(fid, fd1) } else { w0.forms };
+            wres(w0 with { forms = fl1 }, #jsUndef)
+        }
+    } else if tag == "web.net.ctor.AbortController" {
+        (w1, sig_v) = wrap_signal_obj(w0, abort_signal_new(w0.signals.len + 1));
+        sid = win_read_obj_id(w1, sig_v);
+        (h1, cid) = alloc_tagged_methods_obj(w1.vm.heap, "abortCtrl", sid, [("abort", "web.net.ctrlAbort")]);
+        h2 = js_set_prop_str(h1, cid, "signal", sig_v);
+        wres(w1 with { vm = w1.vm with { heap = h2 } }, #jsObj(id: cid))
+    } else if tag == "web.net.ctrlAbort" {
+        sid = win_read_obj_id(w0, this_v);
+        if sid >= 0 && sid < w0.signals.len {
+            s = w0.signals[sid];
+            sl1 = w0.signals.set(sid, abort_signal_abort(s, if a0 is #jsUndef { "" } else { js_to_str(a0) }));
+            wres(w0 with { signals = sl1 }, #jsUndef)
+        } else { wres(w0, #jsUndef) }
+    } else if tag == "web.net.abortSignalAbort" {
+        s0 = abort_signal_abort(
+            abort_signal_new(w0.signals.len + 1),
+            if a0 is #jsUndef { "" } else { js_to_str(a0) },
+        );
+        (w1, sv) = wrap_signal_obj(w0, s0);
+        wres(w1, sv)
+    } else if tag == "web.net.abortSignalTimeout" {
+        s0 = abort_signal_new(w0.signals.len + 1) with { timeout_ms = js_to_number(a0) };
+        (w1, sv) = wrap_signal_obj(w0, s0);
+        wres(w1, sv)
+    } else if tag == "web.proxy.sig.get" {
+        sid = win_read_obj_id(w0, a0);
+        s = if sid >= 0 && sid < w0.signals.len { w0.signals[sid] } else { abort_signal_new(1) };
+        p = js_to_str(a1);
+        if p == "aborted" { wres(w0, #jsBool(v: s.aborted)) } else if p == "reason" {
+            wres(w0, if s.aborted { #jsStr(v: s.reason) } else { #jsUndef })
+        } else { wres(w0, #jsUndef) }
     } else { wres(w0, #jsUndef) }
-  } else if tag == "web.net.abortSignalAbort" {
-    s0 = abort_signal_abort(
-      abort_signal_new(w0.signals.len + 1),
-      if a0 is #jsUndef { "" } else { js_to_str(a0) },
-    );
-    (w1, sv) = wrap_signal_obj(w0, s0);
-    wres(w1, sv)
-  } else if tag == "web.net.abortSignalTimeout" {
-    s0 = abort_signal_new(w0.signals.len + 1) with { timeout_ms = js_to_number(a0) };
-    (w1, sv) = wrap_signal_obj(w0, s0);
-    wres(w1, sv)
-  } else if tag == "web.proxy.sig.get" {
-    sid = win_read_obj_id(w0, a0);
-    s = if sid >= 0 && sid < w0.signals.len { w0.signals[sid] } else { abort_signal_new(1) };
-    p = js_to_str(a1);
-    if p == "aborted" { wres(w0, #jsBool(v: s.aborted)) } else if p == "reason" {
-      wres(w0, if s.aborted { #jsStr(v: s.reason) } else { #jsUndef })
-    } else { wres(w0, #jsUndef) }
-  } else { wres(w0, #jsUndef) }
 }

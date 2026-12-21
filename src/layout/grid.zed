@@ -2,14 +2,14 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{
-  f64_to_int_trunc,
-  get_bool,
-  get_int,
-  parse_dec_int,
-  set_bool,
-  str_eq_ascii_ci,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    f64_to_int_trunc,
+    get_bool,
+    get_int,
+    parse_dec_int,
+    set_bool,
+    str_eq_ascii_ci,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.calc_media.{css_len_to_px};
 import src.css.tok.{CssToken, css_tokenize};
@@ -29,354 +29,354 @@ local tok_at(toks: [CssToken], i: int) -> CssToken = if i >= 0 && i < toks.len {
 local f64_at(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
 local parse_track_atom(toks: [CssToken], lo: int, hi: int, env: CssEnv) -> (GridTrack, int) = if lo >= hi {
-  (#auto, hi)
+    (#auto, hi)
 } else {
-  tk = tok_at(toks, lo);
-  match tk {
-    #ident(val:) -> if str_eq_ascii_ci(val, "auto")
-      || str_eq_ascii_ci(val, "min-content")
-      || str_eq_ascii_ci(val, "max-content") { (#auto, lo + 1) } else { (#auto, lo + 1) },
-    #dimension(val:, unit:) -> if str_eq_ascii_ci(unit, "fr") {
-      (#fr(v: val), lo + 1)
-    } else if str_eq_ascii_ci(unit, "vw") {
-      (#px(v: val * env.vp_w / 100.0), lo + 1)
-    } else if str_eq_ascii_ci(unit, "vh") {
-      (#px(v: val * env.vp_h / 100.0), lo + 1)
-    } else if str_eq_ascii_ci(unit, "rem") { (#px(v: val * env.root_font_px), lo + 1) } else {
-      (#px(v: val), lo + 1)
-    },
-    #percentage(val:) -> (#pct(v: val), lo + 1),
-    #number(val:, is_int: _) -> (#px(v: val), lo + 1),
-    #function(name:) -> if str_eq_ascii_ci(name, "minmax") {
-      // Find matching `#rParen`
-      end_p = loop k {
-        initial .j = lo + 1;
-        initial depth = 0;
-        initial .hit = hi;
-        while j < hi && hit == hi;
-        t = tok_at(toks, j);
-        if t is #lParen || t is #function {
-          depth' = depth + 1;
-        } else if t is #rParen {
-          if depth == 0 {
-            hit' = j;
-          } else {
-            depth' = depth - 1;
-          };
-        };
-        j' = j + 1;
-      }.hit;
-      min_px = match tok_at(toks, lo + 1) {
-        #dimension(val:, unit: _) -> val,
-        #number(val:, is_int: _) -> val,
-        _ -> 0.0,
-      };
-      (#minmax(lo: min_px, hi_fr: 1.0), min(hi, end_p + 1))
-    } else { (#auto, lo + 1) },
-    _ -> (#auto, lo + 1),
-  }
+    tk = tok_at(toks, lo);
+    match tk {
+        #ident(val:) -> if str_eq_ascii_ci(val, "auto")
+            || str_eq_ascii_ci(val, "min-content")
+            || str_eq_ascii_ci(val, "max-content") { (#auto, lo + 1) } else { (#auto, lo + 1) },
+        #dimension(val:, unit:) -> if str_eq_ascii_ci(unit, "fr") {
+            (#fr(v: val), lo + 1)
+        } else if str_eq_ascii_ci(unit, "vw") {
+            (#px(v: val * env.vp_w / 100.0), lo + 1)
+        } else if str_eq_ascii_ci(unit, "vh") {
+            (#px(v: val * env.vp_h / 100.0), lo + 1)
+        } else if str_eq_ascii_ci(unit, "rem") { (#px(v: val * env.root_font_px), lo + 1) } else {
+            (#px(v: val), lo + 1)
+        },
+        #percentage(val:) -> (#pct(v: val), lo + 1),
+        #number(val:, is_int: _) -> (#px(v: val), lo + 1),
+        #function(name:) -> if str_eq_ascii_ci(name, "minmax") {
+            // Find matching `#rParen`
+            end_p = loop k {
+                initial .j = lo + 1;
+                initial depth = 0;
+                initial .hit = hi;
+                while j < hi && hit == hi;
+                t = tok_at(toks, j);
+                if t is #lParen || t is #function {
+                    depth' = depth + 1;
+                } else if t is #rParen {
+                    if depth == 0 {
+                        hit' = j;
+                    } else {
+                        depth' = depth - 1;
+                    };
+                };
+                j' = j + 1;
+            }.hit;
+            min_px = match tok_at(toks, lo + 1) {
+                #dimension(val:, unit: _) -> val,
+                #number(val:, is_int: _) -> val,
+                _ -> 0.0,
+            };
+            (#minmax(lo: min_px, hi_fr: 1.0), min(hi, end_p + 1))
+        } else { (#auto, lo + 1) },
+        _ -> (#auto, lo + 1),
+    }
 };
 
 /// Parses CSS `grid-template-columns` / `grid-template-rows` list including `repeat(N, ...)`.
 grid_parse_tracks(raw: Utf8String, env: CssEnv) -> [GridTrack] = if str_trim_ascii(raw) == "" { [] } else {
-  raw_t = css_tokenize(raw);
-  toks = loop i {
-    initial .out: [CssToken] = [];
-    while i < raw_t.len;
-    t = raw_t[i];
-    if !(t is #ws || t is #eof) {
-      out' = out.push(t);
-    };
-  }.out;
-  loop {
-    initial i = 0;
-    initial .out: [GridTrack] = [];
-    while i < toks.len;
-    tk = tok_at(toks, i);
-    match tk {
-      #function(name:) -> if str_eq_ascii_ci(name, "repeat") && i + 3 < toks.len {
-        rep_n = match tok_at(toks, i + 1) {
-          #number(val:, is_int: _) -> max(1, f64_to_int_trunc(val)),
-          _ -> 1,
+    raw_t = css_tokenize(raw);
+    toks = loop i {
+        initial .out: [CssToken] = [];
+        while i < raw_t.len;
+        t = raw_t[i];
+        if !(t is #ws || t is #eof) {
+            out' = out.push(t);
         };
-        end_r = loop {
-          initial j = i + 1;
-          initial depth = 0;
-          initial .hit = toks.len;
-          while j < toks.len && hit == toks.len;
-          t = tok_at(toks, j);
-          if t is #lParen || t is #function {
-            depth' = depth + 1;
-          } else if t is #rParen {
-            if depth == 0 {
-              hit' = j;
+    }.out;
+    loop {
+        initial i = 0;
+        initial .out: [GridTrack] = [];
+        while i < toks.len;
+        tk = tok_at(toks, i);
+        match tk {
+            #function(name:) -> if str_eq_ascii_ci(name, "repeat") && i + 3 < toks.len {
+                rep_n = match tok_at(toks, i + 1) {
+                    #number(val:, is_int: _) -> max(1, f64_to_int_trunc(val)),
+                    _ -> 1,
+                };
+                end_r = loop {
+                    initial j = i + 1;
+                    initial depth = 0;
+                    initial .hit = toks.len;
+                    while j < toks.len && hit == toks.len;
+                    t = tok_at(toks, j);
+                    if t is #lParen || t is #function {
+                        depth' = depth + 1;
+                    } else if t is #rParen {
+                        if depth == 0 {
+                            hit' = j;
+                        } else {
+                            depth' = depth - 1;
+                        };
+                    };
+                    j' = j + 1;
+                }.hit;
+                pat_start_raw = loop {
+                    initial j = i + 2;
+                    initial .hit = -1;
+                    while j < end_r && hit < 0;
+                    if tok_at(toks, j) is #comma {
+                        hit' = j + 1;
+                    } else {
+                        j' = j + 1;
+                    };
+                }.hit;
+                pat_start = if pat_start_raw >= 0 { pat_start_raw } else { min(end_r, i + 3) };
+                // Collect pattern tracks up to `end_r`.
+                pat = loop {
+                    initial p = pat_start;
+                    initial .ps: [GridTrack] = [];
+                    while p < end_r;
+                    (tr, nxt) = parse_track_atom(toks, p, end_r, env);
+                    ps' = ps.push(tr);
+                    p' = if nxt <= p { p + 1 } else { nxt };
+                }.ps;
+                out' = loop ri {
+                    initial .acc = out;
+                    while ri < rep_n;
+                    acc' = loop pi {
+                        initial .a2 = acc;
+                        while pi < pat.len;
+                        a2' = a2.push(pat[pi]);
+                    }.a2;
+                }.acc;
+                i' = min(toks.len, end_r + 1);
             } else {
-              depth' = depth - 1;
-            };
-          };
-          j' = j + 1;
-        }.hit;
-        pat_start_raw = loop {
-          initial j = i + 2;
-          initial .hit = -1;
-          while j < end_r && hit < 0;
-          if tok_at(toks, j) is #comma {
-            hit' = j + 1;
-          } else {
-            j' = j + 1;
-          };
-        }.hit;
-        pat_start = if pat_start_raw >= 0 { pat_start_raw } else { min(end_r, i + 3) };
-        // Collect pattern tracks up to `end_r`.
-        pat = loop {
-          initial p = pat_start;
-          initial .ps: [GridTrack] = [];
-          while p < end_r;
-          (tr, nxt) = parse_track_atom(toks, p, end_r, env);
-          ps' = ps.push(tr);
-          p' = if nxt <= p { p + 1 } else { nxt };
-        }.ps;
-        out' = loop ri {
-          initial .acc = out;
-          while ri < rep_n;
-          acc' = loop pi {
-            initial .a2 = acc;
-            while pi < pat.len;
-            a2' = a2.push(pat[pi]);
-          }.a2;
-        }.acc;
-        i' = min(toks.len, end_r + 1);
-      } else {
-        (tr, nxt) = parse_track_atom(toks, i, toks.len, env);
-        out' = out.push(tr);
-        i' = if nxt <= i { i + 1 } else { nxt };
-      },
-      _ -> {
-        (tr, nxt) = parse_track_atom(toks, i, toks.len, env);
-        out' = out.push(tr);
-        i' = if nxt <= i { i + 1 } else { nxt };
-      },
-    };
-  }.out
+                (tr, nxt) = parse_track_atom(toks, i, toks.len, env);
+                out' = out.push(tr);
+                i' = if nxt <= i { i + 1 } else { nxt };
+            },
+            _ -> {
+                (tr, nxt) = parse_track_atom(toks, i, toks.len, env);
+                out' = out.push(tr);
+                i' = if nxt <= i { i + 1 } else { nxt };
+            },
+        };
+    }.out
 };
 
 local cell_free(occ: [bool], cols: int, r: int, c: int, rspan: int, cspan: int) -> bool = if c + cspan
-  > cols { false } else {
-  loop dr {
-    initial .ok = true;
-    while dr < rspan && ok;
-    ok' = loop dc {
-      initial .ok2 = true;
-      while dc < cspan && ok2;
-      idx = (r + dr) * cols + (c + dc);
-      if idx >= 0 && idx < occ.len && get_bool(occ, idx, false) {
-        ok2' = false;
-      };
-    }.ok2;
-  }.ok
+    > cols { false } else {
+    loop dr {
+        initial .ok = true;
+        while dr < rspan && ok;
+        ok' = loop dc {
+            initial .ok2 = true;
+            while dc < cspan && ok2;
+            idx = (r + dr) * cols + (c + dc);
+            if idx >= 0 && idx < occ.len && get_bool(occ, idx, false) {
+                ok2' = false;
+            };
+        }.ok2;
+    }.ok
 };
 
 local mark_cells(occ0: [bool], cols: int, r: int, c: int, rspan: int, cspan: int) -> [bool] {
-  need = (r + rspan + 1) * cols;
-  padded = loop {
-    initial .arr = occ0;
-    while arr.len < need;
-    arr' = arr.push(false);
-  }.arr;
-  loop dr {
-    initial .cur = padded;
-    while dr < rspan;
-    cur' = loop dc {
-      initial .c2 = cur;
-      while dc < cspan;
-      idx = (r + dr) * cols + (c + dc);
-      c2' = set_bool(c2, idx, true);
-    }.c2;
-  }.cur
+    need = (r + rspan + 1) * cols;
+    padded = loop {
+        initial .arr = occ0;
+        while arr.len < need;
+        arr' = arr.push(false);
+    }.arr;
+    loop dr {
+        initial .cur = padded;
+        while dr < rspan;
+        cur' = loop dc {
+            initial .c2 = cur;
+            while dc < cspan;
+            idx = (r + dr) * cols + (c + dc);
+            c2' = set_bool(c2, idx, true);
+        }.c2;
+    }.cur
 }
 
 /// Resolves [tracks] widths into concrete pixel sizes `[f64]` given [avail_px], [gap_px], and
 /// [intrinsic_max].
 local resolve_tracks(
-  tracks: [GridTrack],
-  count: int,
-  avail_px: f64,
-  gap_px: f64,
-  intrinsic_mins: [f64],
+    tracks: [GridTrack],
+    count: int,
+    avail_px: f64,
+    gap_px: f64,
+    intrinsic_mins: [f64],
 ) -> [f64] {
-  gaps = if count > 1 { f64(count - 1) * gap_px } else { 0.0 };
-  pass1 = loop i {
-    initial .sizes: [f64] = [];
-    initial .used = gaps;
-    initial .fr_sum = 0.0;
-    while i < count;
-    tr = if i < tracks.len { tracks[i] } else { #auto };
-    intr = f64_at(intrinsic_mins, i);
-    match tr {
-      #px(v:) -> {
-        sizes' = sizes.push(v);
-        used' = used + v;
-      },
-      #pct(v:) -> {
-        px = avail_px * v / 100.0;
-        sizes' = sizes.push(px);
-        used' = used + px;
-      },
-      #auto -> {
-        sizes' = sizes.push(intr);
-        used' = used + intr;
-      },
-      #fr(v:) -> {
-        sizes' = sizes.push(0.0);
-        fr_sum' = fr_sum + fmax(0.0, v);
-      },
-      #minmax(lo:, hi_fr:) -> {
-        sizes' = sizes.push(lo);
-        used' = used + lo;
-        fr_sum' = fr_sum + fmax(0.0, hi_fr);
-      },
+    gaps = if count > 1 { f64(count - 1) * gap_px } else { 0.0 };
+    pass1 = loop i {
+        initial .sizes: [f64] = [];
+        initial .used = gaps;
+        initial .fr_sum = 0.0;
+        while i < count;
+        tr = if i < tracks.len { tracks[i] } else { #auto };
+        intr = f64_at(intrinsic_mins, i);
+        match tr {
+            #px(v:) -> {
+                sizes' = sizes.push(v);
+                used' = used + v;
+            },
+            #pct(v:) -> {
+                px = avail_px * v / 100.0;
+                sizes' = sizes.push(px);
+                used' = used + px;
+            },
+            #auto -> {
+                sizes' = sizes.push(intr);
+                used' = used + intr;
+            },
+            #fr(v:) -> {
+                sizes' = sizes.push(0.0);
+                fr_sum' = fr_sum + fmax(0.0, v);
+            },
+            #minmax(lo:, hi_fr:) -> {
+                sizes' = sizes.push(lo);
+                used' = used + lo;
+                fr_sum' = fr_sum + fmax(0.0, hi_fr);
+            },
+        };
     };
-  };
-  free_fr = fmax(0.0, avail_px - pass1.used);
-  loop i {
-    initial .out: [f64] = [];
-    while i < count;
-    base = f64_at(pass1.sizes, i);
-    tr = if i < tracks.len { tracks[i] } else { #auto };
-    final_sz = if pass1.fr_sum > 0.0 {
-      match tr {
-        #fr(v:) -> free_fr * (v / pass1.fr_sum),
-        #minmax(lo:, hi_fr:) -> fmax(lo, free_fr * (hi_fr / pass1.fr_sum)),
-        _ -> base,
-      }
-    } else { base };
-    out' = out.push(final_sz);
-  }.out
+    free_fr = fmax(0.0, avail_px - pass1.used);
+    loop i {
+        initial .out: [f64] = [];
+        while i < count;
+        base = f64_at(pass1.sizes, i);
+        tr = if i < tracks.len { tracks[i] } else { #auto };
+        final_sz = if pass1.fr_sum > 0.0 {
+            match tr {
+                #fr(v:) -> free_fr * (v / pass1.fr_sum),
+                #minmax(lo:, hi_fr:) -> fmax(lo, free_fr * (hi_fr / pass1.fr_sum)),
+                _ -> base,
+            }
+        } else { base };
+        out' = out.push(final_sz);
+    }.out
 }
 
 local sum_span_sizes(sizes: [f64], start: int, span: int, gap_px: f64) -> f64 = loop k {
-  initial .s = if span > 1 { f64(span - 1) * gap_px } else { 0.0 };
-  while k < span;
-  s' = s + f64_at(sizes, start + k);
+    initial .s = if span > 1 { f64(span - 1) * gap_px } else { 0.0 };
+    while k < span;
+    s' = s + f64_at(sizes, start + k);
 }.s;
 
 local prefix_offsets(sizes: [f64], gap_px: f64) -> [f64] = loop i {
-  initial .acc = 0.0;
-  initial .offs: [f64] = [];
-  while i < sizes.len;
-  offs' = offs.push(acc);
-  acc' = acc + sizes[i] + gap_px;
+    initial .acc = 0.0;
+    initial .offs: [f64] = [];
+    while i < sizes.len;
+    offs' = offs.push(acc);
+    acc' = acc + sizes[i] + gap_px;
 }.offs;
 
 /// Solves CSS Grid track sizing & item placement for [box] given pre-measured children `(box_id, w, h)`.
 grid_solve_container(
-  tree: LayoutBoxTree,
-  box: LayoutBox,
-  child_sizes: [(int, f64, f64)],
-  avail_w: f64,
-  avail_h: f64,
-  env: CssEnv,
+    tree: LayoutBoxTree,
+    box: LayoutBox,
+    child_sizes: [(int, f64, f64)],
+    avail_w: f64,
+    avail_h: f64,
+    env: CssEnv,
 ) -> GridLayoutResult {
-  st = box.style;
-  col_tracks = grid_parse_tracks(st.grid_cols_raw, env);
-  row_tracks = grid_parse_tracks(st.grid_rows_raw, env);
-  cols = max(1, col_tracks.len);
-  // 1. Place each child into `(row, col, rspan, cspan)` tracking occupancy matrix.
-  placed = loop i {
-    initial .occ: [bool] = [];
-    initial .cur_r = 0;
-    initial .cur_c = 0;
-    initial .max_r = 1;
-    initial .items: [(int, int, int, int, int, f64, f64)] = [];
-    while i < child_sizes.len;
-    (cid, cw, ch) = child_sizes[i];
-    bs = tree.boxes;
-    cb = if cid >= 0 && cid < bs.len { bs[cid] } else { dummy_layout_box() };
-    cst = cb.style;
-    cspan = min(cols, max(1, cst.grid_col_span));
-    rspan = max(1, cst.grid_row_span);
-    (pr, pc) = if cst.grid_col_start > 0 && cst.grid_row_start > 0 {
-      (max(0, cst.grid_row_start - 1), min(cols - cspan, max(0, cst.grid_col_start - 1)))
-    } else if cst.grid_col_start > 0 {
-      tc = min(cols - cspan, max(0, cst.grid_col_start - 1));
-      sr = loop {
-        initial r = 0;
-        initial .hit = -1;
-        while hit < 0 && r <= i + 64;
-        if cell_free(occ, cols, r, tc, rspan, cspan) {
-          hit' = r;
+    st = box.style;
+    col_tracks = grid_parse_tracks(st.grid_cols_raw, env);
+    row_tracks = grid_parse_tracks(st.grid_rows_raw, env);
+    cols = max(1, col_tracks.len);
+    // 1. Place each child into `(row, col, rspan, cspan)` tracking occupancy matrix.
+    placed = loop i {
+        initial .occ: [bool] = [];
+        initial .cur_r = 0;
+        initial .cur_c = 0;
+        initial .max_r = 1;
+        initial .items: [(int, int, int, int, int, f64, f64)] = [];
+        while i < child_sizes.len;
+        (cid, cw, ch) = child_sizes[i];
+        bs = tree.boxes;
+        cb = if cid >= 0 && cid < bs.len { bs[cid] } else { dummy_layout_box() };
+        cst = cb.style;
+        cspan = min(cols, max(1, cst.grid_col_span));
+        rspan = max(1, cst.grid_row_span);
+        (pr, pc) = if cst.grid_col_start > 0 && cst.grid_row_start > 0 {
+            (max(0, cst.grid_row_start - 1), min(cols - cspan, max(0, cst.grid_col_start - 1)))
+        } else if cst.grid_col_start > 0 {
+            tc = min(cols - cspan, max(0, cst.grid_col_start - 1));
+            sr = loop {
+                initial r = 0;
+                initial .hit = -1;
+                while hit < 0 && r <= i + 64;
+                if cell_free(occ, cols, r, tc, rspan, cspan) {
+                    hit' = r;
+                } else {
+                    r' = r + 1;
+                };
+            }.hit;
+            (max(0, sr), tc)
         } else {
-          r' = r + 1;
+            pos = loop {
+                initial r = cur_r;
+                initial c = cur_c;
+                initial .hit_r = -1;
+                initial .hit_c = -1;
+                while hit_r < 0 && r <= i + 64;
+                if cell_free(occ, cols, r, c, rspan, cspan) {
+                    hit_r' = r;
+                    hit_c' = c;
+                } else if c + 1 < cols {
+                    c' = c + 1;
+                } else {
+                    r' = r + 1;
+                    c' = 0;
+                };
+            };
+            (max(0, pos.hit_r), max(0, pos.hit_c))
         };
-      }.hit;
-      (max(0, sr), tc)
-    } else {
-      pos = loop {
-        initial r = cur_r;
-        initial c = cur_c;
-        initial .hit_r = -1;
-        initial .hit_c = -1;
-        while hit_r < 0 && r <= i + 64;
-        if cell_free(occ, cols, r, c, rspan, cspan) {
-          hit_r' = r;
-          hit_c' = c;
-        } else if c + 1 < cols {
-          c' = c + 1;
-        } else {
-          r' = r + 1;
-          c' = 0;
-        };
-      };
-      (max(0, pos.hit_r), max(0, pos.hit_c))
+        occ' = mark_cells(occ, cols, pr, pc, rspan, cspan);
+        items' = items.push((cid, pr, pc, rspan, cspan, cw, ch));
+        max_r' = max(max_r, pr + rspan);
+        cur_r' = if pc + cspan >= cols { pr + 1 } else { pr };
+        cur_c' = if pc + cspan < cols { pc + cspan } else { 0 };
     };
-    occ' = mark_cells(occ, cols, pr, pc, rspan, cspan);
-    items' = items.push((cid, pr, pc, rspan, cspan, cw, ch));
-    max_r' = max(max_r, pr + rspan);
-    cur_r' = if pc + cspan >= cols { pr + 1 } else { pr };
-    cur_c' = if pc + cspan < cols { pc + cspan } else { 0 };
-  };
-  rows = max(placed.max_r, row_tracks.len);
-  col_mins = loop c {
-    initial .out: [f64] = [];
-    while c < cols;
-    mx = loop k {
-      initial .m = 0.0;
-      while k < placed.items.len;
-      (_, _, ic, _, ics, cw, _) = placed.items[k];
-      if ic == c && ics == 1 {
-        m' = fmax(m, cw);
-      };
-    }.m;
-    out' = out.push(mx);
-  }.out;
-  row_mins = loop r {
-    initial .out: [f64] = [];
-    while r < rows;
-    mx = loop k {
-      initial .m = 0.0;
-      while k < placed.items.len;
-      (_, ir, _, irs, _, _, ch) = placed.items[k];
-      if ir == r && irs == 1 {
-        m' = fmax(m, ch);
-      };
-    }.m;
-    out' = out.push(mx);
-  }.out;
-  col_widths = resolve_tracks(col_tracks, cols, avail_w, st.gap_col, col_mins);
-  row_heights = resolve_tracks(row_tracks, rows, fmax(0.0, avail_h), st.gap_row, row_mins);
-  col_offs = prefix_offsets(col_widths, st.gap_col);
-  row_offs = prefix_offsets(row_heights, st.gap_row);
-  total_w = sum_span_sizes(col_widths, 0, cols, st.gap_col);
-  total_h = sum_span_sizes(row_heights, 0, rows, st.gap_row);
-  rects = loop k {
-    initial .out: [(int, LayoutRect)] = [];
-    while k < placed.items.len;
-    (cid, ir, ic, irs, ics, _, _) = placed.items[k];
-    x = f64_at(col_offs, ic);
-    y = f64_at(row_offs, ir);
-    w = sum_span_sizes(col_widths, ic, ics, st.gap_col);
-    h = sum_span_sizes(row_heights, ir, irs, st.gap_row);
-    out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
-  }.out;
-  GridLayoutResult(placements: rects, total_w:, total_h:)
+    rows = max(placed.max_r, row_tracks.len);
+    col_mins = loop c {
+        initial .out: [f64] = [];
+        while c < cols;
+        mx = loop k {
+            initial .m = 0.0;
+            while k < placed.items.len;
+            (_, _, ic, _, ics, cw, _) = placed.items[k];
+            if ic == c && ics == 1 {
+                m' = fmax(m, cw);
+            };
+        }.m;
+        out' = out.push(mx);
+    }.out;
+    row_mins = loop r {
+        initial .out: [f64] = [];
+        while r < rows;
+        mx = loop k {
+            initial .m = 0.0;
+            while k < placed.items.len;
+            (_, ir, _, irs, _, _, ch) = placed.items[k];
+            if ir == r && irs == 1 {
+                m' = fmax(m, ch);
+            };
+        }.m;
+        out' = out.push(mx);
+    }.out;
+    col_widths = resolve_tracks(col_tracks, cols, avail_w, st.gap_col, col_mins);
+    row_heights = resolve_tracks(row_tracks, rows, fmax(0.0, avail_h), st.gap_row, row_mins);
+    col_offs = prefix_offsets(col_widths, st.gap_col);
+    row_offs = prefix_offsets(row_heights, st.gap_row);
+    total_w = sum_span_sizes(col_widths, 0, cols, st.gap_col);
+    total_h = sum_span_sizes(row_heights, 0, rows, st.gap_row);
+    rects = loop k {
+        initial .out: [(int, LayoutRect)] = [];
+        while k < placed.items.len;
+        (cid, ir, ic, irs, ics, _, _) = placed.items[k];
+        x = f64_at(col_offs, ic);
+        y = f64_at(row_offs, ir);
+        w = sum_span_sizes(col_widths, ic, ics, st.gap_col);
+        h = sum_span_sizes(row_heights, ir, irs, st.gap_row);
+        out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
+    }.out;
+    GridLayoutResult(placements: rects, total_w:, total_h:)
 }

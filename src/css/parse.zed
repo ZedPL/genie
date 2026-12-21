@@ -20,15 +20,15 @@ struct CssDecl { prop: Utf8String, raw_val: Utf8String, tokens: [CssToken], impo
 
 /// Qualified style rule inside a stylesheet.
 struct CssRule {
-  id: int[0..],
-  sel_list_id: int[0..],
-  decls: [CssDecl],
-  origin: int,
-  layer_name: Utf8String,
-  media_query: Utf8String,
-  supports_query: Utf8String,
-  container_query: Utf8String,
-  order: int,
+    id: int[0..],
+    sel_list_id: int[0..],
+    decls: [CssDecl],
+    origin: int,
+    layer_name: Utf8String,
+    media_query: Utf8String,
+    supports_query: Utf8String,
+    container_query: Utf8String,
+    order: int,
 }
 
 /// A single keyframe stop (`0.0..=1.0`) in `@keyframes`.
@@ -39,382 +39,399 @@ struct CssKeyframes { name: Utf8String, stops: [KeyframeStop] }
 
 /// Parsed CSS cascade context wrapping selector pool, rules, keyframes, and `@layer` order.
 struct CssStylesheet {
-  sel_pool: SelPool,
-  rules: [CssRule],
-  keyframes: [CssKeyframes],
-  layer_order: [Utf8String],
-  next_order: int,
+    sel_pool: SelPool,
+    rules: [CssRule],
+    keyframes: [CssKeyframes],
+    layer_order: [Utf8String],
+    next_order: int,
 }
 
 /// Creates an empty [CssStylesheet].
 stylesheet_new() -> CssStylesheet = CssStylesheet(
-  sel_pool: sel_pool_new(),
-  rules: [],
-  keyframes: [],
-  layer_order: [],
-  next_order: 1,
+    sel_pool: sel_pool_new(),
+    rules: [],
+    keyframes: [],
+    layer_order: [],
+    next_order: 1,
 );
 
 local clamp01(x: f64) -> f64 = if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x };
 
 /// Registers a `@layer` name in `sheet.layer_order` if not already declared (first-declared wins).
 local register_layer(layers: [Utf8String], name: Utf8String) -> [Utf8String] = if name == "" { layers } else {
-  exists = loop i {
-    initial .hit = false;
-    while i < layers.len && !hit;
-    if layers[i] == name {
-      hit' = true;
-    };
-  }.hit;
-  if exists { layers } else { layers.push(name) }
+    exists = loop i {
+        initial .hit = false;
+        while i < layers.len && !hit;
+        if layers[i] == name {
+            hit' = true;
+        };
+    }.hit;
+    if exists { layers } else { layers.push(name) }
 };
 
 /// Returns layer priority rank (`-1` = unlayered highest among normal layer tier, `0..N-1` explicit order).
 stylesheet_layer_rank(sheet: CssStylesheet, layer_name: Utf8String) -> int = if layer_name == "" {
-  1000000
+    1000000
 } else {
-  loop i {
-    initial .rank = sheet.layer_order.len;
-    while i < sheet.layer_order.len && rank == sheet.layer_order.len;
-    if sheet.layer_order[i] == layer_name {
-      rank' = i;
-    };
-  }.rank
+    loop i {
+        initial .rank = sheet.layer_order.len;
+        while i < sheet.layer_order.len && rank == sheet.layer_order.len;
+        if sheet.layer_order[i] == layer_name {
+            rank' = i;
+        };
+    }.rank
 };
 
 /// Renders token slice back to canonical CSS value string (stripping outer whitespace).
 css_tokens_to_text(toks: [CssToken]) -> Utf8String {
-  s = loop i {
-    initial .out: [Utf8String] = [];
-    while i < toks.len;
-    piece = match toks[i] {
-      #ident(val:) -> val,
-      #function(name:) -> name ++ "(",
-      #atKeyword(name:) -> "@" ++ name,
-      #hash(val:, is_id: _) -> "#" ++ val,
-      #string(val:) -> "\"" ++ val ++ "\"",
-      #url(val:) -> "url(" ++ val ++ ")",
-      #delim(ch:) -> ch,
-      #number(val:, is_int:) -> fmt_css_num(val, is_int),
-      #percentage(val:) -> fmt_css_num(val, false) ++ "%",
-      #dimension(val:, unit:) -> fmt_css_num(val, false) ++ unit,
-      #ws -> " ",
-      #colon -> ":",
-      #semicolon -> ";",
-      #comma -> ",",
-      #lParen -> "(",
-      #rParen -> ")",
-      #lBracket -> "[",
-      #rBracket -> "]",
-      #lBrace -> "{",
-      #rBrace -> "}",
-      #eof -> "",
-    };
-    out' = out.push(piece);
-  }.out.concat("");
-  str_trim_ascii(s)
+    s = loop i {
+        initial .out: [Utf8String] = [];
+        while i < toks.len;
+        piece = match toks[i] {
+            #ident(val:) -> val,
+            #function(name:) -> name ++ "(",
+            #atKeyword(name:) -> "@" ++ name,
+            #hash(val:, is_id: _) -> "#" ++ val,
+            #string(val:) -> "\"" ++ val ++ "\"",
+            #url(val:) -> "url(" ++ val ++ ")",
+            #delim(ch:) -> ch,
+            #number(val:, is_int:) -> fmt_css_num(val, is_int),
+            #percentage(val:) -> fmt_css_num(val, false) ++ "%",
+            #dimension(val:, unit:) -> fmt_css_num(val, false) ++ unit,
+            #ws -> " ",
+            #colon -> ":",
+            #semicolon -> ";",
+            #comma -> ",",
+            #lParen -> "(",
+            #rParen -> ")",
+            #lBracket -> "[",
+            #rBracket -> "]",
+            #lBrace -> "{",
+            #rBrace -> "}",
+            #eof -> "",
+        };
+        out' = out.push(piece);
+    }.out.concat("");
+    str_trim_ascii(s)
 }
 
 /// Formats numeric token compactly (`12` when integer-valued or `-0` guarded).
 local fmt_css_num(v: f64, force_int: bool) -> Utf8String {
-  iv = int(v) else #notFinite -> @sentinel 0;
-  if force_int || f64(iv) == v { int_to_dec(iv) } else { f64_to_str(v) }
+    iv = int(v) else #notFinite -> @sentinel 0;
+    if force_int || f64(iv) == v { int_to_dec(iv) } else { f64_to_str(v) }
 }
 
 /// Splits token stream on top-level `;` (respecting parentheses and braces).
 local split_decls_tokens(toks: [CssToken]) -> [[CssToken]] {
-  st = loop i {
-    initial depth = 0;
-    initial .cur: [CssToken] = [];
-    initial .groups: [[CssToken]] = [];
-    while i < toks.len;
-    tk = toks[i];
-    if !(tk is #eof) {
-      match tk {
-        #lParen -> {
-          depth' = depth + 1;
-          cur' = cur.push(tk);
-        },
-        #function(name: _) -> {
-          depth' = depth + 1;
-          cur' = cur.push(tk);
-        },
-        #lBrace -> {
-          depth' = depth + 1;
-          cur' = cur.push(tk);
-        },
-        #rParen -> {
-          depth' = max(0, depth - 1);
-          cur' = cur.push(tk);
-        },
-        #rBrace -> {
-          depth' = max(0, depth - 1);
-          cur' = cur.push(tk);
-        },
-        #semicolon -> if depth == 0 {
-          if cur.len > 0 {
-            groups' = groups.push(cur);
-            cur' = [];
-          };
-        } else {
-          cur' = cur.push(tk);
-        },
-        _ -> {
-          cur' = cur.push(tk);
-        },
-      };
+    st = loop i {
+        initial depth = 0;
+        initial .cur: [CssToken] = [];
+        initial .groups: [[CssToken]] = [];
+        while i < toks.len;
+        tk = toks[i];
+        if !(tk is #eof) {
+            match tk {
+                #lParen -> {
+                    depth' = depth + 1;
+                    cur' = cur.push(tk);
+                },
+                #function(name: _) -> {
+                    depth' = depth + 1;
+                    cur' = cur.push(tk);
+                },
+                #lBrace -> {
+                    depth' = depth + 1;
+                    cur' = cur.push(tk);
+                },
+                #rParen -> {
+                    depth' = max(0, depth - 1);
+                    cur' = cur.push(tk);
+                },
+                #rBrace -> {
+                    depth' = max(0, depth - 1);
+                    cur' = cur.push(tk);
+                },
+                #semicolon -> if depth == 0 {
+                    if cur.len > 0 {
+                        groups' = groups.push(cur);
+                        cur' = [];
+                    };
+                } else {
+                    cur' = cur.push(tk);
+                },
+                _ -> {
+                    cur' = cur.push(tk);
+                },
+            };
+        };
     };
-  };
-  if st.cur.len > 0 { st.groups.push(st.cur) } else { st.groups }
+    if st.cur.len > 0 { st.groups.push(st.cur) } else { st.groups }
 }
 
 /// Strips trailing `!important` tokens from a declaration value token slice.
 local strip_important(vtoks: [CssToken]) -> ([CssToken], bool) {
-  clean = loop i {
-    initial .out: [CssToken] = [];
-    while i < vtoks.len;
-    tk = vtoks[i];
-    if !(tk is #ws && (i == 0 || i == vtoks.len - 1)) {
-      out' = out.push(tk);
-    };
-  }.out;
-  // Find non-ws tokens at the tail.
-  non_ws_idx = loop {
-    initial j = clean.len - 1;
-    initial .idxs: [int] = [];
-    while j >= 0 && idxs.len < 2;
-    if !(clean[j] is #ws) {
-      idxs' = idxs.push(j);
-    };
-    j' = j - 1;
-  }.idxs;
-  if non_ws_idx.len == 2 {
-    i_last = non_ws_idx[0];
-    i_prev = non_ws_idx[1];
-    is_bang = match tok_at_p(clean, i_prev) { #delim(ch:) -> ch == "!", _ -> false };
-    is_imp = match tok_at_p(clean, i_last) { #ident(val:) -> str_eq_ascii_ci(val, "important"), _ -> false };
-    if is_bang && is_imp { (clean.slice(0, i_prev), true) } else { (vtoks, false) }
-  } else { (vtoks, false) }
+    clean = loop i {
+        initial .out: [CssToken] = [];
+        while i < vtoks.len;
+        tk = vtoks[i];
+        if !(tk is #ws && (i == 0 || i == vtoks.len - 1)) {
+            out' = out.push(tk);
+        };
+    }.out;
+    // Find non-ws tokens at the tail.
+    non_ws_idx = loop {
+        initial j = clean.len - 1;
+        initial .idxs: [int] = [];
+        while j >= 0 && idxs.len < 2;
+        if !(clean[j] is #ws) {
+            idxs' = idxs.push(j);
+        };
+        j' = j - 1;
+    }.idxs;
+    if non_ws_idx.len == 2 {
+        i_last = non_ws_idx[0];
+        i_prev = non_ws_idx[1];
+        is_bang = match tok_at_p(clean, i_prev) { #delim(ch:) -> ch == "!", _ -> false };
+        is_imp = match tok_at_p(clean, i_last) {
+            #ident(val:) -> str_eq_ascii_ci(val, "important"),
+            _ -> false,
+        };
+        if is_bang && is_imp { (clean.slice(0, i_prev), true) } else { (vtoks, false) }
+    } else { (vtoks, false) }
 }
 
 /// Parses a CSS declaration list string (`"color: red !important; margin: 0 8px"`) into `[CssDecl]`.
 css_parse_decl_list_toks(toks: [CssToken], base_order: int) -> [CssDecl] {
-  chunks = split_decls_tokens(toks);
-  loop i {
-    initial .out: [CssDecl] = [];
-    while i < chunks.len;
-    chunk: [CssToken] = chunks[i];
-    // Find first top-level `#colon`.
-    cpos = loop j {
-      initial .hit = -1;
-      while j < chunk.len && hit < 0;
-      if chunk[j] is #colon {
-        hit' = j;
-      };
-    }.hit;
-    if cpos > 0 {
-      prop_raw = css_tokens_to_text(chunk.slice(0, cpos));
-      prop = if str_starts_with(prop_raw, "--") { prop_raw } else { str_to_ascii_lower(prop_raw) };
-      (val_toks, important) = strip_important(chunk.slice(cpos + 1, chunk.len));
-      raw_val = css_tokens_to_text(val_toks);
-      if prop != "" {
-        out' = out.push(CssDecl(prop:, raw_val:, tokens: val_toks, important:, order: base_order + i));
-      };
-    };
-  }.out
+    chunks = split_decls_tokens(toks);
+    loop i {
+        initial .out: [CssDecl] = [];
+        while i < chunks.len;
+        chunk: [CssToken] = chunks[i];
+        // Find first top-level `#colon`.
+        cpos = loop j {
+            initial .hit = -1;
+            while j < chunk.len && hit < 0;
+            if chunk[j] is #colon {
+                hit' = j;
+            };
+        }.hit;
+        if cpos > 0 {
+            prop_raw = css_tokens_to_text(chunk.slice(0, cpos));
+            prop = if str_starts_with(prop_raw, "--") { prop_raw } else { str_to_ascii_lower(prop_raw) };
+            (val_toks, important) = strip_important(chunk.slice(cpos + 1, chunk.len));
+            raw_val = css_tokens_to_text(val_toks);
+            if prop != "" {
+                out' = out.push(
+                    CssDecl(prop:, raw_val:, tokens: val_toks, important:, order: base_order + i),
+                );
+            };
+        };
+    }.out
 }
 
 /// Parses inline style text (`style="..."`) into `[CssDecl]`.
 css_parse_inline_style(style_attr: Utf8String) -> [CssDecl] = if str_trim_ascii(style_attr) == "" {
-  []
+    []
 } else { css_parse_decl_list_toks(css_tokenize(style_attr), 1000000) };
 
 /// Parses `@keyframes` block tokens into `[KeyframeStop]`.
 local parse_keyframes_body(toks: [CssToken]) -> [KeyframeStop] {
-  st = loop {
-    initial i = 0;
-    initial .stops: [KeyframeStop] = [];
-    while i < toks.len;
-    tk = toks[i];
-    if tk is #eof {
-      i' = toks.len;
-    } else if tk is #ws {
-      i' = i + 1;
-    } else {
-      lb = loop {
-        initial .k = i;
-        initial done = false;
-        while k < toks.len && !done;
-        t = tok_at_p(toks, k);
-        if t is #lBrace || t is #eof {
-          done' = true;
+    st = loop {
+        initial i = 0;
+        initial .stops: [KeyframeStop] = [];
+        while i < toks.len;
+        tk = toks[i];
+        if tk is #eof {
+            i' = toks.len;
+        } else if tk is #ws {
+            i' = i + 1;
         } else {
-          k' = k + 1;
+            lb = loop {
+                initial .k = i;
+                initial done = false;
+                while k < toks.len && !done;
+                t = tok_at_p(toks, k);
+                if t is #lBrace || t is #eof {
+                    done' = true;
+                } else {
+                    k' = k + 1;
+                };
+            }.k;
+            if lb >= toks.len {
+                i' = toks.len;
+            } else {
+                prelude = toks.slice(i, lb);
+                (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
+                decls = css_parse_decl_list_toks(body, 0);
+                // Extract each offset keyword/percentage in prelude (`from`, `to`, `50%`).
+                stops' = loop p {
+                    initial .s0 = stops;
+                    while p < prelude.len;
+                    pt = prelude[p];
+                    s0' = match pt {
+                        #ident(val:) -> if str_eq_ascii_ci(val, "from") {
+                            s0.push(KeyframeStop(offset: 0.0, decls:))
+                        } else if str_eq_ascii_ci(val, "to") {
+                            s0.push(KeyframeStop(offset: 1.0, decls:))
+                        } else { s0 },
+                        #percentage(val:) -> s0.push(KeyframeStop(offset: clamp01(val / 100.0), decls:)),
+                        _ -> s0,
+                    };
+                }.s0;
+                i' = after_b;
+            };
         };
-      }.k;
-      if lb >= toks.len {
-        i' = toks.len;
-      } else {
-        prelude = toks.slice(i, lb);
-        (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
-        decls = css_parse_decl_list_toks(body, 0);
-        // Extract each offset keyword/percentage in prelude (`from`, `to`, `50%`).
-        stops' = loop p {
-          initial .s0 = stops;
-          while p < prelude.len;
-          pt = prelude[p];
-          s0' = match pt {
-            #ident(val:) -> if str_eq_ascii_ci(val, "from") {
-              s0.push(KeyframeStop(offset: 0.0, decls:))
-            } else if str_eq_ascii_ci(val, "to") { s0.push(KeyframeStop(offset: 1.0, decls:)) } else { s0 },
-            #percentage(val:) -> s0.push(KeyframeStop(offset: clamp01(val / 100.0), decls:)),
-            _ -> s0,
-          };
-        }.s0;
-        i' = after_b;
-      };
     };
-  };
-  st.stops
+    st.stops
 }
 
 /// Condition context inherited across nested `@layer`, `@media`, `@supports`, `@container` blocks.
 struct ParseScopeCtx {
-  origin: int,
-  layer: Utf8String,
-  media: Utf8String,
-  supports: Utf8String,
-  container: Utf8String,
-  depth: int,
+    origin: int,
+    layer: Utf8String,
+    media: Utf8String,
+    supports: Utf8String,
+    container: Utf8String,
+    depth: int,
 }
 
 local join_cond(prev: Utf8String, add: Utf8String) -> Utf8String = if prev == "" { add } else if add == "" {
-  prev
+    prev
 } else { prev ++ " and " ++ add };
 
 /// Skips whitespace tokens from [i0].
 local skip_css_ws(toks: [CssToken], i0: int) -> int = loop {
-  initial .i = i0;
-  while i < toks.len && tok_at_p(toks, i) is #ws;
-  i' = i + 1;
+    initial .i = i0;
+    while i < toks.len && tok_at_p(toks, i) is #ws;
+    i' = i + 1;
 }.i;
 
 /// Parses one CSS token stream inside [ctx] into [sheet].
 local parse_rules_rec(
-  sheet0: CssStylesheet,
-  toks: [CssToken],
-  ctx: ParseScopeCtx,
+    sheet0: CssStylesheet,
+    toks: [CssToken],
+    ctx: ParseScopeCtx,
 ) -> CssStylesheet = if ctx.depth > 6 { sheet0 } else {
-  loop {
-    initial .i = skip_css_ws(toks, 0);
-    initial .sh = sheet0;
-    while i < toks.len;
-    tk = toks[i];
-    if tk is #eof {
-      i' = toks.len;
-    } else if tk is #ws || tk is #semicolon {
-      i' = i + 1;
-    } else {
-      match tk {
-        #atKeyword(name:) -> {
-          aname = str_to_ascii_lower(name);
-          scan = loop {
-            initial .k = i + 1;
-            initial .term = 0;
-            while k < toks.len && term == 0;
-            t = tok_at_p(toks, k);
-            if t is #lBrace {
-              term' = 1;
-            } else if t is #semicolon {
-              term' = 2;
-            } else if t is #eof {
-              term' = 3;
-            } else {
-              k' = k + 1;
-            };
-          };
-          prelude = toks.slice(i + 1, scan.k);
-          if scan.term == 2 {
-            // `@layer a, b, c;` statement
-            if aname == "layer" {
-              names_raw = css_tokens_to_text(prelude).split(",");
-              layers1 = loop li {
-                initial .ls = sh.layer_order;
-                while li < names_raw.len;
-                ls' = register_layer(ls, str_trim_ascii(names_raw[li]));
-              }.ls;
-              sh' = sh with { layer_order = layers1 };
-            };
-            i' = scan.k + 1;
-          } else if scan.term == 1 {
-            (body, after_b) = css_collect_balanced(toks, scan.k + 1, 2);
-            pre_txt = css_tokens_to_text(prelude);
-            if aname == "keyframes" || aname == "-webkit-keyframes" {
-              kf = CssKeyframes(name: pre_txt, stops: parse_keyframes_body(body));
-              sh' = sh with { keyframes = sh.keyframes.push(kf) };
-            } else {
-              nxt_ctx = if aname == "layer" {
-                lname = if pre_txt == "" { "(anon)" } else { pre_txt };
-                ctx with { layer = lname, depth = ctx.depth + 1 }
-              } else if aname == "media" {
-                ctx with { media = join_cond(ctx.media, pre_txt), depth = ctx.depth + 1 }
-              } else if aname == "supports" {
-                ctx with { supports = join_cond(ctx.supports, pre_txt), depth = ctx.depth + 1 }
-              } else if aname == "container" {
-                ctx with { container = join_cond(ctx.container, pre_txt), depth = ctx.depth + 1 }
-              } else { ctx with { depth = ctx.depth + 1 } };
-              sh_pre = if aname == "layer" && pre_txt != "" {
-                sh with { layer_order = register_layer(sh.layer_order, pre_txt) }
-              } else { sh };
-              sh' = parse_rules_rec(sh_pre, body, nxt_ctx);
-            };
-            i' = after_b;
-          } else {
+    loop {
+        initial .i = skip_css_ws(toks, 0);
+        initial .sh = sheet0;
+        while i < toks.len;
+        tk = toks[i];
+        if tk is #eof {
             i' = toks.len;
-          };
-        },
-        _ -> {
-          lb = loop {
-            initial .k = i;
-            initial done = false;
-            while k < toks.len && !done;
-            t = tok_at_p(toks, k);
-            if t is #lBrace || t is #eof {
-              done' = true;
-            } else {
-              k' = k + 1;
+        } else if tk is #ws || tk is #semicolon {
+            i' = i + 1;
+        } else {
+            match tk {
+                #atKeyword(name:) -> {
+                    aname = str_to_ascii_lower(name);
+                    scan = loop {
+                        initial .k = i + 1;
+                        initial .term = 0;
+                        while k < toks.len && term == 0;
+                        t = tok_at_p(toks, k);
+                        if t is #lBrace {
+                            term' = 1;
+                        } else if t is #semicolon {
+                            term' = 2;
+                        } else if t is #eof {
+                            term' = 3;
+                        } else {
+                            k' = k + 1;
+                        };
+                    };
+                    prelude = toks.slice(i + 1, scan.k);
+                    if scan.term == 2 {
+                        // `@layer a, b, c;` statement
+                        if aname == "layer" {
+                            names_raw = css_tokens_to_text(prelude).split(",");
+                            layers1 = loop li {
+                                initial .ls = sh.layer_order;
+                                while li < names_raw.len;
+                                ls' = register_layer(ls, str_trim_ascii(names_raw[li]));
+                            }.ls;
+                            sh' = sh with { layer_order = layers1 };
+                        };
+                        i' = scan.k + 1;
+                    } else if scan.term == 1 {
+                        (body, after_b) = css_collect_balanced(toks, scan.k + 1, 2);
+                        pre_txt = css_tokens_to_text(prelude);
+                        if aname == "keyframes" || aname == "-webkit-keyframes" {
+                            kf = CssKeyframes(name: pre_txt, stops: parse_keyframes_body(body));
+                            sh' = sh with { keyframes = sh.keyframes.push(kf) };
+                        } else {
+                            nxt_ctx = if aname == "layer" {
+                                lname = if pre_txt == "" { "(anon)" } else { pre_txt };
+                                ctx with { layer = lname, depth = ctx.depth + 1 }
+                            } else if aname == "media" {
+                                ctx with { media = join_cond(ctx.media, pre_txt), depth = ctx.depth + 1 }
+                            } else if aname == "supports" {
+                                ctx with {
+                                    supports = join_cond(ctx.supports, pre_txt),
+                                    depth = ctx.depth + 1,
+                                }
+                            } else if aname == "container" {
+                                ctx with {
+                                    container = join_cond(ctx.container, pre_txt),
+                                    depth = ctx.depth + 1,
+                                }
+                            } else { ctx with { depth = ctx.depth + 1 } };
+                            sh_pre = if aname == "layer" && pre_txt != "" {
+                                sh with { layer_order = register_layer(sh.layer_order, pre_txt) }
+                            } else { sh };
+                            sh' = parse_rules_rec(sh_pre, body, nxt_ctx);
+                        };
+                        i' = after_b;
+                    } else {
+                        i' = toks.len;
+                    };
+                },
+                _ -> {
+                    lb = loop {
+                        initial .k = i;
+                        initial done = false;
+                        while k < toks.len && !done;
+                        t = tok_at_p(toks, k);
+                        if t is #lBrace || t is #eof {
+                            done' = true;
+                        } else {
+                            k' = k + 1;
+                        };
+                    }.k;
+                    if lb >= toks.len {
+                        i' = toks.len;
+                    } else {
+                        sel_toks = toks.slice(i, lb);
+                        (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
+                        (sp1, sel_lid) = sel_parse_tokens(sh.sel_pool, sel_toks);
+                        decls = css_parse_decl_list_toks(body, sh.next_order * 100);
+                        rule = CssRule(
+                            id: sh.rules.len,
+                            sel_list_id: sel_lid,
+                            decls:,
+                            origin: ctx.origin,
+                            layer_name: ctx.layer,
+                            media_query: ctx.media,
+                            supports_query: ctx.supports,
+                            container_query: ctx.container,
+                            order: sh.next_order,
+                        );
+                        sh' = sh with {
+                            sel_pool = sp1,
+                            rules = sh.rules.push(rule),
+                            next_order = sh.next_order + 1,
+                        };
+                        i' = after_b;
+                    };
+                },
             };
-          }.k;
-          if lb >= toks.len {
-            i' = toks.len;
-          } else {
-            sel_toks = toks.slice(i, lb);
-            (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
-            (sp1, sel_lid) = sel_parse_tokens(sh.sel_pool, sel_toks);
-            decls = css_parse_decl_list_toks(body, sh.next_order * 100);
-            rule = CssRule(
-              id: sh.rules.len,
-              sel_list_id: sel_lid,
-              decls:,
-              origin: ctx.origin,
-              layer_name: ctx.layer,
-              media_query: ctx.media,
-              supports_query: ctx.supports,
-              container_query: ctx.container,
-              order: sh.next_order,
-            );
-            sh' = sh with { sel_pool = sp1, rules = sh.rules.push(rule), next_order = sh.next_order + 1 };
-            i' = after_b;
-          };
-        },
-      };
-    };
-  }.sh
+        };
+    }.sh
 };
 
 /// Parses [css_text] at [origin] (`0=UA`, `1=User`, `2=Author`) into existing [base].
 css_parse_stylesheet(css_text: Utf8String, origin: int, base: CssStylesheet) -> CssStylesheet {
-  toks = css_tokenize(css_text);
-  ctx = ParseScopeCtx(origin:, layer: "", media: "", supports: "", container: "", depth: 0);
-  parse_rules_rec(base, toks, ctx)
+    toks = css_tokenize(css_text);
+    ctx = ParseScopeCtx(origin:, layer: "", media: "", supports: "", container: "", depth: 0);
+    parse_rules_rec(base, toks, ctx)
 }

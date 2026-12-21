@@ -1,13 +1,13 @@
 //! Incremental Sanitized DOM Mirror Diffing into [PatchOp] Streams (`PortCaps = []`).
 
 import src.core.str_ops.{
-  fill_ints,
-  get_int,
-  join_strs,
-  set_int,
-  str_contains,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    fill_ints,
+    get_int,
+    join_strs,
+    set_int,
+    str_contains,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.restyle.{cssom_get_computed_style};
 import src.dom.arena.{DomArena, DomNamespace, dom_dummy_node, dom_get_node};
@@ -15,99 +15,99 @@ import src.dom.arena_ops.{dom_descendants_preorder, dom_get_elements_by_tag, dom
 import src.dom.forms.{form_control_checked, form_control_value};
 import src.dom.shadow.{dom_flattened_children};
 import src.protocol.handles.{
-  OpaqueHandleTable,
-  PatchOp,
-  abi_clamp_finite,
-  abi_is_safe_attr,
-  handle_assign,
-  handle_lookup_nid,
+    OpaqueHandleTable,
+    PatchOp,
+    abi_clamp_finite,
+    abi_is_safe_attr,
+    handle_assign,
+    handle_lookup_nid,
 };
 import src.webapi.window_state.{BrowserWindow};
 
 struct DomNodeMirror {
-  active: bool,
-  gen: int,
-  kind_elem: bool,
-  parent_h: int,
-  next_sib_h: int,
-  text: Utf8String,
-  attrs: [(Utf8String, Utf8String)],
-  value: Utf8String,
-  checked: bool,
-  style_text: Utf8String,
+    active: bool,
+    gen: int,
+    kind_elem: bool,
+    parent_h: int,
+    next_sib_h: int,
+    text: Utf8String,
+    attrs: [(Utf8String, Utf8String)],
+    value: Utf8String,
+    checked: bool,
+    style_text: Utf8String,
 }
 
 local dummy_node_mirror() -> DomNodeMirror = DomNodeMirror(
-  active: false,
-  gen: 0,
-  kind_elem: false,
-  parent_h: 0,
-  next_sib_h: 0,
-  text: "",
-  attrs: [],
-  value: "",
-  checked: false,
-  style_text: "",
+    active: false,
+    gen: 0,
+    kind_elem: false,
+    parent_h: 0,
+    next_sib_h: 0,
+    text: "",
+    attrs: [],
+    value: "",
+    checked: false,
+    style_text: "",
 );
 
 /// Per-session mirror snapshot used to compute minimal incremental [PatchOp] diffs.
 struct DomMirrorState {
-  initialized: bool,
-  title: Utf8String,
-  sheet_css: Utf8String,
-  focus_h: int,
-  scroll_x: f64,
-  scroll_y: f64,
-  nodes_by_h: [DomNodeMirror],
+    initialized: bool,
+    title: Utf8String,
+    sheet_css: Utf8String,
+    focus_h: int,
+    scroll_x: f64,
+    scroll_y: f64,
+    nodes_by_h: [DomNodeMirror],
 }
 
 /// Allocates a blank [DomMirrorState].
 dom_mirror_new() -> DomMirrorState = DomMirrorState(
-  initialized: false,
-  title: "",
-  sheet_css: "",
-  focus_h: 0,
-  scroll_x: 0.0,
-  scroll_y: 0.0,
-  nodes_by_h: [dummy_node_mirror()],
+    initialized: false,
+    title: "",
+    sheet_css: "",
+    focus_h: 0,
+    scroll_x: 0.0,
+    scroll_y: 0.0,
+    nodes_by_h: [dummy_node_mirror()],
 );
 
 local ns_to_str(ns: DomNamespace) -> Utf8String = match ns {
-  #html -> "html",
-  #svg -> "svg",
-  #mathml -> "mathml",
+    #html -> "html",
+    #svg -> "svg",
+    #mathml -> "mathml",
 };
 
 local empty_attr_pairs() -> [(Utf8String, Utf8String)] = [];
 
 local attr_find(pairs: [(Utf8String, Utf8String)], k: Utf8String) -> (bool, Utf8String) {
-  st = loop i {
-    initial .hit = false;
-    initial .v = "";
-    while i < pairs.len && !hit;
-    p = pairs[i];
-    if p[0] == k {
-      hit' = true;
-      v' = p[1];
+    st = loop i {
+        initial .hit = false;
+        initial .v = "";
+        while i < pairs.len && !hit;
+        p = pairs[i];
+        if p[0] == k {
+            hit' = true;
+            v' = p[1];
+        };
     };
-  };
-  (st.hit, st.v)
+    (st.hit, st.v)
 }
 
 local push_op(ops: [PatchOp], op: PatchOp) -> [PatchOp] = ops.push(op);
 
 local collect_doc_css(a: DomArena) -> Utf8String {
-  ids = dom_descendants_preorder(a, a.document_id, true);
-  css_parts = loop i {
-    initial .out: [Utf8String] = [];
-    while i < ids.len;
-    nid = get_int(ids, i, -1);
-    nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
-    if nd.kind is #element && nd.tag == "style" {
-      out' = out.push(dom_text_content(a, nid));
-    };
-  }.out;
-  join_strs(css_parts, "\n")
+    ids = dom_descendants_preorder(a, a.document_id, true);
+    css_parts = loop i {
+        initial .out: [Utf8String] = [];
+        while i < ids.len;
+        nid = get_int(ids, i, -1);
+        nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
+        if nd.kind is #element && nd.tag == "style" {
+            out' = out.push(dom_text_content(a, nid));
+        };
+    }.out;
+    join_strs(css_parts, "\n")
 }
 
 struct LiveMirrorNode { nid: int, parent_nid: int, next_sib_nid: int }
@@ -115,266 +115,270 @@ struct LiveMirrorNode { nid: int, parent_nid: int, next_sib_nid: int }
 local empty_live_nodes() -> [LiveMirrorNode] = [];
 
 local should_mirror_node(a: DomArena, nid: int) -> bool = match dom_get_node(a, nid) {
-  #outOfBounds -> false,
-  nd -> match nd.kind {
-    #document -> true,
-    #text -> true,
-    #element -> !(nd.tag == "script"
-      || nd.tag == "style"
-      || nd.tag == "head"
-      || nd.tag == "title"
-      || nd.tag == "template"),
-    _ -> false,
-  },
+    #outOfBounds -> false,
+    nd -> match nd.kind {
+        #document -> true,
+        #text -> true,
+        #element -> !(nd.tag == "script"
+            || nd.tag == "style"
+            || nd.tag == "head"
+            || nd.tag == "title"
+            || nd.tag == "template"),
+        _ -> false,
+    },
 };
 
 local collect_live_mirror_nodes(a: DomArena) -> [LiveMirrorNode] {
-  st = loop {
-    initial stack: [(int, int, int)] = [(a.document_id, -1, -1)];
-    initial .out = empty_live_nodes();
-    initial .guard = 0;
-    while stack.len > 0 && guard <= a.nodes.len * 4;
-    (rest, top) = stack.pop();
-    (nid, pid, sib) = top;
-    out' = out.push(LiveMirrorNode(nid:, parent_nid: pid, next_sib_nid: sib));
-    kids0 = dom_flattened_children(a, nid);
-    vis_kids = loop ki {
-      initial .ks: [int] = [];
-      while ki < kids0.len;
-      cid = get_int(kids0, ki, -1);
-      if should_mirror_node(a, cid) {
-        ks' = ks.push(cid);
-      };
-    }.ks;
-    stack' = loop {
-      initial r = vis_kids.len - 1;
-      initial .s = rest;
-      while r >= 0;
-      cid = get_int(vis_kids, r, -1);
-      nsib = if r + 1 < vis_kids.len { get_int(vis_kids, r + 1, -1) } else { -1 };
-      s' = s.push((cid, nid, nsib));
-      r' = r - 1;
-    }.s;
-    guard' = guard + 1;
-  };
-  st.out
+    st = loop {
+        initial stack: [(int, int, int)] = [(a.document_id, -1, -1)];
+        initial .out = empty_live_nodes();
+        initial .guard = 0;
+        while stack.len > 0 && guard <= a.nodes.len * 4;
+        (rest, top) = stack.pop();
+        (nid, pid, sib) = top;
+        out' = out.push(LiveMirrorNode(nid:, parent_nid: pid, next_sib_nid: sib));
+        kids0 = dom_flattened_children(a, nid);
+        vis_kids = loop ki {
+            initial .ks: [int] = [];
+            while ki < kids0.len;
+            cid = get_int(kids0, ki, -1);
+            if should_mirror_node(a, cid) {
+                ks' = ks.push(cid);
+            };
+        }.ks;
+        stack' = loop {
+            initial r = vis_kids.len - 1;
+            initial .s = rest;
+            while r >= 0;
+            cid = get_int(vis_kids, r, -1);
+            nsib = if r + 1 < vis_kids.len { get_int(vis_kids, r + 1, -1) } else { -1 };
+            s' = s.push((cid, nid, nsib));
+            r' = r - 1;
+        }.s;
+        guard' = guard + 1;
+    };
+    st.out
 }
 
 local build_sanitized_attrs(w: BrowserWindow, nid: int) -> ([(Utf8String, Utf8String)], Utf8String) {
-  nd = dom_get_node(w.arena, nid) else #outOfBounds -> @sentinel dom_dummy_node();
-  out = loop i {
-    initial .ps = empty_attr_pairs();
-    initial .style_v = "";
-    while i < nd.attrs.len;
-    at = nd.attrs[i];
-    ln = str_to_ascii_lower(at.name);
-    if ln == "style" {
-      style_v' = at.value;
-    } else if abi_is_safe_attr(ln, at.value) {
-      ps' = ps.push((ln, at.value));
+    nd = dom_get_node(w.arena, nid) else #outOfBounds -> @sentinel dom_dummy_node();
+    out = loop i {
+        initial .ps = empty_attr_pairs();
+        initial .style_v = "";
+        while i < nd.attrs.len;
+        at = nd.attrs[i];
+        ln = str_to_ascii_lower(at.name);
+        if ln == "style" {
+            style_v' = at.value;
+        } else if abi_is_safe_attr(ln, at.value) {
+            ps' = ps.push((ln, at.value));
+        };
     };
-  };
-  disp = cssom_get_computed_style(w.styles, nid, "display");
-  full_style = if disp == "none" && !str_contains(out.style_v, "display") {
-    if out.style_v == "" { "display:none" } else { out.style_v ++ ";display:none" }
-  } else { out.style_v };
-  (out.ps, full_style)
+    disp = cssom_get_computed_style(w.styles, nid, "display");
+    full_style = if disp == "none" && !str_contains(out.style_v, "display") {
+        if out.style_v == "" { "display:none" } else { out.style_v ++ ";display:none" }
+    } else { out.style_v };
+    (out.ps, full_style)
 }
 
 local mirror_node_set(arr: [DomNodeMirror], h: int, m: DomNodeMirror) -> [DomNodeMirror] {
-  padded = if arr.len > h { arr } else {
-    loop {
-      initial .a = arr;
-      while a.len <= h;
-      a' = a.push(dummy_node_mirror());
-    }.a
-  };
-  if h >= 0 && h < padded.len { padded.set(h, m) } else { padded }
+    padded = if arr.len > h { arr } else {
+        loop {
+            initial .a = arr;
+            while a.len <= h;
+            a' = a.push(dummy_node_mirror());
+        }.a
+    };
+    if h >= 0 && h < padded.len { padded.set(h, m) } else { padded }
 }
 
 local diff_attrs(
-  ops0: [PatchOp],
-  h: int,
-  old_ps: [(Utf8String, Utf8String)],
-  new_ps: [(Utf8String, Utf8String)],
+    ops0: [PatchOp],
+    h: int,
+    old_ps: [(Utf8String, Utf8String)],
+    new_ps: [(Utf8String, Utf8String)],
 ) -> [PatchOp] {
-  ops1 = loop i {
-    initial .ops = ops0;
-    while i < old_ps.len;
-    op = old_ps[i];
-    (still, _) = attr_find(new_ps, op[0]);
-    if !still {
-      ops' = ops.push(#poRemoveAttr(handle: h, name: op[0]));
-    };
-  }.ops;
-  loop i {
-    initial .ops = ops1;
-    while i < new_ps.len;
-    np = new_ps[i];
-    (had, old_v) = attr_find(old_ps, np[0]);
-    if !had || old_v != np[1] {
-      ops' = ops.push(#poSetAttr(handle: h, name: np[0], value: np[1]));
-    };
-  }.ops
+    ops1 = loop i {
+        initial .ops = ops0;
+        while i < old_ps.len;
+        op = old_ps[i];
+        (still, _) = attr_find(new_ps, op[0]);
+        if !still {
+            ops' = ops.push(#poRemoveAttr(handle: h, name: op[0]));
+        };
+    }.ops;
+    loop i {
+        initial .ops = ops1;
+        while i < new_ps.len;
+        np = new_ps[i];
+        (had, old_v) = attr_find(old_ps, np[0]);
+        if !had || old_v != np[1] {
+            ops' = ops.push(#poSetAttr(handle: h, name: np[0], value: np[1]));
+        };
+    }.ops
 }
 
 /// Resolves effective document title from `w.title` or the first `<title>` element in `w.arena`.
 protocol_doc_title(w: BrowserWindow) -> Utf8String = if w.title != "" { w.title } else {
-  ts = dom_get_elements_by_tag(w.arena, 0, "title");
-  if ts.len == 0 { "" } else { str_trim_ascii(dom_text_content(w.arena, get_int(ts, 0, -1))) }
+    ts = dom_get_elements_by_tag(w.arena, 0, "title");
+    if ts.len == 0 { "" } else { str_trim_ascii(dom_text_content(w.arena, get_int(ts, 0, -1))) }
 };
 
 /// Synchronizes [w] into [m0] & [ht0], emitting minimal strictly sanitized [PatchOp]s for Head View.
 protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, force_reset: bool) -> (
-  OpaqueHandleTable,
-  DomMirrorState,
-  [PatchOp],
+    OpaqueHandleTable,
+    DomMirrorState,
+    [PatchOp],
 ) {
-  live = collect_live_mirror_nodes(w.arena);
-  need_reset = force_reset || !m0.initialized;
-  pass0 = loop i {
-    initial .ht = ht0;
-    initial .out: [int] = [];
-    while i < live.len;
-    item = live[i];
-    (ht', h) = handle_assign(ht, w.arena, item.nid);
-    out' = out.push(h);
-  };
-  ht1 = pass0.ht;
-  live_hs = pass0.out;
-  ops0: [PatchOp] = if need_reset { [#poReset] } else { [] };
-  m_base = if need_reset { dom_mirror_new() with { initialized = true } } else { m0 };
-  sheet_css = collect_doc_css(w.arena);
-  ops1: [PatchOp] = if need_reset || sheet_css != m_base.sheet_css {
-    push_op(ops0, #poSetStylesheet(css_text: sheet_css))
-  } else { ops0 };
-  doc_title = protocol_doc_title(w);
-  ops2: [PatchOp] = if need_reset || doc_title != m_base.title {
-    push_op(ops1, #poSetTitle(title: doc_title))
-  } else { ops1 };
-  seen_max = max(ht1.next_handle, m_base.nodes_by_h.len);
-  seen0 = fill_ints(seen_max, 0);
-  p1 = loop i {
-    initial .ops: [PatchOp] = ops2;
-    initial .seen = seen0;
-    while i < live.len;
-    item = live[i];
-    h = get_int(live_hs, i, 0);
-    seen' = set_int(seen, h, 1);
-    if item.nid > 0 && h >= 1 {
-      nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
-      nbh = m_base.nodes_by_h;
-      old = if h >= 0 && h < nbh.len { nbh[h] } else { dummy_node_mirror() };
-      is_new = !old.active || old.gen != nd.gen;
-      if is_new {
-        if nd.kind is #element {
-          out_tag = if nd.tag == "iframe" { "div" } else { nd.tag };
-          ops' = push_op(ops, #poCreateElem(handle: h, tag: out_tag, ns: ns_to_str(nd.ns)));
-        } else {
-          ops' = push_op(ops, #poCreateText(handle: h, text: nd.text));
-        };
-      };
+    live = collect_live_mirror_nodes(w.arena);
+    need_reset = force_reset || !m0.initialized;
+    pass0 = loop i {
+        initial .ht = ht0;
+        initial .out: [int] = [];
+        while i < live.len;
+        item = live[i];
+        (ht', h) = handle_assign(ht, w.arena, item.nid);
+        out' = out.push(h);
     };
-  };
-  p2 = loop i {
-    initial .ops: [PatchOp] = p1.ops;
-    initial .mir = m_base.nodes_by_h;
-    while i < live.len;
-    item = live[i];
-    h = get_int(live_hs, i, 0);
-    if item.nid == 0 && h >= 1 {
-      mir' = mirror_node_set(mir, h, dummy_node_mirror() with { active = true, gen = 1, kind_elem = true });
-    } else if item.nid > 0 && h >= 1 {
-      nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
-      old = if h >= 0 && h < mir.len { mir[h] } else { dummy_node_mirror() };
-      is_new = !old.active || old.gen != nd.gen;
-      ph = if item.parent_nid >= 0 { handle_lookup_nid(ht1, item.parent_nid) } else { 0 };
-      sh = if item.next_sib_nid >= 0 { handle_lookup_nid(ht1, item.next_sib_nid) } else { 0 };
-      o_step = if nd.kind is #element {
-        (new_attrs, new_style) = build_sanitized_attrs(w, item.nid);
-        new_val = if nd.tag == "input" || nd.tag == "textarea" || nd.tag == "select" {
-          form_control_value(w.arena, item.nid)
-        } else { "" };
-        new_chk = form_control_checked(w.arena, item.nid);
-        oa: [PatchOp] = if is_new { diff_attrs(ops, h, [], new_attrs) } else {
-          diff_attrs(ops, h, old.attrs, new_attrs)
+    ht1 = pass0.ht;
+    live_hs = pass0.out;
+    ops0: [PatchOp] = if need_reset { [#poReset] } else { [] };
+    m_base = if need_reset { dom_mirror_new() with { initialized = true } } else { m0 };
+    sheet_css = collect_doc_css(w.arena);
+    ops1: [PatchOp] = if need_reset || sheet_css != m_base.sheet_css {
+        push_op(ops0, #poSetStylesheet(css_text: sheet_css))
+    } else { ops0 };
+    doc_title = protocol_doc_title(w);
+    ops2: [PatchOp] = if need_reset || doc_title != m_base.title {
+        push_op(ops1, #poSetTitle(title: doc_title))
+    } else { ops1 };
+    seen_max = max(ht1.next_handle, m_base.nodes_by_h.len);
+    seen0 = fill_ints(seen_max, 0);
+    p1 = loop i {
+        initial .ops: [PatchOp] = ops2;
+        initial .seen = seen0;
+        while i < live.len;
+        item = live[i];
+        h = get_int(live_hs, i, 0);
+        seen' = set_int(seen, h, 1);
+        if item.nid > 0 && h >= 1 {
+            nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
+            nbh = m_base.nodes_by_h;
+            old = if h >= 0 && h < nbh.len { nbh[h] } else { dummy_node_mirror() };
+            is_new = !old.active || old.gen != nd.gen;
+            if is_new {
+                if nd.kind is #element {
+                    out_tag = if nd.tag == "iframe" { "div" } else { nd.tag };
+                    ops' = push_op(ops, #poCreateElem(handle: h, tag: out_tag, ns: ns_to_str(nd.ns)));
+                } else {
+                    ops' = push_op(ops, #poCreateText(handle: h, text: nd.text));
+                };
+            };
         };
-        ob: [PatchOp] = if is_new && new_style != "" || !is_new && old.style_text != new_style {
-          push_op(oa, #poSetStyleText(handle: h, css_text: new_style))
-        } else { oa };
-        oc: [PatchOp] = if is_new && new_val != "" || !is_new && old.value != new_val {
-          push_op(ob, #poSetValue(handle: h, value: new_val))
-        } else { ob };
-        od: [PatchOp] = if is_new && new_chk || !is_new && old.checked != new_chk {
-          push_op(oc, #poSetChecked(handle: h, checked: new_chk))
-        } else { oc };
-        oe: [PatchOp] = if is_new || old.parent_h != ph || old.next_sib_h != sh {
-          push_op(od, #poInsertBefore(parent: ph, child: h, ref_child: sh))
-        } else { od };
-        nm = DomNodeMirror(
-          active: true,
-          gen: nd.gen,
-          kind_elem: true,
-          parent_h: ph,
-          next_sib_h: sh,
-          text: "",
-          attrs: new_attrs,
-          value: new_val,
-          checked: new_chk,
-          style_text: new_style,
-        );
-        (oe, nm)
-      } else {
-        oa: [PatchOp] = if !is_new && old.text != nd.text {
-          push_op(ops, #poSetText(handle: h, text: nd.text))
-        } else { ops };
-        ob: [PatchOp] = if is_new || old.parent_h != ph || old.next_sib_h != sh {
-          push_op(oa, #poInsertBefore(parent: ph, child: h, ref_child: sh))
-        } else { oa };
-        nm = dummy_node_mirror() with {
-          active = true,
-          gen = nd.gen,
-          parent_h = ph,
-          next_sib_h = sh,
-          text = nd.text,
+    };
+    p2 = loop i {
+        initial .ops: [PatchOp] = p1.ops;
+        initial .mir = m_base.nodes_by_h;
+        while i < live.len;
+        item = live[i];
+        h = get_int(live_hs, i, 0);
+        if item.nid == 0 && h >= 1 {
+            mir' = mirror_node_set(
+                mir,
+                h,
+                dummy_node_mirror() with { active = true, gen = 1, kind_elem = true },
+            );
+        } else if item.nid > 0 && h >= 1 {
+            nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
+            old = if h >= 0 && h < mir.len { mir[h] } else { dummy_node_mirror() };
+            is_new = !old.active || old.gen != nd.gen;
+            ph = if item.parent_nid >= 0 { handle_lookup_nid(ht1, item.parent_nid) } else { 0 };
+            sh = if item.next_sib_nid >= 0 { handle_lookup_nid(ht1, item.next_sib_nid) } else { 0 };
+            o_step = if nd.kind is #element {
+                (new_attrs, new_style) = build_sanitized_attrs(w, item.nid);
+                new_val = if nd.tag == "input" || nd.tag == "textarea" || nd.tag == "select" {
+                    form_control_value(w.arena, item.nid)
+                } else { "" };
+                new_chk = form_control_checked(w.arena, item.nid);
+                oa: [PatchOp] = if is_new { diff_attrs(ops, h, [], new_attrs) } else {
+                    diff_attrs(ops, h, old.attrs, new_attrs)
+                };
+                ob: [PatchOp] = if is_new && new_style != "" || !is_new && old.style_text != new_style {
+                    push_op(oa, #poSetStyleText(handle: h, css_text: new_style))
+                } else { oa };
+                oc: [PatchOp] = if is_new && new_val != "" || !is_new && old.value != new_val {
+                    push_op(ob, #poSetValue(handle: h, value: new_val))
+                } else { ob };
+                od: [PatchOp] = if is_new && new_chk || !is_new && old.checked != new_chk {
+                    push_op(oc, #poSetChecked(handle: h, checked: new_chk))
+                } else { oc };
+                oe: [PatchOp] = if is_new || old.parent_h != ph || old.next_sib_h != sh {
+                    push_op(od, #poInsertBefore(parent: ph, child: h, ref_child: sh))
+                } else { od };
+                nm = DomNodeMirror(
+                    active: true,
+                    gen: nd.gen,
+                    kind_elem: true,
+                    parent_h: ph,
+                    next_sib_h: sh,
+                    text: "",
+                    attrs: new_attrs,
+                    value: new_val,
+                    checked: new_chk,
+                    style_text: new_style,
+                );
+                (oe, nm)
+            } else {
+                oa: [PatchOp] = if !is_new && old.text != nd.text {
+                    push_op(ops, #poSetText(handle: h, text: nd.text))
+                } else { ops };
+                ob: [PatchOp] = if is_new || old.parent_h != ph || old.next_sib_h != sh {
+                    push_op(oa, #poInsertBefore(parent: ph, child: h, ref_child: sh))
+                } else { oa };
+                nm = dummy_node_mirror() with {
+                    active = true,
+                    gen = nd.gen,
+                    parent_h = ph,
+                    next_sib_h = sh,
+                    text = nd.text,
+                };
+                (ob, nm)
+            };
+            ops' = o_step[0];
+            mir' = mirror_node_set(mir, h, o_step[1]);
         };
-        (ob, nm)
-      };
-      ops' = o_step[0];
-      mir' = mirror_node_set(mir, h, o_step[1]);
     };
-  };
-  p3 = loop {
-    initial h_i = 2;
-    initial .ops: [PatchOp] = p2.ops;
-    initial .mir = p2.mir;
-    while h_i < mir.len;
-    old = mir[h_i];
-    if old.active && get_int(p1.seen, h_i, 0) == 0 {
-      ops' = push_op(ops, #poRemoveNode(handle: h_i));
-      mir' = mirror_node_set(mir, h_i, dummy_node_mirror());
+    p3 = loop {
+        initial h_i = 2;
+        initial .ops: [PatchOp] = p2.ops;
+        initial .mir = p2.mir;
+        while h_i < mir.len;
+        old = mir[h_i];
+        if old.active && get_int(p1.seen, h_i, 0) == 0 {
+            ops' = push_op(ops, #poRemoveNode(handle: h_i));
+            mir' = mirror_node_set(mir, h_i, dummy_node_mirror());
+        };
+        h_i' = h_i + 1;
     };
-    h_i' = h_i + 1;
-  };
-  focus_h = if w.ui.focus_id > 0 { handle_lookup_nid(ht1, w.ui.focus_id) } else { 0 };
-  ops4: [PatchOp] = if focus_h > 0 && (need_reset || focus_h != m_base.focus_h) {
-    push_op(p3.ops, #poFocus(handle: focus_h))
-  } else { p3.ops };
-  sx = abi_clamp_finite(w.screen.scroll_x, 0.0, 1000000.0);
-  sy = abi_clamp_finite(w.screen.scroll_y, 0.0, 1000000.0);
-  ops5: [PatchOp] = if need_reset || sx != m_base.scroll_x || sy != m_base.scroll_y {
-    if sx != 0.0 || sy != 0.0 || !need_reset { push_op(ops4, #poScrollTo(handle: 1, x: sx, y: sy)) } else {
-      ops4
-    }
-  } else { ops4 };
-  next_mir = DomMirrorState(
-    initialized: true,
-    title: doc_title,
-    sheet_css:,
-    focus_h:,
-    scroll_x: sx,
-    scroll_y: sy,
-    nodes_by_h: p3.mir,
-  );
-  (ht1, next_mir, ops5)
+    focus_h = if w.ui.focus_id > 0 { handle_lookup_nid(ht1, w.ui.focus_id) } else { 0 };
+    ops4: [PatchOp] = if focus_h > 0 && (need_reset || focus_h != m_base.focus_h) {
+        push_op(p3.ops, #poFocus(handle: focus_h))
+    } else { p3.ops };
+    sx = abi_clamp_finite(w.screen.scroll_x, 0.0, 1000000.0);
+    sy = abi_clamp_finite(w.screen.scroll_y, 0.0, 1000000.0);
+    ops5: [PatchOp] = if need_reset || sx != m_base.scroll_x || sy != m_base.scroll_y {
+        if sx != 0.0 || sy != 0.0 || !need_reset {
+            push_op(ops4, #poScrollTo(handle: 1, x: sx, y: sy))
+        } else { ops4 }
+    } else { ops4 };
+    next_mir = DomMirrorState(
+        initialized: true,
+        title: doc_title,
+        sheet_css:,
+        focus_h:,
+        scroll_x: sx,
+        scroll_y: sy,
+        nodes_by_h: p3.mir,
+    );
+    (ht1, next_mir, ops5)
 }

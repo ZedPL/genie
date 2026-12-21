@@ -13,62 +13,62 @@ storage_area_len(area: StorageArea) -> int[0..] = area.keys.len;
 
 /// Finds index of [key] in [area], or `#notFound`.
 local find_key_idx(area: StorageArea, key: Utf8String) -> int[0..] | #notFound {
-  st = loop {
-    initial i = 0;
-    initial .hit = -1;
-    while i < area.keys.len && hit < 0;
-    if get_str(area.keys, i, "") == key {
-      hit' = i;
-    } else {
-      i' = i + 1;
-    }
-  };
-  if st.hit >= 0 { max(0, st.hit) } else { #notFound }
+    st = loop {
+        initial i = 0;
+        initial .hit = -1;
+        while i < area.keys.len && hit < 0;
+        if get_str(area.keys, i, "") == key {
+            hit' = i;
+        } else {
+            i' = i + 1;
+        }
+    };
+    if st.hit >= 0 { max(0, st.hit) } else { #notFound }
 }
 
 /// Returns the key at 0-based [idx], or `#none` when out of range (`Storage.key(n)`).
 storage_area_key(area: StorageArea, idx: int) -> Utf8String | #none = if idx < 0 || idx >= area.keys.len {
-  #none
+    #none
 } else { area.keys[idx] };
 
 /// Reads [key] from [area], returning `#none` if absent (`Storage.getItem`).
 storage_area_get(area: StorageArea, key: Utf8String) -> Utf8String | #none = match find_key_idx(area, key) {
-  #notFound -> #none,
-  idx -> {
-    vs = area.values;
-    if idx >= 0 && idx < vs.len { vs[idx] } else { #none }
-  },
+    #notFound -> #none,
+    idx -> {
+        vs = area.values;
+        if idx >= 0 && idx < vs.len { vs[idx] } else { #none }
+    },
 };
 
 /// Inserts or updates `key -> val` in [area] in place (`RC=1`), returning updated [StorageArea].
 storage_area_set(area: StorageArea, key: Utf8String, val: Utf8String) -> StorageArea = match find_key_idx(
-  area,
-  key,
+    area,
+    key,
 ) {
-  #notFound -> StorageArea(keys: area.keys.push(key), values: area.values.push(val)),
-  idx -> StorageArea(keys: area.keys, values: set_str(area.values, idx, val)),
+    #notFound -> StorageArea(keys: area.keys.push(key), values: area.values.push(val)),
+    idx -> StorageArea(keys: area.keys, values: set_str(area.values, idx, val)),
 };
 
 /// Removes [key] from [area] if present (`Storage.removeItem`).
 storage_area_remove(area: StorageArea, key: Utf8String) -> StorageArea = match find_key_idx(area, key) {
-  #notFound -> area,
-  idx -> {
-    next_keys = loop i {
-      initial .out: [Utf8String] = [];
-      while i < area.keys.len;
-      if i != idx {
-        out' = out.push(get_str(area.keys, i, ""));
-      };
-    }.out;
-    next_vals = loop i {
-      initial .out: [Utf8String] = [];
-      while i < area.values.len;
-      if i != idx {
-        out' = out.push(get_str(area.values, i, ""));
-      };
-    }.out;
-    StorageArea(keys: next_keys, values: next_vals)
-  },
+    #notFound -> area,
+    idx -> {
+        next_keys = loop i {
+            initial .out: [Utf8String] = [];
+            while i < area.keys.len;
+            if i != idx {
+                out' = out.push(get_str(area.keys, i, ""));
+            };
+        }.out;
+        next_vals = loop i {
+            initial .out: [Utf8String] = [];
+            while i < area.values.len;
+            if i != idx {
+                out' = out.push(get_str(area.values, i, ""));
+            };
+        }.out;
+        StorageArea(keys: next_keys, values: next_vals)
+    },
 };
 
 /// Origin-partitioned storage registry holding separate `local` and `session` areas.
@@ -80,16 +80,16 @@ storage_pool_new() -> StoragePool = StoragePool(local_areas: Map(), session_area
 /// Reads the [StorageArea] for [origin_key] (`is_session == false` -> localStorage, `true` ->
 /// sessionStorage).
 storage_pool_get_area(pool: StoragePool, origin_key: Utf8String, is_session: bool) -> StorageArea {
-  m = if is_session { pool.session_areas } else { pool.local_areas };
-  m.get(origin_key) else #notFound -> @sentinel storage_area_new()
+    m = if is_session { pool.session_areas } else { pool.local_areas };
+    m.get(origin_key) else #notFound -> @sentinel storage_area_new()
 }
 
 /// Replaces the [StorageArea] for [origin_key].
 storage_pool_put_area(
-  pool: StoragePool,
-  origin_key: Utf8String,
-  is_session: bool,
-  area: StorageArea,
+    pool: StoragePool,
+    origin_key: Utf8String,
+    is_session: bool,
+    area: StorageArea,
 ) -> StoragePool = if is_session {
-  pool with { session_areas = pool.session_areas.set(origin_key, area) }
+    pool with { session_areas = pool.session_areas.set(origin_key, area) }
 } else { pool with { local_areas = pool.local_areas.set(origin_key, area) } };

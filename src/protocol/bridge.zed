@@ -14,13 +14,13 @@ import src.layout.engine.{cssom_get_bounding_client_rect, cssom_offset_metrics, 
 import src.net.fetch.{FetchRequest, FetchResponse, HttpHeaders, headers_append, headers_new};
 import src.net.url.{url_href};
 import src.protocol.handles.{
-  OpaqueHandleTable,
-  PatchOp,
-  abi_clamp_finite,
-  abi_sanitize_metric_pair,
-  handle_resolve,
-  handle_table_new,
-  patches_to_json,
+    OpaqueHandleTable,
+    PatchOp,
+    abi_clamp_finite,
+    abi_sanitize_metric_pair,
+    handle_resolve,
+    handle_table_new,
+    patches_to_json,
 };
 import src.protocol.patch.{DomMirrorState, dom_mirror_new, protocol_doc_title, protocol_sync_dom};
 import src.webapi.env.{ConsoleRecord};
@@ -28,29 +28,29 @@ import src.webapi.events.{evt_alloc};
 import src.webapi.obs_evt_bindings.{wrap_event_proxy};
 import src.webapi.window.{browser_window_new, win_eval_js, win_pump, win_pump_core};
 import src.webapi.window_lifecycle.{
-  win_deliver_fetch_response,
-  win_deliver_ws_event,
-  win_dispatch_dom_event,
-  win_feed_sse_chunk,
-  win_load_html,
-  win_tick,
+    win_deliver_fetch_response,
+    win_deliver_ws_event,
+    win_dispatch_dom_event,
+    win_feed_sse_chunk,
+    win_load_html,
+    win_tick,
 };
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_dom_dirty};
 
 /// Combined browser, `@eN` agent, opaque handle table, and incremental DOM mirror session.
 struct EngineSession {
-  agent: AgentSession,
-  handles: OpaqueHandleTable,
-  mirror: DomMirrorState,
-  last_console_len: int[0..],
+    agent: AgentSession,
+    handles: OpaqueHandleTable,
+    mirror: DomMirrorState,
+    last_console_len: int[0..],
 }
 
 /// Creates a fresh isolated [EngineSession] initialized at [url].
 engine_session_new(url: Utf8String, origin_ms: f64, seed: int) -> EngineSession = EngineSession(
-  agent: agent_session_new(url, origin_ms, seed),
-  handles: handle_table_new(),
-  mirror: dom_mirror_new(),
-  last_console_len: 0,
+    agent: agent_session_new(url, origin_ms, seed),
+    handles: handle_table_new(),
+    mirror: dom_mirror_new(),
+    last_console_len: 0,
 );
 
 local j_s(s: Utf8String) -> Utf8String = "\"" ++ snapshot_json_esc(s) ++ "\"";
@@ -60,404 +60,441 @@ local j_b(b: bool) -> Utf8String = if b { "true" } else { "false" };
 local j_f(x: f64) -> Utf8String = f64_to_str(abi_clamp_finite(x, -1000000.0, 1000000.0));
 
 local jget_val(h: JsHeap, oid: int, k: Utf8String) -> JsVal {
-  (_, v) = js_get_prop_str(h, oid, k);
-  v
+    (_, v) = js_get_prop_str(h, oid, k);
+    v
 }
 
 local jget_str(h: JsHeap, oid: int, k: Utf8String, def: Utf8String) -> Utf8String = match jget_val(
-  h,
-  oid,
-  k,
+    h,
+    oid,
+    k,
 ) {
-  #jsStr(v:) -> v,
-  _ -> def,
+    #jsStr(v:) -> v,
+    _ -> def,
 };
 
 local jget_int(h: JsHeap, oid: int, k: Utf8String, def: int) -> int = match jget_val(h, oid, k) {
-  #jsInt(v:) -> v,
-  #jsNum(v:) -> f64_to_int_trunc(v),
-  _ -> def,
+    #jsInt(v:) -> v,
+    #jsNum(v:) -> f64_to_int_trunc(v),
+    _ -> def,
 };
 
 local jget_f64(h: JsHeap, oid: int, k: Utf8String, def: f64) -> f64 = match jget_val(h, oid, k) {
-  #jsNum(v:) -> v,
-  #jsInt(v:) -> f64(v),
-  _ -> def,
+    #jsNum(v:) -> v,
+    #jsInt(v:) -> f64(v),
+    _ -> def,
 };
 
 local jget_bool(h: JsHeap, oid: int, k: Utf8String, def: bool) -> bool = match jget_val(h, oid, k) {
-  #jsBool(v:) -> v,
-  _ -> def,
+    #jsBool(v:) -> v,
+    _ -> def,
 };
 
 local find_pending_req(reqs: [FetchRequest], req_id: int) -> FetchRequest {
-  st = loop i {
-    initial .found = FetchRequest(
-      id: max(1, req_id),
-      method: "GET",
-      url: "",
-      headers: headers_new(#hgRequest),
-      body: "",
-      mode: "cors",
-      credentials: "same-origin",
-      redirect: "follow",
-      signal_id: -1,
-    );
-    initial .hit = false;
-    while i < reqs.len && !hit;
-    r = reqs[i];
-    if r.id == req_id {
-      found' = r;
-      hit' = true;
+    st = loop i {
+        initial .found = FetchRequest(
+            id: max(1, req_id),
+            method: "GET",
+            url: "",
+            headers: headers_new(#hgRequest),
+            body: "",
+            mode: "cors",
+            credentials: "same-origin",
+            redirect: "follow",
+            signal_id: -1,
+        );
+        initial .hit = false;
+        while i < reqs.len && !hit;
+        r = reqs[i];
+        if r.id == req_id {
+            found' = r;
+            hit' = true;
+        };
     };
-  };
-  st.found
+    st.found
 }
 
 local parse_resp_headers(h: JsHeap, v: JsVal) -> HttpHeaders {
-  base = headers_new(#hgNone);
-  match v {
-    #jsObj(id: aid) -> {
-      ob = if aid >= 0 && aid < h.objs.len { h.objs[aid] } else { dummy_js_obj() };
-      loop i {
-        initial .hs = base;
-        while i < ob.dense.len;
-        row = ob.dense[i];
-        hs' = match row {
-          #jsObj(id: rid) -> {
-            rob = if rid >= 0 && rid < h.objs.len { h.objs[rid] } else { dummy_js_obj() };
-            k = match if rob.dense.len > 0 { rob.dense[0] } else { #jsNull } { #jsStr(v:) -> v, _ -> "" };
-            val = match if rob.dense.len > 1 { rob.dense[1] } else { #jsNull } { #jsStr(v:) -> v, _ -> "" };
-            if k != "" { headers_append(hs, k, val) } else { hs }
-          },
-          _ -> hs,
-        };
-      }.hs
-    },
-    _ -> base,
-  }
+    base = headers_new(#hgNone);
+    match v {
+        #jsObj(id: aid) -> {
+            ob = if aid >= 0 && aid < h.objs.len { h.objs[aid] } else { dummy_js_obj() };
+            loop i {
+                initial .hs = base;
+                while i < ob.dense.len;
+                row = ob.dense[i];
+                hs' = match row {
+                    #jsObj(id: rid) -> {
+                        rob = if rid >= 0 && rid < h.objs.len { h.objs[rid] } else { dummy_js_obj() };
+                        k = match if rob.dense.len > 0 { rob.dense[0] } else { #jsNull } {
+                            #jsStr(v:) -> v,
+                            _ -> "",
+                        };
+                        val = match if rob.dense.len > 1 { rob.dense[1] } else { #jsNull } {
+                            #jsStr(v:) -> v,
+                            _ -> "",
+                        };
+                        if k != "" { headers_append(hs, k, val) } else { hs }
+                    },
+                    _ -> hs,
+                };
+            }.hs
+        },
+        _ -> base,
+    }
 }
 
 local encode_pending_fetch(w: BrowserWindow) -> Utf8String {
-  ps = loop i {
-    initial .out: [Utf8String] = [];
-    while i < w.net.pending.len;
-    r = w.net.pending[i];
-    out' = out.push(
-      "{\"id\":"
-        ++ int_to_dec(r.id)
-        ++ ",\"method\":"
-        ++ j_s(r.method)
-        ++ ",\"url\":"
-        ++ j_s(r.url)
-        ++ ",\"body\":"
-        ++ j_s(r.body)
-        ++ "}",
-    );
-  }.out;
-  "[" ++ join_strs(ps, ",") ++ "]"
+    ps = loop i {
+        initial .out: [Utf8String] = [];
+        while i < w.net.pending.len;
+        r = w.net.pending[i];
+        out' = out.push(
+            "{\"id\":"
+                ++ int_to_dec(r.id)
+                ++ ",\"method\":"
+                ++ j_s(r.method)
+                ++ ",\"url\":"
+                ++ j_s(r.url)
+                ++ ",\"body\":"
+                ++ j_s(r.body)
+                ++ "}",
+        );
+    }.out;
+    "[" ++ join_strs(ps, ",") ++ "]"
 }
 
 local encode_new_console(w: BrowserWindow, from_idx: int[0..]) -> (Utf8String, int[0..]) {
-  entries = w.console.entries;
-  ps = loop {
-    initial i = from_idx;
-    initial .out: [Utf8String] = [];
-    while i >= 0 && i < entries.len;
-    e = entries[i];
-    out' = out.push("{\"level\":" ++ j_s(e.level) ++ ",\"text\":" ++ j_s(e.text) ++ "}");
-    i' = i + 1;
-  }.out;
-  ("[" ++ join_strs(ps, ",") ++ "]", entries.len)
+    entries = w.console.entries;
+    ps = loop {
+        initial i = from_idx;
+        initial .out: [Utf8String] = [];
+        while i >= 0 && i < entries.len;
+        e = entries[i];
+        out' = out.push("{\"level\":" ++ j_s(e.level) ++ ",\"text\":" ++ j_s(e.text) ++ "}");
+        i' = i + 1;
+    }.out;
+    ("[" ++ join_strs(ps, ",") ++ "]", entries.len)
 }
 
 local build_response(
-  s0: EngineSession,
-  ok: bool,
-  output: Utf8String,
-  error: Utf8String,
-  patches: [PatchOp],
-  metrics_json: Utf8String,
+    s0: EngineSession,
+    ok: bool,
+    output: Utf8String,
+    error: Utf8String,
+    patches: [PatchOp],
+    metrics_json: Utf8String,
 ) -> (EngineSession, Utf8String) {
-  w = s0.agent.win;
-  (con_json, next_clen) = encode_new_console(w, s0.last_console_len);
-  s1 = s0 with { last_console_len = next_clen };
-  res = "{\"ok\":"
-    ++ j_b(ok)
-    ++ ",\"output\":"
-    ++ j_s(output)
-    ++ ",\"error\":"
-    ++ j_s(error)
-    ++ ",\"url\":"
-    ++ j_s(url_href(w.url))
-    ++ ",\"title\":"
-    ++ j_s(protocol_doc_title(w))
-    ++ ",\"viewport\":{\"width\":"
-    ++ int_to_dec(w.screen.inner_width)
-    ++ ",\"height\":"
-    ++ int_to_dec(w.screen.inner_height)
-    ++ "},\"patches\":"
-    ++ patches_to_json(patches)
-    ++ ",\"metrics\":"
-    ++ metrics_json
-    ++ ",\"pendingFetch\":"
-    ++ encode_pending_fetch(w)
-    ++ ",\"console\":"
-    ++ con_json
-    ++ ",\"handleCount\":"
-    ++ int_to_dec(s1.handles.next_handle - 1)
-    ++ "}";
-  (s1, res)
+    w = s0.agent.win;
+    (con_json, next_clen) = encode_new_console(w, s0.last_console_len);
+    s1 = s0 with { last_console_len = next_clen };
+    res = "{\"ok\":"
+        ++ j_b(ok)
+        ++ ",\"output\":"
+        ++ j_s(output)
+        ++ ",\"error\":"
+        ++ j_s(error)
+        ++ ",\"url\":"
+        ++ j_s(url_href(w.url))
+        ++ ",\"title\":"
+        ++ j_s(protocol_doc_title(w))
+        ++ ",\"viewport\":{\"width\":"
+        ++ int_to_dec(w.screen.inner_width)
+        ++ ",\"height\":"
+        ++ int_to_dec(w.screen.inner_height)
+        ++ "},\"patches\":"
+        ++ patches_to_json(patches)
+        ++ ",\"metrics\":"
+        ++ metrics_json
+        ++ ",\"pendingFetch\":"
+        ++ encode_pending_fetch(w)
+        ++ ",\"console\":"
+        ++ con_json
+        ++ ",\"handleCount\":"
+        ++ int_to_dec(s1.handles.next_handle - 1)
+        ++ "}";
+    (s1, res)
 }
 
 local sync_and_respond(
-  s0: EngineSession,
-  ok: bool,
-  output: Utf8String,
-  error: Utf8String,
-  force_reset: bool,
+    s0: EngineSession,
+    ok: bool,
+    output: Utf8String,
+    error: Utf8String,
+    force_reset: bool,
 ) -> (EngineSession, Utf8String) {
-  w1 = win_ensure_layout(s0.agent.win);
-  (ht1, mir1, ops) = protocol_sync_dom(s0.handles, s0.mirror, w1, force_reset);
-  s1 = s0 with { agent = s0.agent with { win = w1 }, handles = ht1, mirror = mir1 };
-  build_response(s1, ok, output, error, ops, "null")
+    w1 = win_ensure_layout(s0.agent.win);
+    (ht1, mir1, ops) = protocol_sync_dom(s0.handles, s0.mirror, w1, force_reset);
+    s1 = s0 with { agent = s0.agent with { win = w1 }, handles = ht1, mirror = mir1 };
+    build_response(s1, ok, output, error, ops, "null")
 }
 
 local handle_dispatch_event(s0: EngineSession, h: JsHeap, oid: int) -> (EngineSession, Utf8String) {
-  target_h = jget_int(h, oid, "handle", 0);
-  etype = jget_str(h, oid, "type", "click");
-  match handle_resolve(s0.handles, s0.agent.win.arena, target_h) {
-    #invalidHandle -> build_response(s0, false, "", "InvalidHandle: " ++ int_to_dec(target_h), [], "null"),
-    nid -> {
-      w0 = s0.agent.win;
-      cx = abi_clamp_finite(jget_f64(h, oid, "clientX", 0.0), 0.0, f64(w0.screen.inner_width));
-      cy = abi_clamp_finite(jget_f64(h, oid, "clientY", 0.0), 0.0, f64(w0.screen.inner_height));
-      val_v = jget_val(h, oid, "value");
-      chk_v = jget_val(h, oid, "checked");
-      key = jget_str(h, oid, "key", "");
-      code = jget_str(h, oid, "code", "");
-      w1 = match val_v {
-        #jsStr(v:) -> win_mark_dom_dirty(w0 with { arena = form_set_control_value(w0.arena, nid, v) }),
-        _ -> w0,
-      };
-      w2 = match chk_v {
-        #jsBool(v:) -> if etype == "click" { w1 } else {
-          win_mark_dom_dirty(w1 with { arena = form_set_control_checked(w1.arena, nid, v) })
+    target_h = jget_int(h, oid, "handle", 0);
+    etype = jget_str(h, oid, "type", "click");
+    match handle_resolve(s0.handles, s0.agent.win.arena, target_h) {
+        #invalidHandle -> build_response(
+            s0,
+            false,
+            "",
+            "InvalidHandle: " ++ int_to_dec(target_h),
+            [],
+            "null",
+        ),
+        nid -> {
+            w0 = s0.agent.win;
+            cx = abi_clamp_finite(jget_f64(h, oid, "clientX", 0.0), 0.0, f64(w0.screen.inner_width));
+            cy = abi_clamp_finite(jget_f64(h, oid, "clientY", 0.0), 0.0, f64(w0.screen.inner_height));
+            val_v = jget_val(h, oid, "value");
+            chk_v = jget_val(h, oid, "checked");
+            key = jget_str(h, oid, "key", "");
+            code = jget_str(h, oid, "code", "");
+            w1 = match val_v {
+                #jsStr(v:) -> win_mark_dom_dirty(
+                    w0 with { arena = form_set_control_value(w0.arena, nid, v) },
+                ),
+                _ -> w0,
+            };
+            w2 = match chk_v {
+                #jsBool(v:) -> if etype == "click" { w1 } else {
+                    win_mark_dom_dirty(w1 with { arena = form_set_control_checked(w1.arena, nid, v) })
+                },
+                _ -> w1,
+            };
+            w3 = if etype == "focus" {
+                w2 with { ui = w2.ui with { focus_id = nid }, style_dirty = true }
+            } else { w2 };
+            w4 = if key != "" {
+                (reg1, eid) = evt_alloc(
+                    w3.evt_reg,
+                    etype,
+                    true,
+                    true,
+                    true,
+                    #jsNull,
+                    cx,
+                    cy,
+                    0,
+                    key,
+                    code,
+                    "",
+                    "",
+                    #jsNull,
+                    "",
+                    "",
+                    true,
+                );
+                (wp, ev_p) = wrap_event_proxy(w3 with { evt_reg = reg1 }, eid);
+                (wd, _) = win_pump_core(wp, 400, #jsUndef, #jsUndef, [], nid, eid, ev_p, 2, 0);
+                win_pump(wd, 300)
+            } else {
+                (wd, _) = win_dispatch_dom_event(w3, nid, etype, true, true, true, #jsNull, cx, cy, true);
+                wd
+            };
+            s1 = s0 with { agent = s0.agent with { win = w4 } };
+            sync_and_respond(s1, w4.last_error == "", etype, w4.last_error, false)
         },
-        _ -> w1,
-      };
-      w3 = if etype == "focus" { w2 with { ui = w2.ui with { focus_id = nid }, style_dirty = true } } else {
-        w2
-      };
-      w4 = if key != "" {
-        (reg1, eid) = evt_alloc(
-          w3.evt_reg,
-          etype,
-          true,
-          true,
-          true,
-          #jsNull,
-          cx,
-          cy,
-          0,
-          key,
-          code,
-          "",
-          "",
-          #jsNull,
-          "",
-          "",
-          true,
-        );
-        (wp, ev_p) = wrap_event_proxy(w3 with { evt_reg = reg1 }, eid);
-        (wd, _) = win_pump_core(wp, 400, #jsUndef, #jsUndef, [], nid, eid, ev_p, 2, 0);
-        win_pump(wd, 300)
-      } else {
-        (wd, _) = win_dispatch_dom_event(w3, nid, etype, true, true, true, #jsNull, cx, cy, true);
-        wd
-      };
-      s1 = s0 with { agent = s0.agent with { win = w4 } };
-      sync_and_respond(s1, w4.last_error == "", etype, w4.last_error, false)
-    },
-  }
+    }
 }
 
 local handle_query_metrics(s0: EngineSession, h: JsHeap, oid: int) -> (EngineSession, Utf8String) {
-  target_h = jget_int(h, oid, "handle", 0);
-  prop = jget_str(h, oid, "prop", "display");
-  match handle_resolve(s0.handles, s0.agent.win.arena, target_h) {
-    #invalidHandle -> build_response(s0, false, "", "InvalidHandle: " ++ int_to_dec(target_h), [], "null"),
-    nid -> {
-      w1 = win_ensure_layout(s0.agent.win);
-      r = cssom_get_bounding_client_rect(w1.layout, nid);
-      off = cssom_offset_metrics(w1.arena, w1.box_tree, w1.layout, nid);
-      sc = cssom_scroll_metrics(w1.layout, nid, w1.screen.scroll_x, w1.screen.scroll_y);
-      comp = cssom_get_computed_style(w1.styles, nid, prop);
-      mj = "{\"rect\":{\"x\":"
-        ++ j_f(r.x)
-        ++ ",\"y\":"
-        ++ j_f(r.y)
-        ++ ",\"w\":"
-        ++ j_f(r.w)
-        ++ ",\"h\":"
-        ++ j_f(r.h)
-        ++ "},\"offset\":{\"top\":"
-        ++ j_f(off.top)
-        ++ ",\"left\":"
-        ++ j_f(off.left)
-        ++ ",\"width\":"
-        ++ j_f(off.width)
-        ++ ",\"height\":"
-        ++ j_f(off.height)
-        ++ "},\"scroll\":{\"top\":"
-        ++ j_f(sc.top)
-        ++ ",\"left\":"
-        ++ j_f(sc.left)
-        ++ ",\"width\":"
-        ++ j_f(sc.width)
-        ++ ",\"height\":"
-        ++ j_f(sc.height)
-        ++ "},\"computed\":"
-        ++ j_s(comp)
-        ++ "}";
-      s1 = s0 with { agent = s0.agent with { win = w1 } };
-      build_response(s1, true, comp, "", [], mj)
-    },
-  }
+    target_h = jget_int(h, oid, "handle", 0);
+    prop = jget_str(h, oid, "prop", "display");
+    match handle_resolve(s0.handles, s0.agent.win.arena, target_h) {
+        #invalidHandle -> build_response(
+            s0,
+            false,
+            "",
+            "InvalidHandle: " ++ int_to_dec(target_h),
+            [],
+            "null",
+        ),
+        nid -> {
+            w1 = win_ensure_layout(s0.agent.win);
+            r = cssom_get_bounding_client_rect(w1.layout, nid);
+            off = cssom_offset_metrics(w1.arena, w1.box_tree, w1.layout, nid);
+            sc = cssom_scroll_metrics(w1.layout, nid, w1.screen.scroll_x, w1.screen.scroll_y);
+            comp = cssom_get_computed_style(w1.styles, nid, prop);
+            mj = "{\"rect\":{\"x\":"
+                ++ j_f(r.x)
+                ++ ",\"y\":"
+                ++ j_f(r.y)
+                ++ ",\"w\":"
+                ++ j_f(r.w)
+                ++ ",\"h\":"
+                ++ j_f(r.h)
+                ++ "},\"offset\":{\"top\":"
+                ++ j_f(off.top)
+                ++ ",\"left\":"
+                ++ j_f(off.left)
+                ++ ",\"width\":"
+                ++ j_f(off.width)
+                ++ ",\"height\":"
+                ++ j_f(off.height)
+                ++ "},\"scroll\":{\"top\":"
+                ++ j_f(sc.top)
+                ++ ",\"left\":"
+                ++ j_f(sc.left)
+                ++ ",\"width\":"
+                ++ j_f(sc.width)
+                ++ ",\"height\":"
+                ++ j_f(sc.height)
+                ++ "},\"computed\":"
+                ++ j_s(comp)
+                ++ "}";
+            s1 = s0 with { agent = s0.agent with { win = w1 } };
+            build_response(s1, true, comp, "", [], mj)
+        },
+    }
 }
 
 /// Processes one JSON command envelope against [s0], returning `(next_session, response_json)`.
 bridge_handle_json(s0: EngineSession, req_json: Utf8String) -> (EngineSession, Utf8String) {
-  (h, root) = js_json_parse(js_heap_new(), req_json);
-  match root {
-    #jsObj(id: oid) -> {
-      op = jget_str(h, oid, "op", "");
-      if op == "init" {
-        url = jget_str(h, oid, "url", "https://app.genie.test/");
-        now_ms = jget_f64(h, oid, "nowMs", 1000.0);
-        seed = jget_int(h, oid, "seed", 42);
-        vp_w = max(1, min(8192, jget_int(h, oid, "width", 1280)));
-        vp_h = max(1, min(8192, jget_int(h, oid, "height", 800)));
-        ag0 = agent_session_new(url, now_ms, seed);
-        scr1 = ag0.win.screen with {
-          width = vp_w,
-          height = vp_h,
-          avail_width = vp_w,
-          avail_height = vp_h,
-          inner_width = vp_w,
-          inner_height = vp_h,
-          outer_width = vp_w,
-          outer_height = vp_h,
-        };
-        nav1 = ag0.win.nav with { webdriver = false };
-        s1 = EngineSession(
-          agent: ag0 with { win = win_ensure_layout(ag0.win with { screen = scr1, nav = nav1 }) },
-          handles: handle_table_new(),
-          mirror: dom_mirror_new(),
-          last_console_len: 0,
-        );
-        sync_and_respond(s1, true, "init", "", true)
-      } else if op == "loadHtml" {
-        html = jget_str(h, oid, "html", "");
-        url = jget_str(h, oid, "url", "");
-        exec_js = jget_bool(h, oid, "execScripts", true);
-        w_base = if url != "" {
-          browser_window_new(url, s0.agent.win.event_loop.now_ms, s0.agent.win.vm.rng_seed)
-        } else { s0.agent.win };
-        w1 = win_load_html(w_base, html, exec_js);
-        s1 = EngineSession(
-          agent: s0.agent with { win = w1, refs = refs_invalidate_all(s0.agent.refs), prev_lines = [] },
-          handles: handle_table_new(),
-          mirror: dom_mirror_new(),
-          last_console_len: 0,
-        );
-        sync_and_respond(s1, w1.last_error == "", w1.title, w1.last_error, true)
-      } else if op == "agentCmd" {
-        cmd = jget_str(h, oid, "cmd", "");
-        r = agent_exec(s0.agent, cmd);
-        sync_and_respond(s0 with { agent = r.session }, r.ok, r.output, r.error, false)
-      } else if op == "snapshot" {
-        flags = jget_str(h, oid, "flags", "-i");
-        r = agent_exec(s0.agent, "snapshot " ++ flags);
-        sync_and_respond(s0 with { agent = r.session }, r.ok, r.output, r.error, false)
-      } else if op == "eval" {
-        code = jget_str(h, oid, "code", "");
-        (w1, rv) = win_eval_js(s0.agent.win, code);
-        out_s = js_to_str(rv);
-        s1 = s0 with { agent = s0.agent with { win = w1 } };
-        sync_and_respond(s1, w1.last_error == "", out_s, w1.last_error, false)
-      } else if op == "tick" {
-        delta = abi_clamp_finite(jget_f64(h, oid, "deltaMs", 16.0), 0.0, 600000.0);
-        w1 = win_tick(s0.agent.win, delta);
-        sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "tick", "", false)
-      } else if op == "dispatchEvent" { handle_dispatch_event(s0, h, oid) } else if op == "queryMetrics" {
-        handle_query_metrics(s0, h, oid)
-      } else if op == "metricReply" {
-        vp_w = jget_int(h, oid, "vpWidth", 0);
-        vp_h = jget_int(h, oid, "vpHeight", 0);
-        txt = jget_str(h, oid, "text", "");
-        font_px = jget_int(h, oid, "fontSize", 16);
-        (mw, mh) = abi_sanitize_metric_pair(jget_f64(h, oid, "width", 0.0), jget_f64(h, oid, "height", 0.0));
-        w0 = s0.agent.win;
-        w1 = if vp_w > 0 && vp_h > 0 {
-          cw = max(1, min(8192, vp_w));
-          ch = max(1, min(8192, vp_h));
-          w0 with {
-            screen = w0.screen with {
-              width = cw,
-              height = ch,
-              avail_width = cw,
-              avail_height = ch,
-              inner_width = cw,
-              inner_height = ch,
-              outer_width = cw,
-              outer_height = ch,
-            },
-            layout_dirty = true,
-          }
-        } else { w0 };
-        w2 = if txt != "" {
-          k = txt ++ "@" ++ int_to_dec(font_px);
-          w1 with { host_metrics_cache = w1.host_metrics_cache.set(k, (mw, mh)), layout_dirty = true }
-        } else { w1 };
-        sync_and_respond(s0 with { agent = s0.agent with { win = w2 } }, true, "metrics", "", false)
-      } else if op == "networkReply" {
-        req_id = jget_int(h, oid, "reqId", 1);
-        status = jget_int(h, oid, "status", 200);
-        status_text = jget_str(h, oid, "statusText", "OK");
-        url = jget_str(h, oid, "url", "");
-        body = jget_str(h, oid, "body", "");
-        net_err = jget_str(h, oid, "networkError", "");
-        hdrs = parse_resp_headers(h, jget_val(h, oid, "headers"));
-        req0 = find_pending_req(s0.agent.win.net.pending, req_id);
-        req = if url != "" && req0.url == "" { req0 with { url = url } } else { req0 };
-        resp = FetchResponse(
-          status:,
-          status_text:,
-          url: if url != "" { url } else { req.url },
-          headers: hdrs,
-          body:,
-          redirected: false,
-          resp_type: "basic",
-          network_error: net_err,
-        );
-        w1 = win_deliver_fetch_response(s0.agent.win, req, resp);
-        sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "networkReply", "", false)
-      } else if op == "wsEvent" {
-        ws_id = jget_int(h, oid, "wsId", 1);
-        kind = jget_str(h, oid, "kind", "message");
-        data = jget_str(h, oid, "data", "");
-        code = jget_int(h, oid, "code", 1000);
-        reason = jget_str(h, oid, "reason", "");
-        w1 = win_deliver_ws_event(s0.agent.win, ws_id, kind, data, code, reason);
-        sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "wsEvent", "", false)
-      } else if op == "sseChunk" {
-        es_id = jget_int(h, oid, "esId", 1);
-        chunk = jget_str(h, oid, "chunk", "");
-        w1 = win_feed_sse_chunk(s0.agent.win, es_id, chunk);
-        sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "sseChunk", "", false)
-      } else { build_response(s0, false, "", "UnknownOp: " ++ op, [], "null") }
-    },
-    _ -> build_response(s0, false, "", "InvalidJsonObject", [], "null"),
-  }
+    (h, root) = js_json_parse(js_heap_new(), req_json);
+    match root {
+        #jsObj(id: oid) -> {
+            op = jget_str(h, oid, "op", "");
+            if op == "init" {
+                url = jget_str(h, oid, "url", "https://app.genie.test/");
+                now_ms = jget_f64(h, oid, "nowMs", 1000.0);
+                seed = jget_int(h, oid, "seed", 42);
+                vp_w = max(1, min(8192, jget_int(h, oid, "width", 1280)));
+                vp_h = max(1, min(8192, jget_int(h, oid, "height", 800)));
+                ag0 = agent_session_new(url, now_ms, seed);
+                scr1 = ag0.win.screen with {
+                    width = vp_w,
+                    height = vp_h,
+                    avail_width = vp_w,
+                    avail_height = vp_h,
+                    inner_width = vp_w,
+                    inner_height = vp_h,
+                    outer_width = vp_w,
+                    outer_height = vp_h,
+                };
+                nav1 = ag0.win.nav with { webdriver = false };
+                s1 = EngineSession(
+                    agent: ag0 with { win = win_ensure_layout(ag0.win with { screen = scr1, nav = nav1 }) },
+                    handles: handle_table_new(),
+                    mirror: dom_mirror_new(),
+                    last_console_len: 0,
+                );
+                sync_and_respond(s1, true, "init", "", true)
+            } else if op == "loadHtml" {
+                html = jget_str(h, oid, "html", "");
+                url = jget_str(h, oid, "url", "");
+                exec_js = jget_bool(h, oid, "execScripts", true);
+                w_base = if url != "" {
+                    browser_window_new(url, s0.agent.win.event_loop.now_ms, s0.agent.win.vm.rng_seed)
+                } else { s0.agent.win };
+                w1 = win_load_html(w_base, html, exec_js);
+                s1 = EngineSession(
+                    agent: s0.agent with {
+                        win = w1,
+                        refs = refs_invalidate_all(s0.agent.refs),
+                        prev_lines = [],
+                    },
+                    handles: handle_table_new(),
+                    mirror: dom_mirror_new(),
+                    last_console_len: 0,
+                );
+                sync_and_respond(s1, w1.last_error == "", w1.title, w1.last_error, true)
+            } else if op == "agentCmd" {
+                cmd = jget_str(h, oid, "cmd", "");
+                r = agent_exec(s0.agent, cmd);
+                sync_and_respond(s0 with { agent = r.session }, r.ok, r.output, r.error, false)
+            } else if op == "snapshot" {
+                flags = jget_str(h, oid, "flags", "-i");
+                r = agent_exec(s0.agent, "snapshot " ++ flags);
+                sync_and_respond(s0 with { agent = r.session }, r.ok, r.output, r.error, false)
+            } else if op == "eval" {
+                code = jget_str(h, oid, "code", "");
+                (w1, rv) = win_eval_js(s0.agent.win, code);
+                out_s = js_to_str(rv);
+                s1 = s0 with { agent = s0.agent with { win = w1 } };
+                sync_and_respond(s1, w1.last_error == "", out_s, w1.last_error, false)
+            } else if op == "tick" {
+                delta = abi_clamp_finite(jget_f64(h, oid, "deltaMs", 16.0), 0.0, 600000.0);
+                w1 = win_tick(s0.agent.win, delta);
+                sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "tick", "", false)
+            } else if op == "dispatchEvent" { handle_dispatch_event(s0, h, oid) } else if op
+                == "queryMetrics" { handle_query_metrics(s0, h, oid) } else if op == "metricReply" {
+                vp_w = jget_int(h, oid, "vpWidth", 0);
+                vp_h = jget_int(h, oid, "vpHeight", 0);
+                txt = jget_str(h, oid, "text", "");
+                font_px = jget_int(h, oid, "fontSize", 16);
+                (mw, mh) = abi_sanitize_metric_pair(
+                    jget_f64(h, oid, "width", 0.0),
+                    jget_f64(h, oid, "height", 0.0),
+                );
+                w0 = s0.agent.win;
+                w1 = if vp_w > 0 && vp_h > 0 {
+                    cw = max(1, min(8192, vp_w));
+                    ch = max(1, min(8192, vp_h));
+                    w0 with {
+                        screen = w0.screen with {
+                            width = cw,
+                            height = ch,
+                            avail_width = cw,
+                            avail_height = ch,
+                            inner_width = cw,
+                            inner_height = ch,
+                            outer_width = cw,
+                            outer_height = ch,
+                        },
+                        layout_dirty = true,
+                    }
+                } else { w0 };
+                w2 = if txt != "" {
+                    k = txt ++ "@" ++ int_to_dec(font_px);
+                    w1 with {
+                        host_metrics_cache = w1.host_metrics_cache.set(k, (mw, mh)),
+                        layout_dirty = true,
+                    }
+                } else { w1 };
+                sync_and_respond(s0 with { agent = s0.agent with { win = w2 } }, true, "metrics", "", false)
+            } else if op == "networkReply" {
+                req_id = jget_int(h, oid, "reqId", 1);
+                status = jget_int(h, oid, "status", 200);
+                status_text = jget_str(h, oid, "statusText", "OK");
+                url = jget_str(h, oid, "url", "");
+                body = jget_str(h, oid, "body", "");
+                net_err = jget_str(h, oid, "networkError", "");
+                hdrs = parse_resp_headers(h, jget_val(h, oid, "headers"));
+                req0 = find_pending_req(s0.agent.win.net.pending, req_id);
+                req = if url != "" && req0.url == "" { req0 with { url = url } } else { req0 };
+                resp = FetchResponse(
+                    status:,
+                    status_text:,
+                    url: if url != "" { url } else { req.url },
+                    headers: hdrs,
+                    body:,
+                    redirected: false,
+                    resp_type: "basic",
+                    network_error: net_err,
+                );
+                w1 = win_deliver_fetch_response(s0.agent.win, req, resp);
+                sync_and_respond(
+                    s0 with { agent = s0.agent with { win = w1 } },
+                    true,
+                    "networkReply",
+                    "",
+                    false,
+                )
+            } else if op == "wsEvent" {
+                ws_id = jget_int(h, oid, "wsId", 1);
+                kind = jget_str(h, oid, "kind", "message");
+                data = jget_str(h, oid, "data", "");
+                code = jget_int(h, oid, "code", 1000);
+                reason = jget_str(h, oid, "reason", "");
+                w1 = win_deliver_ws_event(s0.agent.win, ws_id, kind, data, code, reason);
+                sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "wsEvent", "", false)
+            } else if op == "sseChunk" {
+                es_id = jget_int(h, oid, "esId", 1);
+                chunk = jget_str(h, oid, "chunk", "");
+                w1 = win_feed_sse_chunk(s0.agent.win, es_id, chunk);
+                sync_and_respond(s0 with { agent = s0.agent with { win = w1 } }, true, "sseChunk", "", false)
+            } else { build_response(s0, false, "", "UnknownOp: " ++ op, [], "null") }
+        },
+        _ -> build_response(s0, false, "", "InvalidJsonObject", [], "null"),
+    }
 }

@@ -5,297 +5,306 @@
 import src.media.bmp.{bmp_decode};
 import src.media.deflate.{zlib_compress_fixed_huffman, zlib_compress_stored, zlib_decompress};
 import src.media.image_common.{
-  DecodeLimits,
-  DecodedImage,
-  MediaError,
-  b_at,
-  check_image_bounds,
-  crc32_make_table,
-  crc32_slice_with_table,
-  push_u32_be,
-  u32_be,
+    DecodeLimits,
+    DecodedImage,
+    MediaError,
+    b_at,
+    check_image_bounds,
+    crc32_make_table,
+    crc32_slice_with_table,
+    push_u32_be,
+    u32_be,
 };
 import src.media.qoi.{qoi_decode};
 
 /// Total constant map for PNG chunk type 4CCs and color types.
 local PNG_CFG = {
-  #sigLen -> 8,
-  #ihdr4cc -> 1229472850,
-  #idat4cc -> 1229209940,
-  #iend4cc -> 1229278788,
-  #colorGray -> 0,
-  #colorRgb -> 2,
-  #colorRgba -> 6,
+    #sigLen -> 8,
+    #ihdr4cc -> 1229472850,
+    #idat4cc -> 1229209940,
+    #iend4cc -> 1229278788,
+    #colorGray -> 0,
+    #colorRgb -> 2,
+    #colorRgba -> 6,
 };
 
 /// PNG Paeth predictor (ISO/IEC 15948 §9.4), strictly `O(1)` zero-allocation.
 paeth_predictor(a: int, b: int, c: int) -> int {
-  p = a + b - c;
-  pa = if p >= a { p - a } else { a - p };
-  pb = if p >= b { p - b } else { b - p };
-  pc = if p >= c { p - c } else { c - p };
-  if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+    p = a + b - c;
+    pa = if p >= a { p - a } else { a - p };
+    pb = if p >= b { p - b } else { b - p };
+    pc = if p >= c { p - c } else { c - p };
+    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
 }
 
 /// Verify 8-byte PNG signature `[137, 80, 78, 71, 13, 10, 26, 10]`.
 local png_has_signature(data: [int]) -> bool = data.len >= PNG_CFG[#sigLen]
-  && b_at(data, 0) == 137
-  && b_at(data, 1) == 80
-  && b_at(data, 2) == 78
-  && b_at(data, 3) == 71
-  && b_at(data, 4) == 13
-  && b_at(data, 5) == 10
-  && b_at(data, 6) == 26
-  && b_at(data, 7) == 10;
+    && b_at(data, 0) == 137
+    && b_at(data, 1) == 80
+    && b_at(data, 2) == 78
+    && b_at(data, 3) == 71
+    && b_at(data, 4) == 13
+    && b_at(data, 5) == 10
+    && b_at(data, 6) == 26
+    && b_at(data, 7) == 10;
 
 /// Reconstruct unfiltered scanlines (`None`/`Sub`/`Up`/`Average`/`Paeth`) in `O(w * h * bpp)`.
 local png_unfilter_scanlines(raw: [int], w: int, h: int, bpp: int) -> [int] | MediaError {
-  row_bytes = w * bpp;
-  stride = row_bytes + 1;
-  if raw.len != stride * h { #corruptImage } else {
-    res = loop {
-      initial y = 0;
-      initial .recon: [int] = [];
-      initial .bad = false;
-      while y < h && !bad;
-      ftype = b_at(raw, y * stride);
-      if ftype < 0 || ftype > 4 {
-        bad' = true;
-      } else {
-        row_in = y * stride + 1;
-        row_out = y * row_bytes;
-        recon' = loop {
-          initial x = 0;
-          initial .out = recon;
-          while x < row_bytes;
-          cur = b_at(raw, row_in + x);
-          li = row_out + x - bpp;
-          left = if x >= bpp && li >= 0 && li < out.len { out[li] } else { 0 };
-          ui = row_out - row_bytes + x;
-          up = if y > 0 && ui >= 0 && ui < out.len { out[ui] } else { 0 };
-          uli = row_out - row_bytes + x - bpp;
-          ul = if y > 0 && x >= bpp && uli >= 0 && uli < out.len { out[uli] } else { 0 };
-          pred = if ftype == 0 { 0 } else if ftype == 1 { left } else if ftype == 2 { up } else if ftype
-            == 3 { shr(left + up, 1) } else { paeth_predictor(left, up, ul) };
-          out' = out.push(bitAnd(cur + pred, 255));
-          x' = x + 1;
-        }.out;
-      };
-      y' = y + 1;
-    };
-    if res.bad { #corruptImage } else { res.recon }
-  }
+    row_bytes = w * bpp;
+    stride = row_bytes + 1;
+    if raw.len != stride * h { #corruptImage } else {
+        res = loop {
+            initial y = 0;
+            initial .recon: [int] = [];
+            initial .bad = false;
+            while y < h && !bad;
+            ftype = b_at(raw, y * stride);
+            if ftype < 0 || ftype > 4 {
+                bad' = true;
+            } else {
+                row_in = y * stride + 1;
+                row_out = y * row_bytes;
+                recon' = loop {
+                    initial x = 0;
+                    initial .out = recon;
+                    while x < row_bytes;
+                    cur = b_at(raw, row_in + x);
+                    li = row_out + x - bpp;
+                    left = if x >= bpp && li >= 0 && li < out.len { out[li] } else { 0 };
+                    ui = row_out - row_bytes + x;
+                    up = if y > 0 && ui >= 0 && ui < out.len { out[ui] } else { 0 };
+                    uli = row_out - row_bytes + x - bpp;
+                    ul = if y > 0 && x >= bpp && uli >= 0 && uli < out.len { out[uli] } else { 0 };
+                    pred = if ftype == 0 { 0 } else if ftype == 1 { left } else if ftype == 2 {
+                        up
+                    } else if ftype == 3 { shr(left + up, 1) } else { paeth_predictor(left, up, ul) };
+                    out' = out.push(bitAnd(cur + pred, 255));
+                    x' = x + 1;
+                }.out;
+            };
+            y' = y + 1;
+        };
+        if res.bad { #corruptImage } else { res.recon }
+    }
 }
 
 /// Convert unfiltered Gray (`0`), RGB (`2`), or RGBA (`6`) bytes into canonical flat RGBA8888.
 local png_expand_rgba(unfiltered: [int], w: int, h: int, color_type: int) -> [int] {
-  if color_type == PNG_CFG[#colorRgba] { unfiltered } else {
-    total = w * h;
-    bpp = if color_type == PNG_CFG[#colorRgb] { 3 } else { 1 };
-    loop {
-      initial i = 0;
-      initial .out: [int] = [];
-      while i < total;
-      off = i * bpp;
-      out' = if bpp == 3 {
-        out
-          .push(b_at(unfiltered, off))
-          .push(b_at(unfiltered, off + 1))
-          .push(b_at(unfiltered, off + 2))
-          .push(255)
-      } else {
-        v = b_at(unfiltered, off);
-        out.push(v).push(v).push(v).push(255)
-      };
-      i' = i + 1;
-    }.out
-  }
+    if color_type == PNG_CFG[#colorRgba] { unfiltered } else {
+        total = w * h;
+        bpp = if color_type == PNG_CFG[#colorRgb] { 3 } else { 1 };
+        loop {
+            initial i = 0;
+            initial .out: [int] = [];
+            while i < total;
+            off = i * bpp;
+            out' = if bpp == 3 {
+                out
+                    .push(b_at(unfiltered, off))
+                    .push(b_at(unfiltered, off + 1))
+                    .push(b_at(unfiltered, off + 2))
+                    .push(255)
+            } else {
+                v = b_at(unfiltered, off);
+                out.push(v).push(v).push(v).push(255)
+            };
+            i' = i + 1;
+        }.out
+    }
 }
 
 /// Parse and validate a 13-byte PNG `IHDR` payload against `limits`.
 local png_parse_ihdr(data: [int], pay_start: int, clen: int, seen_ihdr: bool, limits: DecodeLimits) -> (
-  int,
-  int,
-  int,
+    int,
+    int,
+    int,
 )
-  | MediaError {
-  if seen_ihdr || clen != 13 { #corruptImage } else {
-    iw = u32_be(data, pay_start);
-    ih = u32_be(data, pay_start + 4);
-    bd = b_at(data, pay_start + 8);
-    ict = b_at(data, pay_start + 9);
-    comp = b_at(data, pay_start + 10);
-    flt = b_at(data, pay_start + 11);
-    ilace = b_at(data, pay_start + 12);
-    if bd != 8 || ict != 0 && ict != 2 && ict != 6 || comp != 0 || flt != 0 || ilace != 0 {
-      #unsupportedFormat
-    } else { match check_image_bounds(iw, ih, limits) { #ok -> (iw, ih, ict), e -> e } }
-  }
+    | MediaError {
+    if seen_ihdr || clen != 13 { #corruptImage } else {
+        iw = u32_be(data, pay_start);
+        ih = u32_be(data, pay_start + 4);
+        bd = b_at(data, pay_start + 8);
+        ict = b_at(data, pay_start + 9);
+        comp = b_at(data, pay_start + 10);
+        flt = b_at(data, pay_start + 11);
+        ilace = b_at(data, pay_start + 12);
+        if bd != 8 || ict != 0 && ict != 2 && ict != 6 || comp != 0 || flt != 0 || ilace != 0 {
+            #unsupportedFormat
+        } else { match check_image_bounds(iw, ih, limits) { #ok -> (iw, ih, ict), e -> e } }
+    }
 }
 
 /// Parse PNG chunks, verifying IEEE CRC-32 on every chunk and extracting `IHDR` + concatenated `IDAT`.
 local png_parse_chunks(data: [int], limits: DecodeLimits) -> (int, int, int, [int]) | MediaError {
-  n = data.len;
-  crc_tbl = crc32_make_table();
-  res = loop {
-    initial pos = PNG_CFG[#sigLen];
-    initial .w = 0;
-    initial .h = 0;
-    initial .ct = -1;
-    initial .seen_ihdr = false;
-    initial .seen_iend = false;
-    initial .idat: [int] = [];
-    initial .err: #ok | MediaError = #ok;
-    while pos < n && !seen_iend && err == #ok;
-    if pos + 12 > n {
-      err' = #truncatedInput;
-    } else {
-      clen = u32_be(data, pos);
-      ctype = u32_be(data, pos + 4);
-      pay_start = pos + 8;
-      crc_off = pay_start + clen;
-      if clen < 0 || crc_off + 4 > n {
-        err' = #truncatedInput;
-      } else {
-        got_crc = u32_be(data, crc_off);
-        exp_crc = crc32_slice_with_table(crc_tbl, data, pos + 4, clen + 4);
-        if got_crc != exp_crc {
-          err' = #corruptChecksum;
-        } else if ctype == PNG_CFG[#ihdr4cc] {
-          match png_parse_ihdr(data, pay_start, clen, seen_ihdr, limits) {
-            (iw, ih, ict) -> {
-              w' = iw;
-              h' = ih;
-              ct' = ict;
-              seen_ihdr' = true;
-            },
-            e -> {
-              err' = e;
-            },
-          };
-        } else if ctype == PNG_CFG[#idat4cc] {
-          if !seen_ihdr {
-            err' = #corruptImage;
-          } else {
-            idat' = loop {
-              initial i = 0;
-              initial .acc = idat;
-              while i < clen;
-              acc' = acc.push(b_at(data, pay_start + i));
-              i' = i + 1;
-            }.acc;
-          };
-        } else if ctype == PNG_CFG[#iend4cc] {
-          if clen != 0 {
-            err' = #corruptImage;
-          } else {
-            seen_iend' = true;
-          };
+    n = data.len;
+    crc_tbl = crc32_make_table();
+    res = loop {
+        initial pos = PNG_CFG[#sigLen];
+        initial .w = 0;
+        initial .h = 0;
+        initial .ct = -1;
+        initial .seen_ihdr = false;
+        initial .seen_iend = false;
+        initial .idat: [int] = [];
+        initial .err: #ok | MediaError = #ok;
+        while pos < n && !seen_iend && err == #ok;
+        if pos + 12 > n {
+            err' = #truncatedInput;
+        } else {
+            clen = u32_be(data, pos);
+            ctype = u32_be(data, pos + 4);
+            pay_start = pos + 8;
+            crc_off = pay_start + clen;
+            if clen < 0 || crc_off + 4 > n {
+                err' = #truncatedInput;
+            } else {
+                got_crc = u32_be(data, crc_off);
+                exp_crc = crc32_slice_with_table(crc_tbl, data, pos + 4, clen + 4);
+                if got_crc != exp_crc {
+                    err' = #corruptChecksum;
+                } else if ctype == PNG_CFG[#ihdr4cc] {
+                    match png_parse_ihdr(data, pay_start, clen, seen_ihdr, limits) {
+                        (iw, ih, ict) -> {
+                            w' = iw;
+                            h' = ih;
+                            ct' = ict;
+                            seen_ihdr' = true;
+                        },
+                        e -> {
+                            err' = e;
+                        },
+                    };
+                } else if ctype == PNG_CFG[#idat4cc] {
+                    if !seen_ihdr {
+                        err' = #corruptImage;
+                    } else {
+                        idat' = loop {
+                            initial i = 0;
+                            initial .acc = idat;
+                            while i < clen;
+                            acc' = acc.push(b_at(data, pay_start + i));
+                            i' = i + 1;
+                        }.acc;
+                    };
+                } else if ctype == PNG_CFG[#iend4cc] {
+                    if clen != 0 {
+                        err' = #corruptImage;
+                    } else {
+                        seen_iend' = true;
+                    };
+                };
+                pos' = crc_off + 4;
+            };
         };
-        pos' = crc_off + 4;
-      };
     };
-  };
-  match res.err {
-    #ok -> if !res.seen_ihdr || !res.seen_iend { #truncatedInput } else { (res.w, res.h, res.ct, res.idat) },
-    e -> e,
-  }
+    match res.err {
+        #ok -> if !res.seen_ihdr || !res.seen_iend { #truncatedInput } else {
+            (res.w, res.h, res.ct, res.idat)
+        },
+        e -> e,
+    }
 }
 
 /// Decode a PNG byte stream into canonical `DecodedImage` under strict `limits`.
 png_decode(data: [int], limits: DecodeLimits) -> DecodedImage | MediaError {
-  if data.len < PNG_CFG[#sigLen] { #truncatedInput } else if !png_has_signature(data) { #corruptImage } else {
-    match png_parse_chunks(data, limits) {
-      (w, h, ct, idat) -> {
-        bpp = if ct == PNG_CFG[#colorRgba] { 4 } else if ct == PNG_CFG[#colorRgb] { 3 } else { 1 };
-        max_raw = (w * bpp + 1) * h;
-        match zlib_decompress(idat, max_raw) {
-          #imageTooLarge -> #imageTooLarge,
-          #corruptChecksum -> #corruptChecksum,
-          #corruptImage -> #corruptImage,
-          #unsupportedFormat -> #unsupportedFormat,
-          #truncatedInput -> #truncatedInput,
-          raw -> match png_unfilter_scanlines(raw, w, h, bpp) {
-            #imageTooLarge -> #imageTooLarge,
-            #corruptChecksum -> #corruptChecksum,
-            #corruptImage -> #corruptImage,
-            #unsupportedFormat -> #unsupportedFormat,
-            #truncatedInput -> #truncatedInput,
-            unf -> DecodedImage(format: #png, width: w, height: h, rgba: png_expand_rgba(unf, w, h, ct)),
-          },
+    if data.len < PNG_CFG[#sigLen] { #truncatedInput } else if !png_has_signature(data) {
+        #corruptImage
+    } else {
+        match png_parse_chunks(data, limits) {
+            (w, h, ct, idat) -> {
+                bpp = if ct == PNG_CFG[#colorRgba] { 4 } else if ct == PNG_CFG[#colorRgb] { 3 } else { 1 };
+                max_raw = (w * bpp + 1) * h;
+                match zlib_decompress(idat, max_raw) {
+                    #imageTooLarge -> #imageTooLarge,
+                    #corruptChecksum -> #corruptChecksum,
+                    #corruptImage -> #corruptImage,
+                    #unsupportedFormat -> #unsupportedFormat,
+                    #truncatedInput -> #truncatedInput,
+                    raw -> match png_unfilter_scanlines(raw, w, h, bpp) {
+                        #imageTooLarge -> #imageTooLarge,
+                        #corruptChecksum -> #corruptChecksum,
+                        #corruptImage -> #corruptImage,
+                        #unsupportedFormat -> #unsupportedFormat,
+                        #truncatedInput -> #truncatedInput,
+                        unf -> DecodedImage(
+                            format: #png,
+                            width: w,
+                            height: h,
+                            rgba: png_expand_rgba(unf, w, h, ct),
+                        ),
+                    },
+                }
+            },
+            e -> e,
         }
-      },
-      e -> e,
     }
-  }
 }
 
 /// Append one PNG chunk `(ctype_4cc, payload)` with IEEE CRC-32 onto `out`.
 png_push_chunk(out: [int], ctype: int, payload: [int]) -> [int] {
-  with_hdr = push_u32_be(push_u32_be(out, payload.len), ctype);
-  type_start = out.len + 4;
-  with_pay = loop {
-    initial i = 0;
-    initial .acc = with_hdr;
-    while i < payload.len;
-    acc' = acc.push(b_at(payload, i));
-    i' = i + 1;
-  }.acc;
-  crc = crc32_slice_with_table(crc32_make_table(), with_pay, type_start, payload.len + 4);
-  push_u32_be(with_pay, crc)
+    with_hdr = push_u32_be(push_u32_be(out, payload.len), ctype);
+    type_start = out.len + 4;
+    with_pay = loop {
+        initial i = 0;
+        initial .acc = with_hdr;
+        while i < payload.len;
+        acc' = acc.push(b_at(payload, i));
+        i' = i + 1;
+    }.acc;
+    crc = crc32_slice_with_table(crc32_make_table(), with_pay, type_start, payload.len + 4);
+    push_u32_be(with_pay, crc)
 }
 
 /// Apply PNG scanline filter `ftype` (`0..=4`) to RGBA pixels for `png_encode`.
 local png_filter_rgba(rgba: [int], w: int, h: int, ftype: int) -> [int] {
-  row_bytes = w * 4;
-  loop {
-    initial y = 0;
-    initial .out: [int] = [];
-    while y < h;
-    row_base = y * row_bytes;
-    o1 = out.push(ftype);
-    out' = loop {
-      initial x = 0;
-      initial .ro = o1;
-      while x < row_bytes;
-      cur = b_at(rgba, row_base + x);
-      left = if x >= 4 { b_at(rgba, row_base + x - 4) } else { 0 };
-      up = if y > 0 { b_at(rgba, row_base - row_bytes + x) } else { 0 };
-      ul = if y > 0 && x >= 4 { b_at(rgba, row_base - row_bytes + x - 4) } else { 0 };
-      pred = if ftype == 0 { 0 } else if ftype == 1 { left } else if ftype == 2 { up } else if ftype == 3 {
-        shr(left + up, 1)
-      } else { paeth_predictor(left, up, ul) };
-      ro' = ro.push(bitAnd(cur - pred + 256, 255));
-      x' = x + 1;
-    }.ro;
-    y' = y + 1;
-  }.out
+    row_bytes = w * 4;
+    loop {
+        initial y = 0;
+        initial .out: [int] = [];
+        while y < h;
+        row_base = y * row_bytes;
+        o1 = out.push(ftype);
+        out' = loop {
+            initial x = 0;
+            initial .ro = o1;
+            while x < row_bytes;
+            cur = b_at(rgba, row_base + x);
+            left = if x >= 4 { b_at(rgba, row_base + x - 4) } else { 0 };
+            up = if y > 0 { b_at(rgba, row_base - row_bytes + x) } else { 0 };
+            ul = if y > 0 && x >= 4 { b_at(rgba, row_base - row_bytes + x - 4) } else { 0 };
+            pred = if ftype == 0 { 0 } else if ftype == 1 { left } else if ftype == 2 { up } else if ftype
+                == 3 { shr(left + up, 1) } else { paeth_predictor(left, up, ul) };
+            ro' = ro.push(bitAnd(cur - pred + 256, 255));
+            x' = x + 1;
+        }.ro;
+        y' = y + 1;
+    }.out
 }
 
 /// Encode RGBA pixels into a valid PNG byte stream using scanline filter `ftype` (`0..=4`) and zlib.
 png_encode(width: int, height: int, ftype: int, use_fixed_huff: bool, rgba: [int]) -> [int] | MediaError {
-  if width <= 0 || height <= 0 || ftype < 0 || ftype > 4 || rgba.len != width * height * 4 {
-    #corruptImage
-  } else {
-    sig = [137, 80, 78, 71, 13, 10, 26, 10];
-    ihdr = push_u32_be(push_u32_be([], width), height).push(8).push(6).push(0).push(0).push(0);
-    filtered = png_filter_rgba(rgba, width, height, ftype);
-    idat = if use_fixed_huff { zlib_compress_fixed_huffman(filtered) } else {
-      zlib_compress_stored(filtered)
-    };
-    o1 = png_push_chunk(sig, PNG_CFG[#ihdr4cc], ihdr);
-    o2 = png_push_chunk(o1, PNG_CFG[#idat4cc], idat);
-    png_push_chunk(o2, PNG_CFG[#iend4cc], [])
-  }
+    if width <= 0 || height <= 0 || ftype < 0 || ftype > 4 || rgba.len != width * height * 4 {
+        #corruptImage
+    } else {
+        sig = [137, 80, 78, 71, 13, 10, 26, 10];
+        ihdr = push_u32_be(push_u32_be([], width), height).push(8).push(6).push(0).push(0).push(0);
+        filtered = png_filter_rgba(rgba, width, height, ftype);
+        idat = if use_fixed_huff { zlib_compress_fixed_huffman(filtered) } else {
+            zlib_compress_stored(filtered)
+        };
+        o1 = png_push_chunk(sig, PNG_CFG[#ihdr4cc], ihdr);
+        o2 = png_push_chunk(o1, PNG_CFG[#idat4cc], idat);
+        png_push_chunk(o2, PNG_CFG[#iend4cc], [])
+    }
 }
 
 /// Auto-detect image format (`#png`, `#qoi`, or `#bmp`) from magic bytes and decode under `limits`.
 decode_image_auto(data: [int], limits: DecodeLimits) -> DecodedImage | MediaError {
-  if data.len < 4 { #truncatedInput } else if png_has_signature(data) {
-    png_decode(data, limits)
-  } else if b_at(data, 0) == 113 && b_at(data, 1) == 111 && b_at(data, 2) == 105 && b_at(data, 3) == 102 {
-    qoi_decode(data, limits)
-  } else if b_at(data, 0) == 66 && b_at(data, 1) == 77 { bmp_decode(data, limits) } else {
-    #unsupportedFormat
-  }
+    if data.len < 4 { #truncatedInput } else if png_has_signature(data) {
+        png_decode(data, limits)
+    } else if b_at(data, 0) == 113 && b_at(data, 1) == 111 && b_at(data, 2) == 105 && b_at(data, 3) == 102 {
+        qoi_decode(data, limits)
+    } else if b_at(data, 0) == 66 && b_at(data, 1) == 77 { bmp_decode(data, limits) } else {
+        #unsupportedFormat
+    }
 }

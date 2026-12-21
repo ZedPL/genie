@@ -10,245 +10,255 @@ import src.js.bytecode.{JsFuncProto, JsOp};
 local get_i_reg(regs: [int], r: int) -> int = if r >= 0 && r < regs.len { regs[r] } else { 0 };
 
 local set_i_reg(regs: [int], r: int, v: int) -> [int] = if r < 0 || r >= regs.len { regs } else {
-  regs.set(r, v)
+    regs.set(r, v)
 };
 
 local get_v_reg(regs: [JsVal], r: int) -> JsVal = if r >= 0 && r < regs.len { regs[r] } else { #jsUndef };
 
 local set_v_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= regs.len { regs } else {
-  regs.set(r, v)
+    regs.set(r, v)
 };
 
 /// Fast specialized numeric/branch/property-slot kernel over static `JsFuncProto` (ideal for `mix`).
 js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
-  init_regs = loop i {
-    initial .out: [int] = [];
-    while i < max(4, fp.reg_count);
-    out' = out.push(if i == 1 { arg0 } else if i == 2 { arg1 } else { 0 });
-  }.out;
-  // Support small flat slot array (monomorphic object shape slots specialized directly in registers/slots).
-  st = loop step {
-    initial .pc: int = 0;
-    initial .regs = init_regs;
-    initial .slots: [int] = [arg0, arg1, 0, 0];
-    initial .done = false;
-    initial .ret = 0;
-    while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
-    op = fp.code[pc];
-    match op {
-      #opLoadInt(dst:, v:) -> {
-        regs' = set_i_reg(regs, dst, v);
-        pc' = pc + 1;
-      },
-      #opLoadBool(dst:, v:) -> {
-        regs' = set_i_reg(regs, dst, if v { 1 } else { 0 });
-        pc' = pc + 1;
-      },
-      #opMov(dst:, src:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, src));
-        pc' = pc + 1;
-      },
-      #opAdd(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) + get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #opSub(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) - get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #opMul(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) * get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #opMod(dst:, a:, b:) -> {
-        bv = get_i_reg(regs, b);
-        regs' = set_i_reg(
-          regs,
-          dst,
-          if bv > 0 { get_i_reg(regs, a) mod bv } else if bv < 0 {
-            av = get_i_reg(regs, a);
-            av - av / bv * bv
-          } else { 0 },
-        );
-        pc' = pc + 1;
-      },
-      #opBitAnd(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, bitAnd(get_i_reg(regs, a), get_i_reg(regs, b)));
-        pc' = pc + 1;
-      },
-      #opBitXor(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, bitXor(get_i_reg(regs, a), get_i_reg(regs, b)));
-        pc' = pc + 1;
-      },
-      #opLt(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) < get_i_reg(regs, b) { 1 } else { 0 });
-        pc' = pc + 1;
-      },
-      #opLE(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) <= get_i_reg(regs, b) { 1 } else { 0 });
-        pc' = pc + 1;
-      },
-      #opStrictEq(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) == get_i_reg(regs, b) { 1 } else { 0 });
-        pc' = pc + 1;
-      },
-      #opGetProp(dst:, obj: _, atom:, ic_idx: _) -> {
-        slen = slots.len;
-        sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
-        regs' = set_i_reg(regs, dst, if sidx >= 0 && sidx < slots.len { slots[sidx] } else { 0 });
-        pc' = pc + 1;
-      },
-      #opSetProp(obj: _, atom:, val:) -> {
-        slen = slots.len;
-        sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
-        s1: [int] = if sidx >= 0 && sidx < slots.len { slots.set(sidx, get_i_reg(regs, val)) } else { slots };
-        slots' = s1;
-        pc' = pc + 1;
-      },
-      #opJump(target:) -> {
-        pc' = target;
-      },
-      #opJumpFalse(cond:, target:) -> {
-        pc' = if get_i_reg(regs, cond) == 0 { target } else { pc + 1 };
-      },
-      #opJumpTrue(cond:, target:) -> {
-        pc' = if get_i_reg(regs, cond) != 0 { target } else { pc + 1 };
-      },
-      #opRet(src:) -> {
-        ret' = get_i_reg(regs, src);
-        done' = true;
-      },
-      _ -> {
-        pc' = pc + 1;
-      },
+    init_regs = loop i {
+        initial .out: [int] = [];
+        while i < max(4, fp.reg_count);
+        out' = out.push(if i == 1 { arg0 } else if i == 2 { arg1 } else { 0 });
+    }.out;
+    // Support small flat slot array (monomorphic object shape slots specialized directly in registers/slots).
+    st = loop step {
+        initial .pc: int = 0;
+        initial .regs = init_regs;
+        initial .slots: [int] = [arg0, arg1, 0, 0];
+        initial .done = false;
+        initial .ret = 0;
+        while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
+        op = fp.code[pc];
+        match op {
+            #opLoadInt(dst:, v:) -> {
+                regs' = set_i_reg(regs, dst, v);
+                pc' = pc + 1;
+            },
+            #opLoadBool(dst:, v:) -> {
+                regs' = set_i_reg(regs, dst, if v { 1 } else { 0 });
+                pc' = pc + 1;
+            },
+            #opMov(dst:, src:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, src));
+                pc' = pc + 1;
+            },
+            #opAdd(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) + get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #opSub(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) - get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #opMul(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) * get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #opMod(dst:, a:, b:) -> {
+                bv = get_i_reg(regs, b);
+                regs' = set_i_reg(
+                    regs,
+                    dst,
+                    if bv > 0 { get_i_reg(regs, a) mod bv } else if bv < 0 {
+                        av = get_i_reg(regs, a);
+                        av - av / bv * bv
+                    } else { 0 },
+                );
+                pc' = pc + 1;
+            },
+            #opBitAnd(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, bitAnd(get_i_reg(regs, a), get_i_reg(regs, b)));
+                pc' = pc + 1;
+            },
+            #opBitXor(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, bitXor(get_i_reg(regs, a), get_i_reg(regs, b)));
+                pc' = pc + 1;
+            },
+            #opLt(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) < get_i_reg(regs, b) { 1 } else { 0 });
+                pc' = pc + 1;
+            },
+            #opLE(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) <= get_i_reg(regs, b) { 1 } else { 0 });
+                pc' = pc + 1;
+            },
+            #opStrictEq(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, if get_i_reg(regs, a) == get_i_reg(regs, b) { 1 } else { 0 });
+                pc' = pc + 1;
+            },
+            #opGetProp(dst:, obj: _, atom:, ic_idx: _) -> {
+                slen = slots.len;
+                sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
+                regs' = set_i_reg(regs, dst, if sidx >= 0 && sidx < slots.len { slots[sidx] } else { 0 });
+                pc' = pc + 1;
+            },
+            #opSetProp(obj: _, atom:, val:) -> {
+                slen = slots.len;
+                sidx = if atom >= 0 && slen > 0 { atom mod slen } else { 0 };
+                s1: [int] = if sidx >= 0 && sidx < slots.len { slots.set(sidx, get_i_reg(regs, val)) } else {
+                    slots
+                };
+                slots' = s1;
+                pc' = pc + 1;
+            },
+            #opJump(target:) -> {
+                pc' = target;
+            },
+            #opJumpFalse(cond:, target:) -> {
+                pc' = if get_i_reg(regs, cond) == 0 { target } else { pc + 1 };
+            },
+            #opJumpTrue(cond:, target:) -> {
+                pc' = if get_i_reg(regs, cond) != 0 { target } else { pc + 1 };
+            },
+            #opRet(src:) -> {
+                ret' = get_i_reg(regs, src);
+                done' = true;
+            },
+            _ -> {
+                pc' = pc + 1;
+            },
+        };
     };
-  };
-  st.ret
+    st.ret
 }
 
 /// General `JsVal`-level bytecode kernel over static `JsFuncProto` (supports `mix` specialization).
 js_vm_exec_proto(fp: JsFuncProto, args: [JsVal], max_steps: int) -> JsVal {
-  init_regs = loop i {
-    initial .out: [JsVal] = [];
-    while i < max(4, fp.reg_count);
-    out' = out.push(if i > 0 && i - 1 < args.len { args[i - 1] } else { #jsUndef });
-  }.out;
-  st = loop step {
-    initial .pc: int = 0;
-    initial .regs = init_regs;
-    initial .done = false;
-    initial .ret: JsVal = #jsUndef;
-    while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
-    op = fp.code[pc];
-    match op {
-      #opLoadUndef(dst:) -> {
-        regs' = set_v_reg(regs, dst, #jsUndef);
-        pc' = pc + 1;
-      },
-      #opLoadNull(dst:) -> {
-        regs' = set_v_reg(regs, dst, #jsNull);
-        pc' = pc + 1;
-      },
-      #opLoadBool(dst:, v:) -> {
-        regs' = set_v_reg(regs, dst, #jsBool(v:));
-        pc' = pc + 1;
-      },
-      #opLoadInt(dst:, v:) -> {
-        regs' = set_v_reg(regs, dst, #jsInt(v:));
-        pc' = pc + 1;
-      },
-      #opLoadConst(dst:, idx:) -> {
-        regs' = set_v_reg(regs, dst, if idx >= 0 && idx < fp.consts.len { fp.consts[idx] } else { #jsUndef });
-        pc' = pc + 1;
-      },
-      #opMov(dst:, src:) -> {
-        regs' = set_v_reg(regs, dst, get_v_reg(regs, src));
-        pc' = pc + 1;
-      },
-      #opAdd(dst:, a:, b:) -> {
-        regs' = set_v_reg(
-          regs,
-          dst,
-          #jsInt(v: js_to_i32(get_v_reg(regs, a)) + js_to_i32(get_v_reg(regs, b))),
-        );
-        pc' = pc + 1;
-      },
-      #opSub(dst:, a:, b:) -> {
-        regs' = set_v_reg(
-          regs,
-          dst,
-          #jsInt(v: js_to_i32(get_v_reg(regs, a)) - js_to_i32(get_v_reg(regs, b))),
-        );
-        pc' = pc + 1;
-      },
-      #opMul(dst:, a:, b:) -> {
-        regs' = set_v_reg(
-          regs,
-          dst,
-          #jsInt(v: js_to_i32(get_v_reg(regs, a)) * js_to_i32(get_v_reg(regs, b))),
-        );
-        pc' = pc + 1;
-      },
-      #opLt(dst:, a:, b:) -> {
-        regs' = set_v_reg(
-          regs,
-          dst,
-          #jsBool(v: js_to_i32(get_v_reg(regs, a)) < js_to_i32(get_v_reg(regs, b))),
-        );
-        pc' = pc + 1;
-      },
-      #opStrictEq(dst:, a:, b:) -> {
-        regs' = set_v_reg(regs, dst, #jsBool(v: js_strict_eq(get_v_reg(regs, a), get_v_reg(regs, b))));
-        pc' = pc + 1;
-      },
-      #opJump(target:) -> {
-        pc' = target;
-      },
-      #opJumpFalse(cond:, target:) -> {
-        pc' = if !js_to_bool(get_v_reg(regs, cond)) { target } else { pc + 1 };
-      },
-      #opJumpTrue(cond:, target:) -> {
-        pc' = if js_to_bool(get_v_reg(regs, cond)) { target } else { pc + 1 };
-      },
-      #opRet(src:) -> {
-        ret' = get_v_reg(regs, src);
-        done' = true;
-      },
-      _ -> {
-        pc' = pc + 1;
-      },
+    init_regs = loop i {
+        initial .out: [JsVal] = [];
+        while i < max(4, fp.reg_count);
+        out' = out.push(if i > 0 && i - 1 < args.len { args[i - 1] } else { #jsUndef });
+    }.out;
+    st = loop step {
+        initial .pc: int = 0;
+        initial .regs = init_regs;
+        initial .done = false;
+        initial .ret: JsVal = #jsUndef;
+        while step < max_steps && !done && pc >= 0 && pc < fp.code.len;
+        op = fp.code[pc];
+        match op {
+            #opLoadUndef(dst:) -> {
+                regs' = set_v_reg(regs, dst, #jsUndef);
+                pc' = pc + 1;
+            },
+            #opLoadNull(dst:) -> {
+                regs' = set_v_reg(regs, dst, #jsNull);
+                pc' = pc + 1;
+            },
+            #opLoadBool(dst:, v:) -> {
+                regs' = set_v_reg(regs, dst, #jsBool(v:));
+                pc' = pc + 1;
+            },
+            #opLoadInt(dst:, v:) -> {
+                regs' = set_v_reg(regs, dst, #jsInt(v:));
+                pc' = pc + 1;
+            },
+            #opLoadConst(dst:, idx:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    if idx >= 0 && idx < fp.consts.len { fp.consts[idx] } else { #jsUndef },
+                );
+                pc' = pc + 1;
+            },
+            #opMov(dst:, src:) -> {
+                regs' = set_v_reg(regs, dst, get_v_reg(regs, src));
+                pc' = pc + 1;
+            },
+            #opAdd(dst:, a:, b:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    #jsInt(v: js_to_i32(get_v_reg(regs, a)) + js_to_i32(get_v_reg(regs, b))),
+                );
+                pc' = pc + 1;
+            },
+            #opSub(dst:, a:, b:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    #jsInt(v: js_to_i32(get_v_reg(regs, a)) - js_to_i32(get_v_reg(regs, b))),
+                );
+                pc' = pc + 1;
+            },
+            #opMul(dst:, a:, b:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    #jsInt(v: js_to_i32(get_v_reg(regs, a)) * js_to_i32(get_v_reg(regs, b))),
+                );
+                pc' = pc + 1;
+            },
+            #opLt(dst:, a:, b:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    #jsBool(v: js_to_i32(get_v_reg(regs, a)) < js_to_i32(get_v_reg(regs, b))),
+                );
+                pc' = pc + 1;
+            },
+            #opStrictEq(dst:, a:, b:) -> {
+                regs' = set_v_reg(
+                    regs,
+                    dst,
+                    #jsBool(v: js_strict_eq(get_v_reg(regs, a), get_v_reg(regs, b))),
+                );
+                pc' = pc + 1;
+            },
+            #opJump(target:) -> {
+                pc' = target;
+            },
+            #opJumpFalse(cond:, target:) -> {
+                pc' = if !js_to_bool(get_v_reg(regs, cond)) { target } else { pc + 1 };
+            },
+            #opJumpTrue(cond:, target:) -> {
+                pc' = if js_to_bool(get_v_reg(regs, cond)) { target } else { pc + 1 };
+            },
+            #opRet(src:) -> {
+                ret' = get_v_reg(regs, src);
+                done' = true;
+            },
+            _ -> {
+                pc' = pc + 1;
+            },
+        };
     };
-  };
-  st.ret
+    st.ret
 }
 
 /// Sample static hot loop bytecode summing `(i * k) ^ acc` for `i = 0..n` (`arg0 = n`, `arg1 = k`).
 hot_loop_proto_const() -> JsFuncProto = JsFuncProto(
-  id: 0,
-  name: "hotLoop",
-  params: [],
-  rest_param: -1,
-  is_async: false,
-  is_generator: false,
-  code: [
-    // r3 = acc = 0, r4 = i = 0, r5 = 1
-    #opLoadInt(dst: 3, v: 0),
-    #opLoadInt(dst: 4, v: 0),
-    #opLoadInt(dst: 5, v: 1),
-    // 3: r6 = i < n (r1)
-    #opLt(dst: 6, a: 4, b: 1),
-    #opJumpFalse(cond: 6, target: 9),
-    // 5: r7 = i * k (r2)
-    #opMul(dst: 7, a: 4, b: 2),
-    #opAdd(dst: 3, a: 3, b: 7),
-    #opAdd(dst: 4, a: 4, b: 5),
-    #opJump(target: 3),
-    // 9: return r3
-    #opRet(src: 3),
-  ],
-  consts: [],
-  ic_count: 1,
-  reg_count: 8,
+    id: 0,
+    name: "hotLoop",
+    params: [],
+    rest_param: -1,
+    is_async: false,
+    is_generator: false,
+    code: [
+        // r3 = acc = 0, r4 = i = 0, r5 = 1
+        #opLoadInt(dst: 3, v: 0),
+        #opLoadInt(dst: 4, v: 0),
+        #opLoadInt(dst: 5, v: 1),
+        // 3: r6 = i < n (r1)
+        #opLt(dst: 6, a: 4, b: 1),
+        #opJumpFalse(cond: 6, target: 9),
+        // 5: r7 = i * k (r2)
+        #opMul(dst: 7, a: 4, b: 2),
+        #opAdd(dst: 3, a: 3, b: 7),
+        #opAdd(dst: 4, a: 4, b: 5),
+        #opJump(target: 3),
+        // 9: return r3
+        #opRet(src: 3),
+    ],
+    consts: [],
+    ic_count: 1,
+    reg_count: 8,
 );
 
 /// Note: Zed's AST typechecker accepts `mix(fn, const_arg)` (`prelude_corpus.rs`), while
@@ -256,181 +266,181 @@ hot_loop_proto_const() -> JsFuncProto = JsFuncProto(
 /// `run_hot_loop_pe` invokes `js_vm_run_fast` directly with `hot_loop_proto_const()` so static/LLVM
 /// specialization folds constant bytecode metadata without explicit `mix(...)`.
 run_hot_loop_pe(n: int, k: int, max_steps: int) -> int = js_vm_run_fast(
-  hot_loop_proto_const(),
-  n,
-  k,
-  max_steps,
+    hot_loop_proto_const(),
+    n,
+    k,
+    max_steps,
 );
 
 /// Futamura-1 fused superinstruction trace produced by `js_specialize_proto` at S0.
 type JsSpecOp = #spLoadInt(dst: int, v: int)
-  | #spAdd(dst: int, a: int, b: int)
-  | #spSub(dst: int, a: int, b: int)
-  | #spMul(dst: int, a: int, b: int)
-  | #spMulAddAcc(acc: int, a: int, b: int)
-  | #spIncJump(idx: int, lim: int, target: int)
-  | #spLtJumpFalse(a: int, b: int, target: int)
-  | #spJump(target: int)
-  | #spLoadSlot(dst: int, slot: int)
-  | #spStoreSlot(slot: int, src: int)
-  | #spRet(src: int)
-  | #spNop;
+    | #spAdd(dst: int, a: int, b: int)
+    | #spSub(dst: int, a: int, b: int)
+    | #spMul(dst: int, a: int, b: int)
+    | #spMulAddAcc(acc: int, a: int, b: int)
+    | #spIncJump(idx: int, lim: int, target: int)
+    | #spLtJumpFalse(a: int, b: int, target: int)
+    | #spJump(target: int)
+    | #spLoadSlot(dst: int, slot: int)
+    | #spStoreSlot(slot: int, src: int)
+    | #spRet(src: int)
+    | #spNop;
 
 /// Specialized bytecode plan with monomorphic IC slot offsets pre-bound at S0.
 struct JsSpecPlan { ops: [JsSpecOp], pc_map: [int], reg_count: int, ic_bound_count: int }
 
 local map_spec_target(pc_map: [int], raw_pc: int, fallback: int) -> int = if raw_pc < 0
-  || raw_pc >= pc_map.len { fallback } else { pc_map[raw_pc] };
+    || raw_pc >= pc_map.len { fallback } else { pc_map[raw_pc] };
 
 /// Specializes a `JsFuncProto` + static IC offsets into a fused `JsSpecPlan` (Futamura-1 trace).
 js_specialize_proto(fp: JsFuncProto, ic_slots: [int]) -> JsSpecPlan {
-  n = fp.code.len;
-  // Pass 1: recognize 2-op and 3-op bytecode patterns to fuse into superinstructions + map PCs.
-  p1 = loop i {
-    initial .raw_ops: [JsSpecOp] = [];
-    initial .pc_map: [int] = [];
-    initial .ic_hits = 0;
-    initial .skip = 0;
-    while i < n;
-    if skip > 0 {
-      pc_map' = pc_map.push(raw_ops.len);
-      skip' = skip - 1;
-    } else {
-      op0 = fp.code[i];
-      nxt_i = i + 1;
-      op1 = if nxt_i >= 0 && nxt_i < fp.code.len { fp.code[nxt_i] } else { #opNop };
-      fused = match (op0, op1) {
-        (#opMul(dst: tmp, a:, b:), #opAdd(dst: acc, a: a2, b: b2)) -> {
-          if a2 == tmp && b2 == acc || b2 == tmp && a2 == acc { (true, #spMulAddAcc(acc:, a:, b:)) } else {
-            (false, #spNop)
-          }
-        },
-        (#opLt(dst: tmp, a:, b:), #opJumpFalse(cond:, target:)) -> {
-          if cond == tmp { (true, #spLtJumpFalse(a:, b:, target:)) } else { (false, #spNop) }
-        },
-        _ -> (false, #spNop),
-      };
-      if fused[0] {
-        pc_map' = pc_map.push(raw_ops.len);
-        raw_ops' = raw_ops.push(fused[1]);
-        skip' = 1;
-      } else {
-        next_pc = raw_ops.len;
-        pc_map' = pc_map.push(next_pc);
-        pair = match op0 {
-          #opLoadInt(dst:, v:) -> (#spLoadInt(dst:, v:), 0),
-          #opAdd(dst:, a:, b:) -> (#spAdd(dst:, a:, b:), 0),
-          #opSub(dst:, a:, b:) -> (#spSub(dst:, a:, b:), 0),
-          #opMul(dst:, a:, b:) -> (#spMul(dst:, a:, b:), 0),
-          #opJump(target:) -> (#spJump(target:), 0),
-          #opGetProp(dst:, obj: _, atom: _, ic_idx:) -> {
-            bound = if ic_idx >= 0 && ic_idx < ic_slots.len { ic_slots[ic_idx] } else { -1 };
-            if bound >= 0 { (#spLoadSlot(dst:, slot: bound), 1) } else { (#spNop, 0) }
-          },
-          #opSetProp(obj: _, atom:, val:) -> {
-            bound = if atom >= 0 && atom < ic_slots.len { ic_slots[atom] } else { -1 };
-            if bound >= 0 { (#spStoreSlot(slot: bound, src: val), 1) } else { (#spNop, 0) }
-          },
-          #opRet(src:) -> (#spRet(src:), 0),
-          _ -> (#spNop, 0),
+    n = fp.code.len;
+    // Pass 1: recognize 2-op and 3-op bytecode patterns to fuse into superinstructions + map PCs.
+    p1 = loop i {
+        initial .raw_ops: [JsSpecOp] = [];
+        initial .pc_map: [int] = [];
+        initial .ic_hits = 0;
+        initial .skip = 0;
+        while i < n;
+        if skip > 0 {
+            pc_map' = pc_map.push(raw_ops.len);
+            skip' = skip - 1;
+        } else {
+            op0 = fp.code[i];
+            nxt_i = i + 1;
+            op1 = if nxt_i >= 0 && nxt_i < fp.code.len { fp.code[nxt_i] } else { #opNop };
+            fused = match (op0, op1) {
+                (#opMul(dst: tmp, a:, b:), #opAdd(dst: acc, a: a2, b: b2)) -> {
+                    if a2 == tmp && b2 == acc || b2 == tmp && a2 == acc {
+                        (true, #spMulAddAcc(acc:, a:, b:))
+                    } else { (false, #spNop) }
+                },
+                (#opLt(dst: tmp, a:, b:), #opJumpFalse(cond:, target:)) -> {
+                    if cond == tmp { (true, #spLtJumpFalse(a:, b:, target:)) } else { (false, #spNop) }
+                },
+                _ -> (false, #spNop),
+            };
+            if fused[0] {
+                pc_map' = pc_map.push(raw_ops.len);
+                raw_ops' = raw_ops.push(fused[1]);
+                skip' = 1;
+            } else {
+                next_pc = raw_ops.len;
+                pc_map' = pc_map.push(next_pc);
+                pair = match op0 {
+                    #opLoadInt(dst:, v:) -> (#spLoadInt(dst:, v:), 0),
+                    #opAdd(dst:, a:, b:) -> (#spAdd(dst:, a:, b:), 0),
+                    #opSub(dst:, a:, b:) -> (#spSub(dst:, a:, b:), 0),
+                    #opMul(dst:, a:, b:) -> (#spMul(dst:, a:, b:), 0),
+                    #opJump(target:) -> (#spJump(target:), 0),
+                    #opGetProp(dst:, obj: _, atom: _, ic_idx:) -> {
+                        bound = if ic_idx >= 0 && ic_idx < ic_slots.len { ic_slots[ic_idx] } else { -1 };
+                        if bound >= 0 { (#spLoadSlot(dst:, slot: bound), 1) } else { (#spNop, 0) }
+                    },
+                    #opSetProp(obj: _, atom:, val:) -> {
+                        bound = if atom >= 0 && atom < ic_slots.len { ic_slots[atom] } else { -1 };
+                        if bound >= 0 { (#spStoreSlot(slot: bound, src: val), 1) } else { (#spNop, 0) }
+                    },
+                    #opRet(src:) -> (#spRet(src:), 0),
+                    _ -> (#spNop, 0),
+                };
+                raw_ops' = raw_ops.push(pair[0]);
+                ic_hits' = ic_hits + pair[1];
+            };
         };
-        raw_ops' = raw_ops.push(pair[0]);
-        ic_hits' = ic_hits + pair[1];
-      };
     };
-  };
-  // Pass 2: remap raw bytecode jump targets onto fused plan indices.
-  remapped = loop j {
-    initial .out: [JsSpecOp] = [];
-    while j < p1.raw_ops.len;
-    sop = p1.raw_ops[j];
-    fixed = match sop {
-      #spJump(target:) -> #spJump(target: map_spec_target(p1.pc_map, target, p1.raw_ops.len)),
-      #spLtJumpFalse(a:, b:, target:) -> #spLtJumpFalse(
-        a:,
-        b:,
-        target: map_spec_target(p1.pc_map, target, p1.raw_ops.len),
-      ),
-      other -> other,
-    };
-    out' = out.push(fixed);
-  }.out;
-  JsSpecPlan(ops: remapped, pc_map: p1.pc_map, reg_count: fp.reg_count, ic_bound_count: p1.ic_hits)
+    // Pass 2: remap raw bytecode jump targets onto fused plan indices.
+    remapped = loop j {
+        initial .out: [JsSpecOp] = [];
+        while j < p1.raw_ops.len;
+        sop = p1.raw_ops[j];
+        fixed = match sop {
+            #spJump(target:) -> #spJump(target: map_spec_target(p1.pc_map, target, p1.raw_ops.len)),
+            #spLtJumpFalse(a:, b:, target:) -> #spLtJumpFalse(
+                a:,
+                b:,
+                target: map_spec_target(p1.pc_map, target, p1.raw_ops.len),
+            ),
+            other -> other,
+        };
+        out' = out.push(fixed);
+    }.out;
+    JsSpecPlan(ops: remapped, pc_map: p1.pc_map, reg_count: fp.reg_count, ic_bound_count: p1.ic_hits)
 }
 
 /// Executes a Futamura-specialized fused `JsSpecPlan` without interpreter boxing or atom lookup.
 js_run_spec_plan(plan: JsSpecPlan, arg0: int, arg1: int, max_steps: int) -> int {
-  init_regs = loop i {
-    initial .out: [int] = [];
-    while i < max(4, plan.reg_count);
-    out' = out.push(if i == 1 { arg0 } else if i == 2 { arg1 } else { 0 });
-  }.out;
-  st = loop step {
-    initial .pc = 0;
-    initial .regs = init_regs;
-    initial .slots: [int] = [arg0, arg1, 0, 0];
-    initial .done = false;
-    initial .ret = 0;
-    while step < max_steps && !done && pc >= 0 && pc < plan.ops.len;
-    sop = plan.ops[pc];
-    match sop {
-      #spLoadInt(dst:, v:) -> {
-        regs' = set_i_reg(regs, dst, v);
-        pc' = pc + 1;
-      },
-      #spAdd(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) + get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #spSub(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) - get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #spMul(dst:, a:, b:) -> {
-        regs' = set_i_reg(regs, dst, get_i_reg(regs, a) * get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #spMulAddAcc(acc:, a:, b:) -> {
-        regs' = set_i_reg(regs, acc, get_i_reg(regs, acc) + get_i_reg(regs, a) * get_i_reg(regs, b));
-        pc' = pc + 1;
-      },
-      #spLtJumpFalse(a:, b:, target:) -> {
-        pc' = if get_i_reg(regs, a) < get_i_reg(regs, b) { pc + 1 } else { target };
-      },
-      #spJump(target:) -> {
-        pc' = target;
-      },
-      #spLoadSlot(dst:, slot:) -> {
-        regs' = set_i_reg(regs, dst, if slot >= 0 && slot < slots.len { slots[slot] } else { 0 });
-        pc' = pc + 1;
-      },
-      #spStoreSlot(slot:, src:) -> {
-        slots' = set_i_reg(slots, slot, get_i_reg(regs, src));
-        pc' = pc + 1;
-      },
-      #spRet(src:) -> {
-        ret' = get_i_reg(regs, src);
-        done' = true;
-      },
-      #spIncJump(idx:, lim:, target:) -> {
-        nv = get_i_reg(regs, idx) + 1;
-        regs' = set_i_reg(regs, idx, nv);
-        pc' = if nv < lim { target } else { pc + 1 };
-      },
-      #spNop -> {
-        pc' = pc + 1;
-      },
+    init_regs = loop i {
+        initial .out: [int] = [];
+        while i < max(4, plan.reg_count);
+        out' = out.push(if i == 1 { arg0 } else if i == 2 { arg1 } else { 0 });
+    }.out;
+    st = loop step {
+        initial .pc = 0;
+        initial .regs = init_regs;
+        initial .slots: [int] = [arg0, arg1, 0, 0];
+        initial .done = false;
+        initial .ret = 0;
+        while step < max_steps && !done && pc >= 0 && pc < plan.ops.len;
+        sop = plan.ops[pc];
+        match sop {
+            #spLoadInt(dst:, v:) -> {
+                regs' = set_i_reg(regs, dst, v);
+                pc' = pc + 1;
+            },
+            #spAdd(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) + get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #spSub(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) - get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #spMul(dst:, a:, b:) -> {
+                regs' = set_i_reg(regs, dst, get_i_reg(regs, a) * get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #spMulAddAcc(acc:, a:, b:) -> {
+                regs' = set_i_reg(regs, acc, get_i_reg(regs, acc) + get_i_reg(regs, a) * get_i_reg(regs, b));
+                pc' = pc + 1;
+            },
+            #spLtJumpFalse(a:, b:, target:) -> {
+                pc' = if get_i_reg(regs, a) < get_i_reg(regs, b) { pc + 1 } else { target };
+            },
+            #spJump(target:) -> {
+                pc' = target;
+            },
+            #spLoadSlot(dst:, slot:) -> {
+                regs' = set_i_reg(regs, dst, if slot >= 0 && slot < slots.len { slots[slot] } else { 0 });
+                pc' = pc + 1;
+            },
+            #spStoreSlot(slot:, src:) -> {
+                slots' = set_i_reg(slots, slot, get_i_reg(regs, src));
+                pc' = pc + 1;
+            },
+            #spRet(src:) -> {
+                ret' = get_i_reg(regs, src);
+                done' = true;
+            },
+            #spIncJump(idx:, lim:, target:) -> {
+                nv = get_i_reg(regs, idx) + 1;
+                regs' = set_i_reg(regs, idx, nv);
+                pc' = if nv < lim { target } else { pc + 1 };
+            },
+            #spNop -> {
+                pc' = pc + 1;
+            },
+        };
     };
-  };
-  st.ret
+    st.ret
 }
 
 hot_loop_spec_plan() -> JsSpecPlan = js_specialize_proto(hot_loop_proto_const(), [0, 1]);
 
 /// Runs `hot_loop_proto` via both `JsSpecPlan` superinstruction fusion and direct specialization.
 run_hot_loop_spec_plan(n: int, k: int, max_steps: int) -> int = js_run_spec_plan(
-  hot_loop_spec_plan(),
-  n,
-  k,
-  max_steps,
+    hot_loop_spec_plan(),
+    n,
+    k,
+    max_steps,
 );

@@ -3,34 +3,34 @@
 import src.core.str_ops.{concat_ints};
 import src.js.atoms_val.{JsVal, js_to_bool, js_to_i32, js_to_str};
 import src.js.heap.{
-  dummy_js_obj,
-  js_alloc_array,
-  js_alloc_obj,
-  js_alloc_plain,
-  js_get_prop_str,
-  js_set_prop_str,
+    dummy_js_obj,
+    js_alloc_array,
+    js_alloc_obj,
+    js_alloc_plain,
+    js_get_prop_str,
+    js_set_prop_str,
 };
 import src.js.vm_async.{vm_alloc_promise};
 import src.net.streams.{
-  blob_slice,
-  blob_text,
-  rs_acquire_reader,
-  rs_cancel,
-  rs_close,
-  rs_enqueue,
-  rs_new,
-  rs_read,
-  rs_release_reader,
-  rs_tee,
-  stream_pipe_to,
-  stream_pool_add_blob,
-  stream_pool_get_blob,
-  text_decode_utf8,
-  text_encode_utf8,
-  ws_acquire_writer,
-  ws_close,
-  ws_new,
-  ws_write,
+    blob_slice,
+    blob_text,
+    rs_acquire_reader,
+    rs_cancel,
+    rs_close,
+    rs_enqueue,
+    rs_new,
+    rs_read,
+    rs_release_reader,
+    rs_tee,
+    stream_pipe_to,
+    stream_pool_add_blob,
+    stream_pool_get_blob,
+    text_decode_utf8,
+    text_encode_utf8,
+    ws_acquire_writer,
+    ws_close,
+    ws_new,
+    ws_write,
 };
 import src.webapi.dom_proxies.{alloc_tagged_methods_obj};
 import src.webapi.env_bindings.{alloc_u8_array_val, js_val_to_bytes};
@@ -38,309 +38,311 @@ import src.webapi.globals_init.{install_props_table};
 import src.webapi.window_state.{BrowserWindow, WinJsRes, win_read_obj_id, wres};
 
 local settled_p(w: BrowserWindow, state: int, val: JsVal) -> WinJsRes {
-  (h1, pid) = vm_alloc_promise(w.vm.heap, state, val);
-  wres(w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
+    (h1, pid) = vm_alloc_promise(w.vm.heap, state, val);
+    wres(w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
 }
 
 local alloc_reader_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVal) {
-  (h1, oid) = alloc_tagged_methods_obj(
-    w.vm.heap,
-    "reader",
-    sid,
-    [
-      ("read", "web.stream.readerRead"),
-      ("releaseLock", "web.stream.readerRelease"),
-      ("cancel", "web.stream.cancel"),
-    ],
-  );
-  (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
+    (h1, oid) = alloc_tagged_methods_obj(
+        w.vm.heap,
+        "reader",
+        sid,
+        [
+            ("read", "web.stream.readerRead"),
+            ("releaseLock", "web.stream.readerRelease"),
+            ("cancel", "web.stream.cancel"),
+        ],
+    );
+    (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
 local alloc_writer_obj(w: BrowserWindow, wid: int[1..]) -> (BrowserWindow, JsVal) {
-  (h1, oid) = alloc_tagged_methods_obj(
-    w.vm.heap,
-    "writer",
-    wid,
-    [("write", "web.stream.writerWrite"), ("close", "web.stream.writerClose")],
-  );
-  (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
+    (h1, oid) = alloc_tagged_methods_obj(
+        w.vm.heap,
+        "writer",
+        wid,
+        [("write", "web.stream.writerWrite"), ("close", "web.stream.writerClose")],
+    );
+    (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
 local wrap_readable_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVal) {
-  (h1, oid) = alloc_tagged_methods_obj(
-    w.vm.heap,
-    "readable",
-    sid,
-    [
-      ("getReader", "web.stream.getReader"),
-      ("cancel", "web.stream.cancel"),
-      ("tee", "web.stream.tee"),
-      ("pipeTo", "web.stream.pipeTo"),
-      ("pipeThrough", "web.stream.pipeThrough"),
-    ],
-  );
-  (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
+    (h1, oid) = alloc_tagged_methods_obj(
+        w.vm.heap,
+        "readable",
+        sid,
+        [
+            ("getReader", "web.stream.getReader"),
+            ("cancel", "web.stream.cancel"),
+            ("tee", "web.stream.tee"),
+            ("pipeTo", "web.stream.pipeTo"),
+            ("pipeThrough", "web.stream.pipeThrough"),
+        ],
+    );
+    (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
 local wrap_blob_obj(
-  w: BrowserWindow,
-  bid: int[1..],
-  name: Utf8String,
-  mime: Utf8String,
-  size: int,
+    w: BrowserWindow,
+    bid: int[1..],
+    name: Utf8String,
+    mime: Utf8String,
+    size: int,
 ) -> WinJsRes {
-  (h1, oid) = alloc_tagged_methods_obj(
-    w.vm.heap,
-    "blob",
-    bid,
-    [
-      ("text", "web.stream.blobText"),
-      ("arrayBuffer", "web.stream.blobBuf"),
-      ("slice", "web.stream.blobSlice"),
-    ],
-  );
-  h2 = install_props_table(
-    h1,
-    oid,
-    [("size", #jsInt(v: size)), ("type", #jsStr(v: mime)), ("name", #jsStr(v: name))],
-  );
-  wres(w with { vm = w.vm with { heap = h2 } }, #jsObj(id: oid))
+    (h1, oid) = alloc_tagged_methods_obj(
+        w.vm.heap,
+        "blob",
+        bid,
+        [
+            ("text", "web.stream.blobText"),
+            ("arrayBuffer", "web.stream.blobBuf"),
+            ("slice", "web.stream.blobSlice"),
+        ],
+    );
+    h2 = install_props_table(
+        h1,
+        oid,
+        [("size", #jsInt(v: size)), ("type", #jsStr(v: mime)), ("name", #jsStr(v: name))],
+    );
+    wres(w with { vm = w.vm with { heap = h2 } }, #jsObj(id: oid))
 }
 
 /// Dispatches `"web.stream.*"` Streams, TextEncoder/TextDecoder, and Blob/File host calls.
 dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = if args.len > 0 { args[0] } else { #jsUndef };
-  a1 = if args.len > 1 { args[1] } else { #jsUndef };
-  a2 = if args.len > 2 { args[2] } else { #jsUndef };
-  if tag == "web.stream.ctor.TextEncoder" {
-    (h1, oid) = alloc_tagged_methods_obj(w0.vm.heap, "textEncoder", 0, [("encode", "web.stream.encode")]);
-    h2 = js_set_prop_str(h1, oid, "encoding", #jsStr(v: "utf-8"));
-    wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: oid))
-  } else if tag == "web.stream.encode" {
-    bs = text_encode_utf8(if a0 is #jsUndef { "" } else { js_to_str(a0) });
-    (h1, u8v) = alloc_u8_array_val(w0.vm.heap, bs);
-    wres(w0 with { vm = w0.vm with { heap = h1 } }, u8v)
-  } else if tag == "web.stream.ctor.TextDecoder" {
-    (h1, oid) = alloc_tagged_methods_obj(w0.vm.heap, "textDecoder", 0, [("decode", "web.stream.decode")]);
-    h2 = js_set_prop_str(h1, oid, "encoding", #jsStr(v: "utf-8"));
-    wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: oid))
-  } else if tag == "web.stream.decode" {
-    bs = js_val_to_bytes(w0.vm.heap, a0);
-    match text_decode_utf8(bs, false, false) {
-      #decodingError -> wres(w0, #jsUndef),
-      s -> wres(w0, #jsStr(v: s)),
-    }
-  } else if tag == "web.stream.ctor.Blob" || tag == "web.stream.ctor.File" {
-    is_file = tag == "web.stream.ctor.File";
-    parts_v = a0;
-    fname = if is_file { js_to_str(a1) } else { "" };
-    opts = if is_file { a2 } else { a1 };
-    mime = match opts {
-      #jsObj(id: ooid) -> {
-        (_, tv) = js_get_prop_str(w0.vm.heap, ooid, "type");
-        if tv is #jsUndef { "" } else { js_to_str(tv) }
-      },
-      _ -> "",
-    };
-    raw_bytes = match parts_v {
-      #jsObj(id: poid) -> {
-        pob = if poid >= 0 && poid < w0.vm.heap.objs.len { w0.vm.heap.objs[poid] } else { dummy_js_obj() };
-        loop i {
-          initial .acc: [int] = [];
-          while i < pob.dense.len;
-          acc' = concat_ints(acc, js_val_to_bytes(w0.vm.heap, pob.dense[i]));
-        }.acc
-      },
-      _ -> [],
-    };
-    (sp1, bid) = stream_pool_add_blob(w0.streams, raw_bytes, mime, fname, 0, is_file);
-    wrap_blob_obj(w0 with { streams = sp1 }, bid, fname, mime, raw_bytes.len)
-  } else if tag == "web.stream.blobText" {
-    bid = win_read_obj_id(w0, this_v);
-    match stream_pool_get_blob(w0.streams, bid) {
-      #notFound -> settled_p(w0, 1, #jsStr(v: "")),
-      b -> settled_p(w0, 1, #jsStr(v: blob_text(b))),
-    }
-  } else if tag == "web.stream.blobBuf" {
-    bid = win_read_obj_id(w0, this_v);
-    match stream_pool_get_blob(w0.streams, bid) {
-      #notFound -> settled_p(w0, 1, #jsUndef),
-      b -> {
-        (h1, ab_id) = js_alloc_obj(w0.vm.heap, #okArrayBuf(bytes: b.bytes), w0.vm.heap.obj_proto);
-        settled_p(w0 with { vm = w0.vm with { heap = h1 } }, 1, #jsObj(id: ab_id))
-      },
-    }
-  } else if tag == "web.stream.blobSlice" {
-    bid = win_read_obj_id(w0, this_v);
-    match stream_pool_get_blob(w0.streams, bid) {
-      #notFound -> wres(w0, #jsNull),
-      b -> {
-        s_i = if args.len > 0 { js_to_i32(a0) } else { 0 };
-        e_i = if args.len > 1 { js_to_i32(a1) } else { b.bytes.len };
-        ct = if args.len > 2 { js_to_str(a2) } else { "" };
-        sliced = blob_slice(w0.streams.blobs.len + 1, b, s_i, e_i, ct);
-        (sp1, nbid) = stream_pool_add_blob(w0.streams, sliced.bytes, ct, "", 0, false);
-        wrap_blob_obj(w0 with { streams = sp1 }, nbid, "", ct, sliced.bytes.len)
-      },
-    }
-  } else if tag == "web.stream.ctor.ReadableStream" {
-    (sp1, sid) = rs_new(w0.streams);
-    (w1, rs_v) = wrap_readable_obj(w0 with { streams = sp1 }, sid);
-    // Support synchronous underlyingSource controller queueing if controller/start passed:
-    (h1, ctrl_id) = alloc_tagged_methods_obj(
-      w1.vm.heap,
-      "rsCtrl",
-      sid,
-      [("enqueue", "web.stream.ctrlEnqueue"), ("close", "web.stream.ctrlClose")],
-    );
-    w2 = w1 with { vm = w1.vm with { heap = h1 } };
-    w3 = match a0 {
-      #jsObj(id: uoid) -> {
-        (_, chunks_v) = js_get_prop_str(w2.vm.heap, uoid, "chunks");
-        match chunks_v {
-          #jsObj(id: coid) -> {
-            cob = if coid >= 0 && coid < w2.vm.heap.objs.len { w2.vm.heap.objs[coid] } else {
-              dummy_js_obj()
-            };
-            sp2 = loop i {
-              initial .sp = w2.streams;
-              while i < cob.dense.len;
-              sp' = rs_enqueue(sp, sid, #scStr(v: js_to_str(cob.dense[i])));
-            }.sp;
-            w2 with { streams = rs_close(sp2, sid) }
-          },
-          _ -> w2,
+    a0 = if args.len > 0 { args[0] } else { #jsUndef };
+    a1 = if args.len > 1 { args[1] } else { #jsUndef };
+    a2 = if args.len > 2 { args[2] } else { #jsUndef };
+    if tag == "web.stream.ctor.TextEncoder" {
+        (h1, oid) = alloc_tagged_methods_obj(w0.vm.heap, "textEncoder", 0, [("encode", "web.stream.encode")]);
+        h2 = js_set_prop_str(h1, oid, "encoding", #jsStr(v: "utf-8"));
+        wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: oid))
+    } else if tag == "web.stream.encode" {
+        bs = text_encode_utf8(if a0 is #jsUndef { "" } else { js_to_str(a0) });
+        (h1, u8v) = alloc_u8_array_val(w0.vm.heap, bs);
+        wres(w0 with { vm = w0.vm with { heap = h1 } }, u8v)
+    } else if tag == "web.stream.ctor.TextDecoder" {
+        (h1, oid) = alloc_tagged_methods_obj(w0.vm.heap, "textDecoder", 0, [("decode", "web.stream.decode")]);
+        h2 = js_set_prop_str(h1, oid, "encoding", #jsStr(v: "utf-8"));
+        wres(w0 with { vm = w0.vm with { heap = h2 } }, #jsObj(id: oid))
+    } else if tag == "web.stream.decode" {
+        bs = js_val_to_bytes(w0.vm.heap, a0);
+        match text_decode_utf8(bs, false, false) {
+            #decodingError -> wres(w0, #jsUndef),
+            s -> wres(w0, #jsStr(v: s)),
         }
-      },
-      _ -> w2,
-    };
-    h_ctrl = js_set_prop_str(
-      w3.vm.heap,
-      match rs_v { #jsObj(id: x) -> x, _ -> 0 },
-      "_controller",
-      #jsObj(id: ctrl_id),
-    );
-    wres(w3 with { vm = w3.vm with { heap = h_ctrl } }, rs_v)
-  } else if tag == "web.stream.ctrlEnqueue" {
-    sid = win_read_obj_id(w0, this_v);
-    sp1 = match a0 {
-      #jsStr(v:) -> rs_enqueue(w0.streams, sid, #scStr(v:)),
-      _ -> rs_enqueue(w0.streams, sid, #scBytes(v: js_val_to_bytes(w0.vm.heap, a0))),
-    };
-    wres(w0 with { streams = sp1 }, #jsUndef)
-  } else if tag == "web.stream.ctrlClose" {
-    sid = win_read_obj_id(w0, this_v);
-    wres(w0 with { streams = rs_close(w0.streams, sid) }, #jsUndef)
-  } else if tag == "web.stream.getReader" {
-    sid = max(1, win_read_obj_id(w0, this_v));
-    (sp1, ok) = rs_acquire_reader(w0.streams, sid);
-    if !ok { wres(w0, #jsUndef) } else {
-      (w1, rv) = alloc_reader_obj(w0 with { streams = sp1 }, sid);
-      wres(w1, rv)
-    }
-  } else if tag == "web.stream.readerRelease" {
-    sid = win_read_obj_id(w0, this_v);
-    wres(w0 with { streams = rs_release_reader(w0.streams, sid) }, #jsUndef)
-  } else if tag == "web.stream.readerRead" {
-    sid = win_read_obj_id(w0, this_v);
-    (sp1, rr) = rs_read(w0.streams, sid);
-    w1 = w0 with { streams = sp1 };
-    (w2, res_obj) = match rr {
-      #rrValue(chunk:) -> {
-        (h_c, val_v) = match chunk {
-          #scStr(v:) -> (w1.vm.heap, #jsStr(v:)),
-          #scBytes(v:) -> alloc_u8_array_val(w1.vm.heap, v),
+    } else if tag == "web.stream.ctor.Blob" || tag == "web.stream.ctor.File" {
+        is_file = tag == "web.stream.ctor.File";
+        parts_v = a0;
+        fname = if is_file { js_to_str(a1) } else { "" };
+        opts = if is_file { a2 } else { a1 };
+        mime = match opts {
+            #jsObj(id: ooid) -> {
+                (_, tv) = js_get_prop_str(w0.vm.heap, ooid, "type");
+                if tv is #jsUndef { "" } else { js_to_str(tv) }
+            },
+            _ -> "",
         };
-        (h_r, roid) = js_alloc_plain(h_c);
-        h_r2 = install_props_table(h_r, roid, [("value", val_v), ("done", #jsBool(v: false))]);
-        (w1 with { vm = w1.vm with { heap = h_r2 } }, #jsObj(id: roid))
-      },
-      _ -> {
-        (h_r, roid) = js_alloc_plain(w1.vm.heap);
-        h_r2 = install_props_table(h_r, roid, [("value", #jsUndef), ("done", #jsBool(v: true))]);
-        (w1 with { vm = w1.vm with { heap = h_r2 } }, #jsObj(id: roid))
-      },
-    };
-    settled_p(w2, 1, res_obj)
-  } else if tag == "web.stream.cancel" {
-    sid = win_read_obj_id(w0, this_v);
-    settled_p(w0 with { streams = rs_cancel(w0.streams, sid, js_to_str(a0)) }, 1, #jsUndef)
-  } else if tag == "web.stream.tee" {
-    sid = win_read_obj_id(w0, this_v);
-    (sp1, b1, b2) = rs_tee(w0.streams, sid);
-    (w1, r1) = wrap_readable_obj(w0 with { streams = sp1 }, b1);
-    (w2, r2) = wrap_readable_obj(w1, b2);
-    (h_a, aid) = js_alloc_array(w2.vm.heap, [r1, r2]);
-    wres(w2 with { vm = w2.vm with { heap = h_a } }, #jsObj(id: aid))
-  } else if tag == "web.stream.ctor.WritableStream" {
-    (sp1, wid) = ws_new(w0.streams);
-    (h1, oid) = alloc_tagged_methods_obj(
-      w0.vm.heap,
-      "writable",
-      wid,
-      [("getWriter", "web.stream.getWriter")],
-    );
-    wres(w0 with { streams = sp1, vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
-  } else if tag == "web.stream.getWriter" {
-    wid = max(1, win_read_obj_id(w0, this_v));
-    (sp1, ok) = ws_acquire_writer(w0.streams, wid);
-    if !ok { wres(w0, #jsUndef) } else {
-      (w1, wv) = alloc_writer_obj(w0 with { streams = sp1 }, wid);
-      wres(w1, wv)
-    }
-  } else if tag == "web.stream.writerWrite" {
-    wid = win_read_obj_id(w0, this_v);
-    ck = match a0 { #jsStr(v:) -> #scStr(v:), _ -> #scBytes(v: js_val_to_bytes(w0.vm.heap, a0)) };
-    (sp1, _) = ws_write(w0.streams, wid, ck);
-    settled_p(w0 with { streams = sp1 }, 1, #jsUndef)
-  } else if tag == "web.stream.writerClose" {
-    wid = win_read_obj_id(w0, this_v);
-    settled_p(w0 with { streams = ws_close(w0.streams, wid) }, 1, #jsUndef)
-  } else if tag == "web.stream.pipeTo" {
-    rid = win_read_obj_id(w0, this_v);
-    wid = win_read_obj_id(w0, a0);
-    settled_p(w0 with { streams = stream_pipe_to(w0.streams, rid, wid, true) }, 1, #jsUndef)
-  } else if tag == "web.stream.ctor.TransformStream" {
-    (sp1, rid) = rs_new(w0.streams);
-    (sp2, wid) = ws_new(sp1);
-    (w1, r_v) = wrap_readable_obj(w0 with { streams = sp2 }, rid);
-    (h1, w_oid) = alloc_tagged_methods_obj(
-      w1.vm.heap,
-      "writable",
-      wid,
-      [("getWriter", "web.stream.getWriter")],
-    );
-    (h2, toid) = js_alloc_plain(h1);
-    h3 = install_props_table(h2, toid, [("readable", r_v), ("writable", #jsObj(id: w_oid))]);
-    wres(w1 with { vm = w1.vm with { heap = h3 } }, #jsObj(id: toid))
-  } else if tag == "web.stream.pipeThrough" {
-    rid = win_read_obj_id(w0, this_v);
-    (_, dst_r) = match a0 {
-      #jsObj(id: toid) -> js_get_prop_str(w0.vm.heap, toid, "readable"),
-      _ -> (w0.vm.heap, #jsUndef),
-    };
-    dst_rid = win_read_obj_id(w0, dst_r);
-    // Copy queued chunks directly into transform's readable stream cleanly:
-    src_res = loop {
-      initial .sp = w0.streams;
-      initial .done = false;
-      while !done;
-      (spn, rr) = rs_read(sp, rid);
-      match rr {
-        #rrValue(chunk:) -> {
-          sp' = rs_enqueue(spn, dst_rid, chunk);
-        },
-        _ -> {
-          sp' = rs_close(spn, dst_rid);
-          done' = true;
-        },
-      };
-    };
-    w1 = w0 with { streams = src_res.sp };
-    wrap_win_r = if dst_rid >= 1 {
-      (w2, rv) = wrap_readable_obj(w1, max(1, dst_rid));
-      wres(w2, rv)
-    } else { wres(w1, a0) };
-    wrap_win_r
-  } else { wres(w0, #jsUndef) }
+        raw_bytes = match parts_v {
+            #jsObj(id: poid) -> {
+                pob = if poid >= 0 && poid < w0.vm.heap.objs.len { w0.vm.heap.objs[poid] } else {
+                    dummy_js_obj()
+                };
+                loop i {
+                    initial .acc: [int] = [];
+                    while i < pob.dense.len;
+                    acc' = concat_ints(acc, js_val_to_bytes(w0.vm.heap, pob.dense[i]));
+                }.acc
+            },
+            _ -> [],
+        };
+        (sp1, bid) = stream_pool_add_blob(w0.streams, raw_bytes, mime, fname, 0, is_file);
+        wrap_blob_obj(w0 with { streams = sp1 }, bid, fname, mime, raw_bytes.len)
+    } else if tag == "web.stream.blobText" {
+        bid = win_read_obj_id(w0, this_v);
+        match stream_pool_get_blob(w0.streams, bid) {
+            #notFound -> settled_p(w0, 1, #jsStr(v: "")),
+            b -> settled_p(w0, 1, #jsStr(v: blob_text(b))),
+        }
+    } else if tag == "web.stream.blobBuf" {
+        bid = win_read_obj_id(w0, this_v);
+        match stream_pool_get_blob(w0.streams, bid) {
+            #notFound -> settled_p(w0, 1, #jsUndef),
+            b -> {
+                (h1, ab_id) = js_alloc_obj(w0.vm.heap, #okArrayBuf(bytes: b.bytes), w0.vm.heap.obj_proto);
+                settled_p(w0 with { vm = w0.vm with { heap = h1 } }, 1, #jsObj(id: ab_id))
+            },
+        }
+    } else if tag == "web.stream.blobSlice" {
+        bid = win_read_obj_id(w0, this_v);
+        match stream_pool_get_blob(w0.streams, bid) {
+            #notFound -> wres(w0, #jsNull),
+            b -> {
+                s_i = if args.len > 0 { js_to_i32(a0) } else { 0 };
+                e_i = if args.len > 1 { js_to_i32(a1) } else { b.bytes.len };
+                ct = if args.len > 2 { js_to_str(a2) } else { "" };
+                sliced = blob_slice(w0.streams.blobs.len + 1, b, s_i, e_i, ct);
+                (sp1, nbid) = stream_pool_add_blob(w0.streams, sliced.bytes, ct, "", 0, false);
+                wrap_blob_obj(w0 with { streams = sp1 }, nbid, "", ct, sliced.bytes.len)
+            },
+        }
+    } else if tag == "web.stream.ctor.ReadableStream" {
+        (sp1, sid) = rs_new(w0.streams);
+        (w1, rs_v) = wrap_readable_obj(w0 with { streams = sp1 }, sid);
+        // Support synchronous underlyingSource controller queueing if controller/start passed:
+        (h1, ctrl_id) = alloc_tagged_methods_obj(
+            w1.vm.heap,
+            "rsCtrl",
+            sid,
+            [("enqueue", "web.stream.ctrlEnqueue"), ("close", "web.stream.ctrlClose")],
+        );
+        w2 = w1 with { vm = w1.vm with { heap = h1 } };
+        w3 = match a0 {
+            #jsObj(id: uoid) -> {
+                (_, chunks_v) = js_get_prop_str(w2.vm.heap, uoid, "chunks");
+                match chunks_v {
+                    #jsObj(id: coid) -> {
+                        cob = if coid >= 0 && coid < w2.vm.heap.objs.len { w2.vm.heap.objs[coid] } else {
+                            dummy_js_obj()
+                        };
+                        sp2 = loop i {
+                            initial .sp = w2.streams;
+                            while i < cob.dense.len;
+                            sp' = rs_enqueue(sp, sid, #scStr(v: js_to_str(cob.dense[i])));
+                        }.sp;
+                        w2 with { streams = rs_close(sp2, sid) }
+                    },
+                    _ -> w2,
+                }
+            },
+            _ -> w2,
+        };
+        h_ctrl = js_set_prop_str(
+            w3.vm.heap,
+            match rs_v { #jsObj(id: x) -> x, _ -> 0 },
+            "_controller",
+            #jsObj(id: ctrl_id),
+        );
+        wres(w3 with { vm = w3.vm with { heap = h_ctrl } }, rs_v)
+    } else if tag == "web.stream.ctrlEnqueue" {
+        sid = win_read_obj_id(w0, this_v);
+        sp1 = match a0 {
+            #jsStr(v:) -> rs_enqueue(w0.streams, sid, #scStr(v:)),
+            _ -> rs_enqueue(w0.streams, sid, #scBytes(v: js_val_to_bytes(w0.vm.heap, a0))),
+        };
+        wres(w0 with { streams = sp1 }, #jsUndef)
+    } else if tag == "web.stream.ctrlClose" {
+        sid = win_read_obj_id(w0, this_v);
+        wres(w0 with { streams = rs_close(w0.streams, sid) }, #jsUndef)
+    } else if tag == "web.stream.getReader" {
+        sid = max(1, win_read_obj_id(w0, this_v));
+        (sp1, ok) = rs_acquire_reader(w0.streams, sid);
+        if !ok { wres(w0, #jsUndef) } else {
+            (w1, rv) = alloc_reader_obj(w0 with { streams = sp1 }, sid);
+            wres(w1, rv)
+        }
+    } else if tag == "web.stream.readerRelease" {
+        sid = win_read_obj_id(w0, this_v);
+        wres(w0 with { streams = rs_release_reader(w0.streams, sid) }, #jsUndef)
+    } else if tag == "web.stream.readerRead" {
+        sid = win_read_obj_id(w0, this_v);
+        (sp1, rr) = rs_read(w0.streams, sid);
+        w1 = w0 with { streams = sp1 };
+        (w2, res_obj) = match rr {
+            #rrValue(chunk:) -> {
+                (h_c, val_v) = match chunk {
+                    #scStr(v:) -> (w1.vm.heap, #jsStr(v:)),
+                    #scBytes(v:) -> alloc_u8_array_val(w1.vm.heap, v),
+                };
+                (h_r, roid) = js_alloc_plain(h_c);
+                h_r2 = install_props_table(h_r, roid, [("value", val_v), ("done", #jsBool(v: false))]);
+                (w1 with { vm = w1.vm with { heap = h_r2 } }, #jsObj(id: roid))
+            },
+            _ -> {
+                (h_r, roid) = js_alloc_plain(w1.vm.heap);
+                h_r2 = install_props_table(h_r, roid, [("value", #jsUndef), ("done", #jsBool(v: true))]);
+                (w1 with { vm = w1.vm with { heap = h_r2 } }, #jsObj(id: roid))
+            },
+        };
+        settled_p(w2, 1, res_obj)
+    } else if tag == "web.stream.cancel" {
+        sid = win_read_obj_id(w0, this_v);
+        settled_p(w0 with { streams = rs_cancel(w0.streams, sid, js_to_str(a0)) }, 1, #jsUndef)
+    } else if tag == "web.stream.tee" {
+        sid = win_read_obj_id(w0, this_v);
+        (sp1, b1, b2) = rs_tee(w0.streams, sid);
+        (w1, r1) = wrap_readable_obj(w0 with { streams = sp1 }, b1);
+        (w2, r2) = wrap_readable_obj(w1, b2);
+        (h_a, aid) = js_alloc_array(w2.vm.heap, [r1, r2]);
+        wres(w2 with { vm = w2.vm with { heap = h_a } }, #jsObj(id: aid))
+    } else if tag == "web.stream.ctor.WritableStream" {
+        (sp1, wid) = ws_new(w0.streams);
+        (h1, oid) = alloc_tagged_methods_obj(
+            w0.vm.heap,
+            "writable",
+            wid,
+            [("getWriter", "web.stream.getWriter")],
+        );
+        wres(w0 with { streams = sp1, vm = w0.vm with { heap = h1 } }, #jsObj(id: oid))
+    } else if tag == "web.stream.getWriter" {
+        wid = max(1, win_read_obj_id(w0, this_v));
+        (sp1, ok) = ws_acquire_writer(w0.streams, wid);
+        if !ok { wres(w0, #jsUndef) } else {
+            (w1, wv) = alloc_writer_obj(w0 with { streams = sp1 }, wid);
+            wres(w1, wv)
+        }
+    } else if tag == "web.stream.writerWrite" {
+        wid = win_read_obj_id(w0, this_v);
+        ck = match a0 { #jsStr(v:) -> #scStr(v:), _ -> #scBytes(v: js_val_to_bytes(w0.vm.heap, a0)) };
+        (sp1, _) = ws_write(w0.streams, wid, ck);
+        settled_p(w0 with { streams = sp1 }, 1, #jsUndef)
+    } else if tag == "web.stream.writerClose" {
+        wid = win_read_obj_id(w0, this_v);
+        settled_p(w0 with { streams = ws_close(w0.streams, wid) }, 1, #jsUndef)
+    } else if tag == "web.stream.pipeTo" {
+        rid = win_read_obj_id(w0, this_v);
+        wid = win_read_obj_id(w0, a0);
+        settled_p(w0 with { streams = stream_pipe_to(w0.streams, rid, wid, true) }, 1, #jsUndef)
+    } else if tag == "web.stream.ctor.TransformStream" {
+        (sp1, rid) = rs_new(w0.streams);
+        (sp2, wid) = ws_new(sp1);
+        (w1, r_v) = wrap_readable_obj(w0 with { streams = sp2 }, rid);
+        (h1, w_oid) = alloc_tagged_methods_obj(
+            w1.vm.heap,
+            "writable",
+            wid,
+            [("getWriter", "web.stream.getWriter")],
+        );
+        (h2, toid) = js_alloc_plain(h1);
+        h3 = install_props_table(h2, toid, [("readable", r_v), ("writable", #jsObj(id: w_oid))]);
+        wres(w1 with { vm = w1.vm with { heap = h3 } }, #jsObj(id: toid))
+    } else if tag == "web.stream.pipeThrough" {
+        rid = win_read_obj_id(w0, this_v);
+        (_, dst_r) = match a0 {
+            #jsObj(id: toid) -> js_get_prop_str(w0.vm.heap, toid, "readable"),
+            _ -> (w0.vm.heap, #jsUndef),
+        };
+        dst_rid = win_read_obj_id(w0, dst_r);
+        // Copy queued chunks directly into transform's readable stream cleanly:
+        src_res = loop {
+            initial .sp = w0.streams;
+            initial .done = false;
+            while !done;
+            (spn, rr) = rs_read(sp, rid);
+            match rr {
+                #rrValue(chunk:) -> {
+                    sp' = rs_enqueue(spn, dst_rid, chunk);
+                },
+                _ -> {
+                    sp' = rs_close(spn, dst_rid);
+                    done' = true;
+                },
+            };
+        };
+        w1 = w0 with { streams = src_res.sp };
+        wrap_win_r = if dst_rid >= 1 {
+            (w2, rv) = wrap_readable_obj(w1, max(1, dst_rid));
+            wres(w2, rv)
+        } else { wres(w1, a0) };
+        wrap_win_r
+    } else { wres(w0, #jsUndef) }
 }

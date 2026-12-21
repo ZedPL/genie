@@ -8,234 +8,243 @@ import src.layout.geom.{LayoutRect, fmax};
 
 /// Positioned cell output `(cell_box_id, cell_rect)`.
 struct TableLayoutResult {
-  cell_placements: [(int, LayoutRect)],
-  row_placements: [(int, LayoutRect)],
-  total_w: f64,
-  total_h: f64,
+    cell_placements: [(int, LayoutRect)],
+    row_placements: [(int, LayoutRect)],
+    total_w: f64,
+    total_h: f64,
 }
 
 /// Reads positive integer attribute `colspan` / `rowspan` from DOM node [dom_id].
 local box_or_dummy(t: LayoutBoxTree, id: int) -> LayoutBox {
-  bs = t.boxes;
-  if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
+    bs = t.boxes;
+    if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
 }
 
 local f64_at(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else { 0.0 };
 
 local read_cell_span(a: DomArena, dom_id: int, attr_name: Utf8String) -> int {
-  if dom_id < 0 { 1 } else {
-    raw = str_trim_ascii(dom_get_attr(a, dom_id, attr_name) else #notFound -> @sentinel "");
-    v = parse_dec_int(raw) else #invalidInt -> @sentinel 1;
-    max(1, v)
-  }
+    if dom_id < 0 { 1 } else {
+        raw = str_trim_ascii(dom_get_attr(a, dom_id, attr_name) else #notFound -> @sentinel "");
+        v = parse_dec_int(raw) else #invalidInt -> @sentinel 1;
+        max(1, v)
+    }
 }
 
 /// Collects direct/grouped table row box IDs inside a `#table` box.
 local collect_table_rows(tree: LayoutBoxTree, table_box: LayoutBox) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < table_box.children.len;
-  cid = get_int(table_box.children, i, -1);
-  cb = box_or_dummy(tree, cid);
-  if cb.kind is #tableRow {
-    out' = out.push(cid);
-  } else if cb.kind is #tableRowGroup {
-    out' = loop j {
-      initial .acc = out;
-      while j < cb.children.len;
-      rcid = get_int(cb.children, j, -1);
-      rcb = box_or_dummy(tree, rcid);
-      if rcb.kind is #tableRow {
-        acc' = acc.push(rcid);
-      };
-    }.acc;
-  };
+    initial .out: [int] = [];
+    while i < table_box.children.len;
+    cid = get_int(table_box.children, i, -1);
+    cb = box_or_dummy(tree, cid);
+    if cb.kind is #tableRow {
+        out' = out.push(cid);
+    } else if cb.kind is #tableRowGroup {
+        out' = loop j {
+            initial .acc = out;
+            while j < cb.children.len;
+            rcid = get_int(cb.children, j, -1);
+            rcb = box_or_dummy(tree, rcid);
+            if rcb.kind is #tableRow {
+                acc' = acc.push(rcid);
+            };
+        }.acc;
+    };
 }.out;
 
 /// Collects all nested `#tableCell` box IDs under [table_bx].
 table_collect_cell_ids(tree: LayoutBoxTree, table_bx: LayoutBox) -> [int] {
-  loop {
-    initial stack = table_bx.children;
-    initial .out: [int] = [];
-    initial guard = 0;
-    while stack.len > 0 && guard <= tree.boxes.len * 2;
-    (rest_s, bid) = stack.pop();
-    cb = box_or_dummy(tree, bid);
-    if cb.kind is #tableCell {
-      out' = out.push(bid);
-      stack' = rest_s;
-    } else if cb.kind is #tableRow || cb.kind is #tableRowGroup {
-      stack' = concat_ints(rest_s, cb.children);
-    } else {
-      stack' = rest_s;
-    };
-    guard' = guard + 1;
-  }.out
+    loop {
+        initial stack = table_bx.children;
+        initial .out: [int] = [];
+        initial guard = 0;
+        while stack.len > 0 && guard <= tree.boxes.len * 2;
+        (rest_s, bid) = stack.pop();
+        cb = box_or_dummy(tree, bid);
+        if cb.kind is #tableCell {
+            out' = out.push(bid);
+            stack' = rest_s;
+        } else if cb.kind is #tableRow || cb.kind is #tableRowGroup {
+            stack' = concat_ints(rest_s, cb.children);
+        } else {
+            stack' = rest_s;
+        };
+        guard' = guard + 1;
+    }.out
 }
 
 /// Solves CSS Table grid column widths & row heights for [table_box] given pre-measured cell sizes.
 table_solve_container(
-  a: DomArena,
-  tree: LayoutBoxTree,
-  table_box: LayoutBox,
-  cell_sizes: [(int, f64, f64)],
-  avail_w: f64,
+    a: DomArena,
+    tree: LayoutBoxTree,
+    table_box: LayoutBox,
+    cell_sizes: [(int, f64, f64)],
+    avail_w: f64,
 ) -> TableLayoutResult {
-  row_ids = collect_table_rows(tree, table_box);
-  if row_ids.len == 0 {
-    TableLayoutResult(cell_placements: [], row_placements: [], total_w: 0.0, total_h: 0.0)
-  } else {
-    // Map pre-measured sizes by box_id lookup list.
-    placed = loop ri {
-      initial .occ: [bool] = [];
-      initial .max_cols = 1;
-      initial .cells: [(int, int, int, int, int, f64, f64)] = [];
-      while ri < row_ids.len;
-      rid = get_int(row_ids, ri, -1);
-      rb = box_or_dummy(tree, rid);
-      next_st = loop ci {
-        initial .c_col = 0;
-        initial .c_occ = occ;
-        initial .c_max = max_cols;
-        initial .c_cells = cells;
-        while ci < rb.children.len;
-        cid = get_int(rb.children, ci, -1);
-        cb = box_or_dummy(tree, cid);
-        if cb.kind is #tableCell {
-          cspan = read_cell_span(a, cb.dom_id, "colspan");
-          rspan = read_cell_span(a, cb.dom_id, "rowspan");
-          col = loop {
-            initial .k = c_col;
-            while k < 64 && if ri * 64 + k < c_occ.len { get_bool(c_occ, ri * 64 + k, false) } else { false };
-            k' = k + 1;
-          }.k;
-          m_st = loop m {
-            initial .w0 = 80.0;
-            initial .h0 = 24.0;
-            while m < cell_sizes.len;
-            (sid, sw, sh) = cell_sizes[m];
-            if sid == cid {
-              w0' = fmax(1.0, sw);
-              h0' = fmax(1.0, sh);
-            };
-          };
-          mw = m_st.w0;
-          mh = m_st.h0;
-          spec_w = css_len_to_px(cb.style.width, avail_w, -1.0);
-          eff_w = if spec_w > 0.0 { spec_w } else { mw };
-          need = (ri + rspan + 1) * 64 + col + cspan + 1;
-          c_occ_pad = loop {
-            initial .o = c_occ;
-            while o.len < need;
-            o' = o.push(false);
-          }.o;
-          c_occ' = loop dr {
-            initial .o = c_occ_pad;
-            while dr < rspan;
-            o' = loop dc {
-              initial .o2 = o;
-              while dc < cspan;
-              o2' = set_bool(o2, (ri + dr) * 64 + (col + dc), true);
-            }.o2;
-          }.o;
-          c_max' = max(c_max, col + cspan);
-          c_cells' = c_cells.push((cid, ri, col, rspan, cspan, eff_w, mh));
-          c_col' = col + cspan;
-        };
-      };
-      occ' = next_st.c_occ;
-      max_cols' = next_st.c_max;
-      cells' = next_st.c_cells;
-    };
-    cols = max(1, placed.max_cols);
-    is_fixed = table_box.style.table_layout == "fixed";
-    col_ws = if is_fixed {
-      w_each = avail_w / f64(cols);
-      loop c {
-        initial .out: [f64] = [];
-        while c < cols;
-        out' = out.push(w_each);
-      }.out
+    row_ids = collect_table_rows(tree, table_box);
+    if row_ids.len == 0 {
+        TableLayoutResult(cell_placements: [], row_placements: [], total_w: 0.0, total_h: 0.0)
     } else {
-      raw_ws = loop c {
-        initial .out: [f64] = [];
-        while c < cols;
-        mx = loop k {
-          initial .m = 40.0;
-          while k < placed.cells.len;
-          (_, _, ic, _, ics, ew, _) = placed.cells[k];
-          if ic == c && ics == 1 {
-            m' = fmax(m, ew);
-          };
-        }.m;
-        out' = out.push(mx);
-      }.out;
-      tot_raw = loop c {
-        initial .s = 0.0;
-        while c < raw_ws.len;
-        s' = s + raw_ws[c];
-      }.s;
-      scale = if tot_raw > 0.0 && !(table_box.style.width is #auto) { avail_w / tot_raw } else if tot_raw
-        > avail_w { avail_w / tot_raw } else { 1.0 };
-      loop c {
-        initial .out: [f64] = [];
-        while c < raw_ws.len;
-        out' = out.push(raw_ws[c] * scale);
-      }.out
-    };
-    row_hs = loop r {
-      initial .out: [f64] = [];
-      while r < row_ids.len;
-      mx = loop k {
-        initial .m = 20.0;
-        while k < placed.cells.len;
-        (_, ir, _, irs, _, _, eh) = placed.cells[k];
-        if ir == r && irs == 1 {
-          m' = fmax(m, eh);
+        // Map pre-measured sizes by box_id lookup list.
+        placed = loop ri {
+            initial .occ: [bool] = [];
+            initial .max_cols = 1;
+            initial .cells: [(int, int, int, int, int, f64, f64)] = [];
+            while ri < row_ids.len;
+            rid = get_int(row_ids, ri, -1);
+            rb = box_or_dummy(tree, rid);
+            next_st = loop ci {
+                initial .c_col = 0;
+                initial .c_occ = occ;
+                initial .c_max = max_cols;
+                initial .c_cells = cells;
+                while ci < rb.children.len;
+                cid = get_int(rb.children, ci, -1);
+                cb = box_or_dummy(tree, cid);
+                if cb.kind is #tableCell {
+                    cspan = read_cell_span(a, cb.dom_id, "colspan");
+                    rspan = read_cell_span(a, cb.dom_id, "rowspan");
+                    col = loop {
+                        initial .k = c_col;
+                        while k < 64
+                            && if ri * 64 + k < c_occ.len { get_bool(c_occ, ri * 64 + k, false) } else {
+                                false
+                            };
+                        k' = k + 1;
+                    }.k;
+                    m_st = loop m {
+                        initial .w0 = 80.0;
+                        initial .h0 = 24.0;
+                        while m < cell_sizes.len;
+                        (sid, sw, sh) = cell_sizes[m];
+                        if sid == cid {
+                            w0' = fmax(1.0, sw);
+                            h0' = fmax(1.0, sh);
+                        };
+                    };
+                    mw = m_st.w0;
+                    mh = m_st.h0;
+                    spec_w = css_len_to_px(cb.style.width, avail_w, -1.0);
+                    eff_w = if spec_w > 0.0 { spec_w } else { mw };
+                    need = (ri + rspan + 1) * 64 + col + cspan + 1;
+                    c_occ_pad = loop {
+                        initial .o = c_occ;
+                        while o.len < need;
+                        o' = o.push(false);
+                    }.o;
+                    c_occ' = loop dr {
+                        initial .o = c_occ_pad;
+                        while dr < rspan;
+                        o' = loop dc {
+                            initial .o2 = o;
+                            while dc < cspan;
+                            o2' = set_bool(o2, (ri + dr) * 64 + (col + dc), true);
+                        }.o2;
+                    }.o;
+                    c_max' = max(c_max, col + cspan);
+                    c_cells' = c_cells.push((cid, ri, col, rspan, cspan, eff_w, mh));
+                    c_col' = col + cspan;
+                };
+            };
+            occ' = next_st.c_occ;
+            max_cols' = next_st.c_max;
+            cells' = next_st.c_cells;
         };
-      }.m;
-      out' = out.push(mx);
-    }.out;
-    // Compute offsets and final rectangles.
-    col_x = loop c {
-      initial .ax = 0.0;
-      initial .out: [f64] = [];
-      while c < col_ws.len;
-      out' = out.push(ax);
-      ax' = ax + col_ws[c];
-    };
-    row_y = loop r {
-      initial .ay = 0.0;
-      initial .out: [f64] = [];
-      while r < row_hs.len;
-      out' = out.push(ay);
-      ay' = ay + row_hs[r];
-    };
-    c_rects = loop k {
-      initial .out: [(int, LayoutRect)] = [];
-      while k < placed.cells.len;
-      (cid, ir, ic, irs, ics, _, _) = placed.cells[k];
-      x = f64_at(col_x.out, ic);
-      y = f64_at(row_y.out, ir);
-      w = loop sc {
-        initial .s = 0.0;
-        while sc < ics;
-        s' = s + f64_at(col_ws, ic + sc);
-      }.s;
-      h = loop sr {
-        initial .s = 0.0;
-        while sr < irs;
-        s' = s + f64_at(row_hs, ir + sr);
-      }.s;
-      out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
-    }.out;
-    r_rects = loop r {
-      initial .out: [(int, LayoutRect)] = [];
-      while r < row_ids.len;
-      rid = get_int(row_ids, r, -1);
-      ry = f64_at(row_y.out, r);
-      rh = f64_at(row_hs, r);
-      out' = out.push((rid, LayoutRect(x: 0.0, y: ry, w: col_x.ax, h: rh)));
-    }.out;
-    TableLayoutResult(cell_placements: c_rects, row_placements: r_rects, total_w: col_x.ax, total_h: row_y.ay)
-  }
+        cols = max(1, placed.max_cols);
+        is_fixed = table_box.style.table_layout == "fixed";
+        col_ws = if is_fixed {
+            w_each = avail_w / f64(cols);
+            loop c {
+                initial .out: [f64] = [];
+                while c < cols;
+                out' = out.push(w_each);
+            }.out
+        } else {
+            raw_ws = loop c {
+                initial .out: [f64] = [];
+                while c < cols;
+                mx = loop k {
+                    initial .m = 40.0;
+                    while k < placed.cells.len;
+                    (_, _, ic, _, ics, ew, _) = placed.cells[k];
+                    if ic == c && ics == 1 {
+                        m' = fmax(m, ew);
+                    };
+                }.m;
+                out' = out.push(mx);
+            }.out;
+            tot_raw = loop c {
+                initial .s = 0.0;
+                while c < raw_ws.len;
+                s' = s + raw_ws[c];
+            }.s;
+            scale = if tot_raw > 0.0 && !(table_box.style.width is #auto) {
+                avail_w / tot_raw
+            } else if tot_raw > avail_w { avail_w / tot_raw } else { 1.0 };
+            loop c {
+                initial .out: [f64] = [];
+                while c < raw_ws.len;
+                out' = out.push(raw_ws[c] * scale);
+            }.out
+        };
+        row_hs = loop r {
+            initial .out: [f64] = [];
+            while r < row_ids.len;
+            mx = loop k {
+                initial .m = 20.0;
+                while k < placed.cells.len;
+                (_, ir, _, irs, _, _, eh) = placed.cells[k];
+                if ir == r && irs == 1 {
+                    m' = fmax(m, eh);
+                };
+            }.m;
+            out' = out.push(mx);
+        }.out;
+        // Compute offsets and final rectangles.
+        col_x = loop c {
+            initial .ax = 0.0;
+            initial .out: [f64] = [];
+            while c < col_ws.len;
+            out' = out.push(ax);
+            ax' = ax + col_ws[c];
+        };
+        row_y = loop r {
+            initial .ay = 0.0;
+            initial .out: [f64] = [];
+            while r < row_hs.len;
+            out' = out.push(ay);
+            ay' = ay + row_hs[r];
+        };
+        c_rects = loop k {
+            initial .out: [(int, LayoutRect)] = [];
+            while k < placed.cells.len;
+            (cid, ir, ic, irs, ics, _, _) = placed.cells[k];
+            x = f64_at(col_x.out, ic);
+            y = f64_at(row_y.out, ir);
+            w = loop sc {
+                initial .s = 0.0;
+                while sc < ics;
+                s' = s + f64_at(col_ws, ic + sc);
+            }.s;
+            h = loop sr {
+                initial .s = 0.0;
+                while sr < irs;
+                s' = s + f64_at(row_hs, ir + sr);
+            }.s;
+            out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
+        }.out;
+        r_rects = loop r {
+            initial .out: [(int, LayoutRect)] = [];
+            while r < row_ids.len;
+            rid = get_int(row_ids, r, -1);
+            ry = f64_at(row_y.out, r);
+            rh = f64_at(row_hs, r);
+            out' = out.push((rid, LayoutRect(x: 0.0, y: ry, w: col_x.ax, h: rh)));
+        }.out;
+        TableLayoutResult(
+            cell_placements: c_rects,
+            row_placements: r_rects,
+            total_w: col_x.ax,
+            total_h: row_y.ay,
+        )
+    }
 }

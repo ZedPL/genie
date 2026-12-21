@@ -1,33 +1,33 @@
 //! Genie JS Instance Property/Method Lookup & Built-In Prototype Dispatch (`PortCaps = []`).
 
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  get_int,
-  str_index_of_from,
-  str_slice_bytes,
-  str_to_ascii_lower,
-  str_to_ascii_upper,
-  str_trim_ascii,
+    b_get,
+    b_str,
+    get_int,
+    str_index_of_from,
+    str_slice_bytes,
+    str_to_ascii_lower,
+    str_to_ascii_upper,
+    str_trim_ascii,
 };
 import src.js.atoms_val.{
-  JsVal,
-  js_atom_intern,
-  js_concat_vals,
-  js_same_value_zero,
-  js_strict_eq,
-  js_to_i32,
-  js_to_number,
-  js_to_str,
+    JsVal,
+    js_atom_intern,
+    js_concat_vals,
+    js_same_value_zero,
+    js_strict_eq,
+    js_to_i32,
+    js_to_number,
+    js_to_str,
 };
 import src.js.heap.{
-  JsHeap,
-  JsObj,
-  dummy_js_obj,
-  js_alloc_array,
-  js_alloc_obj,
-  js_has_prop_atom,
-  js_set_prop_str,
+    JsHeap,
+    JsObj,
+    dummy_js_obj,
+    js_alloc_array,
+    js_alloc_obj,
+    js_has_prop_atom,
+    js_set_prop_str,
 };
 import src.js.builtins_coll.{js_call_collection_method, js_call_ta_byte, js_sort_vals_lex};
 import src.js.regex.{js_regex_exec};
@@ -37,454 +37,462 @@ local arg_m(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { 
 local empty_vals_m() -> [JsVal] = [];
 
 local obj_at_m(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
-  dummy_js_obj()
+    dummy_js_obj()
 };
 
 local set_obj_m(objs: [JsObj], id: int, ob: JsObj) -> [JsObj] = if id >= 0 && id < objs.len {
-  objs.set(id, ob)
+    objs.set(id, ob)
 } else { objs };
 
 /// Resolves intrinsic instance property or method (`length`, `size`, `[idx]`, `.slice`, `.push`, etc.).
 js_lookup_intrinsic_prop(h: JsHeap, recv: JsVal, prop: Utf8String) -> (JsVal, bool) = match recv {
-  #jsStr(v: s) -> {
-    if prop == "length" { (#jsInt(v: s.byte_len), true) } else if prop == "charAt"
-      || prop == "charCodeAt"
-      || prop == "indexOf"
-      || prop == "lastIndexOf"
-      || prop == "includes"
-      || prop == "startsWith"
-      || prop == "endsWith"
-      || prop == "slice"
-      || prop == "substring"
-      || prop == "trim"
-      || prop == "trimStart"
-      || prop == "trimEnd"
-      || prop == "toUpperCase"
-      || prop == "toLowerCase"
-      || prop == "split"
-      || prop == "replace"
-      || prop == "replaceAll"
-      || prop == "repeat"
-      || prop == "padStart"
-      || prop == "padEnd"
-      || prop == "match"
-      || prop == "toString" { (#jsNativeFn(tag: "str." ++ prop, name: prop), true) } else {
-      (#jsUndef, false)
-    }
-  },
-  #jsInt(v: _) -> if prop == "toFixed" || prop == "toString" || prop == "valueOf" {
-    (#jsNativeFn(tag: "num." ++ prop, name: prop), true)
-  } else { (#jsUndef, false) },
-  #jsNum(v: _) -> if prop == "toFixed" || prop == "toString" || prop == "valueOf" {
-    (#jsNativeFn(tag: "num." ++ prop, name: prop), true)
-  } else { (#jsUndef, false) },
-  #jsBool(v: _) -> if prop == "toString" || prop == "valueOf" {
-    (#jsNativeFn(tag: "bool." ++ prop, name: prop), true)
-  } else { (#jsUndef, false) },
-  #jsObj(id:) -> {
-    ob = obj_at_m(h.objs, id);
-    match ob.kind {
-      #okArray -> if prop == "length" { (#jsInt(v: ob.dense.len), true) } else if prop == "push"
-        || prop == "pop"
-        || prop == "shift"
-        || prop == "unshift"
-        || prop == "slice"
-        || prop == "splice"
-        || prop == "concat"
-        || prop == "join"
-        || prop == "indexOf"
-        || prop == "lastIndexOf"
-        || prop == "includes"
-        || prop == "reverse"
-        || prop == "flat"
-        || prop == "at"
-        || prop == "fill"
-        || prop == "map"
-        || prop == "filter"
-        || prop == "reduce"
-        || prop == "forEach"
-        || prop == "find"
-        || prop == "findIndex"
-        || prop == "some"
-        || prop == "every"
-        || prop == "sort"
-        || prop == "toString" { (#jsNativeFn(tag: "arr." ++ prop, name: prop), true) } else {
-        (#jsUndef, false)
-      },
-      #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> if prop == "call"
-        || prop == "apply"
-        || prop == "bind" { (#jsNativeFn(tag: "fn." ++ prop, name: prop), true) } else { (#jsUndef, false) },
-      #okPromise(state: _, val: _, then_jobs: _) -> if prop == "then"
-        || prop == "catch"
-        || prop == "finally" { (#jsNativeFn(tag: "prom." ++ prop, name: prop), true) } else {
-        (#jsUndef, false)
-      },
-      #okGenerator(fn_id: _, env_id: _, pc: _, regs: _, state: _) -> if prop == "next" || prop == "return" {
-        (#jsNativeFn(tag: "gen." ++ prop, name: prop), true)
-      } else { (#jsUndef, false) },
-      #okMap(keys:, vals: _) -> if prop == "size" { (#jsInt(v: keys.len), true) } else if prop == "get"
-        || prop == "set"
-        || prop == "has"
-        || prop == "delete"
-        || prop == "clear"
-        || prop == "keys"
-        || prop == "values"
-        || prop == "entries" { (#jsNativeFn(tag: "map." ++ prop, name: prop), true) } else {
-        (#jsUndef, false)
-      },
-      #okSet(items:) -> if prop == "size" { (#jsInt(v: items.len), true) } else if prop == "add"
-        || prop == "has"
-        || prop == "delete"
-        || prop == "clear"
-        || prop == "values"
-        || prop == "keys" { (#jsNativeFn(tag: "set." ++ prop, name: prop), true) } else { (#jsUndef, false) },
-      #okWeakMap(entries: _) -> if prop == "get" || prop == "set" || prop == "has" || prop == "delete" {
-        (#jsNativeFn(tag: "wmap." ++ prop, name: prop), true)
-      } else { (#jsUndef, false) },
-      #okWeakSet(ids: _) -> if prop == "add" || prop == "has" || prop == "delete" {
-        (#jsNativeFn(tag: "wset." ++ prop, name: prop), true)
-      } else { (#jsUndef, false) },
-      #okArrayBuf(bytes:) -> if prop == "byteLength" { (#jsInt(v: bytes.len), true) } else if prop
-        == "slice" { (#jsNativeFn(tag: "ab.slice", name: "slice"), true) } else { (#jsUndef, false) },
-      #okTypedArray(elem_kind: _, buf_id: _, byte_off:, ta_len:) -> if prop == "length" {
-        (#jsInt(v: ta_len), true)
-      } else if prop == "byteOffset" { (#jsInt(v: byte_off), true) } else if prop == "slice"
-        || prop == "subarray"
-        || prop == "set"
-        || prop == "getUint8"
-        || prop == "setUint8"
-        || prop == "getInt32"
-        || prop == "setInt32"
-        || prop == "getFloat64"
-        || prop == "setFloat64" { (#jsNativeFn(tag: "ta." ++ prop, name: prop), true) } else {
-        (#jsUndef, false)
-      },
-      #okRegExp(pat:, flags:, last_idx:) -> if prop == "source" { (#jsStr(v: pat), true) } else if prop
-        == "flags" { (#jsStr(v: flags), true) } else if prop == "lastIndex" {
-        (#jsInt(v: last_idx), true)
-      } else if prop == "test" || prop == "exec" {
-        (#jsNativeFn(tag: "re." ++ prop, name: prop), true)
-      } else { (#jsUndef, false) },
-      #okError(err_name:, err_msg:) -> if prop == "name" { (#jsStr(v: err_name), true) } else if prop
-        == "message" { (#jsStr(v: err_msg), true) } else if prop == "toString" {
-        (#jsNativeFn(tag: "err.toString", name: "toString"), true)
-      } else { (#jsUndef, false) },
-      _ -> if prop == "hasOwnProperty" || prop == "toString" {
-        (#jsNativeFn(tag: "obj." ++ prop, name: prop), true)
-      } else { (#jsUndef, false) },
-    }
-  },
-  _ -> (#jsUndef, false),
+    #jsStr(v: s) -> {
+        if prop == "length" { (#jsInt(v: s.byte_len), true) } else if prop == "charAt"
+            || prop == "charCodeAt"
+            || prop == "indexOf"
+            || prop == "lastIndexOf"
+            || prop == "includes"
+            || prop == "startsWith"
+            || prop == "endsWith"
+            || prop == "slice"
+            || prop == "substring"
+            || prop == "trim"
+            || prop == "trimStart"
+            || prop == "trimEnd"
+            || prop == "toUpperCase"
+            || prop == "toLowerCase"
+            || prop == "split"
+            || prop == "replace"
+            || prop == "replaceAll"
+            || prop == "repeat"
+            || prop == "padStart"
+            || prop == "padEnd"
+            || prop == "match"
+            || prop == "toString" { (#jsNativeFn(tag: "str." ++ prop, name: prop), true) } else {
+            (#jsUndef, false)
+        }
+    },
+    #jsInt(v: _) -> if prop == "toFixed" || prop == "toString" || prop == "valueOf" {
+        (#jsNativeFn(tag: "num." ++ prop, name: prop), true)
+    } else { (#jsUndef, false) },
+    #jsNum(v: _) -> if prop == "toFixed" || prop == "toString" || prop == "valueOf" {
+        (#jsNativeFn(tag: "num." ++ prop, name: prop), true)
+    } else { (#jsUndef, false) },
+    #jsBool(v: _) -> if prop == "toString" || prop == "valueOf" {
+        (#jsNativeFn(tag: "bool." ++ prop, name: prop), true)
+    } else { (#jsUndef, false) },
+    #jsObj(id:) -> {
+        ob = obj_at_m(h.objs, id);
+        match ob.kind {
+            #okArray -> if prop == "length" { (#jsInt(v: ob.dense.len), true) } else if prop == "push"
+                || prop == "pop"
+                || prop == "shift"
+                || prop == "unshift"
+                || prop == "slice"
+                || prop == "splice"
+                || prop == "concat"
+                || prop == "join"
+                || prop == "indexOf"
+                || prop == "lastIndexOf"
+                || prop == "includes"
+                || prop == "reverse"
+                || prop == "flat"
+                || prop == "at"
+                || prop == "fill"
+                || prop == "map"
+                || prop == "filter"
+                || prop == "reduce"
+                || prop == "forEach"
+                || prop == "find"
+                || prop == "findIndex"
+                || prop == "some"
+                || prop == "every"
+                || prop == "sort"
+                || prop == "toString" { (#jsNativeFn(tag: "arr." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> if prop == "call"
+                || prop == "apply"
+                || prop == "bind" { (#jsNativeFn(tag: "fn." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okPromise(state: _, val: _, then_jobs: _) -> if prop == "then"
+                || prop == "catch"
+                || prop == "finally" { (#jsNativeFn(tag: "prom." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okGenerator(fn_id: _, env_id: _, pc: _, regs: _, state: _) -> if prop == "next"
+                || prop == "return" { (#jsNativeFn(tag: "gen." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okMap(keys:, vals: _) -> if prop == "size" { (#jsInt(v: keys.len), true) } else if prop == "get"
+                || prop == "set"
+                || prop == "has"
+                || prop == "delete"
+                || prop == "clear"
+                || prop == "keys"
+                || prop == "values"
+                || prop == "entries" { (#jsNativeFn(tag: "map." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okSet(items:) -> if prop == "size" { (#jsInt(v: items.len), true) } else if prop == "add"
+                || prop == "has"
+                || prop == "delete"
+                || prop == "clear"
+                || prop == "values"
+                || prop == "keys" { (#jsNativeFn(tag: "set." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okWeakMap(entries: _) -> if prop == "get" || prop == "set" || prop == "has" || prop == "delete" {
+                (#jsNativeFn(tag: "wmap." ++ prop, name: prop), true)
+            } else { (#jsUndef, false) },
+            #okWeakSet(ids: _) -> if prop == "add" || prop == "has" || prop == "delete" {
+                (#jsNativeFn(tag: "wset." ++ prop, name: prop), true)
+            } else { (#jsUndef, false) },
+            #okArrayBuf(bytes:) -> if prop == "byteLength" { (#jsInt(v: bytes.len), true) } else if prop
+                == "slice" { (#jsNativeFn(tag: "ab.slice", name: "slice"), true) } else { (#jsUndef, false) },
+            #okTypedArray(elem_kind: _, buf_id: _, byte_off:, ta_len:) -> if prop == "length" {
+                (#jsInt(v: ta_len), true)
+            } else if prop == "byteOffset" { (#jsInt(v: byte_off), true) } else if prop == "slice"
+                || prop == "subarray"
+                || prop == "set"
+                || prop == "getUint8"
+                || prop == "setUint8"
+                || prop == "getInt32"
+                || prop == "setInt32"
+                || prop == "getFloat64"
+                || prop == "setFloat64" { (#jsNativeFn(tag: "ta." ++ prop, name: prop), true) } else {
+                (#jsUndef, false)
+            },
+            #okRegExp(pat:, flags:, last_idx:) -> if prop == "source" { (#jsStr(v: pat), true) } else if prop
+                == "flags" { (#jsStr(v: flags), true) } else if prop == "lastIndex" {
+                (#jsInt(v: last_idx), true)
+            } else if prop == "test" || prop == "exec" {
+                (#jsNativeFn(tag: "re." ++ prop, name: prop), true)
+            } else { (#jsUndef, false) },
+            #okError(err_name:, err_msg:) -> if prop == "name" { (#jsStr(v: err_name), true) } else if prop
+                == "message" { (#jsStr(v: err_msg), true) } else if prop == "toString" {
+                (#jsNativeFn(tag: "err.toString", name: "toString"), true)
+            } else { (#jsUndef, false) },
+            _ -> if prop == "hasOwnProperty" || prop == "toString" {
+                (#jsNativeFn(tag: "obj." ++ prop, name: prop), true)
+            } else { (#jsUndef, false) },
+        }
+    },
+    _ -> (#jsUndef, false),
 };
 
 local slice_norm(i: int, len: int) -> int = if i < 0 { max(0, len + i) } else { min(len, i) };
 
 local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -> (JsHeap, JsVal) = if op
-  == "toString" { (h, #jsStr(v: s)) } else if op == "charAt" {
-  i = js_to_i32(arg_m(args, 0));
-  (h, #jsStr(v: if i >= 0 && i < s.byte_len { str_slice_bytes(s, i, i + 1) } else { "" }))
+    == "toString" { (h, #jsStr(v: s)) } else if op == "charAt" {
+    i = js_to_i32(arg_m(args, 0));
+    (h, #jsStr(v: if i >= 0 && i < s.byte_len { str_slice_bytes(s, i, i + 1) } else { "" }))
 } else if op == "charCodeAt" {
-  i = js_to_i32(arg_m(args, 0));
-  bs = s.bytes();
-  (h, if i >= 0 && i < bs.len { #jsInt(v: b_get(bs, i)) } else { #jsNum(v: 0.0 / 0.0) })
-} else if op == "indexOf" {
-  sub = js_to_str(arg_m(args, 0));
-  from_i = if args.len > 1 { max(0, js_to_i32(arg_m(args, 1))) } else { 0 };
-  idx = str_index_of_from(s, sub, from_i) else #notFound -> @sentinel -1;
-  (h, #jsInt(v: idx))
-} else if op == "includes" {
-  sub = js_to_str(arg_m(args, 0));
-  from_i = if args.len > 1 { max(0, js_to_i32(arg_m(args, 1))) } else { 0 };
-  hit = match str_index_of_from(s, sub, from_i) { #notFound -> false, _ -> true };
-  (h, #jsBool(v: hit))
-} else if op == "startsWith" {
-  sub = js_to_str(arg_m(args, 0));
-  (h, #jsBool(v: sub.byte_len <= s.byte_len && str_slice_bytes(s, 0, sub.byte_len) == sub))
-} else if op == "endsWith" {
-  sub = js_to_str(arg_m(args, 0));
-  (
-    h,
-    #jsBool(
-      v: sub.byte_len <= s.byte_len && str_slice_bytes(s, s.byte_len - sub.byte_len, s.byte_len) == sub,
-    ),
-  )
-} else if op == "slice" || op == "substring" {
-  a0 = slice_norm(js_to_i32(arg_m(args, 0)), s.byte_len);
-  a1 = if args.len > 1 && !(arg_m(args, 1) is #jsUndef) {
-    slice_norm(js_to_i32(arg_m(args, 1)), s.byte_len)
-  } else { s.byte_len };
-  (h, #jsStr(v: if a1 <= a0 { "" } else { str_slice_bytes(s, a0, a1) }))
-} else if op == "trim" || op == "trimStart" || op == "trimEnd" {
-  (h, #jsStr(v: str_trim_ascii(s)))
-} else if op == "toUpperCase" { (h, #jsStr(v: str_to_ascii_upper(s))) } else if op == "toLowerCase" {
-  (h, #jsStr(v: str_to_ascii_lower(s)))
-} else if op == "repeat" {
-  cnt = max(0, js_to_i32(arg_m(args, 0)));
-  rep = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < cnt && i < 65536;
-    acc' = acc.push(s);
-  }.acc.concat("");
-  (h, #jsStr(v: rep))
-} else if op == "split" {
-  sep = js_to_str(arg_m(args, 0));
-  parts = if sep == "" {
+    i = js_to_i32(arg_m(args, 0));
     bs = s.bytes();
-    loop i {
-      initial .out = empty_vals_m();
-      while i < bs.len;
-      out' = out.push(#jsStr(v: b_str(bs, i, i + 1)));
-    }.out
-  } else {
-    ps = s.split(sep);
-    loop i {
-      initial .out = empty_vals_m();
-      while i < ps.len;
-      out' = out.push(#jsStr(v: ps[i]));
-    }.out
-  };
-  (h1, aid) = js_alloc_array(h, parts);
-  (h1, #jsObj(id: aid))
-} else if op == "replace" || op == "replaceAll" {
-  pat_v = arg_m(args, 0);
-  rep = js_to_str(arg_m(args, 1));
-  match pat_v {
-    #jsObj(id: rid) -> {
-      rob = obj_at_m(h.objs, rid);
-      match rob.kind {
-        #okRegExp(pat:, flags:, last_idx: _) -> {
-          (ok, st, en, _) = js_regex_exec(pat, flags, s, 0);
-          out = if ok && en >= st {
-            str_slice_bytes(s, 0, st) ++ rep ++ str_slice_bytes(s, en, s.byte_len)
-          } else { s };
-          (h, #jsStr(v: out))
-        },
-        _ -> (h, #jsStr(v: s)),
-      }
-    },
-    _ -> {
-      needle = js_to_str(pat_v);
-      pos = str_index_of_from(s, needle, 0) else #notFound -> @sentinel -1;
-      out = if pos >= 0 {
-        str_slice_bytes(s, 0, pos) ++ rep ++ str_slice_bytes(s, pos + needle.byte_len, s.byte_len)
-      } else { s };
-      (h, #jsStr(v: out))
-    },
-  }
-} else if op == "match" {
-  re_obj = arg_m(args, 0);
-  (pat, flg) = match re_obj {
-    #jsObj(id: rid) -> match obj_at_m(h.objs, rid).kind {
-      #okRegExp(pat: p, flags: f, last_idx: _) -> (p, f),
-      _ -> (js_to_str(re_obj), ""),
-    },
-    _ -> (js_to_str(re_obj), ""),
-  };
-  (ok, _, _, caps) = js_regex_exec(pat, flg, s, 0);
-  if !ok { (h, #jsNull) } else {
-    vs = loop i {
-      initial .out = empty_vals_m();
-      while i < caps.len;
-      out' = out.push(#jsStr(v: caps[i]));
-    }.out;
-    (h1, aid) = js_alloc_array(h, vs);
+    (h, if i >= 0 && i < bs.len { #jsInt(v: b_get(bs, i)) } else { #jsNum(v: 0.0 / 0.0) })
+} else if op == "indexOf" {
+    sub = js_to_str(arg_m(args, 0));
+    from_i = if args.len > 1 { max(0, js_to_i32(arg_m(args, 1))) } else { 0 };
+    idx = str_index_of_from(s, sub, from_i) else #notFound -> @sentinel -1;
+    (h, #jsInt(v: idx))
+} else if op == "includes" {
+    sub = js_to_str(arg_m(args, 0));
+    from_i = if args.len > 1 { max(0, js_to_i32(arg_m(args, 1))) } else { 0 };
+    hit = match str_index_of_from(s, sub, from_i) { #notFound -> false, _ -> true };
+    (h, #jsBool(v: hit))
+} else if op == "startsWith" {
+    sub = js_to_str(arg_m(args, 0));
+    (h, #jsBool(v: sub.byte_len <= s.byte_len && str_slice_bytes(s, 0, sub.byte_len) == sub))
+} else if op == "endsWith" {
+    sub = js_to_str(arg_m(args, 0));
+    (
+        h,
+        #jsBool(
+            v: sub.byte_len <= s.byte_len && str_slice_bytes(s, s.byte_len - sub.byte_len, s.byte_len) == sub,
+        ),
+    )
+} else if op == "slice" || op == "substring" {
+    a0 = slice_norm(js_to_i32(arg_m(args, 0)), s.byte_len);
+    a1 = if args.len > 1 && !(arg_m(args, 1) is #jsUndef) {
+        slice_norm(js_to_i32(arg_m(args, 1)), s.byte_len)
+    } else { s.byte_len };
+    (h, #jsStr(v: if a1 <= a0 { "" } else { str_slice_bytes(s, a0, a1) }))
+} else if op == "trim" || op == "trimStart" || op == "trimEnd" {
+    (h, #jsStr(v: str_trim_ascii(s)))
+} else if op == "toUpperCase" { (h, #jsStr(v: str_to_ascii_upper(s))) } else if op == "toLowerCase" {
+    (h, #jsStr(v: str_to_ascii_lower(s)))
+} else if op == "repeat" {
+    cnt = max(0, js_to_i32(arg_m(args, 0)));
+    rep = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < cnt && i < 65536;
+        acc' = acc.push(s);
+    }.acc.concat("");
+    (h, #jsStr(v: rep))
+} else if op == "split" {
+    sep = js_to_str(arg_m(args, 0));
+    parts = if sep == "" {
+        bs = s.bytes();
+        loop i {
+            initial .out = empty_vals_m();
+            while i < bs.len;
+            out' = out.push(#jsStr(v: b_str(bs, i, i + 1)));
+        }.out
+    } else {
+        ps = s.split(sep);
+        loop i {
+            initial .out = empty_vals_m();
+            while i < ps.len;
+            out' = out.push(#jsStr(v: ps[i]));
+        }.out
+    };
+    (h1, aid) = js_alloc_array(h, parts);
     (h1, #jsObj(id: aid))
-  }
+} else if op == "replace" || op == "replaceAll" {
+    pat_v = arg_m(args, 0);
+    rep = js_to_str(arg_m(args, 1));
+    match pat_v {
+        #jsObj(id: rid) -> {
+            rob = obj_at_m(h.objs, rid);
+            match rob.kind {
+                #okRegExp(pat:, flags:, last_idx: _) -> {
+                    (ok, st, en, _) = js_regex_exec(pat, flags, s, 0);
+                    out = if ok && en >= st {
+                        str_slice_bytes(s, 0, st) ++ rep ++ str_slice_bytes(s, en, s.byte_len)
+                    } else { s };
+                    (h, #jsStr(v: out))
+                },
+                _ -> (h, #jsStr(v: s)),
+            }
+        },
+        _ -> {
+            needle = js_to_str(pat_v);
+            pos = str_index_of_from(s, needle, 0) else #notFound -> @sentinel -1;
+            out = if pos >= 0 {
+                str_slice_bytes(s, 0, pos) ++ rep ++ str_slice_bytes(s, pos + needle.byte_len, s.byte_len)
+            } else { s };
+            (h, #jsStr(v: out))
+        },
+    }
+} else if op == "match" {
+    re_obj = arg_m(args, 0);
+    (pat, flg) = match re_obj {
+        #jsObj(id: rid) -> match obj_at_m(h.objs, rid).kind {
+            #okRegExp(pat: p, flags: f, last_idx: _) -> (p, f),
+            _ -> (js_to_str(re_obj), ""),
+        },
+        _ -> (js_to_str(re_obj), ""),
+    };
+    (ok, _, _, caps) = js_regex_exec(pat, flg, s, 0);
+    if !ok { (h, #jsNull) } else {
+        vs = loop i {
+            initial .out = empty_vals_m();
+            while i < caps.len;
+            out' = out.push(#jsStr(v: caps[i]));
+        }.out;
+        (h1, aid) = js_alloc_array(h, vs);
+        (h1, #jsObj(id: aid))
+    }
 } else { (h, #jsUndef) };
 
 local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -> (JsHeap, JsVal) {
-  ob = obj_at_m(h.objs, oid);
-  if op == "push" {
-    nd = js_concat_vals(ob.dense, args);
-    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
-    (h with { objs = os1 }, #jsInt(v: nd.len))
-  } else if op == "pop" {
-    if ob.dense.len > 0 {
-      last_i = ob.dense.len - 1;
-      top = ob.dense[last_i];
-      nd = ob.dense.slice(0, last_i);
-      os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
-      (h with { objs = os1 }, top)
+    ob = obj_at_m(h.objs, oid);
+    if op == "push" {
+        nd = js_concat_vals(ob.dense, args);
+        os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
+        (h with { objs = os1 }, #jsInt(v: nd.len))
+    } else if op == "pop" {
+        if ob.dense.len > 0 {
+            last_i = ob.dense.len - 1;
+            top = ob.dense[last_i];
+            nd = ob.dense.slice(0, last_i);
+            os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
+            (h with { objs = os1 }, top)
+        } else { (h, #jsUndef) }
+    } else if op == "shift" {
+        if ob.dense.len > 0 {
+            first = ob.dense[0];
+            nd = ob.dense.slice(1, ob.dense.len);
+            os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
+            (h with { objs = os1 }, first)
+        } else { (h, #jsUndef) }
+    } else if op == "unshift" {
+        nd = js_concat_vals(args, ob.dense);
+        os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
+        (h with { objs = os1 }, #jsInt(v: nd.len))
+    } else if op == "slice" {
+        a0 = slice_norm(js_to_i32(arg_m(args, 0)), ob.dense.len);
+        a1 = if args.len > 1 && !(arg_m(args, 1) is #jsUndef) {
+            slice_norm(js_to_i32(arg_m(args, 1)), ob.dense.len)
+        } else { ob.dense.len };
+        sl = if a1 <= a0 { empty_vals_m() } else { ob.dense.slice(a0, a1) };
+        (h1, aid) = js_alloc_array(h, sl);
+        (h1, #jsObj(id: aid))
+    } else if op == "splice" {
+        st = slice_norm(js_to_i32(arg_m(args, 0)), ob.dense.len);
+        dc = if args.len > 1 { max(0, min(ob.dense.len - st, js_to_i32(arg_m(args, 1)))) } else {
+            ob.dense.len - st
+        };
+        rem = ob.dense.slice(st, st + dc);
+        ins = if args.len > 2 { args.slice(2, args.len) } else { empty_vals_m() };
+        nd = js_concat_vals(
+            js_concat_vals(ob.dense.slice(0, st), ins),
+            ob.dense.slice(st + dc, ob.dense.len),
+        );
+        os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
+        (h1, rid) = js_alloc_array(h with { objs = os1 }, rem);
+        (h1, #jsObj(id: rid))
+    } else if op == "join" || op == "toString" {
+        sep = if op == "join" && args.len > 0 && !(arg_m(args, 0) is #jsUndef) {
+            js_to_str(arg_m(args, 0))
+        } else { "," };
+        s = loop i {
+            initial .out: [Utf8String] = [];
+            while i < ob.dense.len;
+            el = ob.dense[i];
+            piece = if el is #jsNull || el is #jsUndef { "" } else { js_to_str(el) };
+            out' = out.push(piece);
+        }.out.concat(sep);
+        (h, #jsStr(v: s))
+    } else if op == "concat" {
+        nd = loop i {
+            initial .acc = ob.dense;
+            while i < args.len;
+            el = arg_m(args, i);
+            acc' = match el {
+                #jsObj(id: sid) -> {
+                    sob = obj_at_m(h.objs, sid);
+                    if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
+                },
+                _ -> acc.push(el),
+            };
+        }.acc;
+        (h1, aid) = js_alloc_array(h, nd);
+        (h1, #jsObj(id: aid))
+    } else if op == "indexOf" || op == "includes" {
+        tgt = arg_m(args, 0);
+        hit = loop i {
+            initial .pos = -1;
+            while i < ob.dense.len && pos < 0;
+            el = ob.dense[i];
+            ok = if op == "includes" { js_same_value_zero(el, tgt) } else { js_strict_eq(el, tgt) };
+            if ok {
+                pos' = i;
+            };
+        }.pos;
+        (h, if op == "includes" { #jsBool(v: hit >= 0) } else { #jsInt(v: hit) })
+    } else if op == "reverse" {
+        rev = loop i {
+            initial .out = empty_vals_m();
+            while i < ob.dense.len;
+            ri = ob.dense.len - 1 - i;
+            out' = out.push(if ri >= 0 && ri < ob.dense.len { ob.dense[ri] } else { #jsUndef });
+        }.out;
+        os1 = set_obj_m(h.objs, oid, ob with { dense = rev });
+        (h with { objs = os1 }, #jsObj(id: oid))
+    } else if op == "at" {
+        idx = js_to_i32(arg_m(args, 0));
+        pos = if idx < 0 { ob.dense.len + idx } else { idx };
+        (h, if pos >= 0 && pos < ob.dense.len { ob.dense[pos] } else { #jsUndef })
+    } else if op == "flat" {
+        nd = loop i {
+            initial .acc = empty_vals_m();
+            while i < ob.dense.len;
+            el = ob.dense[i];
+            acc' = match el {
+                #jsObj(id: sid) -> {
+                    sob = obj_at_m(h.objs, sid);
+                    if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
+                },
+                _ -> acc.push(el),
+            };
+        }.acc;
+        (h1, aid) = js_alloc_array(h, nd);
+        (h1, #jsObj(id: aid))
+    } else if op == "sort" {
+        sorted = js_sort_vals_lex(ob.dense);
+        os1 = set_obj_m(h.objs, oid, ob with { dense = sorted });
+        (h with { objs = os1 }, #jsObj(id: oid))
     } else { (h, #jsUndef) }
-  } else if op == "shift" {
-    if ob.dense.len > 0 {
-      first = ob.dense[0];
-      nd = ob.dense.slice(1, ob.dense.len);
-      os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
-      (h with { objs = os1 }, first)
-    } else { (h, #jsUndef) }
-  } else if op == "unshift" {
-    nd = js_concat_vals(args, ob.dense);
-    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
-    (h with { objs = os1 }, #jsInt(v: nd.len))
-  } else if op == "slice" {
-    a0 = slice_norm(js_to_i32(arg_m(args, 0)), ob.dense.len);
-    a1 = if args.len > 1 && !(arg_m(args, 1) is #jsUndef) {
-      slice_norm(js_to_i32(arg_m(args, 1)), ob.dense.len)
-    } else { ob.dense.len };
-    sl = if a1 <= a0 { empty_vals_m() } else { ob.dense.slice(a0, a1) };
-    (h1, aid) = js_alloc_array(h, sl);
-    (h1, #jsObj(id: aid))
-  } else if op == "splice" {
-    st = slice_norm(js_to_i32(arg_m(args, 0)), ob.dense.len);
-    dc = if args.len > 1 { max(0, min(ob.dense.len - st, js_to_i32(arg_m(args, 1)))) } else {
-      ob.dense.len - st
-    };
-    rem = ob.dense.slice(st, st + dc);
-    ins = if args.len > 2 { args.slice(2, args.len) } else { empty_vals_m() };
-    nd = js_concat_vals(js_concat_vals(ob.dense.slice(0, st), ins), ob.dense.slice(st + dc, ob.dense.len));
-    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
-    (h1, rid) = js_alloc_array(h with { objs = os1 }, rem);
-    (h1, #jsObj(id: rid))
-  } else if op == "join" || op == "toString" {
-    sep = if op == "join" && args.len > 0 && !(arg_m(args, 0) is #jsUndef) {
-      js_to_str(arg_m(args, 0))
-    } else { "," };
-    s = loop i {
-      initial .out: [Utf8String] = [];
-      while i < ob.dense.len;
-      el = ob.dense[i];
-      piece = if el is #jsNull || el is #jsUndef { "" } else { js_to_str(el) };
-      out' = out.push(piece);
-    }.out.concat(sep);
-    (h, #jsStr(v: s))
-  } else if op == "concat" {
-    nd = loop i {
-      initial .acc = ob.dense;
-      while i < args.len;
-      el = arg_m(args, i);
-      acc' = match el {
-        #jsObj(id: sid) -> {
-          sob = obj_at_m(h.objs, sid);
-          if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
-        },
-        _ -> acc.push(el),
-      };
-    }.acc;
-    (h1, aid) = js_alloc_array(h, nd);
-    (h1, #jsObj(id: aid))
-  } else if op == "indexOf" || op == "includes" {
-    tgt = arg_m(args, 0);
-    hit = loop i {
-      initial .pos = -1;
-      while i < ob.dense.len && pos < 0;
-      el = ob.dense[i];
-      ok = if op == "includes" { js_same_value_zero(el, tgt) } else { js_strict_eq(el, tgt) };
-      if ok {
-        pos' = i;
-      };
-    }.pos;
-    (h, if op == "includes" { #jsBool(v: hit >= 0) } else { #jsInt(v: hit) })
-  } else if op == "reverse" {
-    rev = loop i {
-      initial .out = empty_vals_m();
-      while i < ob.dense.len;
-      ri = ob.dense.len - 1 - i;
-      out' = out.push(if ri >= 0 && ri < ob.dense.len { ob.dense[ri] } else { #jsUndef });
-    }.out;
-    os1 = set_obj_m(h.objs, oid, ob with { dense = rev });
-    (h with { objs = os1 }, #jsObj(id: oid))
-  } else if op == "at" {
-    idx = js_to_i32(arg_m(args, 0));
-    pos = if idx < 0 { ob.dense.len + idx } else { idx };
-    (h, if pos >= 0 && pos < ob.dense.len { ob.dense[pos] } else { #jsUndef })
-  } else if op == "flat" {
-    nd = loop i {
-      initial .acc = empty_vals_m();
-      while i < ob.dense.len;
-      el = ob.dense[i];
-      acc' = match el {
-        #jsObj(id: sid) -> {
-          sob = obj_at_m(h.objs, sid);
-          if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
-        },
-        _ -> acc.push(el),
-      };
-    }.acc;
-    (h1, aid) = js_alloc_array(h, nd);
-    (h1, #jsObj(id: aid))
-  } else if op == "sort" {
-    sorted = js_sort_vals_lex(ob.dense);
-    os1 = set_obj_m(h.objs, oid, ob with { dense = sorted });
-    (h with { objs = os1 }, #jsObj(id: oid))
-  } else { (h, #jsUndef) }
 }
 
 /// Dispatches non-callback instance method tags (`str.*`, `arr.*`, `map.*`, `set.*`, `wmap.*`, `re.*`,
 /// `ta.*`, `num.*`, `obj.*`, `err.*`).
 js_call_instance_method(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> (
-  JsHeap,
-  JsVal,
+    JsHeap,
+    JsVal,
 ) = if tag.slice(0, min(4, tag.byte_len)) == "str." {
-  call_str_method(h, js_to_str(this_v), tag.slice(4, tag.byte_len), args)
+    call_str_method(h, js_to_str(this_v), tag.slice(4, tag.byte_len), args)
 } else if tag.slice(0, min(4, tag.byte_len)) == "arr." {
-  match this_v {
-    #jsObj(id: oid) -> call_arr_method(h, oid, tag.slice(4, tag.byte_len), args),
-    _ -> (h, #jsUndef),
-  }
+    match this_v {
+        #jsObj(id: oid) -> call_arr_method(h, oid, tag.slice(4, tag.byte_len), args),
+        _ -> (h, #jsUndef),
+    }
 } else if tag.slice(0, min(4, tag.byte_len)) == "map." {
-  match this_v {
-    #jsObj(id: oid) -> js_call_collection_method(h, oid, "map.", tag.slice(4, tag.byte_len), args),
-    _ -> (h, #jsUndef),
-  }
+    match this_v {
+        #jsObj(id: oid) -> js_call_collection_method(h, oid, "map.", tag.slice(4, tag.byte_len), args),
+        _ -> (h, #jsUndef),
+    }
 } else if tag.slice(0, min(4, tag.byte_len)) == "set." {
-  match this_v {
-    #jsObj(id: oid) -> js_call_collection_method(h, oid, "set.", tag.slice(4, tag.byte_len), args),
-    _ -> (h, #jsUndef),
-  }
+    match this_v {
+        #jsObj(id: oid) -> js_call_collection_method(h, oid, "set.", tag.slice(4, tag.byte_len), args),
+        _ -> (h, #jsUndef),
+    }
 } else if tag == "wmap.set"
-  || tag.slice(0, min(5, tag.byte_len)) == "wmap."
-  || tag.slice(0, min(5, tag.byte_len)) == "wset." {
-  oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  if oid >= 0 { js_call_collection_method(h, oid, tag.slice(0, 5), tag.slice(5, tag.byte_len), args) } else {
-    (h, #jsUndef)
-  }
+    || tag.slice(0, min(5, tag.byte_len)) == "wmap."
+    || tag.slice(0, min(5, tag.byte_len)) == "wset." {
+    oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
+    if oid >= 0 {
+        js_call_collection_method(h, oid, tag.slice(0, 5), tag.slice(5, tag.byte_len), args)
+    } else { (h, #jsUndef) }
 } else if tag == "re.test" || tag == "re.exec" {
-  oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  ob = obj_at_m(h.objs, oid);
-  match ob.kind {
-    #okRegExp(pat:, flags:, last_idx:) -> {
-      inp = js_to_str(arg_m(args, 0));
-      (ok, _, en, caps) = js_regex_exec(pat, flags, inp, max(0, last_idx));
-      if tag == "re.test" { (h, #jsBool(v: ok)) } else if !ok { (h, #jsNull) } else {
-        vs = loop i {
-          initial .out = empty_vals_m();
-          while i < caps.len;
-          out' = out.push(#jsStr(v: caps[i]));
-        }.out;
-        (h1, aid) = js_alloc_array(h, vs);
-        (js_set_prop_str(h1, aid, "index", #jsInt(v: en)), #jsObj(id: aid))
-      }
-    },
-    _ -> (h, #jsBool(v: false)),
-  }
-} else if tag == "num.toString" || tag == "num.toFixed" || tag == "bool.toString" {
-  (h, #jsStr(v: js_to_str(this_v)))
-} else if tag == "err.toString" {
-  oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  match obj_at_m(h.objs, oid).kind {
-    #okError(err_name:, err_msg:) -> (h, #jsStr(v: err_name ++ ": " ++ err_msg)),
-    _ -> (h, #jsStr(v: "Error")),
-  }
-} else if tag == "obj.hasOwnProperty" {
-  oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  (a1, aid) = js_atom_intern(h.atoms, js_to_str(arg_m(args, 0)));
-  h1 = h with { atoms = a1 };
-  (h1, #jsBool(v: oid >= 0 && js_has_prop_atom(h1, oid, aid)))
-} else if tag == "obj.toString" {
-  (
-    h,
-    #jsStr(
-      v: match this_v {
-        #jsObj(id:) -> match obj_at_m(h.objs, id).kind {
-          #okArray -> "[object Array]",
-          #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> "[object Function]",
-          _ -> "[object Object]",
+    oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
+    ob = obj_at_m(h.objs, oid);
+    match ob.kind {
+        #okRegExp(pat:, flags:, last_idx:) -> {
+            inp = js_to_str(arg_m(args, 0));
+            (ok, _, en, caps) = js_regex_exec(pat, flags, inp, max(0, last_idx));
+            if tag == "re.test" { (h, #jsBool(v: ok)) } else if !ok { (h, #jsNull) } else {
+                vs = loop i {
+                    initial .out = empty_vals_m();
+                    while i < caps.len;
+                    out' = out.push(#jsStr(v: caps[i]));
+                }.out;
+                (h1, aid) = js_alloc_array(h, vs);
+                (js_set_prop_str(h1, aid, "index", #jsInt(v: en)), #jsObj(id: aid))
+            }
         },
-        _ -> "[object Value]",
-      },
-    ),
-  )
+        _ -> (h, #jsBool(v: false)),
+    }
+} else if tag == "num.toString" || tag == "num.toFixed" || tag == "bool.toString" {
+    (h, #jsStr(v: js_to_str(this_v)))
+} else if tag == "err.toString" {
+    oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
+    match obj_at_m(h.objs, oid).kind {
+        #okError(err_name:, err_msg:) -> (h, #jsStr(v: err_name ++ ": " ++ err_msg)),
+        _ -> (h, #jsStr(v: "Error")),
+    }
+} else if tag == "obj.hasOwnProperty" {
+    oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
+    (a1, aid) = js_atom_intern(h.atoms, js_to_str(arg_m(args, 0)));
+    h1 = h with { atoms = a1 };
+    (h1, #jsBool(v: oid >= 0 && js_has_prop_atom(h1, oid, aid)))
+} else if tag == "obj.toString" {
+    (
+        h,
+        #jsStr(
+            v: match this_v {
+                #jsObj(id:) -> match obj_at_m(h.objs, id).kind {
+                    #okArray -> "[object Array]",
+                    #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> "[object Function]",
+                    _ -> "[object Object]",
+                },
+                _ -> "[object Value]",
+            },
+        ),
+    )
 } else if tag == "ta.getUint8" || tag == "ta.setUint8" { js_call_ta_byte(h, tag, this_v, args) } else {
-  (h, #jsUndef)
+    (h, #jsUndef)
 };

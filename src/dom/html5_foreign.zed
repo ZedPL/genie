@@ -6,243 +6,243 @@ import src.dom.arena.{DomAttr, DomNamespace, QuirksMode};
 
 /// Adjusts lowercased SVG element tag names to canonical camelCase SVG names (WHATWG §13.2.6.1).
 svg_adjust_tag_name(low: Utf8String) -> Utf8String = if low == "altglyph" { "altGlyph" } else if low
-  == "altglyphdef" { "altGlyphDef" } else if low == "altglyphitem" { "altGlyphItem" } else if low
-  == "animatecolor" { "animateColor" } else if low == "animatemotion" { "animateMotion" } else if low
-  == "animatetransform" { "animateTransform" } else if low == "clippath" { "clipPath" } else if low
-  == "feblend" { "feBlend" } else if low == "fecolormatrix" { "feColorMatrix" } else if low
-  == "fecomponenttransfer" { "feComponentTransfer" } else if low == "fecomposite" {
-  "feComposite"
+    == "altglyphdef" { "altGlyphDef" } else if low == "altglyphitem" { "altGlyphItem" } else if low
+    == "animatecolor" { "animateColor" } else if low == "animatemotion" { "animateMotion" } else if low
+    == "animatetransform" { "animateTransform" } else if low == "clippath" { "clipPath" } else if low
+    == "feblend" { "feBlend" } else if low == "fecolormatrix" { "feColorMatrix" } else if low
+    == "fecomponenttransfer" { "feComponentTransfer" } else if low == "fecomposite" {
+    "feComposite"
 } else if low == "feconvolvematrix" { "feConvolveMatrix" } else if low == "fediffuselighting" {
-  "feDiffuseLighting"
+    "feDiffuseLighting"
 } else if low == "fedisplacementmap" { "feDisplacementMap" } else if low == "fedistantlight" {
-  "feDistantLight"
+    "feDistantLight"
 } else if low == "fedropshadow" { "feDropShadow" } else if low == "feflood" { "feFlood" } else if low
-  == "fefunca" { "feFuncA" } else if low == "fefuncb" { "feFuncB" } else if low == "fefuncg" {
-  "feFuncG"
+    == "fefunca" { "feFuncA" } else if low == "fefuncb" { "feFuncB" } else if low == "fefuncg" {
+    "feFuncG"
 } else if low == "fefuncr" { "feFuncR" } else if low == "fegaussianblur" { "feGaussianBlur" } else if low
-  == "feimage" { "feImage" } else if low == "femerge" { "feMerge" } else if low == "femergenode" {
-  "feMergeNode"
+    == "feimage" { "feImage" } else if low == "femerge" { "feMerge" } else if low == "femergenode" {
+    "feMergeNode"
 } else if low == "femorphology" { "feMorphology" } else if low == "feoffset" { "feOffset" } else if low
-  == "fepointlight" { "fePointLight" } else if low == "fespecularlighting" {
-  "feSpecularLighting"
+    == "fepointlight" { "fePointLight" } else if low == "fespecularlighting" {
+    "feSpecularLighting"
 } else if low == "fespotlight" { "feSpotLight" } else if low == "fetile" { "feTile" } else if low
-  == "feturbulence" { "feTurbulence" } else if low == "foreignobject" { "foreignObject" } else if low
-  == "glyphref" { "glyphRef" } else if low == "lineargradient" { "linearGradient" } else if low
-  == "radialgradient" { "radialGradient" } else if low == "textpath" { "textPath" } else { low };
+    == "feturbulence" { "feTurbulence" } else if low == "foreignobject" { "foreignObject" } else if low
+    == "glyphref" { "glyphRef" } else if low == "lineargradient" { "linearGradient" } else if low
+    == "radialgradient" { "radialGradient" } else if low == "textpath" { "textPath" } else { low };
 
 /// Adjusts lowercased SVG attribute names to camelCase per WHATWG §13.2.6.5.
 svg_adjust_attr_name(low: Utf8String) -> Utf8String = if low == "attributename" {
-  "attributeName"
+    "attributeName"
 } else if low == "attributetype" { "attributeType" } else if low == "basefrequency" {
-  "baseFrequency"
+    "baseFrequency"
 } else if low == "clippathunits" { "clipPathUnits" } else if low == "gradienttransform" {
-  "gradientTransform"
+    "gradientTransform"
 } else if low == "gradientunits" { "gradientUnits" } else if low == "markerheight" {
-  "markerHeight"
+    "markerHeight"
 } else if low == "markerunits" { "markerUnits" } else if low == "markerwidth" { "markerWidth" } else if low
-  == "maskunits" { "maskUnits" } else if low == "pathlength" { "pathLength" } else if low
-  == "patterncontentunits" { "patternContentUnits" } else if low == "patterntransform" {
-  "patternTransform"
+    == "maskunits" { "maskUnits" } else if low == "pathlength" { "pathLength" } else if low
+    == "patterncontentunits" { "patternContentUnits" } else if low == "patterntransform" {
+    "patternTransform"
 } else if low == "patternunits" { "patternUnits" } else if low == "preserveaspectratio" {
-  "preserveAspectRatio"
+    "preserveAspectRatio"
 } else if low == "refx" { "refX" } else if low == "refy" { "refY" } else if low == "repeatcount" {
-  "repeatCount"
+    "repeatCount"
 } else if low == "spreadmethod" { "spreadMethod" } else if low == "startoffset" { "startOffset" } else if low
-  == "stddeviation" { "stdDeviation" } else if low == "surfacescale" { "surfaceScale" } else if low
-  == "viewbox" { "viewBox" } else if low == "zoomandpan" { "zoomAndPan" } else { low };
+    == "stddeviation" { "stdDeviation" } else if low == "surfacescale" { "surfaceScale" } else if low
+    == "viewbox" { "viewBox" } else if low == "zoomandpan" { "zoomAndPan" } else { low };
 
 /// Adjusts attributes for SVG or MathML foreign elements.
 adjust_foreign_attrs(ns: DomNamespace, attrs: [DomAttr]) -> [DomAttr] = if ns is #html { attrs } else {
-  loop i {
-    initial .out: [DomAttr] = [];
-    while i < attrs.len;
-    at = attrs[i];
-    adj_name = if ns is #svg { svg_adjust_attr_name(at.name) } else if at.name == "definitionurl" {
-      "definitionURL"
-    } else { at.name };
-    out' = out.push(DomAttr(ns:, name: adj_name, value: at.value));
-  }.out
+    loop i {
+        initial .out: [DomAttr] = [];
+        while i < attrs.len;
+        at = attrs[i];
+        adj_name = if ns is #svg { svg_adjust_attr_name(at.name) } else if at.name == "definitionurl" {
+            "definitionURL"
+        } else { at.name };
+        out' = out.push(DomAttr(ns:, name: adj_name, value: at.value));
+    }.out
 };
 
 /// Returns `true` when HTML start tag breaks out of SVG/MathML foreign content (WHATWG §13.2.6.5).
 is_foreign_breakout_tag(tag: Utf8String) -> bool = tag == "b"
-  || tag == "big"
-  || tag == "blockquote"
-  || tag == "body"
-  || tag == "br"
-  || tag == "center"
-  || tag == "code"
-  || tag == "dd"
-  || tag == "div"
-  || tag == "dl"
-  || tag == "dt"
-  || tag == "em"
-  || tag == "embed"
-  || tag == "h1"
-  || tag == "h2"
-  || tag == "h3"
-  || tag == "h4"
-  || tag == "h5"
-  || tag == "h6"
-  || tag == "head"
-  || tag == "hr"
-  || tag == "i"
-  || tag == "img"
-  || tag == "li"
-  || tag == "listing"
-  || tag == "menu"
-  || tag == "meta"
-  || tag == "nobr"
-  || tag == "ol"
-  || tag == "p"
-  || tag == "pre"
-  || tag == "ruby"
-  || tag == "s"
-  || tag == "small"
-  || tag == "span"
-  || tag == "strong"
-  || tag == "strike"
-  || tag == "sub"
-  || tag == "sup"
-  || tag == "table"
-  || tag == "tt"
-  || tag == "u"
-  || tag == "ul"
-  || tag == "var";
+    || tag == "big"
+    || tag == "blockquote"
+    || tag == "body"
+    || tag == "br"
+    || tag == "center"
+    || tag == "code"
+    || tag == "dd"
+    || tag == "div"
+    || tag == "dl"
+    || tag == "dt"
+    || tag == "em"
+    || tag == "embed"
+    || tag == "h1"
+    || tag == "h2"
+    || tag == "h3"
+    || tag == "h4"
+    || tag == "h5"
+    || tag == "h6"
+    || tag == "head"
+    || tag == "hr"
+    || tag == "i"
+    || tag == "img"
+    || tag == "li"
+    || tag == "listing"
+    || tag == "menu"
+    || tag == "meta"
+    || tag == "nobr"
+    || tag == "ol"
+    || tag == "p"
+    || tag == "pre"
+    || tag == "ruby"
+    || tag == "s"
+    || tag == "small"
+    || tag == "span"
+    || tag == "strong"
+    || tag == "strike"
+    || tag == "sub"
+    || tag == "sup"
+    || tag == "table"
+    || tag == "tt"
+    || tag == "u"
+    || tag == "ul"
+    || tag == "var";
 
 /// Returns `true` for MathML text integration points (`mi`, `mo`, `mn`, `ms`, `mtext`).
 is_mathml_text_ip(tag: Utf8String, ns: DomNamespace) -> bool = ns is #mathml
-  && (tag == "mi" || tag == "mo" || tag == "mn" || tag == "ms" || tag == "mtext");
+    && (tag == "mi" || tag == "mo" || tag == "mn" || tag == "ms" || tag == "mtext");
 
 /// Returns `true` for HTML integration points inside SVG/MathML (`foreignObject`, `desc`, `title`).
 is_html_ip(tag: Utf8String, ns: DomNamespace) -> bool = ns is #svg
-  && (tag == "foreignObject" || tag == "desc" || tag == "title")
-  || ns is #mathml && tag == "annotation-xml";
+    && (tag == "foreignObject" || tag == "desc" || tag == "title")
+    || ns is #mathml && tag == "annotation-xml";
 
 /// Returns `true` for HTML5 formatting elements tracked in the Active Formatting Elements list.
 is_formatting_tag(tag: Utf8String) -> bool = tag == "a"
-  || tag == "b"
-  || tag == "big"
-  || tag == "code"
-  || tag == "em"
-  || tag == "font"
-  || tag == "i"
-  || tag == "nobr"
-  || tag == "s"
-  || tag == "small"
-  || tag == "strike"
-  || tag == "strong"
-  || tag == "tt"
-  || tag == "u";
+    || tag == "b"
+    || tag == "big"
+    || tag == "code"
+    || tag == "em"
+    || tag == "font"
+    || tag == "i"
+    || tag == "nobr"
+    || tag == "s"
+    || tag == "small"
+    || tag == "strike"
+    || tag == "strong"
+    || tag == "tt"
+    || tag == "u";
 
 /// Returns `true` for HTML5 scope boundary elements (`applet`, `caption`, `html`, `table`, `td`, `th`,
 /// `marquee`, `object`, `template`).
 is_in_scope_boundary(tag: Utf8String, ns: DomNamespace) -> bool = if ns is #html {
-  tag == "applet"
-    || tag == "caption"
-    || tag == "html"
-    || tag == "table"
-    || tag == "td"
-    || tag == "th"
-    || tag == "marquee"
-    || tag == "object"
-    || tag == "template"
+    tag == "applet"
+        || tag == "caption"
+        || tag == "html"
+        || tag == "table"
+        || tag == "td"
+        || tag == "th"
+        || tag == "marquee"
+        || tag == "object"
+        || tag == "template"
 } else { is_mathml_text_ip(tag, ns) || is_html_ip(tag, ns) };
 
 /// Returns `true` for HTML5 special category elements.
 is_special_tag(tag: Utf8String) -> bool = tag == "address"
-  || tag == "applet"
-  || tag == "area"
-  || tag == "article"
-  || tag == "aside"
-  || tag == "base"
-  || tag == "basefont"
-  || tag == "bgsound"
-  || tag == "blockquote"
-  || tag == "body"
-  || tag == "br"
-  || tag == "button"
-  || tag == "caption"
-  || tag == "center"
-  || tag == "col"
-  || tag == "colgroup"
-  || tag == "dd"
-  || tag == "details"
-  || tag == "dir"
-  || tag == "div"
-  || tag == "dl"
-  || tag == "dt"
-  || tag == "embed"
-  || tag == "fieldset"
-  || tag == "figcaption"
-  || tag == "figure"
-  || tag == "footer"
-  || tag == "form"
-  || tag == "frame"
-  || tag == "frameset"
-  || tag == "h1"
-  || tag == "h2"
-  || tag == "h3"
-  || tag == "h4"
-  || tag == "h5"
-  || tag == "h6"
-  || tag == "head"
-  || tag == "header"
-  || tag == "hgroup"
-  || tag == "hr"
-  || tag == "html"
-  || tag == "iframe"
-  || tag == "img"
-  || tag == "input"
-  || tag == "li"
-  || tag == "link"
-  || tag == "listing"
-  || tag == "main"
-  || tag == "marquee"
-  || tag == "menu"
-  || tag == "meta"
-  || tag == "nav"
-  || tag == "noembed"
-  || tag == "noframes"
-  || tag == "noscript"
-  || tag == "object"
-  || tag == "ol"
-  || tag == "p"
-  || tag == "param"
-  || tag == "plaintext"
-  || tag == "pre"
-  || tag == "script"
-  || tag == "search"
-  || tag == "section"
-  || tag == "select"
-  || tag == "source"
-  || tag == "style"
-  || tag == "summary"
-  || tag == "table"
-  || tag == "tbody"
-  || tag == "td"
-  || tag == "template"
-  || tag == "textarea"
-  || tag == "tfoot"
-  || tag == "th"
-  || tag == "thead"
-  || tag == "title"
-  || tag == "tr"
-  || tag == "track"
-  || tag == "ul"
-  || tag == "wbr"
-  || tag == "xmp";
+    || tag == "applet"
+    || tag == "area"
+    || tag == "article"
+    || tag == "aside"
+    || tag == "base"
+    || tag == "basefont"
+    || tag == "bgsound"
+    || tag == "blockquote"
+    || tag == "body"
+    || tag == "br"
+    || tag == "button"
+    || tag == "caption"
+    || tag == "center"
+    || tag == "col"
+    || tag == "colgroup"
+    || tag == "dd"
+    || tag == "details"
+    || tag == "dir"
+    || tag == "div"
+    || tag == "dl"
+    || tag == "dt"
+    || tag == "embed"
+    || tag == "fieldset"
+    || tag == "figcaption"
+    || tag == "figure"
+    || tag == "footer"
+    || tag == "form"
+    || tag == "frame"
+    || tag == "frameset"
+    || tag == "h1"
+    || tag == "h2"
+    || tag == "h3"
+    || tag == "h4"
+    || tag == "h5"
+    || tag == "h6"
+    || tag == "head"
+    || tag == "header"
+    || tag == "hgroup"
+    || tag == "hr"
+    || tag == "html"
+    || tag == "iframe"
+    || tag == "img"
+    || tag == "input"
+    || tag == "li"
+    || tag == "link"
+    || tag == "listing"
+    || tag == "main"
+    || tag == "marquee"
+    || tag == "menu"
+    || tag == "meta"
+    || tag == "nav"
+    || tag == "noembed"
+    || tag == "noframes"
+    || tag == "noscript"
+    || tag == "object"
+    || tag == "ol"
+    || tag == "p"
+    || tag == "param"
+    || tag == "plaintext"
+    || tag == "pre"
+    || tag == "script"
+    || tag == "search"
+    || tag == "section"
+    || tag == "select"
+    || tag == "source"
+    || tag == "style"
+    || tag == "summary"
+    || tag == "table"
+    || tag == "tbody"
+    || tag == "td"
+    || tag == "template"
+    || tag == "textarea"
+    || tag == "tfoot"
+    || tag == "th"
+    || tag == "thead"
+    || tag == "title"
+    || tag == "tr"
+    || tag == "track"
+    || tag == "ul"
+    || tag == "wbr"
+    || tag == "xmp";
 
 /// Infers `QuirksMode` from DOCTYPE fields per WHATWG §13.2.6.4.1.
 doctype_quirks_mode(name: Utf8String, public_id: Utf8String, force_quirks: bool) -> QuirksMode {
-  if force_quirks || name != "html" { #quirks } else {
-    pub = str_to_ascii_lower(public_id);
-    if pub == "" { #noQuirks } else if str_starts_with_ci(pub, "-//w3c//dtd xhtml 1.0 transitional//")
-      || str_starts_with_ci(pub, "-//w3c//dtd xhtml 1.0 frameset//") {
-      #limitedQuirks
-    } else if str_starts_with_ci(pub, "-//w3c//dtd html 4.01 transitional//")
-      || str_starts_with_ci(pub, "-//w3c//dtd html 4.0 transitional//")
-      || str_starts_with_ci(pub, "-//w3c//dtd html 3.2//")
-      || str_starts_with_ci(pub, "-//ietf//dtd html//") { #quirks } else { #noQuirks }
-  }
+    if force_quirks || name != "html" { #quirks } else {
+        pub = str_to_ascii_lower(public_id);
+        if pub == "" { #noQuirks } else if str_starts_with_ci(pub, "-//w3c//dtd xhtml 1.0 transitional//")
+            || str_starts_with_ci(pub, "-//w3c//dtd xhtml 1.0 frameset//") {
+            #limitedQuirks
+        } else if str_starts_with_ci(pub, "-//w3c//dtd html 4.01 transitional//")
+            || str_starts_with_ci(pub, "-//w3c//dtd html 4.0 transitional//")
+            || str_starts_with_ci(pub, "-//w3c//dtd html 3.2//")
+            || str_starts_with_ci(pub, "-//ietf//dtd html//") { #quirks } else { #noQuirks }
+    }
 }

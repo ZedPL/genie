@@ -6,78 +6,78 @@ import src.webapi.window_lifecycle.{win_load_html};
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 
 main(m: MainArgs) -> int {
-  now_ns = match clockNow() { (_, ns) -> ns, _ -> 0 };
-  now_ms = f64(now_ns / 1000000);
-  s0 = engine_session_new("https://app.genie.test/", now_ms, 42);
-  a1 = if m.args.len > 1 { m.args[1] } else { "" };
-  if a1 == "--eval-json" {
-    _ = loop {
-      initial i = 2;
-      initial .s = s0;
-      while i < m.args.len;
-      req = m.args[i];
-      (s', resp) = bridge_handle_json(s, req);
-      m.stdout <- resp ++ "\n";
-      i' = i + 1;
-    };
-    0
-  } else if a1 == "--snapshot-file" {
-    path = if m.args.len > 2 { m.args[2] } else { "" };
-    raw_html = readFile(path);
-    html = if raw_html is Utf8String { raw_html } else { "" };
-    if html == "" {
-      m.stderr <- "error: unable to read HTML file\n";
-      2
+    now_ns = match clockNow() { (_, ns) -> ns, _ -> 0 };
+    now_ms = f64(now_ns / 1000000);
+    s0 = engine_session_new("https://app.genie.test/", now_ms, 42);
+    a1 = if m.args.len > 1 { m.args[1] } else { "" };
+    if a1 == "--eval-json" {
+        _ = loop {
+            initial i = 2;
+            initial .s = s0;
+            while i < m.args.len;
+            req = m.args[i];
+            (s', resp) = bridge_handle_json(s, req);
+            m.stdout <- resp ++ "\n";
+            i' = i + 1;
+        };
+        0
+    } else if a1 == "--snapshot-file" {
+        path = if m.args.len > 2 { m.args[2] } else { "" };
+        raw_html = readFile(path);
+        html = if raw_html is Utf8String { raw_html } else { "" };
+        if html == "" {
+            m.stderr <- "error: unable to read HTML file\n";
+            2
+        } else {
+            (_, load_resp) = bridge_handle_json(s0, "{\"op\":\"loadHtml\",\"html\":\"\"}");
+            _ = load_resp;
+            w1 = s0.agent.win;
+            w2 = win_load_html(w1, html, true);
+            ag1 = s0.agent with { win = w2 };
+            fin = loop {
+                initial i = 3;
+                initial .ag = ag1;
+                initial .out = "";
+                while i < m.args.len;
+                cmd = m.args[i];
+                r = agent_exec(ag, cmd);
+                ag' = r.session;
+                out' = r.output;
+                i' = i + 1;
+            };
+            res_str = if m.args.len <= 3 { agent_exec(ag1, "snapshot -i").output } else { fin.out };
+            m.stdout <- res_str ++ "\n";
+            0
+        }
+    } else if m.args.len >= 2 && a1 != "--ndjson" {
+        fin = loop {
+            initial i = 1;
+            initial .s = s0;
+            while i < m.args.len;
+            req = m.args[i];
+            (s', resp) = bridge_handle_json(s, req);
+            m.stdout <- resp ++ "\n";
+            i' = i + 1;
+        };
+        _ = fin;
+        0
     } else {
-      (_, load_resp) = bridge_handle_json(s0, "{\"op\":\"loadHtml\",\"html\":\"\"}");
-      _ = load_resp;
-      w1 = s0.agent.win;
-      w2 = win_load_html(w1, html, true);
-      ag1 = s0.agent with { win = w2 };
-      fin = loop {
-        initial i = 3;
-        initial .ag = ag1;
-        initial .out = "";
-        while i < m.args.len;
-        cmd = m.args[i];
-        r = agent_exec(ag, cmd);
-        ag' = r.session;
-        out' = r.output;
-        i' = i + 1;
-      };
-      res_str = if m.args.len <= 3 { agent_exec(ag1, "snapshot -i").output } else { fin.out };
-      m.stdout <- res_str ++ "\n";
-      0
+        _ = loop step {
+            initial .s = s0;
+            initial .done = false;
+            while !done && step < 100000;
+            raw = readLine();
+            out_line = if raw is Utf8String {
+                if raw != "" {
+                    (s', resp) = bridge_handle_json(s, raw);
+                    resp ++ "\n"
+                } else { "" }
+            } else {
+                done' = true;
+                ""
+            };
+            m.stdout <- out_line;
+        };
+        0
     }
-  } else if m.args.len >= 2 && a1 != "--ndjson" {
-    fin = loop {
-      initial i = 1;
-      initial .s = s0;
-      while i < m.args.len;
-      req = m.args[i];
-      (s', resp) = bridge_handle_json(s, req);
-      m.stdout <- resp ++ "\n";
-      i' = i + 1;
-    };
-    _ = fin;
-    0
-  } else {
-    _ = loop step {
-      initial .s = s0;
-      initial .done = false;
-      while !done && step < 100000;
-      raw = readLine();
-      out_line = if raw is Utf8String {
-        if raw != "" {
-          (s', resp) = bridge_handle_json(s, raw);
-          resp ++ "\n"
-        } else { "" }
-      } else {
-        done' = true;
-        ""
-      };
-      m.stdout <- out_line;
-    };
-    0
-  }
 }

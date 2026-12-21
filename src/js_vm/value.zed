@@ -9,14 +9,14 @@ type JsValTag = #vUndef | #vNull | #vBool | #vNum | #vStr | #vObj | #vArr | #vCl
 
 /// Fail-closed VM execution status / error code.
 type VmError = #ok
-  | #outOfFuel
-  | #outOfMemory
-  | #stackOverflow
-  | #frameOverflow
-  | #typeError
-  | #invalidOpcode
-  | #invalidTarget
-  | #divByZero;
+    | #outOfFuel
+    | #outOfMemory
+    | #stackOverflow
+    | #frameOverflow
+    | #typeError
+    | #invalidOpcode
+    | #invalidTarget
+    | #divByZero;
 
 /// Flat, non-recursive JS runtime value (`RC=1` friendly, zero heap boxing for primitives).
 struct JsVal { tag: JsValTag, num: int, sval: Utf8String }
@@ -68,115 +68,115 @@ js_dom_ref(nid: int) -> JsVal = JsVal(tag: #vDomNode, num: nid, sval: "");
 
 /// Evaluates ECMAScript `ToBoolean` truthiness deterministically.
 js_is_truthy(v: JsVal) -> bool = match v.tag {
-  #vUndef -> false,
-  #vNull -> false,
-  #vBool -> v.num != 0,
-  #vNum -> v.num != 0,
-  #vStr -> v.sval != "",
-  #vObj -> true,
-  #vArr -> true,
-  #vClosure -> true,
-  #vDomNode -> v.num >= 0,
+    #vUndef -> false,
+    #vNull -> false,
+    #vBool -> v.num != 0,
+    #vNum -> v.num != 0,
+    #vStr -> v.sval != "",
+    #vObj -> true,
+    #vArr -> true,
+    #vClosure -> true,
+    #vDomNode -> v.num >= 0,
 };
 
 /// Evaluates ECMAScript strict equality (`===`).
 js_strict_eq(a: JsVal, b: JsVal) -> bool = if a.tag != b.tag { false } else {
-  match a.tag {
-    #vUndef -> true,
-    #vNull -> true,
-    #vBool -> a.num == b.num,
-    #vNum -> a.num == b.num,
-    #vStr -> a.sval == b.sval,
-    #vObj -> a.num == b.num,
-    #vArr -> a.num == b.num,
-    #vClosure -> a.num == b.num,
-    #vDomNode -> a.num == b.num,
-  }
+    match a.tag {
+        #vUndef -> true,
+        #vNull -> true,
+        #vBool -> a.num == b.num,
+        #vNum -> a.num == b.num,
+        #vStr -> a.sval == b.sval,
+        #vObj -> a.num == b.num,
+        #vArr -> a.num == b.num,
+        #vClosure -> a.num == b.num,
+        #vDomNode -> a.num == b.num,
+    }
 };
 
 /// Converts an integer deterministically to base-10 ASCII text.
 int_to_str(n: int) -> Utf8String {
-  if n == 0 {
-    return "0";
-  };
-  neg = n < 0;
-  mag = if neg { 0 - n } else { n };
-  digits = loop {
-    initial cur = mag;
-    initial .acc = "";
-    if cur <= 0 {
-      break;
+    if n == 0 {
+        return "0";
     };
-    d = cur mod 10;
-    ch = match d {
-      0 -> "0",
-      1 -> "1",
-      2 -> "2",
-      3 -> "3",
-      4 -> "4",
-      5 -> "5",
-      6 -> "6",
-      7 -> "7",
-      8 -> "8",
-      _ -> "9",
+    neg = n < 0;
+    mag = if neg { 0 - n } else { n };
+    digits = loop {
+        initial cur = mag;
+        initial .acc = "";
+        if cur <= 0 {
+            break;
+        };
+        d = cur mod 10;
+        ch = match d {
+            0 -> "0",
+            1 -> "1",
+            2 -> "2",
+            3 -> "3",
+            4 -> "4",
+            5 -> "5",
+            6 -> "6",
+            7 -> "7",
+            8 -> "8",
+            _ -> "9",
+        };
+        acc' = ch ++ acc;
+        cur' = cur / 10;
     };
-    acc' = ch ++ acc;
-    cur' = cur / 10;
-  };
-  if neg { "-" ++ digits.acc } else { digits.acc }
+    if neg { "-" ++ digits.acc } else { digits.acc }
 }
 
 /// Evaluates ECMAScript `ToString` deterministically.
 js_to_str(v: JsVal) -> Utf8String = match v.tag {
-  #vUndef -> "undefined",
-  #vNull -> "null",
-  #vBool -> if v.num != 0 { "true" } else { "false" },
-  #vNum -> int_to_str(v.num),
-  #vStr -> v.sval,
-  #vObj -> "[object Object]",
-  #vArr -> "[object Array]",
-  #vClosure -> "[Function]",
-  #vDomNode -> "[DomNode#" ++ int_to_str(v.num) ++ "]",
+    #vUndef -> "undefined",
+    #vNull -> "null",
+    #vBool -> if v.num != 0 { "true" } else { "false" },
+    #vNum -> int_to_str(v.num),
+    #vStr -> v.sval,
+    #vObj -> "[object Object]",
+    #vArr -> "[object Array]",
+    #vClosure -> "[Function]",
+    #vDomNode -> "[DomNode#" ++ int_to_str(v.num) ++ "]",
 };
 
 /// Creates a fail-closed [VmBudget] with explicit fuel, heap allocation, stack, and frame caps.
 budget_new(fuel: int, max_allocs: int, max_stack: int, max_frames: int) -> VmBudget = VmBudget(
-  fuel: if fuel > 0 { fuel } else { 0 },
-  fuel_used: 0,
-  allocs: 0,
-  max_allocs: if max_allocs > 0 { max_allocs } else { 0 },
-  max_stack: if max_stack > 0 { max_stack } else { 1 },
-  max_frames: if max_frames > 0 { max_frames } else { 1 },
+    fuel: if fuel > 0 { fuel } else { 0 },
+    fuel_used: 0,
+    allocs: 0,
+    max_allocs: if max_allocs > 0 { max_allocs } else { 0 },
+    max_stack: if max_stack > 0 { max_stack } else { 1 },
+    max_frames: if max_frames > 0 { max_frames } else { 1 },
 );
 
 /// Deducts [cost] units of fuel, failing closed with `#outOfFuel` when exhausted.
 budget_charge_fuel(b: VmBudget, cost: int) -> VmBudget | #outOfFuel {
-  c = if cost > 0 { cost } else { 1 };
-  if b.fuel < c { #outOfFuel } else {
-    VmBudget(
-      fuel: b.fuel - c,
-      fuel_used: b.fuel_used + c,
-      allocs: b.allocs,
-      max_allocs: b.max_allocs,
-      max_stack: b.max_stack,
-      max_frames: b.max_frames,
-    )
-  }
+    c = if cost > 0 { cost } else { 1 };
+    if b.fuel < c { #outOfFuel } else {
+        VmBudget(
+            fuel: b.fuel - c,
+            fuel_used: b.fuel_used + c,
+            allocs: b.allocs,
+            max_allocs: b.max_allocs,
+            max_stack: b.max_stack,
+            max_frames: b.max_frames,
+        )
+    }
 }
 
 /// Charges [units] of heap allocation budget, failing closed with `#outOfMemory` when capped.
 budget_charge_alloc(b: VmBudget, units: int) -> VmBudget | #outOfMemory {
-  u = if units > 0 { units } else { 1 };
-  if b.allocs + u > b.max_allocs { #outOfMemory } else {
-    VmBudget(
-      fuel: b.fuel,
-      fuel_used: b.fuel_used,
-      allocs: b.allocs + u,
-      max_allocs: b.max_allocs,
-      max_stack: b.max_stack,
-      max_frames: b.max_frames,
-    )
-  }
+    u = if units > 0 { units } else { 1 };
+    if b.allocs + u > b.max_allocs { #outOfMemory } else {
+        VmBudget(
+            fuel: b.fuel,
+            fuel_used: b.fuel_used,
+            allocs: b.allocs + u,
+            max_allocs: b.max_allocs,
+            max_stack: b.max_stack,
+            max_frames: b.max_frames,
+        )
+    }
 }
 
 /// Creates an empty [JsHeap].
@@ -184,98 +184,98 @@ heap_new() -> JsHeap = JsHeap(objects: [], arrays: [], closures: []);
 
 /// Looks up property [key] in a property list, returning `undefined` when absent.
 props_get(ps: [JsProp], key: Utf8String) -> JsVal {
-  res = loop i {
-    initial found = js_undef();
-    while i < ps.len;
-    p = ps[i];
-    found' = if p.key == key { p.val } else { found };
-    found'
-  };
-  res
+    res = loop i {
+        initial found = js_undef();
+        while i < ps.len;
+        p = ps[i];
+        found' = if p.key == key { p.val } else { found };
+        found'
+    };
+    res
 }
 
 /// Sets or inserts property [key] = [val] in a property list while preserving `RC=1`.
 props_set(ps: [JsProp], key: Utf8String, val: JsVal) -> [JsProp] {
-  idx = loop i {
-    initial pos = -1;
-    while i < ps.len;
-    p = ps[i];
-    pos' = if pos < 0 && p.key == key { i } else { pos };
-    pos'
-  };
-  if idx >= 0 && idx < ps.len { ps.set(idx, JsProp(key:, val:)) } else { ps.push(JsProp(key:, val:)) }
+    idx = loop i {
+        initial pos = -1;
+        while i < ps.len;
+        p = ps[i];
+        pos' = if pos < 0 && p.key == key { i } else { pos };
+        pos'
+    };
+    if idx >= 0 && idx < ps.len { ps.set(idx, JsProp(key:, val:)) } else { ps.push(JsProp(key:, val:)) }
 }
 
 /// Allocates a new empty object on [h], returning updated heap and object ID.
 heap_alloc_obj(h: JsHeap) -> (JsHeap, int) {
-  id = h.objects.len;
-  objs = h.objects.push(JsObject(props: []));
-  (JsHeap(objects: objs, arrays: h.arrays, closures: h.closures), id)
+    id = h.objects.len;
+    objs = h.objects.push(JsObject(props: []));
+    (JsHeap(objects: objs, arrays: h.arrays, closures: h.closures), id)
 }
 
 /// Reads property [key] from object [oid] in [h].
 heap_obj_get(h: JsHeap, oid: int, key: Utf8String) -> JsVal {
-  if oid >= 0 && oid < h.objects.len { props_get(h.objects[oid].props, key) } else { js_undef() }
+    if oid >= 0 && oid < h.objects.len { props_get(h.objects[oid].props, key) } else { js_undef() }
 }
 
 /// Sets property [key] = [val] on object [oid] in [h].
 heap_obj_set(h: JsHeap, oid: int, key: Utf8String, val: JsVal) -> JsHeap {
-  if oid >= 0 && oid < h.objects.len {
-    new_props = props_set(h.objects[oid].props, key, val);
-    new_objs = h.objects.set(oid, JsObject(props: new_props));
-    JsHeap(objects: new_objs, arrays: h.arrays, closures: h.closures)
-  } else { h }
+    if oid >= 0 && oid < h.objects.len {
+        new_props = props_set(h.objects[oid].props, key, val);
+        new_objs = h.objects.set(oid, JsObject(props: new_props));
+        JsHeap(objects: new_objs, arrays: h.arrays, closures: h.closures)
+    } else { h }
 }
 
 /// Allocates a new array initialized with [elems] on [h].
 heap_alloc_arr(h: JsHeap, elems: [JsVal]) -> (JsHeap, int) {
-  id = h.arrays.len;
-  arrs = h.arrays.push(JsArray(elems:));
-  (JsHeap(objects: h.objects, arrays: arrs, closures: h.closures), id)
+    id = h.arrays.len;
+    arrs = h.arrays.push(JsArray(elems:));
+    (JsHeap(objects: h.objects, arrays: arrs, closures: h.closures), id)
 }
 
 /// Returns the length of array [aid] in [h] (`0` if invalid).
 heap_arr_len(h: JsHeap, aid: int) -> int {
-  if aid >= 0 && aid < h.arrays.len { h.arrays[aid].elems.len } else { 0 }
+    if aid >= 0 && aid < h.arrays.len { h.arrays[aid].elems.len } else { 0 }
 }
 
 /// Reads element [idx] of array [aid] (`undefined` if out of bounds).
 heap_arr_get(h: JsHeap, aid: int, idx: int) -> JsVal {
-  if aid >= 0 && aid < h.arrays.len {
-    elems = h.arrays[aid].elems;
-    if idx >= 0 && idx < elems.len { elems[idx] } else { js_undef() }
-  } else { js_undef() }
+    if aid >= 0 && aid < h.arrays.len {
+        elems = h.arrays[aid].elems;
+        if idx >= 0 && idx < elems.len { elems[idx] } else { js_undef() }
+    } else { js_undef() }
 }
 
 /// Appends [val] to array [aid] in [h].
 heap_arr_push(h: JsHeap, aid: int, val: JsVal) -> JsHeap {
-  if aid >= 0 && aid < h.arrays.len {
-    new_elems = h.arrays[aid].elems.push(val);
-    new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
-    JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
-  } else { h }
+    if aid >= 0 && aid < h.arrays.len {
+        new_elems = h.arrays[aid].elems.push(val);
+        new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
+        JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+    } else { h }
 }
 
 /// Sets element [idx] of array [aid] to [val] (in-bounds only; fails silently if out-of-range).
 heap_arr_set(h: JsHeap, aid: int, idx: int, val: JsVal) -> JsHeap {
-  if aid >= 0 && aid < h.arrays.len {
-    elems = h.arrays[aid].elems;
-    if idx >= 0 && idx < elems.len {
-      new_elems = elems.set(idx, val);
-      new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
-      JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+    if aid >= 0 && aid < h.arrays.len {
+        elems = h.arrays[aid].elems;
+        if idx >= 0 && idx < elems.len {
+            new_elems = elems.set(idx, val);
+            new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
+            JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+        } else { h }
     } else { h }
-  } else { h }
 }
 
 /// Allocates a new closure for function prototype [fn_idx] with captured [env].
 heap_alloc_closure(h: JsHeap, fn_idx: int, env: [JsProp]) -> (JsHeap, int) {
-  id = h.closures.len;
-  cls = h.closures.push(JsClosure(fn_idx:, env:));
-  (JsHeap(objects: h.objects, arrays: h.arrays, closures: cls), id)
+    id = h.closures.len;
+    cls = h.closures.push(JsClosure(fn_idx:, env:));
+    (JsHeap(objects: h.objects, arrays: h.arrays, closures: cls), id)
 }
 
 /// Retrieves closure [cid] from [h], returning `#invalidTarget` when out of bounds.
 heap_get_closure(h: JsHeap, cid: int) -> JsClosure | #invalidTarget = if cid < 0 || cid >= h.closures.len {
-  #invalidTarget
+    #invalidTarget
 } else { h.closures[cid] };

@@ -4,390 +4,390 @@
 
 import src.core.str_ops.{concat_ints, join_strs, str_eq_ascii_ci};
 import src.dom.arena.{
-  DomNode,
-  DomArena,
-  DomAttr,
-  DomNode,
-  MutationRecord,
-  dom_alloc_node,
-  dom_attr_id,
-  dom_children,
-  dom_class_contains,
-  dom_dummy_node,
-  dom_get_node,
-  dom_is_ancestor_or_self,
-  dom_put_node,
-  dom_valid_id,
+    DomNode,
+    DomArena,
+    DomAttr,
+    DomNode,
+    MutationRecord,
+    dom_alloc_node,
+    dom_attr_id,
+    dom_children,
+    dom_class_contains,
+    dom_dummy_node,
+    dom_get_node,
+    dom_is_ancestor_or_self,
+    dom_put_node,
+    dom_valid_id,
 };
 
 /// Propagates `connected` state iteratively across the subtree rooted at [root_id].
 local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = if !dom_valid_id(a, root_id) {
-  a
+    a
 } else {
-  loop {
-    initial .cur = a;
-    initial stack: [int] = [root_id];
-    initial guard = 0;
-    while stack.len > 0 && guard <= a.nodes.len * 2;
-    (rest_s, nid) = stack.pop();
-    n = node_or_dummy(cur, nid);
-    cur' = dom_put_node(cur, nid, n with { connected = conn });
-    kids = dom_children(cur', nid);
-    stack' = concat_ints(rest_s, kids);
-    guard' = guard + 1;
-  }.cur
+    loop {
+        initial .cur = a;
+        initial stack: [int] = [root_id];
+        initial guard = 0;
+        while stack.len > 0 && guard <= a.nodes.len * 2;
+        (rest_s, nid) = stack.pop();
+        n = node_or_dummy(cur, nid);
+        cur' = dom_put_node(cur, nid, n with { connected = conn });
+        kids = dom_children(cur', nid);
+        stack' = concat_ints(rest_s, kids);
+        guard' = guard + 1;
+    }.cur
 };
 
 local node_or_dummy(a: DomArena, nid: int) -> DomNode = dom_get_node(a, nid)
-  else #outOfBounds -> @sentinel dom_dummy_node();
+    else #outOfBounds -> @sentinel dom_dummy_node();
 
 /// Detaches [child_id] from its current parent without recording a mutation (internal unlink helper).
 local unlink_node(a: DomArena, child_id: int) -> (DomArena, int, int, int) {
-  cn = node_or_dummy(a, child_id);
-  pid = cn.parent;
-  if pid < 0 { (a, -1, -1, -1) } else {
-    pn = node_or_dummy(a, pid);
-    prev_id = cn.prev_sibling;
-    next_id = cn.next_sibling;
-    a1 = if prev_id >= 0 {
-      pr = node_or_dummy(a, prev_id);
-      dom_put_node(a, prev_id, pr with { next_sibling = next_id })
-    } else { a };
-    a2 = if next_id >= 0 {
-      nx = node_or_dummy(a1, next_id);
-      dom_put_node(a1, next_id, nx with { prev_sibling = prev_id })
-    } else { a1 };
-    next_first = if pn.first_child == child_id { next_id } else { pn.first_child };
-    next_last = if pn.last_child == child_id { prev_id } else { pn.last_child };
-    pn2 = node_or_dummy(a2, pid);
-    a3 = dom_put_node(a2, pid, pn2 with { first_child = next_first, last_child = next_last });
-    cn2 = node_or_dummy(a3, child_id);
-    a4 = dom_put_node(a3, child_id, cn2 with { parent = -1, prev_sibling = -1, next_sibling = -1 });
-    a5 = propagate_connected(a4, child_id, false);
-    (a5, pid, prev_id, next_id)
-  }
+    cn = node_or_dummy(a, child_id);
+    pid = cn.parent;
+    if pid < 0 { (a, -1, -1, -1) } else {
+        pn = node_or_dummy(a, pid);
+        prev_id = cn.prev_sibling;
+        next_id = cn.next_sibling;
+        a1 = if prev_id >= 0 {
+            pr = node_or_dummy(a, prev_id);
+            dom_put_node(a, prev_id, pr with { next_sibling = next_id })
+        } else { a };
+        a2 = if next_id >= 0 {
+            nx = node_or_dummy(a1, next_id);
+            dom_put_node(a1, next_id, nx with { prev_sibling = prev_id })
+        } else { a1 };
+        next_first = if pn.first_child == child_id { next_id } else { pn.first_child };
+        next_last = if pn.last_child == child_id { prev_id } else { pn.last_child };
+        pn2 = node_or_dummy(a2, pid);
+        a3 = dom_put_node(a2, pid, pn2 with { first_child = next_first, last_child = next_last });
+        cn2 = node_or_dummy(a3, child_id);
+        a4 = dom_put_node(a3, child_id, cn2 with { parent = -1, prev_sibling = -1, next_sibling = -1 });
+        a5 = propagate_connected(a4, child_id, false);
+        (a5, pid, prev_id, next_id)
+    }
 }
 
 /// Removes [child_id] from [parent_id] (`Node.removeChild`), recording a `#childList` mutation.
 dom_remove_child(a: DomArena, parent_id: int, child_id: int) -> DomArena = match dom_get_node(a, child_id) {
-  #outOfBounds -> a,
-  cn -> if cn.parent != parent_id || !dom_valid_id(a, parent_id) { a } else {
-    (a1, _, prev_id, next_id) = unlink_node(a, child_id);
-    rec = MutationRecord(
-      kind: #childList,
-      target_id: parent_id,
-      added_ids: [],
-      removed_ids: [child_id],
-      prev_sibling_id: prev_id,
-      next_sibling_id: next_id,
-      attr_name: "",
-      old_value: "",
-    );
-    a1 with { mutations = a1.mutations.push(rec) }
-  },
+    #outOfBounds -> a,
+    cn -> if cn.parent != parent_id || !dom_valid_id(a, parent_id) { a } else {
+        (a1, _, prev_id, next_id) = unlink_node(a, child_id);
+        rec = MutationRecord(
+            kind: #childList,
+            target_id: parent_id,
+            added_ids: [],
+            removed_ids: [child_id],
+            prev_sibling_id: prev_id,
+            next_sibling_id: next_id,
+            attr_name: "",
+            old_value: "",
+        );
+        a1 with { mutations = a1.mutations.push(rec) }
+    },
 };
 
 /// Links a single non-fragment [node_id] into [parent_id] immediately before [ref_id] (`-1` = append).
 local link_single_before(a: DomArena, parent_id: int, node_id: int, ref_id: int) -> DomArena {
-  (a1, _, _, _) = unlink_node(a, node_id);
-  pn = node_or_dummy(a1, parent_id);
-  prev_id = if ref_id >= 0 {
-    rn = node_or_dummy(a1, ref_id);
-    rn.prev_sibling
-  } else { pn.last_child };
-  a2 = if prev_id >= 0 {
-    pr = node_or_dummy(a1, prev_id);
-    dom_put_node(a1, prev_id, pr with { next_sibling = node_id })
-  } else { a1 };
-  a3 = if ref_id >= 0 {
-    rn2 = node_or_dummy(a2, ref_id);
-    dom_put_node(a2, ref_id, rn2 with { prev_sibling = node_id })
-  } else { a2 };
-  pn2 = node_or_dummy(a3, parent_id);
-  next_first = if prev_id < 0 { node_id } else { pn2.first_child };
-  next_last = if ref_id < 0 { node_id } else { pn2.last_child };
-  a4 = dom_put_node(a3, parent_id, pn2 with { first_child = next_first, last_child = next_last });
-  nn = node_or_dummy(a4, node_id);
-  a5 = dom_put_node(
-    a4,
-    node_id,
-    nn with { parent = parent_id, prev_sibling = prev_id, next_sibling = ref_id },
-  );
-  propagate_connected(a5, node_id, pn2.connected || pn2.kind is #shadowRoot)
+    (a1, _, _, _) = unlink_node(a, node_id);
+    pn = node_or_dummy(a1, parent_id);
+    prev_id = if ref_id >= 0 {
+        rn = node_or_dummy(a1, ref_id);
+        rn.prev_sibling
+    } else { pn.last_child };
+    a2 = if prev_id >= 0 {
+        pr = node_or_dummy(a1, prev_id);
+        dom_put_node(a1, prev_id, pr with { next_sibling = node_id })
+    } else { a1 };
+    a3 = if ref_id >= 0 {
+        rn2 = node_or_dummy(a2, ref_id);
+        dom_put_node(a2, ref_id, rn2 with { prev_sibling = node_id })
+    } else { a2 };
+    pn2 = node_or_dummy(a3, parent_id);
+    next_first = if prev_id < 0 { node_id } else { pn2.first_child };
+    next_last = if ref_id < 0 { node_id } else { pn2.last_child };
+    a4 = dom_put_node(a3, parent_id, pn2 with { first_child = next_first, last_child = next_last });
+    nn = node_or_dummy(a4, node_id);
+    a5 = dom_put_node(
+        a4,
+        node_id,
+        nn with { parent = parent_id, prev_sibling = prev_id, next_sibling = ref_id },
+    );
+    propagate_connected(a5, node_id, pn2.connected || pn2.kind is #shadowRoot)
 }
 
 /// Inserts [new_id] (expanding `DocumentFragment` children) before [ref_id] (`-1` appends to tail).
 dom_insert_before(a: DomArena, parent_id: int, new_id: int, ref_id: int) -> DomArena = if !dom_valid_id(
-  a,
-  parent_id,
+    a,
+    parent_id,
 )
-  || !dom_valid_id(a, new_id)
-  || dom_is_ancestor_or_self(a, new_id, parent_id) { a } else {
-  nn = node_or_dummy(a, new_id);
-  ref_ok = ref_id < 0
-    || match dom_get_node(a, ref_id) { #outOfBounds -> false, rn -> rn.parent == parent_id };
-  if !ref_ok { a } else if nn.kind is #docFragment {
-    kids = dom_children(a, new_id);
-    if kids.len == 0 { a } else {
-      prev_sib = if ref_id >= 0 { node_or_dummy(a, ref_id).prev_sibling } else {
-        node_or_dummy(a, parent_id).last_child
-      };
-      a1 = loop i {
-        initial .cur = a;
-        while i < kids.len;
-        cur' = link_single_before(cur, parent_id, kids[i], ref_id);
-      }.cur;
-      rec = MutationRecord(
-        kind: #childList,
-        target_id: parent_id,
-        added_ids: kids,
-        removed_ids: [],
-        prev_sibling_id: prev_sib,
-        next_sibling_id: ref_id,
-        attr_name: "",
-        old_value: "",
-      );
-      a1 with { mutations = a1.mutations.push(rec) }
+    || !dom_valid_id(a, new_id)
+    || dom_is_ancestor_or_self(a, new_id, parent_id) { a } else {
+    nn = node_or_dummy(a, new_id);
+    ref_ok = ref_id < 0
+        || match dom_get_node(a, ref_id) { #outOfBounds -> false, rn -> rn.parent == parent_id };
+    if !ref_ok { a } else if nn.kind is #docFragment {
+        kids = dom_children(a, new_id);
+        if kids.len == 0 { a } else {
+            prev_sib = if ref_id >= 0 { node_or_dummy(a, ref_id).prev_sibling } else {
+                node_or_dummy(a, parent_id).last_child
+            };
+            a1 = loop i {
+                initial .cur = a;
+                while i < kids.len;
+                cur' = link_single_before(cur, parent_id, kids[i], ref_id);
+            }.cur;
+            rec = MutationRecord(
+                kind: #childList,
+                target_id: parent_id,
+                added_ids: kids,
+                removed_ids: [],
+                prev_sibling_id: prev_sib,
+                next_sibling_id: ref_id,
+                attr_name: "",
+                old_value: "",
+            );
+            a1 with { mutations = a1.mutations.push(rec) }
+        }
+    } else {
+        prev_sib = if ref_id >= 0 { node_or_dummy(a, ref_id).prev_sibling } else {
+            node_or_dummy(a, parent_id).last_child
+        };
+        a1 = link_single_before(a, parent_id, new_id, ref_id);
+        rec = MutationRecord(
+            kind: #childList,
+            target_id: parent_id,
+            added_ids: [new_id],
+            removed_ids: [],
+            prev_sibling_id: prev_sib,
+            next_sibling_id: ref_id,
+            attr_name: "",
+            old_value: "",
+        );
+        a1 with { mutations = a1.mutations.push(rec) }
     }
-  } else {
-    prev_sib = if ref_id >= 0 { node_or_dummy(a, ref_id).prev_sibling } else {
-      node_or_dummy(a, parent_id).last_child
-    };
-    a1 = link_single_before(a, parent_id, new_id, ref_id);
-    rec = MutationRecord(
-      kind: #childList,
-      target_id: parent_id,
-      added_ids: [new_id],
-      removed_ids: [],
-      prev_sibling_id: prev_sib,
-      next_sibling_id: ref_id,
-      attr_name: "",
-      old_value: "",
-    );
-    a1 with { mutations = a1.mutations.push(rec) }
-  }
 };
 
 /// Appends [child_id] as the last child of [parent_id] (`Node.appendChild`).
 dom_append_child(a: DomArena, parent_id: int, child_id: int) -> DomArena = dom_insert_before(
-  a,
-  parent_id,
-  child_id,
-  -1,
+    a,
+    parent_id,
+    child_id,
+    -1,
 );
 
 /// Replaces [old_id] with [new_id] inside [parent_id] (`Node.replaceChild`).
 dom_replace_child(a: DomArena, parent_id: int, new_id: int, old_id: int) -> DomArena = match dom_get_node(
-  a,
-  old_id,
+    a,
+    old_id,
 ) {
-  #outOfBounds -> a,
-  onode -> if onode.parent != parent_id || old_id == new_id { a } else {
-    a1 = dom_insert_before(a, parent_id, new_id, old_id);
-    dom_remove_child(a1, parent_id, old_id)
-  },
+    #outOfBounds -> a,
+    onode -> if onode.parent != parent_id || old_id == new_id { a } else {
+        a1 = dom_insert_before(a, parent_id, new_id, old_id);
+        dom_remove_child(a1, parent_id, old_id)
+    },
 };
 
 /// Clones [root_id] shallowly or deeply (`Node.cloneNode(deep)`), returning `(arena, cloned_id)`.
 dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outOfBounds = match dom_get_node(
-  a,
-  root_id,
+    a,
+    root_id,
 ) {
-  #outOfBounds -> #outOfBounds,
-  rn -> {
-    (a1, cid) = dom_alloc_node(a, rn.kind, rn.ns, rn.tag, rn.text);
-    c0 = node_or_dummy(a1, cid);
-    a2 = dom_put_node(
-      a1,
-      cid,
-      c0 with {
-        attrs = rn.attrs,
-        public_id = rn.public_id,
-        system_id = rn.system_id,
-        form_value = rn.form_value,
-        form_checked = rn.form_checked,
-      },
-    );
-    if !deep { (a2, cid) } else {
-      // Iterative cloning stack of `(src_child_id, dst_parent_id)` (pushed reversed for doc order).
-      init_kids = dom_children(a2, root_id);
-      init_pairs = loop {
-        initial j = init_kids.len - 1;
-        initial .ps: [(int, int)] = [];
-        while j >= 0;
-        ps' = ps.push((init_kids[j], cid));
-        j' = j - 1;
-      }.ps;
-      final_a = loop {
-        initial .cur = a2;
-        initial stack = init_pairs;
-        initial guard = 0;
-        while stack.len > 0 && guard <= a.nodes.len * 4;
-        popped = stack.pop();
-        (src_id, dst_par) = popped[1];
-        sn = node_or_dummy(cur, src_id);
-        (c1, dup_id) = dom_alloc_node(cur, sn.kind, sn.ns, sn.tag, sn.text);
-        d0 = node_or_dummy(c1, dup_id);
-        c2 = dom_put_node(
-          c1,
-          dup_id,
-          d0 with {
-            attrs = sn.attrs,
-            public_id = sn.public_id,
-            system_id = sn.system_id,
-            form_value = sn.form_value,
-            form_checked = sn.form_checked,
-          },
+    #outOfBounds -> #outOfBounds,
+    rn -> {
+        (a1, cid) = dom_alloc_node(a, rn.kind, rn.ns, rn.tag, rn.text);
+        c0 = node_or_dummy(a1, cid);
+        a2 = dom_put_node(
+            a1,
+            cid,
+            c0 with {
+                attrs = rn.attrs,
+                public_id = rn.public_id,
+                system_id = rn.system_id,
+                form_value = rn.form_value,
+                form_checked = rn.form_checked,
+            },
         );
-        c3 = dom_append_child(c2, dst_par, dup_id);
-        skids = dom_children(c3, src_id);
-        next_stack = loop {
-          initial j = skids.len - 1;
-          initial .st: [(int, int)] = popped[0];
-          while j >= 0;
-          st' = st.push((skids[j], dup_id));
-          j' = j - 1;
-        }.st;
-        cur' = c3;
-        stack' = next_stack;
-        guard' = guard + 1;
-      }.cur;
-      (final_a, cid)
-    }
-  },
+        if !deep { (a2, cid) } else {
+            // Iterative cloning stack of `(src_child_id, dst_parent_id)` (pushed reversed for doc order).
+            init_kids = dom_children(a2, root_id);
+            init_pairs = loop {
+                initial j = init_kids.len - 1;
+                initial .ps: [(int, int)] = [];
+                while j >= 0;
+                ps' = ps.push((init_kids[j], cid));
+                j' = j - 1;
+            }.ps;
+            final_a = loop {
+                initial .cur = a2;
+                initial stack = init_pairs;
+                initial guard = 0;
+                while stack.len > 0 && guard <= a.nodes.len * 4;
+                popped = stack.pop();
+                (src_id, dst_par) = popped[1];
+                sn = node_or_dummy(cur, src_id);
+                (c1, dup_id) = dom_alloc_node(cur, sn.kind, sn.ns, sn.tag, sn.text);
+                d0 = node_or_dummy(c1, dup_id);
+                c2 = dom_put_node(
+                    c1,
+                    dup_id,
+                    d0 with {
+                        attrs = sn.attrs,
+                        public_id = sn.public_id,
+                        system_id = sn.system_id,
+                        form_value = sn.form_value,
+                        form_checked = sn.form_checked,
+                    },
+                );
+                c3 = dom_append_child(c2, dst_par, dup_id);
+                skids = dom_children(c3, src_id);
+                next_stack = loop {
+                    initial j = skids.len - 1;
+                    initial .st: [(int, int)] = popped[0];
+                    while j >= 0;
+                    st' = st.push((skids[j], dup_id));
+                    j' = j - 1;
+                }.st;
+                cur' = c3;
+                stack' = next_stack;
+                guard' = guard + 1;
+            }.cur;
+            (final_a, cid)
+        }
+    },
 };
 
 /// Computes WHATWG `Node.textContent` iteratively in document order.
 dom_text_content(a: DomArena, nid: int) -> Utf8String = match dom_get_node(a, nid) {
-  #outOfBounds -> "",
-  node -> if node.kind is #text || node.kind is #comment { node.text } else if node.kind is #docType {
-    ""
-  } else {
-    parts = loop {
-      initial stack: [int] = [nid];
-      initial .out: [Utf8String] = [];
-      initial guard = 0;
-      while stack.len > 0 && guard <= a.nodes.len * 2;
-      (rest_s, cur_id) = stack.pop();
-      cn = node_or_dummy(a, cur_id);
-      if cn.kind is #text {
-        out' = out.push(cn.text);
-        stack' = rest_s;
-      } else {
-        kids = dom_children(a, cur_id);
-        next_st = loop {
-          initial j = kids.len - 1;
-          initial .s: [int] = rest_s;
-          while j >= 0;
-          s' = s.push(kids[j]);
-          j' = j - 1;
-        }.s;
-        stack' = next_st;
-      };
-      guard' = guard + 1;
-    }.out;
-    join_strs(parts, "")
-  },
+    #outOfBounds -> "",
+    node -> if node.kind is #text || node.kind is #comment { node.text } else if node.kind is #docType {
+        ""
+    } else {
+        parts = loop {
+            initial stack: [int] = [nid];
+            initial .out: [Utf8String] = [];
+            initial guard = 0;
+            while stack.len > 0 && guard <= a.nodes.len * 2;
+            (rest_s, cur_id) = stack.pop();
+            cn = node_or_dummy(a, cur_id);
+            if cn.kind is #text {
+                out' = out.push(cn.text);
+                stack' = rest_s;
+            } else {
+                kids = dom_children(a, cur_id);
+                next_st = loop {
+                    initial j = kids.len - 1;
+                    initial .s: [int] = rest_s;
+                    while j >= 0;
+                    s' = s.push(kids[j]);
+                    j' = j - 1;
+                }.s;
+                stack' = next_st;
+            };
+            guard' = guard + 1;
+        }.out;
+        join_strs(parts, "")
+    },
 };
 
 /// Sets `Node.textContent`, replacing children for container nodes or updating `text` on leaf nodes.
 dom_set_text_content(a: DomArena, nid: int, txt: Utf8String) -> DomArena = match dom_get_node(a, nid) {
-  #outOfBounds -> a,
-  node -> if node.kind is #text || node.kind is #comment {
-    rec = MutationRecord(
-      kind: #characterData,
-      target_id: nid,
-      added_ids: [],
-      removed_ids: [],
-      prev_sibling_id: -1,
-      next_sibling_id: -1,
-      attr_name: "",
-      old_value: node.text,
-    );
-    a1 = dom_put_node(a, nid, node with { text = txt });
-    a1 with { mutations = a1.mutations.push(rec) }
-  } else if node.kind is #element || node.kind is #docFragment || node.kind is #shadowRoot {
-    kids = dom_children(a, nid);
-    a1 = loop i {
-      initial .cur = a;
-      while i < kids.len;
-      cur' = dom_remove_child(cur, nid, kids[i]);
-    }.cur;
-    if txt == "" { a1 } else {
-      (a2, tid) = dom_alloc_node(a1, #text, #html, "#text", txt);
-      dom_append_child(a2, nid, tid)
-    }
-  } else { a },
+    #outOfBounds -> a,
+    node -> if node.kind is #text || node.kind is #comment {
+        rec = MutationRecord(
+            kind: #characterData,
+            target_id: nid,
+            added_ids: [],
+            removed_ids: [],
+            prev_sibling_id: -1,
+            next_sibling_id: -1,
+            attr_name: "",
+            old_value: node.text,
+        );
+        a1 = dom_put_node(a, nid, node with { text = txt });
+        a1 with { mutations = a1.mutations.push(rec) }
+    } else if node.kind is #element || node.kind is #docFragment || node.kind is #shadowRoot {
+        kids = dom_children(a, nid);
+        a1 = loop i {
+            initial .cur = a;
+            while i < kids.len;
+            cur' = dom_remove_child(cur, nid, kids[i]);
+        }.cur;
+        if txt == "" { a1 } else {
+            (a2, tid) = dom_alloc_node(a1, #text, #html, "#text", txt);
+            dom_append_child(a2, nid, tid)
+        }
+    } else { a },
 };
 
 /// Collects all descendant node IDs under [root_id] in depth-first pre-order (`include_root` optional).
 dom_descendants_preorder(a: DomArena, root_id: int, include_root: bool) -> [int] = if !dom_valid_id(
-  a,
-  root_id,
+    a,
+    root_id,
 ) { [] } else {
-  all = loop {
-    initial stack: [int] = [root_id];
-    initial .out: [int] = [];
-    initial guard = 0;
-    while stack.len > 0 && guard <= a.nodes.len * 2;
-    (rest_s, cid) = stack.pop();
-    out' = out.push(cid);
-    kids = dom_children(a, cid);
-    stack' = loop {
-      initial j = kids.len - 1;
-      initial .s: [int] = rest_s;
-      while j >= 0;
-      s' = s.push(kids[j]);
-      j' = j - 1;
-    }.s;
-    guard' = guard + 1;
-  }.out;
-  if include_root { all } else { all.slice(1, all.len) }
+    all = loop {
+        initial stack: [int] = [root_id];
+        initial .out: [int] = [];
+        initial guard = 0;
+        while stack.len > 0 && guard <= a.nodes.len * 2;
+        (rest_s, cid) = stack.pop();
+        out' = out.push(cid);
+        kids = dom_children(a, cid);
+        stack' = loop {
+            initial j = kids.len - 1;
+            initial .s: [int] = rest_s;
+            while j >= 0;
+            s' = s.push(kids[j]);
+            j' = j - 1;
+        }.s;
+        guard' = guard + 1;
+    }.out;
+    if include_root { all } else { all.slice(1, all.len) }
 };
 
 /// Finds first descendant element under [root_id] matching `id == target_id` (`getElementById`).
 dom_get_element_by_id(a: DomArena, root_id: int, target_id: Utf8String) -> int | #notFound {
-  nodes = dom_descendants_preorder(a, root_id, false);
-  st = loop {
-    initial i = 0;
-    initial .hit = -1;
-    while i < nodes.len && hit < 0;
-    nid = nodes[i];
-    n = node_or_dummy(a, nid);
-    if n.kind is #element && dom_attr_id(a, nid) == target_id {
-      hit' = nid;
-    } else {
-      i' = i + 1;
-    }
-  };
-  if st.hit >= 0 { st.hit } else { #notFound }
+    nodes = dom_descendants_preorder(a, root_id, false);
+    st = loop {
+        initial i = 0;
+        initial .hit = -1;
+        while i < nodes.len && hit < 0;
+        nid = nodes[i];
+        n = node_or_dummy(a, nid);
+        if n.kind is #element && dom_attr_id(a, nid) == target_id {
+            hit' = nid;
+        } else {
+            i' = i + 1;
+        }
+    };
+    if st.hit >= 0 { st.hit } else { #notFound }
 }
 
 /// Finds all descendant elements under [root_id] matching [tag] (`"*"` matches all elements).
 dom_get_elements_by_tag(a: DomArena, root_id: int, tag: Utf8String) -> [int] {
-  nodes = dom_descendants_preorder(a, root_id, false);
-  wildcard = tag == "*";
-  loop i {
-    initial .out: [int] = [];
-    while i < nodes.len;
-    nid = nodes[i];
-    n = node_or_dummy(a, nid);
-    if n.kind is #element && (wildcard || str_eq_ascii_ci(n.tag, tag)) {
-      out' = out.push(nid);
-    };
-  }.out
+    nodes = dom_descendants_preorder(a, root_id, false);
+    wildcard = tag == "*";
+    loop i {
+        initial .out: [int] = [];
+        while i < nodes.len;
+        nid = nodes[i];
+        n = node_or_dummy(a, nid);
+        if n.kind is #element && (wildcard || str_eq_ascii_ci(n.tag, tag)) {
+            out' = out.push(nid);
+        };
+    }.out
 }
 
 /// Finds all descendant elements under [root_id] matching all whitespace-separated class names in [cls].
 dom_get_elements_by_class(a: DomArena, root_id: int, cls: Utf8String) -> [int] {
-  nodes = dom_descendants_preorder(a, root_id, false);
-  loop i {
-    initial .out: [int] = [];
-    while i < nodes.len;
-    nid = nodes[i];
-    n = node_or_dummy(a, nid);
-    if n.kind is #element && dom_class_contains(a, nid, cls) {
-      out' = out.push(nid);
-    };
-  }.out
+    nodes = dom_descendants_preorder(a, root_id, false);
+    loop i {
+        initial .out: [int] = [];
+        while i < nodes.len;
+        nid = nodes[i];
+        n = node_or_dummy(a, nid);
+        if n.kind is #element && dom_class_contains(a, nid, cls) {
+            out' = out.push(nid);
+        };
+    }.out
 }

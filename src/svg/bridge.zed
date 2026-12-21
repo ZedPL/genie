@@ -5,357 +5,365 @@
 //! it directly onto [Canvas2D] with `viewBox` viewport scaling.
 
 import src.canvas2d.context.{
-  c2d_begin_path,
-  c2d_concat_transform,
-  c2d_fill,
-  c2d_fill_rect,
-  c2d_line_to,
-  c2d_move_to,
-  c2d_new,
-  c2d_quadratic_curve_to,
-  c2d_restore,
-  c2d_save,
-  c2d_scale,
-  c2d_set_fill_style,
-  c2d_set_global_alpha,
-  c2d_set_line_width,
-  c2d_set_stroke_style,
-  c2d_stroke,
-  c2d_stroke_rect,
-  c2d_translate,
-  c2d_close_path,
+    c2d_begin_path,
+    c2d_concat_transform,
+    c2d_fill,
+    c2d_fill_rect,
+    c2d_line_to,
+    c2d_move_to,
+    c2d_new,
+    c2d_quadratic_curve_to,
+    c2d_restore,
+    c2d_save,
+    c2d_scale,
+    c2d_set_fill_style,
+    c2d_set_global_alpha,
+    c2d_set_line_width,
+    c2d_set_stroke_style,
+    c2d_stroke,
+    c2d_stroke_rect,
+    c2d_translate,
+    c2d_close_path,
 };
 import src.canvas2d.types.{
-  Canvas2D,
-  FillRule,
-  Mat2D,
-  PathSeg,
-  Rgba,
-  mat2d_identity,
-  mat2d_mul,
-  rgba_black,
-  rgba_parse,
-  rgba_transparent,
+    Canvas2D,
+    FillRule,
+    Mat2D,
+    PathSeg,
+    Rgba,
+    mat2d_identity,
+    mat2d_mul,
+    rgba_black,
+    rgba_parse,
+    rgba_transparent,
 };
 import src.core.str_ops.{f64_to_int_trunc, str_to_ascii_lower};
 import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_attr};
 import src.layout.geom.{LayoutRect, fmax, fmin};
 import src.svg.path_parse.{
-  svg_parse_length,
-  svg_parse_path_d,
-  svg_parse_points,
-  svg_parse_transform,
-  svg_parse_viewbox,
+    svg_parse_length,
+    svg_parse_path_d,
+    svg_parse_points,
+    svg_parse_transform,
+    svg_parse_viewbox,
 };
 
 /// Inherited SVG presentation state propagated from `<svg>` and `<g>` ancestors.
 struct SvgStyle {
-  fill: Rgba,
-  has_fill: bool,
-  stroke: Rgba,
-  has_stroke: bool,
-  stroke_width: f64,
-  opacity: f64,
-  fill_rule: FillRule,
-  transform: Mat2D,
+    fill: Rgba,
+    has_fill: bool,
+    stroke: Rgba,
+    has_stroke: bool,
+    stroke_width: f64,
+    opacity: f64,
+    fill_rule: FillRule,
+    transform: Mat2D,
 }
 
 /// One resolved SVG vector primitive in an [SvgScene].
 type SvgNode = #svgRect(x: f64, y: f64, w: f64, h: f64, style: SvgStyle)
-  | #svgCircle(cx: f64, cy: f64, r: f64, style: SvgStyle)
-  | #svgLine(x1: f64, y1: f64, x2: f64, y2: f64, style: SvgStyle)
-  | #svgPath(segs: [PathSeg], style: SvgStyle);
+    | #svgCircle(cx: f64, cy: f64, r: f64, style: SvgStyle)
+    | #svgLine(x1: f64, y1: f64, x2: f64, y2: f64, style: SvgStyle)
+    | #svgPath(segs: [PathSeg], style: SvgStyle);
 
 /// Deterministic flat scene extracted from an inline `<svg>` DOM subtree.
 struct SvgScene {
-  width: int[1..],
-  height: int[1..],
-  viewbox: LayoutRect,
-  has_viewbox: bool,
-  nodes: [SvgNode],
-  element_count: int[0..],
+    width: int[1..],
+    height: int[1..],
+    viewbox: LayoutRect,
+    has_viewbox: bool,
+    nodes: [SvgNode],
+    element_count: int[0..],
 }
 
 /// Default inherited SVG presentation style (black fill, no stroke, 1.0 opacity).
 svg_default_style() -> SvgStyle = SvgStyle(
-  fill: rgba_black(),
-  has_fill: true,
-  stroke: rgba_transparent(),
-  has_stroke: false,
-  stroke_width: 1.0,
-  opacity: 1.0,
-  fill_rule: #nonZero,
-  transform: mat2d_identity(),
+    fill: rgba_black(),
+    has_fill: true,
+    stroke: rgba_transparent(),
+    has_stroke: false,
+    stroke_width: 1.0,
+    opacity: 1.0,
+    fill_rule: #nonZero,
+    transform: mat2d_identity(),
 );
 
 /// Applies element-local presentation attributes on DOM node [nid] onto [parent] style.
 local resolve_svg_style(arena: DomArena, nid: int, parent: SvgStyle) -> SvgStyle {
-  (fill, has_fill) = match dom_get_attr(arena, nid, "fill") {
-    #notFound -> (parent.fill, parent.has_fill),
-    raw -> {
-      low = str_to_ascii_lower(raw);
-      if low == "none" { (rgba_transparent(), false) } else {
-        match rgba_parse(raw) { #invalidColor -> (parent.fill, parent.has_fill), c -> (c, c.a > 0) }
-      }
-    },
-  };
-  (stroke, has_stroke) = match dom_get_attr(arena, nid, "stroke") {
-    #notFound -> (parent.stroke, parent.has_stroke),
-    raw -> {
-      low = str_to_ascii_lower(raw);
-      if low == "none" { (rgba_transparent(), false) } else {
-        match rgba_parse(raw) { #invalidColor -> (parent.stroke, parent.has_stroke), c -> (c, c.a > 0) }
-      }
-    },
-  };
-  stroke_width = match dom_get_attr(arena, nid, "stroke-width") {
-    #notFound -> parent.stroke_width,
-    raw -> fmax(0.5, svg_parse_length(raw, parent.stroke_width)),
-  };
-  opacity = match dom_get_attr(arena, nid, "opacity") {
-    #notFound -> parent.opacity,
-    raw -> fmax(0.0, fmin(1.0, parent.opacity * svg_parse_length(raw, 1.0))),
-  };
-  fill_rule = match dom_get_attr(arena, nid, "fill-rule") {
-    #notFound -> parent.fill_rule,
-    raw -> if str_to_ascii_lower(raw) == "evenodd" { #evenOdd } else { #nonZero },
-  };
-  transform = match dom_get_attr(arena, nid, "transform") {
-    #notFound -> parent.transform,
-    raw -> mat2d_mul(parent.transform, svg_parse_transform(raw)),
-  };
-  SvgStyle(fill:, has_fill:, stroke:, has_stroke:, stroke_width:, opacity:, fill_rule:, transform:)
+    (fill, has_fill) = match dom_get_attr(arena, nid, "fill") {
+        #notFound -> (parent.fill, parent.has_fill),
+        raw -> {
+            low = str_to_ascii_lower(raw);
+            if low == "none" { (rgba_transparent(), false) } else {
+                match rgba_parse(raw) { #invalidColor -> (parent.fill, parent.has_fill), c -> (c, c.a > 0) }
+            }
+        },
+    };
+    (stroke, has_stroke) = match dom_get_attr(arena, nid, "stroke") {
+        #notFound -> (parent.stroke, parent.has_stroke),
+        raw -> {
+            low = str_to_ascii_lower(raw);
+            if low == "none" { (rgba_transparent(), false) } else {
+                match rgba_parse(raw) {
+                    #invalidColor -> (parent.stroke, parent.has_stroke),
+                    c -> (c, c.a > 0),
+                }
+            }
+        },
+    };
+    stroke_width = match dom_get_attr(arena, nid, "stroke-width") {
+        #notFound -> parent.stroke_width,
+        raw -> fmax(0.5, svg_parse_length(raw, parent.stroke_width)),
+    };
+    opacity = match dom_get_attr(arena, nid, "opacity") {
+        #notFound -> parent.opacity,
+        raw -> fmax(0.0, fmin(1.0, parent.opacity * svg_parse_length(raw, 1.0))),
+    };
+    fill_rule = match dom_get_attr(arena, nid, "fill-rule") {
+        #notFound -> parent.fill_rule,
+        raw -> if str_to_ascii_lower(raw) == "evenodd" { #evenOdd } else { #nonZero },
+    };
+    transform = match dom_get_attr(arena, nid, "transform") {
+        #notFound -> parent.transform,
+        raw -> mat2d_mul(parent.transform, svg_parse_transform(raw)),
+    };
+    SvgStyle(fill:, has_fill:, stroke:, has_stroke:, stroke_width:, opacity:, fill_rule:, transform:)
 }
 
 /// Reads a numeric attribute [name] from DOM node [nid] with [fallback].
 local attr_f64(arena: DomArena, nid: int, name: Utf8String, fallback: f64) -> f64 = match dom_get_attr(
-  arena,
-  nid,
-  name,
+    arena,
+    nid,
+    name,
 ) {
-  #notFound -> fallback,
-  raw -> svg_parse_length(raw, fallback),
+    #notFound -> fallback,
+    raw -> svg_parse_length(raw, fallback),
 };
 
 /// Iterative preorder walk collecting SVG primitives from [svg_root_id] with inherited `<g>` styles.
 svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
-  w_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "width", 128.0));
-  h_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "height", 128.0));
-  width: int[1..] = if w_raw >= 1 { w_raw } else { 128 };
-  height: int[1..] = if h_raw >= 1 { h_raw } else { 128 };
-  vb_raw = dom_get_attr(arena, svg_root_id, "viewbox")
-    else #notFound -> @sentinel (dom_get_attr(arena, svg_root_id, "viewBox") else #notFound -> @sentinel "");
-  (viewbox, has_viewbox) = svg_parse_viewbox(vb_raw);
-  root_style = resolve_svg_style(arena, svg_root_id, svg_default_style());
-  root_kids = dom_children(arena, svg_root_id);
-  init_ids = loop k {
-    initial .st: [int] = [];
-    while k < root_kids.len;
-    ri = root_kids.len - 1 - k;
-    rk = if ri >= 0 && ri < root_kids.len { root_kids[ri] } else { -1 };
-    st' = st.push(rk);
-  }.st;
-  init_styles = loop k {
-    initial .st: [SvgStyle] = [];
-    while k < root_kids.len;
-    st' = st.push(root_style);
-  }.st;
-  walk = loop step {
-    initial .id_stack = init_ids;
-    initial .st_stack = init_styles;
-    initial .nodes: [SvgNode] = [];
-    initial .count: int[0..] = 0;
-    while id_stack.len > 0;
-    top_i = id_stack.len - 1;
-    nid = id_stack[top_i];
-    p_st = if top_i >= 0 && top_i < st_stack.len { st_stack[top_i] } else { root_style };
-    popped_ids = loop j {
-      initial .o: [int] = [];
-      while j < top_i;
-      v = id_stack[j];
-      o' = o.push(v);
-    }.o;
-    popped_sts = loop j {
-      initial .o: [SvgStyle] = [];
-      while j < top_i;
-      v = if j < st_stack.len { st_stack[j] } else { root_style };
-      o' = o.push(v);
-    }.o;
-    nd = if nid >= 0 && nid < arena.nodes.len { arena.nodes[nid] } else { dom_dummy_node() };
-    if !(nd.kind is #element) {
-      id_stack' = popped_ids;
-      st_stack' = popped_sts;
-    } else {
-      tag = str_to_ascii_lower(nd.tag);
-      st = resolve_svg_style(arena, nid, p_st);
-      if tag == "g" || tag == "svg" {
-        kids = dom_children(arena, nid);
-        pushed = loop k {
-          initial .ids = popped_ids;
-          initial .ss = popped_sts;
-          while k < kids.len;
-          ki = kids.len - 1 - k;
-          kid = if ki >= 0 && ki < kids.len { kids[ki] } else { -1 };
-          ids' = ids.push(kid);
-          ss' = ss.push(st);
-        };
-        id_stack' = pushed.ids;
-        st_stack' = pushed.ss;
-      } else if tag == "rect" {
-        x = attr_f64(arena, nid, "x", 0.0);
-        y = attr_f64(arena, nid, "y", 0.0);
-        w = attr_f64(arena, nid, "width", 0.0);
-        h = attr_f64(arena, nid, "height", 0.0);
-        nodes' = if w > 0.0 && h > 0.0 { nodes.push(#svgRect(x:, y:, w:, h:, style: st)) } else { nodes };
-        count' = count + 1;
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      } else if tag == "circle" {
-        cx = attr_f64(arena, nid, "cx", 0.0);
-        cy = attr_f64(arena, nid, "cy", 0.0);
-        r = attr_f64(arena, nid, "r", 0.0);
-        nodes' = if r > 0.0 { nodes.push(#svgCircle(cx:, cy:, r:, style: st)) } else { nodes };
-        count' = count + 1;
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      } else if tag == "line" {
-        x1 = attr_f64(arena, nid, "x1", 0.0);
-        y1 = attr_f64(arena, nid, "y1", 0.0);
-        x2 = attr_f64(arena, nid, "x2", 0.0);
-        y2 = attr_f64(arena, nid, "y2", 0.0);
-        nodes' = nodes.push(#svgLine(x1:, y1:, x2:, y2:, style: st));
-        count' = count + 1;
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      } else if tag == "polygon" || tag == "polyline" {
-        pts = dom_get_attr(arena, nid, "points") else #notFound -> @sentinel "";
-        segs = svg_parse_points(pts, tag == "polygon");
-        nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
-        count' = count + 1;
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      } else if tag == "path" {
-        d_raw = dom_get_attr(arena, nid, "d") else #notFound -> @sentinel "";
-        segs = svg_parse_path_d(d_raw);
-        nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
-        count' = count + 1;
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      } else {
-        id_stack' = popped_ids;
-        st_stack' = popped_sts;
-      }
-    }
-  };
-  SvgScene(width:, height:, viewbox:, has_viewbox:, nodes: walk.nodes, element_count: walk.count)
+    w_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "width", 128.0));
+    h_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "height", 128.0));
+    width: int[1..] = if w_raw >= 1 { w_raw } else { 128 };
+    height: int[1..] = if h_raw >= 1 { h_raw } else { 128 };
+    vb_raw = dom_get_attr(arena, svg_root_id, "viewbox")
+        else #notFound -> @sentinel (dom_get_attr(arena, svg_root_id, "viewBox")
+            else #notFound -> @sentinel "");
+    (viewbox, has_viewbox) = svg_parse_viewbox(vb_raw);
+    root_style = resolve_svg_style(arena, svg_root_id, svg_default_style());
+    root_kids = dom_children(arena, svg_root_id);
+    init_ids = loop k {
+        initial .st: [int] = [];
+        while k < root_kids.len;
+        ri = root_kids.len - 1 - k;
+        rk = if ri >= 0 && ri < root_kids.len { root_kids[ri] } else { -1 };
+        st' = st.push(rk);
+    }.st;
+    init_styles = loop k {
+        initial .st: [SvgStyle] = [];
+        while k < root_kids.len;
+        st' = st.push(root_style);
+    }.st;
+    walk = loop step {
+        initial .id_stack = init_ids;
+        initial .st_stack = init_styles;
+        initial .nodes: [SvgNode] = [];
+        initial .count: int[0..] = 0;
+        while id_stack.len > 0;
+        top_i = id_stack.len - 1;
+        nid = id_stack[top_i];
+        p_st = if top_i >= 0 && top_i < st_stack.len { st_stack[top_i] } else { root_style };
+        popped_ids = loop j {
+            initial .o: [int] = [];
+            while j < top_i;
+            v = id_stack[j];
+            o' = o.push(v);
+        }.o;
+        popped_sts = loop j {
+            initial .o: [SvgStyle] = [];
+            while j < top_i;
+            v = if j < st_stack.len { st_stack[j] } else { root_style };
+            o' = o.push(v);
+        }.o;
+        nd = if nid >= 0 && nid < arena.nodes.len { arena.nodes[nid] } else { dom_dummy_node() };
+        if !(nd.kind is #element) {
+            id_stack' = popped_ids;
+            st_stack' = popped_sts;
+        } else {
+            tag = str_to_ascii_lower(nd.tag);
+            st = resolve_svg_style(arena, nid, p_st);
+            if tag == "g" || tag == "svg" {
+                kids = dom_children(arena, nid);
+                pushed = loop k {
+                    initial .ids = popped_ids;
+                    initial .ss = popped_sts;
+                    while k < kids.len;
+                    ki = kids.len - 1 - k;
+                    kid = if ki >= 0 && ki < kids.len { kids[ki] } else { -1 };
+                    ids' = ids.push(kid);
+                    ss' = ss.push(st);
+                };
+                id_stack' = pushed.ids;
+                st_stack' = pushed.ss;
+            } else if tag == "rect" {
+                x = attr_f64(arena, nid, "x", 0.0);
+                y = attr_f64(arena, nid, "y", 0.0);
+                w = attr_f64(arena, nid, "width", 0.0);
+                h = attr_f64(arena, nid, "height", 0.0);
+                nodes' = if w > 0.0 && h > 0.0 { nodes.push(#svgRect(x:, y:, w:, h:, style: st)) } else {
+                    nodes
+                };
+                count' = count + 1;
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            } else if tag == "circle" {
+                cx = attr_f64(arena, nid, "cx", 0.0);
+                cy = attr_f64(arena, nid, "cy", 0.0);
+                r = attr_f64(arena, nid, "r", 0.0);
+                nodes' = if r > 0.0 { nodes.push(#svgCircle(cx:, cy:, r:, style: st)) } else { nodes };
+                count' = count + 1;
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            } else if tag == "line" {
+                x1 = attr_f64(arena, nid, "x1", 0.0);
+                y1 = attr_f64(arena, nid, "y1", 0.0);
+                x2 = attr_f64(arena, nid, "x2", 0.0);
+                y2 = attr_f64(arena, nid, "y2", 0.0);
+                nodes' = nodes.push(#svgLine(x1:, y1:, x2:, y2:, style: st));
+                count' = count + 1;
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            } else if tag == "polygon" || tag == "polyline" {
+                pts = dom_get_attr(arena, nid, "points") else #notFound -> @sentinel "";
+                segs = svg_parse_points(pts, tag == "polygon");
+                nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
+                count' = count + 1;
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            } else if tag == "path" {
+                d_raw = dom_get_attr(arena, nid, "d") else #notFound -> @sentinel "";
+                segs = svg_parse_path_d(d_raw);
+                nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
+                count' = count + 1;
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            } else {
+                id_stack' = popped_ids;
+                st_stack' = popped_sts;
+            }
+        }
+    };
+    SvgScene(width:, height:, viewbox:, has_viewbox:, nodes: walk.nodes, element_count: walk.count)
 }
 
 /// Precomputed 16-vertex unit circle `(cos, sin)` approximation for deterministic zero-trig circles.
 local circle_segments(cx: f64, cy: f64, r: f64) -> [PathSeg] {
-  c1 = 0.9238795325;
-  s1 = 0.3826834324;
-  c2 = 0.7071067812;
-  [
-    #segMove(x: cx + r, y: cy),
-    #segLine(x: cx + r * c1, y: cy + r * s1),
-    #segLine(x: cx + r * c2, y: cy + r * c2),
-    #segLine(x: cx + r * s1, y: cy + r * c1),
-    #segLine(x: cx, y: cy + r),
-    #segLine(x: cx - r * s1, y: cy + r * c1),
-    #segLine(x: cx - r * c2, y: cy + r * c2),
-    #segLine(x: cx - r * c1, y: cy + r * s1),
-    #segLine(x: cx - r, y: cy),
-    #segLine(x: cx - r * c1, y: cy - r * s1),
-    #segLine(x: cx - r * c2, y: cy - r * c2),
-    #segLine(x: cx - r * s1, y: cy - r * c1),
-    #segLine(x: cx, y: cy - r),
-    #segLine(x: cx + r * s1, y: cy - r * c1),
-    #segLine(x: cx + r * c2, y: cy - r * c2),
-    #segLine(x: cx + r * c1, y: cy - r * s1),
-    #segClose,
-  ]
+    c1 = 0.9238795325;
+    s1 = 0.3826834324;
+    c2 = 0.7071067812;
+    [
+        #segMove(x: cx + r, y: cy),
+        #segLine(x: cx + r * c1, y: cy + r * s1),
+        #segLine(x: cx + r * c2, y: cy + r * c2),
+        #segLine(x: cx + r * s1, y: cy + r * c1),
+        #segLine(x: cx, y: cy + r),
+        #segLine(x: cx - r * s1, y: cy + r * c1),
+        #segLine(x: cx - r * c2, y: cy + r * c2),
+        #segLine(x: cx - r * c1, y: cy + r * s1),
+        #segLine(x: cx - r, y: cy),
+        #segLine(x: cx - r * c1, y: cy - r * s1),
+        #segLine(x: cx - r * c2, y: cy - r * c2),
+        #segLine(x: cx - r * s1, y: cy - r * c1),
+        #segLine(x: cx, y: cy - r),
+        #segLine(x: cx + r * s1, y: cy - r * c1),
+        #segLine(x: cx + r * c2, y: cy - r * c2),
+        #segLine(x: cx + r * c1, y: cy - r * s1),
+        #segClose,
+    ]
 }
 
 /// Replays a list of [PathSeg]s onto [ctx] and applies fill/stroke per [st].
 local render_svg_segs(ctx: Canvas2D, segs: [PathSeg], st: SvgStyle) -> Canvas2D {
-  c0 = c2d_begin_path(ctx);
-  c1 = loop i {
-    initial .cur = c0;
-    while i < segs.len;
-    seg = segs[i];
-    cur' = match seg {
-      #segMove(x:, y:) -> c2d_move_to(cur, x, y),
-      #segLine(x:, y:) -> c2d_line_to(cur, x, y),
-      #segQuad(cx:, cy:, x:, y:) -> c2d_quadratic_curve_to(cur, cx, cy, x, y),
-      #segClose -> c2d_close_path(cur),
-    };
-  }.cur;
-  c2 = if st.has_fill { c2d_fill(c1, st.fill_rule) } else { c1 };
-  if st.has_stroke { c2d_stroke(c2) } else { c2 }
+    c0 = c2d_begin_path(ctx);
+    c1 = loop i {
+        initial .cur = c0;
+        while i < segs.len;
+        seg = segs[i];
+        cur' = match seg {
+            #segMove(x:, y:) -> c2d_move_to(cur, x, y),
+            #segLine(x:, y:) -> c2d_line_to(cur, x, y),
+            #segQuad(cx:, cy:, x:, y:) -> c2d_quadratic_curve_to(cur, cx, cy, x, y),
+            #segClose -> c2d_close_path(cur),
+        };
+    }.cur;
+    c2 = if st.has_fill { c2d_fill(c1, st.fill_rule) } else { c1 };
+    if st.has_stroke { c2d_stroke(c2) } else { c2 }
 }
 
 /// Renders [scene] onto [ctx], applying `viewBox` scale/translate and per-node transforms.
 svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
-  c0 = c2d_save(ctx);
-  c1 = if scene.has_viewbox {
-    sx = f64(ctx.fb.width) / scene.viewbox.w;
-    sy = f64(ctx.fb.height) / scene.viewbox.h;
-    c_sc = c2d_scale(c0, sx, sy);
-    c2d_translate(c_sc, -scene.viewbox.x, -scene.viewbox.y)
-  } else { c0 };
-  c2 = loop i {
-    initial .cur = c1;
-    while i < scene.nodes.len;
-    node = scene.nodes[i];
-    cur' = match node {
-      #svgRect(x:, y:, w:, h:, style:) -> {
-        s0 = c2d_save(cur);
-        s1 = c2d_concat_transform(s0, style.transform);
-        s2 = c2d_set_global_alpha(s1, style.opacity);
-        s3 = c2d_set_fill_style(s2, style.fill);
-        s4 = c2d_set_stroke_style(s3, style.stroke);
-        s5 = c2d_set_line_width(s4, style.stroke_width);
-        s6 = if style.has_fill { c2d_fill_rect(s5, x, y, w, h) } else { s5 };
-        s7 = if style.has_stroke { c2d_stroke_rect(s6, x, y, w, h) } else { s6 };
-        c2d_restore(s7)
-      },
-      #svgCircle(cx:, cy:, r:, style:) -> {
-        s0 = c2d_save(cur);
-        s1 = c2d_concat_transform(s0, style.transform);
-        s2 = c2d_set_global_alpha(s1, style.opacity);
-        s3 = c2d_set_fill_style(s2, style.fill);
-        s4 = c2d_set_stroke_style(s3, style.stroke);
-        s5 = c2d_set_line_width(s4, style.stroke_width);
-        s6 = render_svg_segs(s5, circle_segments(cx, cy, r), style);
-        c2d_restore(s6)
-      },
-      #svgLine(x1:, y1:, x2:, y2:, style:) -> {
-        s0 = c2d_save(cur);
-        s1 = c2d_concat_transform(s0, style.transform);
-        s2 = c2d_set_global_alpha(s1, style.opacity);
-        s3 = c2d_set_stroke_style(s2, style.stroke);
-        s4 = c2d_set_line_width(s3, style.stroke_width);
-        segs = [#segMove(x: x1, y: y1), #segLine(x: x2, y: y2)];
-        s5 = if style.has_stroke { render_svg_segs(s4, segs, style with { has_fill = false }) } else { s4 };
-        c2d_restore(s5)
-      },
-      #svgPath(segs:, style:) -> {
-        s0 = c2d_save(cur);
-        s1 = c2d_concat_transform(s0, style.transform);
-        s2 = c2d_set_global_alpha(s1, style.opacity);
-        s3 = c2d_set_fill_style(s2, style.fill);
-        s4 = c2d_set_stroke_style(s3, style.stroke);
-        s5 = c2d_set_line_width(s4, style.stroke_width);
-        s6 = render_svg_segs(s5, segs, style);
-        c2d_restore(s6)
-      },
-    };
-  }.cur;
-  c2d_restore(c2)
+    c0 = c2d_save(ctx);
+    c1 = if scene.has_viewbox {
+        sx = f64(ctx.fb.width) / scene.viewbox.w;
+        sy = f64(ctx.fb.height) / scene.viewbox.h;
+        c_sc = c2d_scale(c0, sx, sy);
+        c2d_translate(c_sc, -scene.viewbox.x, -scene.viewbox.y)
+    } else { c0 };
+    c2 = loop i {
+        initial .cur = c1;
+        while i < scene.nodes.len;
+        node = scene.nodes[i];
+        cur' = match node {
+            #svgRect(x:, y:, w:, h:, style:) -> {
+                s0 = c2d_save(cur);
+                s1 = c2d_concat_transform(s0, style.transform);
+                s2 = c2d_set_global_alpha(s1, style.opacity);
+                s3 = c2d_set_fill_style(s2, style.fill);
+                s4 = c2d_set_stroke_style(s3, style.stroke);
+                s5 = c2d_set_line_width(s4, style.stroke_width);
+                s6 = if style.has_fill { c2d_fill_rect(s5, x, y, w, h) } else { s5 };
+                s7 = if style.has_stroke { c2d_stroke_rect(s6, x, y, w, h) } else { s6 };
+                c2d_restore(s7)
+            },
+            #svgCircle(cx:, cy:, r:, style:) -> {
+                s0 = c2d_save(cur);
+                s1 = c2d_concat_transform(s0, style.transform);
+                s2 = c2d_set_global_alpha(s1, style.opacity);
+                s3 = c2d_set_fill_style(s2, style.fill);
+                s4 = c2d_set_stroke_style(s3, style.stroke);
+                s5 = c2d_set_line_width(s4, style.stroke_width);
+                s6 = render_svg_segs(s5, circle_segments(cx, cy, r), style);
+                c2d_restore(s6)
+            },
+            #svgLine(x1:, y1:, x2:, y2:, style:) -> {
+                s0 = c2d_save(cur);
+                s1 = c2d_concat_transform(s0, style.transform);
+                s2 = c2d_set_global_alpha(s1, style.opacity);
+                s3 = c2d_set_stroke_style(s2, style.stroke);
+                s4 = c2d_set_line_width(s3, style.stroke_width);
+                segs = [#segMove(x: x1, y: y1), #segLine(x: x2, y: y2)];
+                s5 = if style.has_stroke { render_svg_segs(s4, segs, style with { has_fill = false }) } else {
+                    s4
+                };
+                c2d_restore(s5)
+            },
+            #svgPath(segs:, style:) -> {
+                s0 = c2d_save(cur);
+                s1 = c2d_concat_transform(s0, style.transform);
+                s2 = c2d_set_global_alpha(s1, style.opacity);
+                s3 = c2d_set_fill_style(s2, style.fill);
+                s4 = c2d_set_stroke_style(s3, style.stroke);
+                s5 = c2d_set_line_width(s4, style.stroke_width);
+                s6 = render_svg_segs(s5, segs, style);
+                c2d_restore(s6)
+            },
+        };
+    }.cur;
+    c2d_restore(c2)
 }
 
 /// One-shot helper: extracts an inline `<svg>` DOM subtree and rasterizes it into a new [Canvas2D].
 svg_rasterize_dom(arena: DomArena, svg_root_id: int, w: int[1..], h: int[1..], bg: Rgba) -> Canvas2D {
-  scene = svg_extract_scene(arena, svg_root_id);
-  svg_render_to_canvas(scene, c2d_new(w, h, bg))
+    scene = svg_extract_scene(arena, svg_root_id);
+    svg_render_to_canvas(scene, c2d_new(w, h, bg))
 }

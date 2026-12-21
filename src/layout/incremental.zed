@@ -22,77 +22,77 @@ local rect_same(a: LayoutRect, b: LayoutRect) -> bool = a.x == b.x && a.y == b.y
 
 /// Returns `true` when [dom_id] and its entire subtree are clean and present in [prev].
 local can_reuse_box(prev: LayoutTree, df: DirtyFlags, dom_id: int) -> bool = dom_id >= 0
-  && dom_id < prev.dom_to_frag.len
-  && get_int(prev.dom_to_frag, dom_id, -1) >= 0
-  && !dirty_is_layout(df, dom_id)
-  && !dirty_is_subtree(df, dom_id);
+    && dom_id < prev.dom_to_frag.len
+    && get_int(prev.dom_to_frag, dom_id, -1) >= 0
+    && !dirty_is_layout(df, dom_id)
+    && !dirty_is_subtree(df, dom_id);
 
 /// Counts clean reusable boxes vs dirty boxes across [box_tree] against [prev] and [df].
 local classify_incremental_boxes(box_tree: LayoutBoxTree, prev: LayoutTree, df: DirtyFlags) -> (
-  [bool],
-  int[0..],
-  int[0..],
+    [bool],
+    int[0..],
+    int[0..],
 ) {
-  res = loop i {
-    initial .reusable: [bool] = [];
-    initial .reused: int[0..] = 0;
-    initial .recomp: int[0..] = 0;
-    while i < box_tree.boxes.len;
-    bx = box_tree.boxes[i];
-    ok = can_reuse_box(prev, df, bx.dom_id);
-    reusable' = reusable.push(ok);
-    if ok {
-      reused' = reused + 1;
-    } else {
-      recomp' = recomp + 1;
+    res = loop i {
+        initial .reusable: [bool] = [];
+        initial .reused: int[0..] = 0;
+        initial .recomp: int[0..] = 0;
+        while i < box_tree.boxes.len;
+        bx = box_tree.boxes[i];
+        ok = can_reuse_box(prev, df, bx.dom_id);
+        reusable' = reusable.push(ok);
+        if ok {
+            reused' = reused + 1;
+        } else {
+            recomp' = recomp + 1;
+        };
     };
-  };
-  (res.reusable, res.reused, res.recomp)
+    (res.reusable, res.reused, res.recomp)
 }
 
 /// Attempts an `O(dirty)` local subtree patch when every dirty leaf preserves its outer `border_box` size
 /// (e.g. visual/color/text-within-fixed-box edits), returning `(true, patched_frags)` on success.
 local try_patch_dirty_subtrees(
-  a: DomArena,
-  box_tree: LayoutBoxTree,
-  prev: LayoutTree,
-  reusable: [bool],
-  df: DirtyFlags,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  workers: int,
+    a: DomArena,
+    box_tree: LayoutBoxTree,
+    prev: LayoutTree,
+    reusable: [bool],
+    df: DirtyFlags,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    workers: int,
 ) -> (bool, [BoxFragment]) {
-  if prev.frags.len != box_tree.boxes.len { (false, []) } else {
-    res = loop i {
-      initial .fs = prev.frags;
-      initial .ok = true;
-      while i < box_tree.boxes.len && ok;
-      is_clean = if i < reusable.len { reusable[i] } else { false };
-      bx = box_tree.boxes[i];
-      if !is_clean && dirty_is_layout(df, bx.dom_id) {
-        old_f = if i < fs.len { fs[i] } else { dummy_fragment() };
-        pf = if bx.parent >= 0 && bx.parent < fs.len { fs[bx.parent] } else { dummy_fragment() };
-        cb_w = if bx.parent >= 0 { pf.content_box.w } else { env.vp_w };
-        cb_h = if bx.parent >= 0 { pf.content_box.h } else { env.vp_h };
-        f1 = layout_box_rec(a, box_tree, bx.id, cb_w, cb_h, -1.0, -1.0, tm, env, fs, workers, 1);
-        new_f = if i < f1.len { f1[i] } else { dummy_fragment() };
-        shifted = shift_box_subtree(
-          box_tree,
-          f1,
-          bx.id,
-          old_f.border_box.x - new_f.border_box.x,
-          old_f.border_box.y - new_f.border_box.y,
-        );
-        final_f = if i < shifted.len { shifted[i] } else { dummy_fragment() };
-        if !rect_same(old_f.border_box, final_f.border_box) {
-          ok' = false;
-        } else {
-          fs' = shifted;
+    if prev.frags.len != box_tree.boxes.len { (false, []) } else {
+        res = loop i {
+            initial .fs = prev.frags;
+            initial .ok = true;
+            while i < box_tree.boxes.len && ok;
+            is_clean = if i < reusable.len { reusable[i] } else { false };
+            bx = box_tree.boxes[i];
+            if !is_clean && dirty_is_layout(df, bx.dom_id) {
+                old_f = if i < fs.len { fs[i] } else { dummy_fragment() };
+                pf = if bx.parent >= 0 && bx.parent < fs.len { fs[bx.parent] } else { dummy_fragment() };
+                cb_w = if bx.parent >= 0 { pf.content_box.w } else { env.vp_w };
+                cb_h = if bx.parent >= 0 { pf.content_box.h } else { env.vp_h };
+                f1 = layout_box_rec(a, box_tree, bx.id, cb_w, cb_h, -1.0, -1.0, tm, env, fs, workers, 1);
+                new_f = if i < f1.len { f1[i] } else { dummy_fragment() };
+                shifted = shift_box_subtree(
+                    box_tree,
+                    f1,
+                    bx.id,
+                    old_f.border_box.x - new_f.border_box.x,
+                    old_f.border_box.y - new_f.border_box.y,
+                );
+                final_f = if i < shifted.len { shifted[i] } else { dummy_fragment() };
+                if !rect_same(old_f.border_box, final_f.border_box) {
+                    ok' = false;
+                } else {
+                    fs' = shifted;
+                };
+            };
         };
-      };
-    };
-    (res.ok, res.fs)
-  }
+        (res.ok, res.fs)
+    }
 }
 
 /// Performs incremental layout over [a] using [prev] and [df]:
@@ -100,34 +100,43 @@ local try_patch_dirty_subtrees(
 /// - When dirty subtrees preserve their outer `border_box`, patches strictly dirty subtrees in `O(dirty)`
 ///   skipping all clean sibling subtrees; otherwise falls back cleanly to `layout_document` for exact parity.
 layout_incremental_subtree(
-  a: DomArena,
-  sm: StyleMap,
-  prev: LayoutTree,
-  df: DirtyFlags,
-  tm: TextMetricsProvider,
-  env: CssEnv,
-  workers: int,
+    a: DomArena,
+    sm: StyleMap,
+    prev: LayoutTree,
+    df: DirtyFlags,
+    tm: TextMetricsProvider,
+    env: CssEnv,
+    workers: int,
 ) -> (LayoutTree, IncLayoutStats) {
-  vp_same = prev.vp_w == env.vp_w && prev.vp_h == env.vp_h;
-  box_tree = build_layout_box_tree(a, sm);
-  (reusable, reused_cnt, recomp_cnt) = if vp_same { classify_incremental_boxes(box_tree, prev, df) } else {
-    ([], 0, box_tree.boxes.len)
-  };
-  if vp_same && recomp_cnt == 0 && prev.frags.len == box_tree.boxes.len {
-    (prev, IncLayoutStats(recomputed_boxes: 0, reused_boxes: reused_cnt))
-  } else if !vp_same || reused_cnt == 0 {
-    (_, full) = layout_document(a, sm, tm, env, workers);
-    (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
-  } else {
-    (patched_ok, patched_fs) = try_patch_dirty_subtrees(a, box_tree, prev, reusable, df, tm, env, workers);
-    if patched_ok {
-      (
-        prev with { frags = patched_fs },
-        IncLayoutStats(recomputed_boxes: recomp_cnt, reused_boxes: reused_cnt),
-      )
+    vp_same = prev.vp_w == env.vp_w && prev.vp_h == env.vp_h;
+    box_tree = build_layout_box_tree(a, sm);
+    (reusable, reused_cnt, recomp_cnt) = if vp_same { classify_incremental_boxes(box_tree, prev, df) } else {
+        ([], 0, box_tree.boxes.len)
+    };
+    if vp_same && recomp_cnt == 0 && prev.frags.len == box_tree.boxes.len {
+        (prev, IncLayoutStats(recomputed_boxes: 0, reused_boxes: reused_cnt))
+    } else if !vp_same || reused_cnt == 0 {
+        (_, full) = layout_document(a, sm, tm, env, workers);
+        (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
     } else {
-      (_, full) = layout_document(a, sm, tm, env, workers);
-      (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
+        (patched_ok, patched_fs) = try_patch_dirty_subtrees(
+            a,
+            box_tree,
+            prev,
+            reusable,
+            df,
+            tm,
+            env,
+            workers,
+        );
+        if patched_ok {
+            (
+                prev with { frags = patched_fs },
+                IncLayoutStats(recomputed_boxes: recomp_cnt, reused_boxes: reused_cnt),
+            )
+        } else {
+            (_, full) = layout_document(a, sm, tm, env, workers);
+            (full, IncLayoutStats(recomputed_boxes: box_tree.boxes.len, reused_boxes: 0))
+        }
     }
-  }
 }

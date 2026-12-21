@@ -8,12 +8,12 @@
 
 /// Single sandboxed DOM node inside [SandboxDom].
 struct SandboxDomNode {
-  id: int,
-  tag: Utf8String,
-  id_attr: Utf8String,
-  classes: [Utf8String],
-  text: Utf8String,
-  parent: int,
+    id: int,
+    tag: Utf8String,
+    id_attr: Utf8String,
+    classes: [Utf8String],
+    text: Utf8String,
+    parent: int,
 }
 
 /// Flat Perceus-friendly sandboxed DOM tree arena (`document_id == 0`).
@@ -27,14 +27,14 @@ struct DomListener { node_id: int, event_type: Utf8String, closure_id: int, capt
 
 /// Active DOM event state passed into listener closures during dispatch.
 struct DomEvent {
-  event_type: Utf8String,
-  target_id: int,
-  current_target_id: int,
-  bubbles: bool,
-  cancelable: bool,
-  phase: int,
-  stopped: bool,
-  default_prevented: bool,
+    event_type: Utf8String,
+    target_id: int,
+    current_target_id: int,
+    bubbles: bool,
+    cancelable: bool,
+    phase: int,
+    stopped: bool,
+    default_prevented: bool,
 }
 
 /// Single deterministic audit entry recording a listener invocation `(node_id, phase, closure_id)`.
@@ -45,42 +45,42 @@ struct DispatchStep { node_id: int, phase: int, closure_id: int }
 
 /// Sandboxed DOM capability bridge owned explicitly by a VM instance.
 struct DomBridge {
-  arena: SandboxDom,
-  caps: DomCaps,
-  listeners: [DomListener],
-  next_order: int,
-  active_event: DomEvent,
-  dispatch_log: [DomDispatchLog],
+    arena: SandboxDom,
+    caps: DomCaps,
+    listeners: [DomListener],
+    next_order: int,
+    active_event: DomEvent,
+    dispatch_log: [DomDispatchLog],
 }
 
 /// Returns a sentinel empty [SandboxDomNode].
 local sdom_dummy() -> SandboxDomNode = SandboxDomNode(
-  id: -1,
-  tag: "",
-  id_attr: "",
-  classes: [],
-  text: "",
-  parent: -1,
+    id: -1,
+    tag: "",
+    id_attr: "",
+    classes: [],
+    text: "",
+    parent: -1,
 );
 
 /// Creates a new [SandboxDom] containing a root `#document` node at index `0`.
 sdom_new() -> SandboxDom = SandboxDom(
-  nodes: [SandboxDomNode(id: 0, tag: "#document", id_attr: "", classes: [], text: "", parent: -1)],
-  document_id: 0,
+    nodes: [SandboxDomNode(id: 0, tag: "#document", id_attr: "", classes: [], text: "", parent: -1)],
+    document_id: 0,
 );
 
 /// Appends a new element node under [parent_id] with [tag], [id_attr], [classes], and [text].
 sdom_add_elem(
-  a: SandboxDom,
-  parent_id: int,
-  tag: Utf8String,
-  id_attr: Utf8String,
-  classes: [Utf8String],
-  text: Utf8String,
+    a: SandboxDom,
+    parent_id: int,
+    tag: Utf8String,
+    id_attr: Utf8String,
+    classes: [Utf8String],
+    text: Utf8String,
 ) -> (SandboxDom, int) {
-  nid = a.nodes.len;
-  nd = SandboxDomNode(id: nid, tag:, id_attr:, classes:, text:, parent: parent_id);
-  (SandboxDom(nodes: a.nodes.push(nd), document_id: a.document_id), nid)
+    nid = a.nodes.len;
+    nd = SandboxDomNode(id: nid, tag:, id_attr:, classes:, text:, parent: parent_id);
+    (SandboxDom(nodes: a.nodes.push(nd), document_id: a.document_id), nid)
 }
 
 /// Returns true iff [nid] is a valid node index in [a].
@@ -88,26 +88,26 @@ sdom_valid(a: SandboxDom, nid: int) -> bool = nid >= 0 && nid < a.nodes.len;
 
 /// Reads `textContent` of node [nid].
 sdom_get_text(a: SandboxDom, nid: int) -> Utf8String {
-  if !sdom_valid(a, nid) {
-    return "";
-  };
-  nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
-  nd.text
+    if !sdom_valid(a, nid) {
+        return "";
+    };
+    nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
+    nd.text
 }
 
 /// Checks whether node [nid]'s class list contains [tok].
 sdom_has_class(a: SandboxDom, nid: int, tok: Utf8String) -> bool {
-  if !sdom_valid(a, nid) || tok == "" {
-    return false;
-  };
-  nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
-  loop i {
-    initial ok = false;
-    while i < nd.classes.len;
-    c = nd.classes[i];
-    ok' = ok || c == tok;
-    ok'
-  }
+    if !sdom_valid(a, nid) || tok == "" {
+        return false;
+    };
+    nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
+    loop i {
+        initial ok = false;
+        while i < nd.classes.len;
+        c = nd.classes[i];
+        ok' = ok || c == tok;
+        ok'
+    }
 }
 
 /// Returns default sandbox capabilities granting query, mutation, and event dispatch on the local DOM.
@@ -118,53 +118,53 @@ dom_caps_readonly() -> DomCaps = DomCaps(allow_query: true, allow_mutate: false,
 
 /// Creates an idle/empty [DomEvent].
 dom_event_idle() -> DomEvent = DomEvent(
-  event_type: "",
-  target_id: -1,
-  current_target_id: -1,
-  bubbles: false,
-  cancelable: false,
-  phase: 0,
-  stopped: false,
-  default_prevented: false,
+    event_type: "",
+    target_id: -1,
+    current_target_id: -1,
+    bubbles: false,
+    cancelable: false,
+    phase: 0,
+    stopped: false,
+    default_prevented: false,
 );
 
 /// Constructs a new sandboxed [DomBridge] over [arena] with explicit [caps].
 dom_bridge_new(arena: SandboxDom, caps: DomCaps) -> DomBridge = DomBridge(
-  arena:,
-  caps:,
-  listeners: [],
-  next_order: 0,
-  active_event: dom_event_idle(),
-  dispatch_log: [],
+    arena:,
+    caps:,
+    listeners: [],
+    next_order: 0,
+    active_event: dom_event_idle(),
+    dispatch_log: [],
 );
 
 /// Queries an element by `id`, returning `-1` when not found or when `allow_query` is false.
 dom_bridge_query_id(b: DomBridge, id_str: Utf8String) -> int {
-  if !b.caps.allow_query {
-    return -1;
-  };
-  loop i {
-    initial found = -1;
-    while i < b.arena.nodes.len;
-    nd = b.arena.nodes[i];
-    found' = if found < 0 && nd.id_attr == id_str && id_str != "" { i } else { found };
-    found'
-  }
+    if !b.caps.allow_query {
+        return -1;
+    };
+    loop i {
+        initial found = -1;
+        while i < b.arena.nodes.len;
+        nd = b.arena.nodes[i];
+        found' = if found < 0 && nd.id_attr == id_str && id_str != "" { i } else { found };
+        found'
+    }
 }
 
 /// Queries all elements matching [tag] (`mode == 0`) or class [cls] (`mode == 1`).
 local dom_bridge_query_many(b: DomBridge, mode: int, needle: Utf8String) -> [int] {
-  if !b.caps.allow_query {
-    return [];
-  };
-  loop i {
-    initial out: [int] = [];
-    while i < b.arena.nodes.len;
-    nd = b.arena.nodes[i];
-    hit = i > 0 && if mode == 0 { nd.tag == needle } else { sdom_has_class(b.arena, i, needle) };
-    out' = if hit { out.push(i) } else { out };
-    out'
-  }
+    if !b.caps.allow_query {
+        return [];
+    };
+    loop i {
+        initial out: [int] = [];
+        while i < b.arena.nodes.len;
+        nd = b.arena.nodes[i];
+        hit = i > 0 && if mode == 0 { nd.tag == needle } else { sdom_has_class(b.arena, i, needle) };
+        out' = if hit { out.push(i) } else { out };
+        out'
+    }
 }
 
 /// Queries all elements matching [tag] (empty when `allow_query` is false).
@@ -175,240 +175,240 @@ dom_bridge_query_class(b: DomBridge, cls: Utf8String) -> [int] = dom_bridge_quer
 
 /// Reads `textContent` of [nid] (empty when `allow_query` is false or [nid] is invalid).
 dom_bridge_get_text(b: DomBridge, nid: int) -> Utf8String = if !b.caps.allow_query { "" } else {
-  sdom_get_text(b.arena, nid)
+    sdom_get_text(b.arena, nid)
 };
 
 /// Replaces node [nid] in [b.arena] with [nd].
 local bridge_put_node(b: DomBridge, nid: int, nd: SandboxDomNode) -> DomBridge {
-  ns1 = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes.set(nid, nd) } else { b.arena.nodes };
-  a1 = SandboxDom(nodes: ns1, document_id: b.arena.document_id);
-  DomBridge(
-    arena: a1,
-    caps: b.caps,
-    listeners: b.listeners,
-    next_order: b.next_order,
-    active_event: b.active_event,
-    dispatch_log: b.dispatch_log,
-  )
+    ns1 = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes.set(nid, nd) } else { b.arena.nodes };
+    a1 = SandboxDom(nodes: ns1, document_id: b.arena.document_id);
+    DomBridge(
+        arena: a1,
+        caps: b.caps,
+        listeners: b.listeners,
+        next_order: b.next_order,
+        active_event: b.active_event,
+        dispatch_log: b.dispatch_log,
+    )
 }
 
 /// Sets `textContent` of [nid], failing closed with `#denied` when `allow_mutate` is false.
 dom_bridge_set_text(b: DomBridge, nid: int, txt: Utf8String) -> DomBridge | #denied {
-  if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
-    return #denied;
-  };
-  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
-  nd1 = SandboxDomNode(
-    id: nd.id,
-    tag: nd.tag,
-    id_attr: nd.id_attr,
-    classes: nd.classes,
-    text: txt,
-    parent: nd.parent,
-  );
-  bridge_put_node(b, nid, nd1)
+    if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
+        return #denied;
+    };
+    nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
+    nd1 = SandboxDomNode(
+        id: nd.id,
+        tag: nd.tag,
+        id_attr: nd.id_attr,
+        classes: nd.classes,
+        text: txt,
+        parent: nd.parent,
+    );
+    bridge_put_node(b, nid, nd1)
 }
 
 /// Adds class [tok] to element [nid], failing closed with `#denied` when `allow_mutate` is false.
 dom_bridge_class_add(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #denied {
-  if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
-    return #denied;
-  };
-  if tok == "" || sdom_has_class(b.arena, nid, tok) {
-    return b;
-  };
-  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
-  nd1 = SandboxDomNode(
-    id: nd.id,
-    tag: nd.tag,
-    id_attr: nd.id_attr,
-    classes: nd.classes.push(tok),
-    text: nd.text,
-    parent: nd.parent,
-  );
-  bridge_put_node(b, nid, nd1)
+    if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
+        return #denied;
+    };
+    if tok == "" || sdom_has_class(b.arena, nid, tok) {
+        return b;
+    };
+    nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
+    nd1 = SandboxDomNode(
+        id: nd.id,
+        tag: nd.tag,
+        id_attr: nd.id_attr,
+        classes: nd.classes.push(tok),
+        text: nd.text,
+        parent: nd.parent,
+    );
+    bridge_put_node(b, nid, nd1)
 }
 
 /// Removes class [tok] from element [nid], failing closed with `#denied` when `allow_mutate` is false.
 dom_bridge_class_remove(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #denied {
-  if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
-    return #denied;
-  };
-  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
-  cls1 = loop i {
-    initial out: [Utf8String] = [];
-    while i < nd.classes.len;
-    c = nd.classes[i];
-    out' = if c == tok { out } else { out.push(c) };
-    out'
-  };
-  nd1 = SandboxDomNode(
-    id: nd.id,
-    tag: nd.tag,
-    id_attr: nd.id_attr,
-    classes: cls1,
-    text: nd.text,
-    parent: nd.parent,
-  );
-  bridge_put_node(b, nid, nd1)
+    if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
+        return #denied;
+    };
+    nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
+    cls1 = loop i {
+        initial out: [Utf8String] = [];
+        while i < nd.classes.len;
+        c = nd.classes[i];
+        out' = if c == tok { out } else { out.push(c) };
+        out'
+    };
+    nd1 = SandboxDomNode(
+        id: nd.id,
+        tag: nd.tag,
+        id_attr: nd.id_attr,
+        classes: cls1,
+        text: nd.text,
+        parent: nd.parent,
+    );
+    bridge_put_node(b, nid, nd1)
 }
 
 /// Checks whether element [nid] contains class [tok].
 dom_bridge_class_contains(b: DomBridge, nid: int, tok: Utf8String) -> bool = b.caps.allow_query
-  && sdom_has_class(b.arena, nid, tok);
+    && sdom_has_class(b.arena, nid, tok);
 
 /// Registers a listener closure on [nid] for [event_type] with capture mode [capture].
 dom_bridge_add_listener(
-  b: DomBridge,
-  nid: int,
-  event_type: Utf8String,
-  closure_id: int,
-  capture: bool,
+    b: DomBridge,
+    nid: int,
+    event_type: Utf8String,
+    closure_id: int,
+    capture: bool,
 ) -> DomBridge | #denied {
-  if !b.caps.allow_events || !sdom_valid(b.arena, nid) {
-    return #denied;
-  };
-  ls = b.listeners.push(DomListener(node_id: nid, event_type:, closure_id:, capture:, order: b.next_order));
-  DomBridge(
-    arena: b.arena,
-    caps: b.caps,
-    listeners: ls,
-    next_order: b.next_order + 1,
-    active_event: b.active_event,
-    dispatch_log: b.dispatch_log,
-  )
+    if !b.caps.allow_events || !sdom_valid(b.arena, nid) {
+        return #denied;
+    };
+    ls = b.listeners.push(DomListener(node_id: nid, event_type:, closure_id:, capture:, order: b.next_order));
+    DomBridge(
+        arena: b.arena,
+        caps: b.caps,
+        listeners: ls,
+        next_order: b.next_order + 1,
+        active_event: b.active_event,
+        dispatch_log: b.dispatch_log,
+    )
 }
 
 /// Marks propagation stopped on the active event.
 dom_bridge_stop_propagation(b: DomBridge) -> DomBridge {
-  ev = b.active_event;
-  ev1 = DomEvent(
-    event_type: ev.event_type,
-    target_id: ev.target_id,
-    current_target_id: ev.current_target_id,
-    bubbles: ev.bubbles,
-    cancelable: ev.cancelable,
-    phase: ev.phase,
-    stopped: true,
-    default_prevented: ev.default_prevented,
-  );
-  DomBridge(
-    arena: b.arena,
-    caps: b.caps,
-    listeners: b.listeners,
-    next_order: b.next_order,
-    active_event: ev1,
-    dispatch_log: b.dispatch_log,
-  )
+    ev = b.active_event;
+    ev1 = DomEvent(
+        event_type: ev.event_type,
+        target_id: ev.target_id,
+        current_target_id: ev.current_target_id,
+        bubbles: ev.bubbles,
+        cancelable: ev.cancelable,
+        phase: ev.phase,
+        stopped: true,
+        default_prevented: ev.default_prevented,
+    );
+    DomBridge(
+        arena: b.arena,
+        caps: b.caps,
+        listeners: b.listeners,
+        next_order: b.next_order,
+        active_event: ev1,
+        dispatch_log: b.dispatch_log,
+    )
 }
 
 /// Marks `defaultPrevented` on the active event if it is cancelable.
 dom_bridge_prevent_default(b: DomBridge) -> DomBridge {
-  ev = b.active_event;
-  dp = if ev.cancelable { true } else { ev.default_prevented };
-  ev1 = DomEvent(
-    event_type: ev.event_type,
-    target_id: ev.target_id,
-    current_target_id: ev.current_target_id,
-    bubbles: ev.bubbles,
-    cancelable: ev.cancelable,
-    phase: ev.phase,
-    stopped: ev.stopped,
-    default_prevented: dp,
-  );
-  DomBridge(
-    arena: b.arena,
-    caps: b.caps,
-    listeners: b.listeners,
-    next_order: b.next_order,
-    active_event: ev1,
-    dispatch_log: b.dispatch_log,
-  )
+    ev = b.active_event;
+    dp = if ev.cancelable { true } else { ev.default_prevented };
+    ev1 = DomEvent(
+        event_type: ev.event_type,
+        target_id: ev.target_id,
+        current_target_id: ev.current_target_id,
+        bubbles: ev.bubbles,
+        cancelable: ev.cancelable,
+        phase: ev.phase,
+        stopped: ev.stopped,
+        default_prevented: dp,
+    );
+    DomBridge(
+        arena: b.arena,
+        caps: b.caps,
+        listeners: b.listeners,
+        next_order: b.next_order,
+        active_event: ev1,
+        dispatch_log: b.dispatch_log,
+    )
 }
 
 /// Computes the root-to-target ancestor chain `[root, ..., parent, target]` deterministically.
 dom_ancestor_chain(a: SandboxDom, target_id: int) -> [int] {
-  if !sdom_valid(a, target_id) {
-    return [];
-  };
-  rev = loop {
-    initial cur = target_id;
-    initial .acc: [int] = [];
-    initial steps = 0;
-    if cur < 0 || steps >= a.nodes.len {
-      break;
+    if !sdom_valid(a, target_id) {
+        return [];
     };
-    acc' = acc.push(cur);
-    nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { sdom_dummy() };
-    cur' = nd.parent;
-    steps' = steps + 1;
-  };
-  n = rev.acc.len;
-  loop i {
-    initial out: [int] = [];
-    while i < n;
-    ri = n - 1 - i;
-    el = if ri >= 0 && ri < rev.acc.len { rev.acc[ri] } else { -1 };
-    out' = out.push(el);
-    out'
-  }
+    rev = loop {
+        initial cur = target_id;
+        initial .acc: [int] = [];
+        initial steps = 0;
+        if cur < 0 || steps >= a.nodes.len {
+            break;
+        };
+        acc' = acc.push(cur);
+        nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { sdom_dummy() };
+        cur' = nd.parent;
+        steps' = steps + 1;
+    };
+    n = rev.acc.len;
+    loop i {
+        initial out: [int] = [];
+        while i < n;
+        ri = n - 1 - i;
+        el = if ri >= 0 && ri < rev.acc.len { rev.acc[ri] } else { -1 };
+        out' = out.push(el);
+        out'
+    }
 }
 
 /// Builds the deterministic W3C event dispatch plan: capture (1) -> target (2) -> bubble (3).
 dom_build_dispatch_plan(
-  b: DomBridge,
-  target_id: int,
-  event_type: Utf8String,
-  bubbles: bool,
+    b: DomBridge,
+    target_id: int,
+    event_type: Utf8String,
+    bubbles: bool,
 ) -> [DispatchStep] {
-  chain = dom_ancestor_chain(b.arena, target_id);
-  n = chain.len;
-  if n == 0 {
-    return [];
-  };
-  sched = loop i {
-    initial .ids: [int] = [];
-    initial .phases: [int] = [];
-    while i + 1 < n;
-    nid = chain[i];
-    ids' = ids.push(nid);
-    phases' = phases.push(1);
-  };
-  ids1 = sched.ids.push(target_id);
-  ph1 = sched.phases.push(2);
-  sched2 = if bubbles && n >= 2 {
-    loop i {
-      initial .ids = ids1;
-      initial .phases = ph1;
-      while i + 1 < n;
-      ci = n - 2 - i;
-      nid = if ci >= 0 && ci < chain.len { chain[ci] } else { -1 };
-      ids' = ids.push(nid);
-      phases' = phases.push(3);
-    }
-  } else {
-    {
-      .ids = ids1;
-      .phases = ph1;
-    }
-  };
-  loop i {
-    initial out: [DispatchStep] = [];
-    while i < sched2.ids.len;
-    nid = sched2.ids[i];
-    ph = if i < sched2.phases.len { sched2.phases[i] } else { 0 };
-    out' = loop j {
-      initial acc = out;
-      while j < b.listeners.len;
-      l = b.listeners[j];
-      want = l.node_id == nid
-        && l.event_type == event_type
-        && (ph == 2 || ph == 1 && l.capture || ph == 3 && !l.capture);
-      acc' = if want { acc.push(DispatchStep(node_id: nid, phase: ph, closure_id: l.closure_id)) } else {
-        acc
-      };
-      acc'
+    chain = dom_ancestor_chain(b.arena, target_id);
+    n = chain.len;
+    if n == 0 {
+        return [];
     };
-    out'
-  }
+    sched = loop i {
+        initial .ids: [int] = [];
+        initial .phases: [int] = [];
+        while i + 1 < n;
+        nid = chain[i];
+        ids' = ids.push(nid);
+        phases' = phases.push(1);
+    };
+    ids1 = sched.ids.push(target_id);
+    ph1 = sched.phases.push(2);
+    sched2 = if bubbles && n >= 2 {
+        loop i {
+            initial .ids = ids1;
+            initial .phases = ph1;
+            while i + 1 < n;
+            ci = n - 2 - i;
+            nid = if ci >= 0 && ci < chain.len { chain[ci] } else { -1 };
+            ids' = ids.push(nid);
+            phases' = phases.push(3);
+        }
+    } else {
+        {
+            .ids = ids1;
+            .phases = ph1;
+        }
+    };
+    loop i {
+        initial out: [DispatchStep] = [];
+        while i < sched2.ids.len;
+        nid = sched2.ids[i];
+        ph = if i < sched2.phases.len { sched2.phases[i] } else { 0 };
+        out' = loop j {
+            initial acc = out;
+            while j < b.listeners.len;
+            l = b.listeners[j];
+            want = l.node_id == nid
+                && l.event_type == event_type
+                && (ph == 2 || ph == 1 && l.capture || ph == 3 && !l.capture);
+            acc' = if want {
+                acc.push(DispatchStep(node_id: nid, phase: ph, closure_id: l.closure_id))
+            } else { acc };
+            acc'
+        };
+        out'
+    }
 }

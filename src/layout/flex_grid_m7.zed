@@ -19,11 +19,11 @@ type JustifyMode = #jcStart | #jcCenter | #jcEnd | #jcSpaceBetween | #jcSpaceAro
 
 /// Bijective `justify-content` wire map.
 JUSTIFY_MAP = {
-  #jcStart <-> "flex-start",
-  #jcCenter <-> "center",
-  #jcEnd <-> "flex-end",
-  #jcSpaceBetween <-> "space-between",
-  #jcSpaceAround <-> "space-around",
+    #jcStart <-> "flex-start",
+    #jcCenter <-> "center",
+    #jcEnd <-> "flex-end",
+    #jcSpaceBetween <-> "space-between",
+    #jcSpaceAround <-> "space-around",
 };
 
 /// Closed `#atom` flex `align-items` mode.
@@ -31,21 +31,21 @@ type AlignMode = #aiStart | #aiCenter | #aiEnd | #aiStretch;
 
 /// Bijective `align-items` wire map.
 ALIGN_MAP = {
-  #aiStart <-> "flex-start",
-  #aiCenter <-> "center",
-  #aiEnd <-> "flex-end",
-  #aiStretch <-> "stretch",
+    #aiStart <-> "flex-start",
+    #aiCenter <-> "center",
+    #aiEnd <-> "flex-end",
+    #aiStretch <-> "stretch",
 };
 
 /// Input specification for one flex item in M7 deterministic flex layout.
 struct FlexItemSpec {
-  dom_id: int,
-  basis: f64,
-  cross_size: f64,
-  grow: f64,
-  shrink: f64,
-  min_main: f64,
-  max_main: f64,
+    dom_id: int,
+    basis: f64,
+    cross_size: f64,
+    grow: f64,
+    shrink: f64,
+    min_main: f64,
+    max_main: f64,
 }
 
 /// Output of M7 deterministic flex layout.
@@ -56,359 +56,359 @@ type GridTrackSpec = #gtPx(v: f64) | #gtFr(v: f64) | #gtAuto;
 
 /// Input specification for one explicitly placed 2D grid item.
 struct GridItemSpec {
-  dom_id: int,
-  col_start: int[0..],
-  col_span: int[1..],
-  row_start: int[0..],
-  row_span: int[1..],
-  intrinsic_w: f64,
-  intrinsic_h: f64,
+    dom_id: int,
+    col_start: int[0..],
+    col_span: int[1..],
+    row_start: int[0..],
+    row_span: int[1..],
+    intrinsic_w: f64,
+    intrinsic_h: f64,
 }
 
 /// Output of M7 deterministic 2D CSS Grid layout.
 struct GridLayoutResult {
-  col_sizes: [f64],
-  row_sizes: [f64],
-  frags: [BoxFragment],
-  content_w: f64,
-  content_h: f64,
+    col_sizes: [f64],
+    row_sizes: [f64],
+    frags: [BoxFragment],
+    content_w: f64,
+    content_h: f64,
 }
 
 local dummy_flex_item() -> FlexItemSpec = FlexItemSpec(
-  dom_id: -1,
-  basis: 0.0,
-  cross_size: 0.0,
-  grow: 0.0,
-  shrink: 1.0,
-  min_main: 0.0,
-  max_main: 1000000.0,
+    dom_id: -1,
+    basis: 0.0,
+    cross_size: 0.0,
+    grow: 0.0,
+    shrink: 1.0,
+    min_main: 0.0,
+    max_main: 1000000.0,
 );
 
 local get_f64(xs: [f64], idx: int, fallback: f64) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else {
-  fallback
+    fallback
 };
 
 local mk_frag(box_id: int[0..], dom_id: int, r: LayoutRect) -> BoxFragment = BoxFragment(
-  box_id:,
-  dom_id:,
-  border_box: r,
-  content_box: r,
-  margin: edges_zero(),
-  padding: edges_zero(),
-  border: edges_zero(),
-  baseline: r.h,
-  z_index: 0,
-  creates_stacking: false,
-  scroll_w: r.w,
-  scroll_h: r.h,
-  line_rects: [],
+    box_id:,
+    dom_id:,
+    border_box: r,
+    content_box: r,
+    margin: edges_zero(),
+    padding: edges_zero(),
+    border: edges_zero(),
+    baseline: r.h,
+    z_index: 0,
+    creates_stacking: false,
+    scroll_w: r.w,
+    scroll_h: r.h,
+    line_rects: [],
 );
 
 /// Parses `flex-direction` via `FLEX_DIR_MAP.inv`, defaulting to `#flexRow`.
 flex_parse_dir(raw: Utf8String) -> FlexDir {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  FLEX_DIR_MAP.inv[norm] else #notFound -> #flexRow
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    FLEX_DIR_MAP.inv[norm] else #notFound -> #flexRow
 }
 
 /// Parses `justify-content` via `JUSTIFY_MAP.inv`, defaulting to `#jcStart`.
 flex_parse_justify(raw: Utf8String) -> JustifyMode {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  JUSTIFY_MAP.inv[norm] else #notFound -> #jcStart
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    JUSTIFY_MAP.inv[norm] else #notFound -> #jcStart
 }
 
 /// Parses `align-items` via `ALIGN_MAP.inv`, defaulting to `#aiStretch`.
 flex_parse_align(raw: Utf8String) -> AlignMode {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  ALIGN_MAP.inv[norm] else #notFound -> #aiStretch
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    ALIGN_MAP.inv[norm] else #notFound -> #aiStretch
 }
 
 /// Partitions [items] into contiguous flex lines `[(start_i, end_i, line_cross)]`.
 local flex_break_lines(items: [FlexItemSpec], main_avail: f64, main_gap: f64, do_wrap: bool) -> [(
-  int,
-  int,
-  f64,
+    int,
+    int,
+    f64,
 )] {
-  if items.len == 0 { [] } else {
-    st = loop i {
-      initial .lines: [(int, int, f64)] = [];
-      initial .lstart = 0;
-      initial .used = 0.0;
-      initial .lcross = 0.0;
-      while i < items.len;
-      it = items[i];
-      add_gap = if i > lstart { main_gap } else { 0.0 };
-      exceeds = do_wrap && i > lstart && used + add_gap + it.basis > main_avail;
-      if exceeds {
-        lines' = lines.push((lstart, i, lcross));
-        lstart' = i;
-        used' = it.basis;
-        lcross' = it.cross_size;
-      } else {
-        used' = used + add_gap + it.basis;
-        lcross' = fmax(lcross, it.cross_size);
-      };
-    };
-    st.lines.push((st.lstart, items.len, st.lcross))
-  }
+    if items.len == 0 { [] } else {
+        st = loop i {
+            initial .lines: [(int, int, f64)] = [];
+            initial .lstart = 0;
+            initial .used = 0.0;
+            initial .lcross = 0.0;
+            while i < items.len;
+            it = items[i];
+            add_gap = if i > lstart { main_gap } else { 0.0 };
+            exceeds = do_wrap && i > lstart && used + add_gap + it.basis > main_avail;
+            if exceeds {
+                lines' = lines.push((lstart, i, lcross));
+                lstart' = i;
+                used' = it.basis;
+                lcross' = it.cross_size;
+            } else {
+                used' = used + add_gap + it.basis;
+                lcross' = fmax(lcross, it.cross_size);
+            };
+        };
+        st.lines.push((st.lstart, items.len, st.lcross))
+    }
 }
 
 /// Resolves flexible main-axis sizes for items in `[start_i ..< end_i]` using grow/shrink factors.
 local flex_resolve_line_mains(
-  items: [FlexItemSpec],
-  start_i: int,
-  end_i: int,
-  main_avail: f64,
-  main_gap: f64,
+    items: [FlexItemSpec],
+    start_i: int,
+    end_i: int,
+    main_avail: f64,
+    main_gap: f64,
 ) -> [f64] {
-  cnt = end_i - start_i;
-  totals = loop k {
-    initial .basis_sum = 0.0;
-    initial .grow_sum = 0.0;
-    initial .shrink_sum = 0.0;
-    while k < cnt;
-    idx = start_i + k;
-    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
-    basis_sum' = basis_sum + it.basis;
-    grow_sum' = grow_sum + fmax(0.0, it.grow);
-    shrink_sum' = shrink_sum + fmax(0.0, it.shrink) * fmax(1.0, it.basis);
-  };
-  gap_total = if cnt > 1 { main_gap * f64(cnt - 1) } else { 0.0 };
-  free = main_avail - totals.basis_sum - gap_total;
-  loop k {
-    initial .out: [f64] = [];
-    while k < cnt;
-    idx = start_i + k;
-    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
-    raw = if free > 0.0 && totals.grow_sum > 0.0 {
-      it.basis + free * (fmax(0.0, it.grow) / totals.grow_sum)
-    } else if free < 0.0 && totals.shrink_sum > 0.0 {
-      scaled = fmax(0.0, it.shrink) * fmax(1.0, it.basis);
-      it.basis + free * (scaled / totals.shrink_sum)
-    } else { it.basis };
-    clamped = fclamp(raw, fmax(0.0, it.min_main), fmax(it.min_main, it.max_main));
-    out' = out.push(clamped);
-  }.out
+    cnt = end_i - start_i;
+    totals = loop k {
+        initial .basis_sum = 0.0;
+        initial .grow_sum = 0.0;
+        initial .shrink_sum = 0.0;
+        while k < cnt;
+        idx = start_i + k;
+        it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
+        basis_sum' = basis_sum + it.basis;
+        grow_sum' = grow_sum + fmax(0.0, it.grow);
+        shrink_sum' = shrink_sum + fmax(0.0, it.shrink) * fmax(1.0, it.basis);
+    };
+    gap_total = if cnt > 1 { main_gap * f64(cnt - 1) } else { 0.0 };
+    free = main_avail - totals.basis_sum - gap_total;
+    loop k {
+        initial .out: [f64] = [];
+        while k < cnt;
+        idx = start_i + k;
+        it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
+        raw = if free > 0.0 && totals.grow_sum > 0.0 {
+            it.basis + free * (fmax(0.0, it.grow) / totals.grow_sum)
+        } else if free < 0.0 && totals.shrink_sum > 0.0 {
+            scaled = fmax(0.0, it.shrink) * fmax(1.0, it.basis);
+            it.basis + free * (scaled / totals.shrink_sum)
+        } else { it.basis };
+        clamped = fclamp(raw, fmax(0.0, it.min_main), fmax(it.min_main, it.max_main));
+        out' = out.push(clamped);
+    }.out
 }
 
 /// Computes `(lead_offset, between_gap)` for one flex line under [justify].
 local flex_justify_offsets(justify: JustifyMode, free: f64, cnt: int, base_gap: f64) -> (f64, f64) {
-  pos_free = fmax(0.0, free);
-  match justify {
-    #jcStart -> (0.0, base_gap),
-    #jcCenter -> (pos_free / 2.0, base_gap),
-    #jcEnd -> (pos_free, base_gap),
-    #jcSpaceBetween -> if cnt > 1 { (0.0, base_gap + pos_free / f64(cnt - 1)) } else { (0.0, base_gap) },
-    #jcSpaceAround -> if cnt > 0 {
-      step = pos_free / f64(cnt);
-      (step / 2.0, base_gap + step)
-    } else { (0.0, base_gap) },
-  }
+    pos_free = fmax(0.0, free);
+    match justify {
+        #jcStart -> (0.0, base_gap),
+        #jcCenter -> (pos_free / 2.0, base_gap),
+        #jcEnd -> (pos_free, base_gap),
+        #jcSpaceBetween -> if cnt > 1 { (0.0, base_gap + pos_free / f64(cnt - 1)) } else { (0.0, base_gap) },
+        #jcSpaceAround -> if cnt > 0 {
+            step = pos_free / f64(cnt);
+            (step / 2.0, base_gap + step)
+        } else { (0.0, base_gap) },
+    }
 }
 
 /// Computes `(cross_offset, item_cross_size)` for one item under [align].
 local flex_align_item(align: AlignMode, line_cross: f64, item_cross: f64) -> (f64, f64) = match align {
-  #aiStart -> (0.0, item_cross),
-  #aiCenter -> (fmax(0.0, line_cross - item_cross) / 2.0, item_cross),
-  #aiEnd -> (fmax(0.0, line_cross - item_cross), item_cross),
-  #aiStretch -> (0.0, fmax(line_cross, item_cross)),
+    #aiStart -> (0.0, item_cross),
+    #aiCenter -> (fmax(0.0, line_cross - item_cross) / 2.0, item_cross),
+    #aiEnd -> (fmax(0.0, line_cross - item_cross), item_cross),
+    #aiStretch -> (0.0, fmax(line_cross, item_cross)),
 };
 
 /// Lays out one flex line `[start_i ..< end_i]` and appends its [BoxFragment]s to [frags0].
 local flex_place_line(
-  items: [FlexItemSpec],
-  start_i: int,
-  end_i: int,
-  line_cross: f64,
-  cross_cursor: f64,
-  dir: FlexDir,
-  justify: JustifyMode,
-  align: AlignMode,
-  origin_x: f64,
-  origin_y: f64,
-  main_avail: f64,
-  main_gap: f64,
-  frags0: [BoxFragment],
+    items: [FlexItemSpec],
+    start_i: int,
+    end_i: int,
+    line_cross: f64,
+    cross_cursor: f64,
+    dir: FlexDir,
+    justify: JustifyMode,
+    align: AlignMode,
+    origin_x: f64,
+    origin_y: f64,
+    main_avail: f64,
+    main_gap: f64,
+    frags0: [BoxFragment],
 ) -> ([BoxFragment], f64) {
-  cnt = end_i - start_i;
-  mains = flex_resolve_line_mains(items, start_i, end_i, main_avail, main_gap);
-  used_main = loop k {
-    initial .s = 0.0;
-    while k < mains.len;
-    s' = s + get_f64(mains, k, 0.0);
-  }.s;
-  gap_total = if cnt > 1 { main_gap * f64(cnt - 1) } else { 0.0 };
-  (lead, step_gap) = flex_justify_offsets(justify, main_avail - used_main - gap_total, cnt, main_gap);
-  res = loop k {
-    initial .fs = frags0;
-    initial .mcur = lead;
-    while k < cnt;
-    idx = start_i + k;
-    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
-    msz = get_f64(mains, k, it.basis);
-    (coff, csz) = flex_align_item(align, line_cross, it.cross_size);
-    r = match dir {
-      #flexRow -> LayoutRect(x: origin_x + mcur, y: origin_y + cross_cursor + coff, w: msz, h: csz),
-      #flexCol -> LayoutRect(x: origin_x + cross_cursor + coff, y: origin_y + mcur, w: csz, h: msz),
+    cnt = end_i - start_i;
+    mains = flex_resolve_line_mains(items, start_i, end_i, main_avail, main_gap);
+    used_main = loop k {
+        initial .s = 0.0;
+        while k < mains.len;
+        s' = s + get_f64(mains, k, 0.0);
+    }.s;
+    gap_total = if cnt > 1 { main_gap * f64(cnt - 1) } else { 0.0 };
+    (lead, step_gap) = flex_justify_offsets(justify, main_avail - used_main - gap_total, cnt, main_gap);
+    res = loop k {
+        initial .fs = frags0;
+        initial .mcur = lead;
+        while k < cnt;
+        idx = start_i + k;
+        it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
+        msz = get_f64(mains, k, it.basis);
+        (coff, csz) = flex_align_item(align, line_cross, it.cross_size);
+        r = match dir {
+            #flexRow -> LayoutRect(x: origin_x + mcur, y: origin_y + cross_cursor + coff, w: msz, h: csz),
+            #flexCol -> LayoutRect(x: origin_x + cross_cursor + coff, y: origin_y + mcur, w: csz, h: msz),
+        };
+        fs' = fs.push(mk_frag(fs.len, it.dom_id, r));
+        mcur' = mcur + msz + step_gap;
     };
-    fs' = fs.push(mk_frag(fs.len, it.dom_id, r));
-    mcur' = mcur + msz + step_gap;
-  };
-  (res.fs, used_main + gap_total)
+    (res.fs, used_main + gap_total)
 }
 
 /// Executes M7 deterministic pure-Zed Flexbox layout for [items] inside container [st].
 flex_layout_m7(
-  st: ComputedStyle,
-  origin_x: f64,
-  origin_y: f64,
-  avail_w: f64,
-  avail_h: f64,
-  items: [FlexItemSpec],
+    st: ComputedStyle,
+    origin_x: f64,
+    origin_y: f64,
+    avail_w: f64,
+    avail_h: f64,
+    items: [FlexItemSpec],
 ) -> FlexLayoutResult {
-  dir = flex_parse_dir(st.flex_direction);
-  justify = flex_parse_justify(st.justify_content);
-  align = flex_parse_align(st.align_items);
-  do_wrap = str_to_ascii_lower(str_trim_ascii(st.flex_wrap)) == "wrap";
-  is_row = dir is #flexRow;
-  main_avail = if is_row { avail_w } else { avail_h };
-  main_gap = if is_row { fmax(0.0, st.gap_col) } else { fmax(0.0, st.gap_row) };
-  cross_gap = if is_row { fmax(0.0, st.gap_row) } else { fmax(0.0, st.gap_col) };
-  lines = flex_break_lines(items, main_avail, main_gap, do_wrap);
-  res = loop li {
-    initial .fs: [BoxFragment] = [];
-    initial .ccur = 0.0;
-    initial .max_main = 0.0;
-    while li < lines.len;
-    (si, ei, lcross) = lines[li];
-    (fs1, lmain) = flex_place_line(
-      items,
-      si,
-      ei,
-      lcross,
-      ccur,
-      dir,
-      justify,
-      align,
-      origin_x,
-      origin_y,
-      main_avail,
-      main_gap,
-      fs,
-    );
-    fs' = fs1;
-    max_main' = fmax(max_main, lmain);
-    ccur' = ccur + lcross + if li + 1 < lines.len { cross_gap } else { 0.0 };
-  };
-  cw = if is_row { fmax(avail_w, res.max_main) } else { res.ccur };
-  ch = if is_row { res.ccur } else { fmax(avail_h, res.max_main) };
-  FlexLayoutResult(frags: res.fs, content_w: cw, content_h: ch, line_count: lines.len)
+    dir = flex_parse_dir(st.flex_direction);
+    justify = flex_parse_justify(st.justify_content);
+    align = flex_parse_align(st.align_items);
+    do_wrap = str_to_ascii_lower(str_trim_ascii(st.flex_wrap)) == "wrap";
+    is_row = dir is #flexRow;
+    main_avail = if is_row { avail_w } else { avail_h };
+    main_gap = if is_row { fmax(0.0, st.gap_col) } else { fmax(0.0, st.gap_row) };
+    cross_gap = if is_row { fmax(0.0, st.gap_row) } else { fmax(0.0, st.gap_col) };
+    lines = flex_break_lines(items, main_avail, main_gap, do_wrap);
+    res = loop li {
+        initial .fs: [BoxFragment] = [];
+        initial .ccur = 0.0;
+        initial .max_main = 0.0;
+        while li < lines.len;
+        (si, ei, lcross) = lines[li];
+        (fs1, lmain) = flex_place_line(
+            items,
+            si,
+            ei,
+            lcross,
+            ccur,
+            dir,
+            justify,
+            align,
+            origin_x,
+            origin_y,
+            main_avail,
+            main_gap,
+            fs,
+        );
+        fs' = fs1;
+        max_main' = fmax(max_main, lmain);
+        ccur' = ccur + lcross + if li + 1 < lines.len { cross_gap } else { 0.0 };
+    };
+    cw = if is_row { fmax(avail_w, res.max_main) } else { res.ccur };
+    ch = if is_row { res.ccur } else { fmax(avail_h, res.max_main) };
+    FlexLayoutResult(frags: res.fs, content_w: cw, content_h: ch, line_count: lines.len)
 }
 
 /// Resolves 1D CSS Grid track sizes (`#gtPx`, `#gtAuto`, `#gtFr`) given available space and [gap].
 grid_resolve_tracks(specs: [GridTrackSpec], avail: f64, gap: f64, auto_mins: [f64]) -> [f64] {
-  n = specs.len;
-  if n == 0 { [] } else {
-    scan = loop i {
-      initial .fixed_sum = 0.0;
-      initial .fr_sum = 0.0;
-      while i < n;
-      sp = specs[i];
-      (df, dfr) = match sp {
-        #gtPx(v:) -> (fmax(0.0, v), 0.0),
-        #gtAuto -> (fmax(0.0, get_f64(auto_mins, i, 0.0)), 0.0),
-        #gtFr(v:) -> (0.0, fmax(0.0, v)),
-      };
-      fixed_sum' = fixed_sum + df;
-      fr_sum' = fr_sum + dfr;
-    };
-    gap_total = if n > 1 { fmax(0.0, gap) * f64(n - 1) } else { 0.0 };
-    rem = fmax(0.0, avail - scan.fixed_sum - gap_total);
-    loop i {
-      initial .out: [f64] = [];
-      while i < n;
-      sp = specs[i];
-      sz = match sp {
-        #gtPx(v:) -> fmax(0.0, v),
-        #gtAuto -> fmax(0.0, get_f64(auto_mins, i, 0.0)),
-        #gtFr(v:) -> if scan.fr_sum > 0.0 { rem * (fmax(0.0, v) / scan.fr_sum) } else { 0.0 },
-      };
-      out' = out.push(sz);
-    }.out
-  }
+    n = specs.len;
+    if n == 0 { [] } else {
+        scan = loop i {
+            initial .fixed_sum = 0.0;
+            initial .fr_sum = 0.0;
+            while i < n;
+            sp = specs[i];
+            (df, dfr) = match sp {
+                #gtPx(v:) -> (fmax(0.0, v), 0.0),
+                #gtAuto -> (fmax(0.0, get_f64(auto_mins, i, 0.0)), 0.0),
+                #gtFr(v:) -> (0.0, fmax(0.0, v)),
+            };
+            fixed_sum' = fixed_sum + df;
+            fr_sum' = fr_sum + dfr;
+        };
+        gap_total = if n > 1 { fmax(0.0, gap) * f64(n - 1) } else { 0.0 };
+        rem = fmax(0.0, avail - scan.fixed_sum - gap_total);
+        loop i {
+            initial .out: [f64] = [];
+            while i < n;
+            sp = specs[i];
+            sz = match sp {
+                #gtPx(v:) -> fmax(0.0, v),
+                #gtAuto -> fmax(0.0, get_f64(auto_mins, i, 0.0)),
+                #gtFr(v:) -> if scan.fr_sum > 0.0 { rem * (fmax(0.0, v) / scan.fr_sum) } else { 0.0 },
+            };
+            out' = out.push(sz);
+        }.out
+    }
 }
 
 /// Computes cumulative track start offsets `[0, s0 + gap, ...]` in `O(T)`.
 local track_offsets(sizes: [f64], gap: f64) -> ([f64], f64) {
-  res = loop i {
-    initial .offs: [f64] = [];
-    initial .cur = 0.0;
-    while i < sizes.len;
-    offs' = offs.push(cur);
-    sz = get_f64(sizes, i, 0.0);
-    cur' = cur + sz + if i + 1 < sizes.len { fmax(0.0, gap) } else { 0.0 };
-  };
-  (res.offs, res.cur)
+    res = loop i {
+        initial .offs: [f64] = [];
+        initial .cur = 0.0;
+        while i < sizes.len;
+        offs' = offs.push(cur);
+        sz = get_f64(sizes, i, 0.0);
+        cur' = cur + sz + if i + 1 < sizes.len { fmax(0.0, gap) } else { 0.0 };
+    };
+    (res.offs, res.cur)
 }
 
 /// Sums track sizes + internal gaps across `[start ..< start + span]`.
 local span_extent(sizes: [f64], start: int, span: int, gap: f64) -> f64 {
-  end_i = if start + span <= sizes.len { start + span } else { sizes.len };
-  if start >= end_i { 0.0 } else {
-    loop i {
-      initial .acc = 0.0;
-      while start + i < end_i;
-      idx = start + i;
-      acc' = acc + get_f64(sizes, idx, 0.0) + if idx + 1 < end_i { fmax(0.0, gap) } else { 0.0 };
-    }.acc
-  }
+    end_i = if start + span <= sizes.len { start + span } else { sizes.len };
+    if start >= end_i { 0.0 } else {
+        loop i {
+            initial .acc = 0.0;
+            while start + i < end_i;
+            idx = start + i;
+            acc' = acc + get_f64(sizes, idx, 0.0) + if idx + 1 < end_i { fmax(0.0, gap) } else { 0.0 };
+        }.acc
+    }
 }
 
 /// Computes per-track auto minimum sizes from single-span grid items.
 local compute_auto_mins(count: int, items: [GridItemSpec], is_col: bool) -> [f64] = loop ti {
-  initial .mins: [f64] = [];
-  while ti < count;
-  best = loop k {
-    initial .m = 0.0;
-    while k < items.len;
-    it = items[k];
-    hit = if is_col { it.col_start == ti && it.col_span == 1 } else {
-      it.row_start == ti && it.row_span == 1
-    };
-    if hit {
-      m' = fmax(m, if is_col { it.intrinsic_w } else { it.intrinsic_h });
-    };
-  }.m;
-  mins' = mins.push(best);
+    initial .mins: [f64] = [];
+    while ti < count;
+    best = loop k {
+        initial .m = 0.0;
+        while k < items.len;
+        it = items[k];
+        hit = if is_col { it.col_start == ti && it.col_span == 1 } else {
+            it.row_start == ti && it.row_span == 1
+        };
+        if hit {
+            m' = fmax(m, if is_col { it.intrinsic_w } else { it.intrinsic_h });
+        };
+    }.m;
+    mins' = mins.push(best);
 }.mins;
 
 /// Executes M7 deterministic 2D CSS Grid track sizing & span placement for [items].
 grid_layout_m7(
-  st: ComputedStyle,
-  origin_x: f64,
-  origin_y: f64,
-  avail_w: f64,
-  avail_h: f64,
-  col_specs: [GridTrackSpec],
-  row_specs: [GridTrackSpec],
-  items: [GridItemSpec],
+    st: ComputedStyle,
+    origin_x: f64,
+    origin_y: f64,
+    avail_w: f64,
+    avail_h: f64,
+    col_specs: [GridTrackSpec],
+    row_specs: [GridTrackSpec],
+    items: [GridItemSpec],
 ) -> GridLayoutResult {
-  col_gap = fmax(0.0, st.gap_col);
-  row_gap = fmax(0.0, st.gap_row);
-  col_auto = compute_auto_mins(col_specs.len, items, true);
-  row_auto = compute_auto_mins(row_specs.len, items, false);
-  col_sizes = grid_resolve_tracks(col_specs, avail_w, col_gap, col_auto);
-  row_sizes = grid_resolve_tracks(row_specs, avail_h, row_gap, row_auto);
-  (col_offs, total_w) = track_offsets(col_sizes, col_gap);
-  (row_offs, total_h) = track_offsets(row_sizes, row_gap);
-  frags = loop k {
-    initial .out: [BoxFragment] = [];
-    while k < items.len;
-    it = items[k];
-    x = origin_x + get_f64(col_offs, it.col_start, 0.0);
-    y = origin_y + get_f64(row_offs, it.row_start, 0.0);
-    w = span_extent(col_sizes, it.col_start, it.col_span, col_gap);
-    h = span_extent(row_sizes, it.row_start, it.row_span, row_gap);
-    out' = out.push(mk_frag(k, it.dom_id, LayoutRect(x:, y:, w:, h:)));
-  }.out;
-  GridLayoutResult(col_sizes:, row_sizes:, frags:, content_w: total_w, content_h: total_h)
+    col_gap = fmax(0.0, st.gap_col);
+    row_gap = fmax(0.0, st.gap_row);
+    col_auto = compute_auto_mins(col_specs.len, items, true);
+    row_auto = compute_auto_mins(row_specs.len, items, false);
+    col_sizes = grid_resolve_tracks(col_specs, avail_w, col_gap, col_auto);
+    row_sizes = grid_resolve_tracks(row_specs, avail_h, row_gap, row_auto);
+    (col_offs, total_w) = track_offsets(col_sizes, col_gap);
+    (row_offs, total_h) = track_offsets(row_sizes, row_gap);
+    frags = loop k {
+        initial .out: [BoxFragment] = [];
+        while k < items.len;
+        it = items[k];
+        x = origin_x + get_f64(col_offs, it.col_start, 0.0);
+        y = origin_y + get_f64(row_offs, it.row_start, 0.0);
+        w = span_extent(col_sizes, it.col_start, it.col_span, col_gap);
+        h = span_extent(row_sizes, it.row_start, it.row_span, row_gap);
+        out' = out.push(mk_frag(k, it.dom_id, LayoutRect(x:, y:, w:, h:)));
+    }.out;
+    GridLayoutResult(col_sizes:, row_sizes:, frags:, content_w: total_w, content_h: total_h)
 }

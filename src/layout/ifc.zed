@@ -11,353 +11,355 @@ struct FloatBox { is_right: bool, rect: LayoutRect }
 
 /// Inline item passed to the IFC line breaker (either a word/space token or an inline-block slice).
 struct InlinePiece {
-  box_id: int[0..],
-  dom_id: int,
-  width: f64,
-  height: f64,
-  is_space: bool,
-  is_newline: bool,
-  is_inline_block: bool,
+    box_id: int[0..],
+    dom_id: int,
+    width: f64,
+    height: f64,
+    is_space: bool,
+    is_newline: bool,
+    is_inline_block: bool,
 }
 
 /// Output of laying out an Inline Formatting Context over a sequence of inline items.
 struct IfcResult {
-  total_h: f64,
-  content_max_w: f64,
-  line_rects: [LayoutRect],
-  piece_rects: [(int, LayoutRect)],
+    total_h: f64,
+    content_max_w: f64,
+    line_rects: [LayoutRect],
+    piece_rects: [(int, LayoutRect)],
 }
 
 /// Computes available horizontal span `(left_x, avail_w)` at vertical band `[y, y + h)` avoiding floats.
 float_band_at(floats: [FloatBox], y: f64, h: f64, cb_w: f64) -> (f64, f64) {
-  y_end = y + fmax(1.0, h);
-  st = loop i {
-    initial .lx = 0.0;
-    initial .rx = cb_w;
-    while i < floats.len;
-    fb = floats[i];
-    fy0 = fb.rect.y;
-    fy1 = fb.rect.y + fb.rect.h;
-    if fy1 > y && fy0 < y_end {
-      if fb.is_right {
-        rx' = fmin(rx, fb.rect.x);
-      } else {
-        lx' = fmax(lx, fb.rect.x + fb.rect.w);
-      };
+    y_end = y + fmax(1.0, h);
+    st = loop i {
+        initial .lx = 0.0;
+        initial .rx = cb_w;
+        while i < floats.len;
+        fb = floats[i];
+        fy0 = fb.rect.y;
+        fy1 = fb.rect.y + fb.rect.h;
+        if fy1 > y && fy0 < y_end {
+            if fb.is_right {
+                rx' = fmin(rx, fb.rect.x);
+            } else {
+                lx' = fmax(lx, fb.rect.x + fb.rect.w);
+            };
+        };
     };
-  };
-  (st.lx, fmax(0.0, st.rx - st.lx))
+    (st.lx, fmax(0.0, st.rx - st.lx))
 }
 
 /// Advances Y past active floats matching `clear: left | right | both`.
 float_clear_y(floats: [FloatBox], cur_y: f64, clear_mode: Utf8String) -> f64 = if clear_mode == "none"
-  || clear_mode == "" { cur_y } else {
-  loop i {
-    initial .y = cur_y;
-    while i < floats.len;
-    fb = floats[i];
-    applies = clear_mode == "both"
-      || clear_mode == "left" && !fb.is_right
-      || clear_mode == "right" && fb.is_right;
-    if applies {
-      y' = fmax(y, fb.rect.y + fb.rect.h);
-    };
-  }.y
+    || clear_mode == "" { cur_y } else {
+    loop i {
+        initial .y = cur_y;
+        while i < floats.len;
+        fb = floats[i];
+        applies = clear_mode == "both"
+            || clear_mode == "left" && !fb.is_right
+            || clear_mode == "right" && fb.is_right;
+        if applies {
+            y' = fmax(y, fb.rect.y + fb.rect.h);
+        };
+    }.y
 };
 
 /// Flattens inline subtree boxes into breakable [InlinePiece] units using measured `#inlineBlock` sizes.
 ifc_collect_pieces(
-  tree: LayoutBoxTree,
-  child_ids: [int],
-  frags: [BoxFragment],
-  tm: TextMetricsProvider,
+    tree: LayoutBoxTree,
+    child_ids: [int],
+    frags: [BoxFragment],
+    tm: TextMetricsProvider,
 ) -> [InlinePiece] {
-  // Explicit stack of box IDs in left-to-right document order.
-  init_s = loop {
-    initial j = child_ids.len - 1;
-    initial .s: [int] = [];
-    while j >= 0;
-    s' = s.push(get_int(child_ids, j, -1));
-    j' = j - 1;
-  }.s;
-  loop {
-    initial stack = init_s;
-    initial .out: [InlinePiece] = [];
-    initial guard = 0;
-    while stack.len > 0 && guard <= tree.boxes.len * 4;
-    (rest_s, bid) = stack.pop();
-    bx = if bid >= 0 && bid < tree.boxes.len { tree.boxes[bid] } else { dummy_layout_box() };
-    match bx.kind {
-      #textRun -> {
-        preserve = bx.style.white_space == "pre" || bx.style.white_space == "pre-wrap";
-        toks = text_split_tokens(bx.text, preserve);
-        sp_w = text_measure_run(tm, bx.style, " ").width;
-        lh = if bx.style.line_height > 0.0 { bx.style.line_height } else { bx.style.font_size * 1.2 };
-        out' = loop ti {
-          initial .p = out;
-          while ti < toks.len;
-          tk = toks[ti];
-          if tk == "\n" {
-            p' = p.push(
-              InlinePiece(
-                box_id: bx.id,
-                dom_id: bx.dom_id,
-                width: 0.0,
-                height: lh,
-                is_space: false,
-                is_newline: true,
-                is_inline_block: false,
-              ),
-            );
-          } else if tk == " " {
-            p' = p.push(
-              InlinePiece(
-                box_id: bx.id,
-                dom_id: bx.dom_id,
-                width: sp_w,
-                height: lh,
-                is_space: true,
-                is_newline: false,
-                is_inline_block: false,
-              ),
-            );
-          } else {
-            m = text_measure_run(tm, bx.style, tk);
-            p' = p.push(
-              InlinePiece(
-                box_id: bx.id,
-                dom_id: bx.dom_id,
-                width: m.width,
-                height: m.height,
-                is_space: false,
-                is_newline: false,
-                is_inline_block: false,
-              ),
-            );
-          };
-        }.p;
-        stack' = rest_s;
-      },
-      #inlineBlock -> {
-        f = if bid >= 0 && bid < frags.len { frags[bid] } else { dummy_frag_local() };
-        w = f.margin.left + f.border_box.w + f.margin.right;
-        h = f.margin.top + f.border_box.h + f.margin.bottom;
-        out' = out.push(
-          InlinePiece(
-            box_id: bx.id,
-            dom_id: bx.dom_id,
-            width: w,
-            height: h,
-            is_space: false,
-            is_newline: false,
-            is_inline_block: true,
-          ),
-        );
-        stack' = rest_s;
-      },
-      #inlineBox -> {
-        stack' = loop {
-          initial j = bx.children.len - 1;
-          initial .s = rest_s;
-          while j >= 0;
-          s' = s.push(get_int(bx.children, j, -1));
-          j' = j - 1;
-        }.s;
-      },
-      _ -> {
-        stack' = rest_s;
-      },
-    };
-    guard' = guard + 1;
-  }.out
+    // Explicit stack of box IDs in left-to-right document order.
+    init_s = loop {
+        initial j = child_ids.len - 1;
+        initial .s: [int] = [];
+        while j >= 0;
+        s' = s.push(get_int(child_ids, j, -1));
+        j' = j - 1;
+    }.s;
+    loop {
+        initial stack = init_s;
+        initial .out: [InlinePiece] = [];
+        initial guard = 0;
+        while stack.len > 0 && guard <= tree.boxes.len * 4;
+        (rest_s, bid) = stack.pop();
+        bx = if bid >= 0 && bid < tree.boxes.len { tree.boxes[bid] } else { dummy_layout_box() };
+        match bx.kind {
+            #textRun -> {
+                preserve = bx.style.white_space == "pre" || bx.style.white_space == "pre-wrap";
+                toks = text_split_tokens(bx.text, preserve);
+                sp_w = text_measure_run(tm, bx.style, " ").width;
+                lh = if bx.style.line_height > 0.0 { bx.style.line_height } else { bx.style.font_size * 1.2 };
+                out' = loop ti {
+                    initial .p = out;
+                    while ti < toks.len;
+                    tk = toks[ti];
+                    if tk == "\n" {
+                        p' = p.push(
+                            InlinePiece(
+                                box_id: bx.id,
+                                dom_id: bx.dom_id,
+                                width: 0.0,
+                                height: lh,
+                                is_space: false,
+                                is_newline: true,
+                                is_inline_block: false,
+                            ),
+                        );
+                    } else if tk == " " {
+                        p' = p.push(
+                            InlinePiece(
+                                box_id: bx.id,
+                                dom_id: bx.dom_id,
+                                width: sp_w,
+                                height: lh,
+                                is_space: true,
+                                is_newline: false,
+                                is_inline_block: false,
+                            ),
+                        );
+                    } else {
+                        m = text_measure_run(tm, bx.style, tk);
+                        p' = p.push(
+                            InlinePiece(
+                                box_id: bx.id,
+                                dom_id: bx.dom_id,
+                                width: m.width,
+                                height: m.height,
+                                is_space: false,
+                                is_newline: false,
+                                is_inline_block: false,
+                            ),
+                        );
+                    };
+                }.p;
+                stack' = rest_s;
+            },
+            #inlineBlock -> {
+                f = if bid >= 0 && bid < frags.len { frags[bid] } else { dummy_frag_local() };
+                w = f.margin.left + f.border_box.w + f.margin.right;
+                h = f.margin.top + f.border_box.h + f.margin.bottom;
+                out' = out.push(
+                    InlinePiece(
+                        box_id: bx.id,
+                        dom_id: bx.dom_id,
+                        width: w,
+                        height: h,
+                        is_space: false,
+                        is_newline: false,
+                        is_inline_block: true,
+                    ),
+                );
+                stack' = rest_s;
+            },
+            #inlineBox -> {
+                stack' = loop {
+                    initial j = bx.children.len - 1;
+                    initial .s = rest_s;
+                    while j >= 0;
+                    s' = s.push(get_int(bx.children, j, -1));
+                    j' = j - 1;
+                }.s;
+            },
+            _ -> {
+                stack' = rest_s;
+            },
+        };
+        guard' = guard + 1;
+    }.out
 }
 
 local dummy_frag_local() -> BoxFragment = BoxFragment(
-  box_id: 0,
-  dom_id: -1,
-  border_box: rect_zero(),
-  content_box: rect_zero(),
-  margin: edges_zero(),
-  padding: edges_zero(),
-  border: edges_zero(),
-  baseline: 0.0,
-  z_index: 0,
-  creates_stacking: false,
-  scroll_w: 0.0,
-  scroll_h: 0.0,
-  line_rects: [],
+    box_id: 0,
+    dom_id: -1,
+    border_box: rect_zero(),
+    content_box: rect_zero(),
+    margin: edges_zero(),
+    padding: edges_zero(),
+    border: edges_zero(),
+    baseline: 0.0,
+    z_index: 0,
+    creates_stacking: false,
+    scroll_w: 0.0,
+    scroll_h: 0.0,
+    line_rects: [],
 );
 
 /// Commits one completed line's pieces applying `text-align` offset inside `(band_x, band_w)`.
 local commit_line(
-  line: [(InlinePiece, f64)],
-  band_x: f64,
-  band_w: f64,
-  cur_y: f64,
-  line_w: f64,
-  line_h: f64,
-  align: Utf8String,
-  lines_in: [LayoutRect],
-  pieces_in: [(int, LayoutRect)],
+    line: [(InlinePiece, f64)],
+    band_x: f64,
+    band_w: f64,
+    cur_y: f64,
+    line_w: f64,
+    line_h: f64,
+    align: Utf8String,
+    lines_in: [LayoutRect],
+    pieces_in: [(int, LayoutRect)],
 ) -> ([LayoutRect], [(int, LayoutRect)]) {
-  if line.len == 0 { (lines_in, pieces_in) } else {
-    dx = if align == "center" { fmax(0.0, (band_w - line_w) * 0.5) } else if align == "right"
-      || align == "end" { fmax(0.0, band_w - line_w) } else { 0.0 };
-    lrect = LayoutRect(x: band_x + dx, y: cur_y, w: line_w, h: line_h);
-    next_pieces = loop i {
-      initial .acc = pieces_in;
-      while i < line.len;
-      (pc, rel_x) = line[i];
-      acc' = acc.push((pc.box_id, LayoutRect(x: band_x + dx + rel_x, y: cur_y, w: pc.width, h: pc.height)));
-    }.acc;
-    (lines_in.push(lrect), next_pieces)
-  }
+    if line.len == 0 { (lines_in, pieces_in) } else {
+        dx = if align == "center" { fmax(0.0, (band_w - line_w) * 0.5) } else if align == "right"
+            || align == "end" { fmax(0.0, band_w - line_w) } else { 0.0 };
+        lrect = LayoutRect(x: band_x + dx, y: cur_y, w: line_w, h: line_h);
+        next_pieces = loop i {
+            initial .acc = pieces_in;
+            while i < line.len;
+            (pc, rel_x) = line[i];
+            acc' = acc.push(
+                (pc.box_id, LayoutRect(x: band_x + dx + rel_x, y: cur_y, w: pc.width, h: pc.height)),
+            );
+        }.acc;
+        (lines_in.push(lrect), next_pieces)
+    }
 }
 
 /// Performs greedy soft/hard line breaking across [pieces] within `avail_w` avoiding [floats].
 ifc_layout_lines(
-  pieces: [InlinePiece],
-  avail_w: f64,
-  parent_st: ComputedStyle,
-  floats: [FloatBox],
-  start_y: f64,
+    pieces: [InlinePiece],
+    avail_w: f64,
+    parent_st: ComputedStyle,
+    floats: [FloatBox],
+    start_y: f64,
 ) -> IfcResult {
-  nowrap = parent_st.white_space == "nowrap" || parent_st.white_space == "pre";
-  def_lh = if parent_st.line_height > 0.0 { parent_st.line_height } else { parent_st.font_size * 1.2 };
-  (bx0, bw0) = float_band_at(floats, start_y, def_lh, avail_w);
-  st = loop i {
-    initial .cur_line: [(InlinePiece, f64)] = [];
-    initial .cur_x = 0.0;
-    initial .line_h = 0.0;
-    initial .cur_y = 0.0;
-    initial .band_x = bx0;
-    initial .band_w = bw0;
-    initial .max_w = 0.0;
-    initial .lrects: [LayoutRect] = [];
-    initial .prects: [(int, LayoutRect)] = [];
-    while i < pieces.len;
-    pc = pieces[i];
-    if pc.is_newline {
-      lh_eff = fmax(def_lh, line_h);
-      (lr1, pr1) = commit_line(
-        cur_line,
-        band_x,
-        band_w,
-        cur_y,
-        cur_x,
-        lh_eff,
-        parent_st.text_align,
-        lrects,
-        prects,
-      );
-      ny = cur_y + lh_eff;
-      (nbx, nbw) = float_band_at(floats, start_y + ny, def_lh, avail_w);
-      lrects' = lr1;
-      prects' = pr1;
-      cur_line' = [];
-      cur_x' = 0.0;
-      line_h' = 0.0;
-      cur_y' = ny;
-      band_x' = nbx;
-      band_w' = nbw;
-      max_w' = fmax(max_w, cur_x);
-    } else if !(pc.is_space && cur_line.len == 0 && parent_st.white_space == "normal") {
-      if !nowrap && cur_line.len > 0 && cur_x + pc.width > band_w && !pc.is_space {
-        lh_eff = fmax(def_lh, line_h);
-        (lr1, pr1) = commit_line(
-          cur_line,
-          band_x,
-          band_w,
-          cur_y,
-          cur_x,
-          lh_eff,
-          parent_st.text_align,
-          lrects,
-          prects,
-        );
-        ny = cur_y + lh_eff;
-        (nbx, nbw) = float_band_at(floats, start_y + ny, pc.height, avail_w);
-        lrects' = lr1;
-        prects' = pr1;
-        cur_line' = [(pc, 0.0)];
-        cur_x' = pc.width;
-        line_h' = pc.height;
-        cur_y' = ny;
-        band_x' = nbx;
-        band_w' = nbw;
-        max_w' = fmax(max_w, cur_x);
-      } else {
-        cur_line' = cur_line.push((pc, cur_x));
-        cur_x' = cur_x + pc.width;
-        line_h' = fmax(line_h, pc.height);
-        max_w' = fmax(max_w, cur_x + pc.width);
-      };
+    nowrap = parent_st.white_space == "nowrap" || parent_st.white_space == "pre";
+    def_lh = if parent_st.line_height > 0.0 { parent_st.line_height } else { parent_st.font_size * 1.2 };
+    (bx0, bw0) = float_band_at(floats, start_y, def_lh, avail_w);
+    st = loop i {
+        initial .cur_line: [(InlinePiece, f64)] = [];
+        initial .cur_x = 0.0;
+        initial .line_h = 0.0;
+        initial .cur_y = 0.0;
+        initial .band_x = bx0;
+        initial .band_w = bw0;
+        initial .max_w = 0.0;
+        initial .lrects: [LayoutRect] = [];
+        initial .prects: [(int, LayoutRect)] = [];
+        while i < pieces.len;
+        pc = pieces[i];
+        if pc.is_newline {
+            lh_eff = fmax(def_lh, line_h);
+            (lr1, pr1) = commit_line(
+                cur_line,
+                band_x,
+                band_w,
+                cur_y,
+                cur_x,
+                lh_eff,
+                parent_st.text_align,
+                lrects,
+                prects,
+            );
+            ny = cur_y + lh_eff;
+            (nbx, nbw) = float_band_at(floats, start_y + ny, def_lh, avail_w);
+            lrects' = lr1;
+            prects' = pr1;
+            cur_line' = [];
+            cur_x' = 0.0;
+            line_h' = 0.0;
+            cur_y' = ny;
+            band_x' = nbx;
+            band_w' = nbw;
+            max_w' = fmax(max_w, cur_x);
+        } else if !(pc.is_space && cur_line.len == 0 && parent_st.white_space == "normal") {
+            if !nowrap && cur_line.len > 0 && cur_x + pc.width > band_w && !pc.is_space {
+                lh_eff = fmax(def_lh, line_h);
+                (lr1, pr1) = commit_line(
+                    cur_line,
+                    band_x,
+                    band_w,
+                    cur_y,
+                    cur_x,
+                    lh_eff,
+                    parent_st.text_align,
+                    lrects,
+                    prects,
+                );
+                ny = cur_y + lh_eff;
+                (nbx, nbw) = float_band_at(floats, start_y + ny, pc.height, avail_w);
+                lrects' = lr1;
+                prects' = pr1;
+                cur_line' = [(pc, 0.0)];
+                cur_x' = pc.width;
+                line_h' = pc.height;
+                cur_y' = ny;
+                band_x' = nbx;
+                band_w' = nbw;
+                max_w' = fmax(max_w, cur_x);
+            } else {
+                cur_line' = cur_line.push((pc, cur_x));
+                cur_x' = cur_x + pc.width;
+                line_h' = fmax(line_h, pc.height);
+                max_w' = fmax(max_w, cur_x + pc.width);
+            };
+        };
     };
-  };
-  final_lh = if st.cur_line.len > 0 { fmax(def_lh, st.line_h) } else { 0.0 };
-  (lrects_f, prects_f) = commit_line(
-    st.cur_line,
-    st.band_x,
-    st.band_w,
-    st.cur_y,
-    st.cur_x,
-    final_lh,
-    parent_st.text_align,
-    st.lrects,
-    st.prects,
-  );
-  IfcResult(
-    total_h: st.cur_y + final_lh,
-    content_max_w: st.max_w,
-    line_rects: lrects_f,
-    piece_rects: prects_f,
-  )
+    final_lh = if st.cur_line.len > 0 { fmax(def_lh, st.line_h) } else { 0.0 };
+    (lrects_f, prects_f) = commit_line(
+        st.cur_line,
+        st.band_x,
+        st.band_w,
+        st.cur_y,
+        st.cur_x,
+        final_lh,
+        parent_st.text_align,
+        st.lrects,
+        st.prects,
+    );
+    IfcResult(
+        total_h: st.cur_y + final_lh,
+        content_max_w: st.max_w,
+        line_rects: lrects_f,
+        piece_rects: prects_f,
+    )
 }
 
 /// Aggregates child piece bounding rects & line rects upward onto wrapping `#inlineBox` fragments.
 ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFragment] = loop {
-  initial idx = tree.boxes.len - 1;
-  initial .cur = frags0;
-  while idx >= 0;
-  ibx = tree.boxes[idx];
-  if ibx.kind is #inlineBox && ibx.children.len > 0 && ibx.parent >= 0 {
-    agg = loop k {
-      initial .ls: [LayoutRect] = [];
-      initial .min_x = 100000000.0;
-      initial .min_y = 100000000.0;
-      initial .max_r = 0.0;
-      initial .max_b = 0.0;
-      initial .has_any = false;
-      while k < ibx.children.len;
-      cid = get_int(ibx.children, k, -1);
-      cf = if cid >= 0 && cid < cur.len { cur[cid] } else { dummy_frag_local() };
-      if cf.border_box.w > 0.0 || cf.border_box.h > 0.0 {
-        min_x' = if !has_any || cf.border_box.x < min_x { cf.border_box.x } else { min_x };
-        min_y' = if !has_any || cf.border_box.y < min_y { cf.border_box.y } else { min_y };
-        max_r' = fmax(max_r, cf.border_box.x + cf.border_box.w);
-        max_b' = fmax(max_b, cf.border_box.y + cf.border_box.h);
-        ls' = if cf.line_rects.len > 0 {
-          loop r_i {
-            initial .acc_r = ls;
-            while r_i < cf.line_rects.len;
-            acc_r' = acc_r.push(cf.line_rects[r_i]);
-          }.acc_r
-        } else { ls.push(cf.border_box) };
-        has_any' = true;
-      };
+    initial idx = tree.boxes.len - 1;
+    initial .cur = frags0;
+    while idx >= 0;
+    ibx = tree.boxes[idx];
+    if ibx.kind is #inlineBox && ibx.children.len > 0 && ibx.parent >= 0 {
+        agg = loop k {
+            initial .ls: [LayoutRect] = [];
+            initial .min_x = 100000000.0;
+            initial .min_y = 100000000.0;
+            initial .max_r = 0.0;
+            initial .max_b = 0.0;
+            initial .has_any = false;
+            while k < ibx.children.len;
+            cid = get_int(ibx.children, k, -1);
+            cf = if cid >= 0 && cid < cur.len { cur[cid] } else { dummy_frag_local() };
+            if cf.border_box.w > 0.0 || cf.border_box.h > 0.0 {
+                min_x' = if !has_any || cf.border_box.x < min_x { cf.border_box.x } else { min_x };
+                min_y' = if !has_any || cf.border_box.y < min_y { cf.border_box.y } else { min_y };
+                max_r' = fmax(max_r, cf.border_box.x + cf.border_box.w);
+                max_b' = fmax(max_b, cf.border_box.y + cf.border_box.h);
+                ls' = if cf.line_rects.len > 0 {
+                    loop r_i {
+                        initial .acc_r = ls;
+                        while r_i < cf.line_rects.len;
+                        acc_r' = acc_r.push(cf.line_rects[r_i]);
+                    }.acc_r
+                } else { ls.push(cf.border_box) };
+                has_any' = true;
+            };
+        };
+        if agg.has_any {
+            r_bb = LayoutRect(
+                x: agg.min_x,
+                y: agg.min_y,
+                w: fmax(0.0, agg.max_r - agg.min_x),
+                h: fmax(0.0, agg.max_b - agg.min_y),
+            );
+            cur' = if idx >= 0 && idx < cur.len {
+                pf1 = cur[idx] with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
+                cur.set(idx, pf1)
+            } else { frags0 };
+        };
     };
-    if agg.has_any {
-      r_bb = LayoutRect(
-        x: agg.min_x,
-        y: agg.min_y,
-        w: fmax(0.0, agg.max_r - agg.min_x),
-        h: fmax(0.0, agg.max_b - agg.min_y),
-      );
-      cur' = if idx >= 0 && idx < cur.len {
-        pf1 = cur[idx] with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
-        cur.set(idx, pf1)
-      } else { frags0 };
-    };
-  };
-  idx' = idx - 1;
+    idx' = idx - 1;
 }.cur;

@@ -4,19 +4,19 @@ import src.core.str_ops.{b_get, bytes_concat_balanced};
 
 /// Converts `Bytes` to a byte list (`[int]` in `0..=255`).
 bytes_to_list(bs: Bytes) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < bs.len;
-  out' = out.push(b_get(bs, i));
+    initial .out: [int] = [];
+    while i < bs.len;
+    out' = out.push(b_get(bs, i));
 }.out;
 
 /// Converts a byte list (`[int]`) to raw `Bytes` (masking lower 8 bits).
 bytes_from_list(xs: [int]) -> Bytes {
-  chunks = loop i {
-    initial .out: [Bytes] = [];
-    while i < xs.len;
-    out' = out.push(Bytes(bitAnd(xs[i], 255)));
-  }.out;
-  bytes_concat_balanced(chunks)
+    chunks = loop i {
+        initial .out: [Bytes] = [];
+        while i < xs.len;
+        out' = out.push(Bytes(bitAnd(xs[i], 255)));
+    }.out;
+    bytes_concat_balanced(chunks)
 }
 
 /// Encodes [s] into UTF-8 bytes (`TextEncoder.prototype.encode`).
@@ -26,121 +26,121 @@ local u8_at(xs: [int], i: int) -> int = if i >= 0 && i < xs.len { bitAnd(xs[i], 
 
 /// Decodes UTF-8 [bytes] into string (`TextDecoder.prototype.decode`), handling BOM and invalid bytes.
 text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #decodingError {
-  has_bom = !ignore_bom
-    && bytes.len >= 3
-    && bitAnd(bytes[0], 255) == 239
-    && bitAnd(bytes[1], 255) == 187
-    && bitAnd(bytes[2], 255) == 191;
-  start_i = if has_bom { 3 } else { 0 };
-  res = loop {
-    initial i = start_i;
-    initial .out: [int] = [];
-    initial .bad = false;
-    while i < bytes.len && !(fatal && bad);
-    b0 = u8_at(bytes, i);
-    if b0 < 128 {
-      out' = out.push(b0);
-      i' = i + 1;
-    } else if b0 >= 194 && b0 <= 223 && i + 1 < bytes.len {
-      b1 = u8_at(bytes, i + 1);
-      if b1 >= 128 && b1 <= 191 {
-        out' = out.push(b0).push(b1);
-        i' = i + 2;
-      } else {
-        bad' = true;
-        out' = out.push(239).push(191).push(189);
-        i' = i + 1;
-      };
-    } else if b0 >= 224 && b0 <= 239 && i + 2 < bytes.len {
-      b1 = u8_at(bytes, i + 1);
-      b2 = u8_at(bytes, i + 2);
-      ok2 = b1 >= 128
-        && b1 <= 191
-        && b2 >= 128
-        && b2 <= 191
-        && !(b0 == 224 && b1 < 160)
-        && !(b0 == 237 && b1 > 159);
-      if ok2 {
-        out' = out.push(b0).push(b1).push(b2);
-        i' = i + 3;
-      } else {
-        bad' = true;
-        out' = out.push(239).push(191).push(189);
-        i' = i + 1;
-      };
-    } else if b0 >= 240 && b0 <= 244 && i + 3 < bytes.len {
-      b1 = u8_at(bytes, i + 1);
-      b2 = u8_at(bytes, i + 2);
-      b3 = u8_at(bytes, i + 3);
-      ok4 = b1 >= 128
-        && b1 <= 191
-        && b2 >= 128
-        && b2 <= 191
-        && b3 >= 128
-        && b3 <= 191
-        && !(b0 == 240 && b1 < 144)
-        && !(b0 == 244 && b1 > 143);
-      if ok4 {
-        out' = out.push(b0).push(b1).push(b2).push(b3);
-        i' = i + 4;
-      } else {
-        bad' = true;
-        out' = out.push(239).push(191).push(189);
-        i' = i + 1;
-      };
-    } else {
-      bad' = true;
-      out' = out.push(239).push(191).push(189);
-      i' = i + 1;
+    has_bom = !ignore_bom
+        && bytes.len >= 3
+        && bitAnd(bytes[0], 255) == 239
+        && bitAnd(bytes[1], 255) == 187
+        && bitAnd(bytes[2], 255) == 191;
+    start_i = if has_bom { 3 } else { 0 };
+    res = loop {
+        initial i = start_i;
+        initial .out: [int] = [];
+        initial .bad = false;
+        while i < bytes.len && !(fatal && bad);
+        b0 = u8_at(bytes, i);
+        if b0 < 128 {
+            out' = out.push(b0);
+            i' = i + 1;
+        } else if b0 >= 194 && b0 <= 223 && i + 1 < bytes.len {
+            b1 = u8_at(bytes, i + 1);
+            if b1 >= 128 && b1 <= 191 {
+                out' = out.push(b0).push(b1);
+                i' = i + 2;
+            } else {
+                bad' = true;
+                out' = out.push(239).push(191).push(189);
+                i' = i + 1;
+            };
+        } else if b0 >= 224 && b0 <= 239 && i + 2 < bytes.len {
+            b1 = u8_at(bytes, i + 1);
+            b2 = u8_at(bytes, i + 2);
+            ok2 = b1 >= 128
+                && b1 <= 191
+                && b2 >= 128
+                && b2 <= 191
+                && !(b0 == 224 && b1 < 160)
+                && !(b0 == 237 && b1 > 159);
+            if ok2 {
+                out' = out.push(b0).push(b1).push(b2);
+                i' = i + 3;
+            } else {
+                bad' = true;
+                out' = out.push(239).push(191).push(189);
+                i' = i + 1;
+            };
+        } else if b0 >= 240 && b0 <= 244 && i + 3 < bytes.len {
+            b1 = u8_at(bytes, i + 1);
+            b2 = u8_at(bytes, i + 2);
+            b3 = u8_at(bytes, i + 3);
+            ok4 = b1 >= 128
+                && b1 <= 191
+                && b2 >= 128
+                && b2 <= 191
+                && b3 >= 128
+                && b3 <= 191
+                && !(b0 == 240 && b1 < 144)
+                && !(b0 == 244 && b1 > 143);
+            if ok4 {
+                out' = out.push(b0).push(b1).push(b2).push(b3);
+                i' = i + 4;
+            } else {
+                bad' = true;
+                out' = out.push(239).push(191).push(189);
+                i' = i + 1;
+            };
+        } else {
+            bad' = true;
+            out' = out.push(239).push(191).push(189);
+            i' = i + 1;
+        };
     };
-  };
-  if fatal && res.bad { #decodingError } else {
-    str_from_bytes(bytes_from_list(res.out)) else #badEncoding -> @sentinel ""
-  }
+    if fatal && res.bad { #decodingError } else {
+        str_from_bytes(bytes_from_list(res.out)) else #badEncoding -> @sentinel ""
+    }
 }
 
 /// Immutable `Blob` or `File` payload stored inside the stream/blob pool.
 struct BlobData {
-  id: int[1..],
-  bytes: [int],
-  mime: Utf8String,
-  name: Utf8String,
-  last_modified: int,
-  is_file: bool,
+    id: int[1..],
+    bytes: [int],
+    mime: Utf8String,
+    name: Utf8String,
+    last_modified: int,
+    is_file: bool,
 }
 
 /// Constructs a [BlobData] from a UTF-8 string.
 blob_from_text(id: int[1..], text: Utf8String, mime: Utf8String) -> BlobData = BlobData(
-  id:,
-  bytes: bytes_to_list(text.bytes()),
-  mime:,
-  name: "",
-  last_modified: 0,
-  is_file: false,
+    id:,
+    bytes: bytes_to_list(text.bytes()),
+    mime:,
+    name: "",
+    last_modified: 0,
+    is_file: false,
 );
 
 /// Constructs a named `File` [BlobData] from bytes.
 file_from_bytes(
-  id: int[1..],
-  bytes: [int],
-  name: Utf8String,
-  mime: Utf8String,
-  last_modified: int,
+    id: int[1..],
+    bytes: [int],
+    name: Utf8String,
+    mime: Utf8String,
+    last_modified: int,
 ) -> BlobData = BlobData(id:, bytes:, mime:, name:, last_modified:, is_file: true);
 
 /// Slices [b] over half-open byte range `[start, end)` per File API `Blob.slice`.
 blob_slice(new_id: int[1..], b: BlobData, start: int, end_i: int, mime: Utf8String) -> BlobData {
-  n = b.bytes.len;
-  s0 = if start < 0 { max(0, n + start) } else { min(n, start) };
-  e0 = if end_i < 0 { max(0, n + end_i) } else { min(n, end_i) };
-  e1 = if e0 < s0 { s0 } else { e0 };
-  sliced = if e1 > s0 { b.bytes.slice(s0, e1) } else { [] };
-  BlobData(id: new_id, bytes: sliced, mime:, name: "", last_modified: 0, is_file: false)
+    n = b.bytes.len;
+    s0 = if start < 0 { max(0, n + start) } else { min(n, start) };
+    e0 = if end_i < 0 { max(0, n + end_i) } else { min(n, end_i) };
+    e1 = if e0 < s0 { s0 } else { e0 };
+    sliced = if e1 > s0 { b.bytes.slice(s0, e1) } else { [] };
+    BlobData(id: new_id, bytes: sliced, mime:, name: "", last_modified: 0, is_file: false)
 }
 
 /// Decodes a [BlobData] as UTF-8 text (`Blob.prototype.text`).
 blob_text(b: BlobData) -> Utf8String = text_decode_utf8(b.bytes, false, false)
-  else #decodingError -> @sentinel "";
+    else #decodingError -> @sentinel "";
 
 /// Chunk stored inside a WHATWG stream queue.
 type StreamChunk = #scStr(v: Utf8String) | #scBytes(v: [int]);
@@ -153,21 +153,21 @@ type WritableState = #wsWritable | #wsClosed | #wsErrored(msg: Utf8String);
 
 /// Single `ReadableStream` state record.
 struct ReadableStreamRec {
-  id: int[1..],
-  state: ReadableState,
-  queue: [StreamChunk],
-  locked: bool,
-  canceled: bool,
-  cancel_reason: Utf8String,
+    id: int[1..],
+    state: ReadableState,
+    queue: [StreamChunk],
+    locked: bool,
+    canceled: bool,
+    cancel_reason: Utf8String,
 }
 
 /// Single `WritableStream` state record.
 struct WritableStreamRec {
-  id: int[1..],
-  state: WritableState,
-  written: [StreamChunk],
-  locked: bool,
-  abort_reason: Utf8String,
+    id: int[1..],
+    state: WritableState,
+    written: [StreamChunk],
+    locked: bool,
+    abort_reason: Utf8String,
 }
 
 /// Result returned from `ReadableStreamDefaultReader.read()`.
@@ -179,20 +179,20 @@ struct StreamPool { readables: [ReadableStreamRec], writables: [WritableStreamRe
 local empty_chunks() -> [StreamChunk] = [];
 
 local dummy_rs() -> ReadableStreamRec = ReadableStreamRec(
-  id: 1,
-  state: #rsClosed,
-  queue: [],
-  locked: false,
-  canceled: false,
-  cancel_reason: "",
+    id: 1,
+    state: #rsClosed,
+    queue: [],
+    locked: false,
+    canceled: false,
+    cancel_reason: "",
 );
 
 local dummy_ws() -> WritableStreamRec = WritableStreamRec(
-  id: 1,
-  state: #wsClosed,
-  written: [],
-  locked: false,
-  abort_reason: "",
+    id: 1,
+    state: #wsClosed,
+    written: [],
+    locked: false,
+    abort_reason: "",
 );
 
 /// Creates an empty [StreamPool].
@@ -200,198 +200,198 @@ stream_pool_new() -> StreamPool = StreamPool(readables: [], writables: [], blobs
 
 /// Allocates a new `BlobData` inside [pool] and returns `(pool, blob_id)`.
 stream_pool_add_blob(
-  pool: StreamPool,
-  bytes: [int],
-  mime: Utf8String,
-  name: Utf8String,
-  last_modified: int,
-  is_file: bool,
+    pool: StreamPool,
+    bytes: [int],
+    mime: Utf8String,
+    name: Utf8String,
+    last_modified: int,
+    is_file: bool,
 ) -> (StreamPool, int[1..]) {
-  bid = pool.blobs.len + 1;
-  b = BlobData(id: bid, bytes:, mime:, name:, last_modified:, is_file:);
-  (pool with { blobs = pool.blobs.push(b) }, bid)
+    bid = pool.blobs.len + 1;
+    b = BlobData(id: bid, bytes:, mime:, name:, last_modified:, is_file:);
+    (pool with { blobs = pool.blobs.push(b) }, bid)
 }
 
 /// Looks up a [BlobData] by [blob_id].
 stream_pool_get_blob(pool: StreamPool, blob_id: int) -> BlobData | #notFound = if blob_id < 1
-  || blob_id > pool.blobs.len { #notFound } else { pool.blobs[blob_id - 1] };
+    || blob_id > pool.blobs.len { #notFound } else { pool.blobs[blob_id - 1] };
 
 /// Creates a new `ReadableStream` and returns `(pool, stream_id)`.
 rs_new(pool: StreamPool) -> (StreamPool, int[1..]) {
-  sid = pool.readables.len + 1;
-  rec = ReadableStreamRec(
-    id: sid,
-    state: #rsReadable,
-    queue: [],
-    locked: false,
-    canceled: false,
-    cancel_reason: "",
-  );
-  (pool with { readables = pool.readables.push(rec) }, sid)
+    sid = pool.readables.len + 1;
+    rec = ReadableStreamRec(
+        id: sid,
+        state: #rsReadable,
+        queue: [],
+        locked: false,
+        canceled: false,
+        cancel_reason: "",
+    );
+    (pool with { readables = pool.readables.push(rec) }, sid)
 }
 
 local rs_get(pool: StreamPool, sid: int) -> ReadableStreamRec = if sid < 1 || sid > pool.readables.len {
-  dummy_rs()
+    dummy_rs()
 } else { pool.readables[sid - 1] };
 
 local rs_put(pool: StreamPool, rec: ReadableStreamRec) -> StreamPool {
-  idx = rec.id - 1;
-  if idx < 0 || idx >= pool.readables.len { pool } else {
-    rs1: [ReadableStreamRec] = pool.readables.set(idx, rec);
-    pool with { readables = rs1 }
-  }
+    idx = rec.id - 1;
+    if idx < 0 || idx >= pool.readables.len { pool } else {
+        rs1: [ReadableStreamRec] = pool.readables.set(idx, rec);
+        pool with { readables = rs1 }
+    }
 }
 
 /// Enqueues a chunk into open readable stream [sid] (`controller.enqueue`).
 rs_enqueue(pool: StreamPool, sid: int, chunk: StreamChunk) -> StreamPool {
-  r = rs_get(pool, sid);
-  if r.state is #rsReadable { rs_put(pool, r with { queue = r.queue.push(chunk) }) } else { pool }
+    r = rs_get(pool, sid);
+    if r.state is #rsReadable { rs_put(pool, r with { queue = r.queue.push(chunk) }) } else { pool }
 }
 
 /// Closes readable stream [sid] (`controller.close`).
 rs_close(pool: StreamPool, sid: int) -> StreamPool {
-  r = rs_get(pool, sid);
-  if r.state is #rsReadable { rs_put(pool, r with { state = #rsClosed }) } else { pool }
+    r = rs_get(pool, sid);
+    if r.state is #rsReadable { rs_put(pool, r with { state = #rsClosed }) } else { pool }
 }
 
 /// Errors readable stream [sid] (`controller.error`).
 rs_error(pool: StreamPool, sid: int, msg: Utf8String) -> StreamPool {
-  r = rs_get(pool, sid);
-  if r.state is #rsReadable {
-    rs_put(pool, r with { state = #rsErrored(msg:), queue = empty_chunks() })
-  } else { pool }
+    r = rs_get(pool, sid);
+    if r.state is #rsReadable {
+        rs_put(pool, r with { state = #rsErrored(msg:), queue = empty_chunks() })
+    } else { pool }
 }
 
 /// Acquires lock (`getReader`) returning `(pool, acquired)`.
 rs_acquire_reader(pool: StreamPool, sid: int) -> (StreamPool, bool) {
-  r = rs_get(pool, sid);
-  if sid < 1 || sid > pool.readables.len || r.locked { (pool, false) } else {
-    (rs_put(pool, r with { locked = true }), true)
-  }
+    r = rs_get(pool, sid);
+    if sid < 1 || sid > pool.readables.len || r.locked { (pool, false) } else {
+        (rs_put(pool, r with { locked = true }), true)
+    }
 }
 
 /// Releases reader lock (`reader.releaseLock`).
 rs_release_reader(pool: StreamPool, sid: int) -> StreamPool {
-  r = rs_get(pool, sid);
-  if sid < 1 || sid > pool.readables.len { pool } else { rs_put(pool, r with { locked = false }) }
+    r = rs_get(pool, sid);
+    if sid < 1 || sid > pool.readables.len { pool } else { rs_put(pool, r with { locked = false }) }
 }
 
 /// Reads next chunk from [sid] (`reader.read`), advancing queue in FIFO order.
 rs_read(pool: StreamPool, sid: int) -> (StreamPool, ReadResult) {
-  if sid < 1 || sid > pool.readables.len { (pool, #rrDone) } else {
-    r = rs_get(pool, sid);
-    if r.queue.len > 0 {
-      first = r.queue[0];
-      rest = if r.queue.len > 1 { r.queue.slice(1, r.queue.len) } else { empty_chunks() };
-      (rs_put(pool, r with { queue = rest }), #rrValue(chunk: first))
-    } else {
-      match r.state {
-        #rsClosed -> (pool, #rrDone),
-        #rsErrored(msg:) -> (pool, #rrError(msg:)),
-        #rsReadable -> (pool, #rrEmpty),
-      }
+    if sid < 1 || sid > pool.readables.len { (pool, #rrDone) } else {
+        r = rs_get(pool, sid);
+        if r.queue.len > 0 {
+            first = r.queue[0];
+            rest = if r.queue.len > 1 { r.queue.slice(1, r.queue.len) } else { empty_chunks() };
+            (rs_put(pool, r with { queue = rest }), #rrValue(chunk: first))
+        } else {
+            match r.state {
+                #rsClosed -> (pool, #rrDone),
+                #rsErrored(msg:) -> (pool, #rrError(msg:)),
+                #rsReadable -> (pool, #rrEmpty),
+            }
+        }
     }
-  }
 }
 
 /// Cancels stream [sid] (`stream.cancel` / `reader.cancel`), discarding buffered chunks.
 rs_cancel(pool: StreamPool, sid: int, reason: Utf8String) -> StreamPool {
-  r = rs_get(pool, sid);
-  if sid < 1 || sid > pool.readables.len { pool } else {
-    rs_put(
-      pool,
-      r with { state = #rsClosed, canceled = true, cancel_reason = reason, queue = empty_chunks() },
-    )
-  }
+    r = rs_get(pool, sid);
+    if sid < 1 || sid > pool.readables.len { pool } else {
+        rs_put(
+            pool,
+            r with { state = #rsClosed, canceled = true, cancel_reason = reason, queue = empty_chunks() },
+        )
+    }
 }
 
 /// Splits stream [sid] into two independent buffered streams (`ReadableStream.prototype.tee`).
 rs_tee(pool0: StreamPool, sid: int) -> (StreamPool, int[1..], int[1..]) {
-  src = rs_get(pool0, sid);
-  (p1, b1) = rs_new(pool0);
-  (p2, b2) = rs_new(p1);
-  p3 = loop i {
-    initial .p = p2;
-    while i < src.queue.len;
-    ck = src.queue[i];
-    pa = rs_enqueue(p, b1, ck);
-    p' = rs_enqueue(pa, b2, ck);
-  }.p;
-  p4 = rs_put(p3, src with { locked = true, queue = empty_chunks(), state = #rsClosed });
-  p5 = match src.state {
-    #rsClosed -> rs_close(rs_close(p4, b1), b2),
-    #rsErrored(msg:) -> rs_error(rs_error(p4, b1, msg), b2, msg),
-    #rsReadable -> rs_close(rs_close(p4, b1), b2),
-  };
-  (p5, b1, b2)
+    src = rs_get(pool0, sid);
+    (p1, b1) = rs_new(pool0);
+    (p2, b2) = rs_new(p1);
+    p3 = loop i {
+        initial .p = p2;
+        while i < src.queue.len;
+        ck = src.queue[i];
+        pa = rs_enqueue(p, b1, ck);
+        p' = rs_enqueue(pa, b2, ck);
+    }.p;
+    p4 = rs_put(p3, src with { locked = true, queue = empty_chunks(), state = #rsClosed });
+    p5 = match src.state {
+        #rsClosed -> rs_close(rs_close(p4, b1), b2),
+        #rsErrored(msg:) -> rs_error(rs_error(p4, b1, msg), b2, msg),
+        #rsReadable -> rs_close(rs_close(p4, b1), b2),
+    };
+    (p5, b1, b2)
 }
 
 /// Creates a new `WritableStream` and returns `(pool, stream_id)`.
 ws_new(pool: StreamPool) -> (StreamPool, int[1..]) {
-  wid = pool.writables.len + 1;
-  rec = WritableStreamRec(id: wid, state: #wsWritable, written: [], locked: false, abort_reason: "");
-  (pool with { writables = pool.writables.push(rec) }, wid)
+    wid = pool.writables.len + 1;
+    rec = WritableStreamRec(id: wid, state: #wsWritable, written: [], locked: false, abort_reason: "");
+    (pool with { writables = pool.writables.push(rec) }, wid)
 }
 
 local ws_get(pool: StreamPool, wid: int) -> WritableStreamRec = if wid < 1 || wid > pool.writables.len {
-  dummy_ws()
+    dummy_ws()
 } else { pool.writables[wid - 1] };
 
 local ws_put(pool: StreamPool, rec: WritableStreamRec) -> StreamPool {
-  idx = rec.id - 1;
-  if idx < 0 || idx >= pool.writables.len { pool } else {
-    ws1: [WritableStreamRec] = pool.writables.set(idx, rec);
-    pool with { writables = ws1 }
-  }
+    idx = rec.id - 1;
+    if idx < 0 || idx >= pool.writables.len { pool } else {
+        ws1: [WritableStreamRec] = pool.writables.set(idx, rec);
+        pool with { writables = ws1 }
+    }
 }
 
 /// Acquires writer lock (`getWriter`) returning `(pool, acquired)`.
 ws_acquire_writer(pool: StreamPool, wid: int) -> (StreamPool, bool) {
-  w = ws_get(pool, wid);
-  if wid < 1 || wid > pool.writables.len || w.locked { (pool, false) } else {
-    (ws_put(pool, w with { locked = true }), true)
-  }
+    w = ws_get(pool, wid);
+    if wid < 1 || wid > pool.writables.len || w.locked { (pool, false) } else {
+        (ws_put(pool, w with { locked = true }), true)
+    }
 }
 
 /// Appends chunk [ck] to writable stream [wid] (`writer.write`).
 ws_write(pool: StreamPool, wid: int, ck: StreamChunk) -> (StreamPool, bool) {
-  w = ws_get(pool, wid);
-  if !(w.state is #wsWritable) { (pool, false) } else {
-    (ws_put(pool, w with { written = w.written.push(ck) }), true)
-  }
+    w = ws_get(pool, wid);
+    if !(w.state is #wsWritable) { (pool, false) } else {
+        (ws_put(pool, w with { written = w.written.push(ck) }), true)
+    }
 }
 
 /// Closes writable stream [wid] (`writer.close`).
 ws_close(pool: StreamPool, wid: int) -> StreamPool {
-  w = ws_get(pool, wid);
-  if w.state is #wsWritable { ws_put(pool, w with { state = #wsClosed }) } else { pool }
+    w = ws_get(pool, wid);
+    if w.state is #wsWritable { ws_put(pool, w with { state = #wsClosed }) } else { pool }
 }
 
 /// Pipes all buffered chunks from readable [rid] into writable [wid] (`pipeTo`).
 stream_pipe_to(pool0: StreamPool, rid: int, wid: int, close_dest: bool) -> StreamPool {
-  r = rs_get(pool0, rid);
-  p1 = loop i {
-    initial .p = pool0;
-    while i < r.queue.len;
-    ck = r.queue[i];
-    (p', _) = ws_write(p, wid, ck);
-  }.p;
-  p2 = rs_cancel(p1, rid, "piped");
-  if close_dest { ws_close(p2, wid) } else { p2 }
+    r = rs_get(pool0, rid);
+    p1 = loop i {
+        initial .p = pool0;
+        while i < r.queue.len;
+        ck = r.queue[i];
+        (p', _) = ws_write(p, wid, ck);
+    }.p;
+    p2 = rs_cancel(p1, rid, "piped");
+    if close_dest { ws_close(p2, wid) } else { p2 }
 }
 
 /// Collects all UTF-8 text written to writable stream [wid].
 ws_collect_text(pool: StreamPool, wid: int) -> Utf8String {
-  w = ws_get(pool, wid);
-  parts = loop i {
-    initial .ps: [Utf8String] = [];
-    while i < w.written.len;
-    ck = w.written[i];
-    part = match ck {
-      #scStr(v:) -> v,
-      #scBytes(v:) -> text_decode_utf8(v, false, false) else #decodingError -> @sentinel "",
-    };
-    ps' = ps.push(part);
-  }.ps;
-  parts.concat("")
+    w = ws_get(pool, wid);
+    parts = loop i {
+        initial .ps: [Utf8String] = [];
+        while i < w.written.len;
+        ck = w.written[i];
+        part = match ck {
+            #scStr(v:) -> v,
+            #scBytes(v:) -> text_decode_utf8(v, false, false) else #decodingError -> @sentinel "",
+        };
+        ps' = ps.push(part);
+    }.ps;
+    parts.concat("")
 }

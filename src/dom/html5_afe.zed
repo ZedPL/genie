@@ -2,254 +2,261 @@
 
 import src.core.str_ops.{get_int, set_int};
 import src.dom.arena.{
-  DomArena,
-  DomAttr,
-  DomNode,
-  dom_children,
-  dom_create_element_ns,
-  dom_dummy_node,
-  dom_put_node,
+    DomArena,
+    DomAttr,
+    DomNode,
+    dom_children,
+    dom_create_element_ns,
+    dom_dummy_node,
+    dom_put_node,
 };
 import src.dom.arena_ops.{dom_append_child};
 import src.dom.html5_foreign.{is_special_tag};
 import src.dom.html5_tree_state.{
-  AfeEntry,
-  TreeBuilder,
-  tb_current_id,
-  tb_has_in_scope,
-  tb_insert_element,
-  tb_pop_one,
+    AfeEntry,
+    TreeBuilder,
+    tb_current_id,
+    tb_has_in_scope,
+    tb_insert_element,
+    tb_pop_one,
 };
 
 /// Removes [target_id] from `open_elems` without touching DOM parent links.
 local afe_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local stack_remove_id(xs: [int], target_id: int) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < xs.len;
-  v = get_int(xs, i, -1);
-  if v != target_id {
-    out' = out.push(v);
-  };
+    initial .out: [int] = [];
+    while i < xs.len;
+    v = get_int(xs, i, -1);
+    if v != target_id {
+        out' = out.push(v);
+    };
 }.out;
 
 /// Removes entry at [idx] from `afe`.
 local afe_remove_idx(xs: [AfeEntry], idx: int) -> [AfeEntry] = loop i {
-  initial .out: [AfeEntry] = [];
-  while i < xs.len;
-  if i != idx {
-    out' = out.push(xs[i]);
-  };
+    initial .out: [AfeEntry] = [];
+    while i < xs.len;
+    if i != idx {
+        out' = out.push(xs[i]);
+    };
 }.out;
 
 /// Reconstructs active formatting elements not currently on `open_elems` (WHATWG §13.2.4.3).
 tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } else {
-  find = loop {
-    initial i = tb.afe.len - 1;
-    initial .start = tb.afe.len;
-    initial .done = false;
-    while i >= 0 && !done;
-    match tb.afe[i] {
-      #marker -> {
-        done' = true;
-      },
-      #elem(node_id:, tag: _, attrs: _) -> {
-        is_open = loop k {
-          initial .found = false;
-          while k < tb.open_elems.len && !found;
-          if get_int(tb.open_elems, k, -1) == node_id {
-            found' = true;
-          };
-        }.found;
-        if is_open {
-          done' = true;
-        } else {
-          start' = i;
-          i' = i - 1;
+    find = loop {
+        initial i = tb.afe.len - 1;
+        initial .start = tb.afe.len;
+        initial .done = false;
+        while i >= 0 && !done;
+        match tb.afe[i] {
+            #marker -> {
+                done' = true;
+            },
+            #elem(node_id:, tag: _, attrs: _) -> {
+                is_open = loop k {
+                    initial .found = false;
+                    while k < tb.open_elems.len && !found;
+                    if get_int(tb.open_elems, k, -1) == node_id {
+                        found' = true;
+                    };
+                }.found;
+                if is_open {
+                    done' = true;
+                } else {
+                    start' = i;
+                    i' = i - 1;
+                };
+            },
         };
-      },
     };
-  };
-  loop {
-    initial idx = find.start;
-    initial .cur = tb;
-    while idx < cur.afe.len;
-    entry = if idx >= 0 && idx < cur.afe.len { cur.afe[idx] } else { #marker };
-    if !(entry is #marker) {
-      cur' = match entry {
-        #elem(node_id: _, tag:, attrs:) -> {
-          (t1, new_id) = tb_insert_element(cur, #html, tag, attrs, true);
-          next_afe = if idx >= 0 && idx < t1.afe.len {
-            t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:))
-          } else { t1.afe };
-          t1 with { afe = next_afe }
-        },
-      };
-    };
-    idx' = idx + 1;
-  }.cur
+    loop {
+        initial idx = find.start;
+        initial .cur = tb;
+        while idx < cur.afe.len;
+        entry = if idx >= 0 && idx < cur.afe.len { cur.afe[idx] } else { #marker };
+        if !(entry is #marker) {
+            cur' = match entry {
+                #elem(node_id: _, tag:, attrs:) -> {
+                    (t1, new_id) = tb_insert_element(cur, #html, tag, attrs, true);
+                    next_afe = if idx >= 0 && idx < t1.afe.len {
+                        t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:))
+                    } else { t1.afe };
+                    t1 with { afe = next_afe }
+                },
+            };
+        };
+        idx' = idx + 1;
+    }.cur
 };
 
 /// Executes WHATWG §13.2.6.4.7 Adoption Agency Algorithm for misnested formatting end tag [subject].
 tb_run_adoption_agency(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder {
-  top_n = afe_node(tb.arena, tb_current_id(tb));
-  if top_n.ns is #html && top_n.tag == subject {
-    in_afe = loop i {
-      initial .hit = false;
-      while i < tb.afe.len && !hit;
-      is_hit = match tb.afe[i] { #elem(node_id:, tag: _, attrs: _) -> node_id == top_n.id, _ -> false };
-      if is_hit {
-        hit' = true;
-      };
-    }.hit;
-    if !in_afe { tb_pop_one(tb) } else { tb_adoption_loop(tb, subject) }
-  } else { tb_adoption_loop(tb, subject) }
+    top_n = afe_node(tb.arena, tb_current_id(tb));
+    if top_n.ns is #html && top_n.tag == subject {
+        in_afe = loop i {
+            initial .hit = false;
+            while i < tb.afe.len && !hit;
+            is_hit = match tb.afe[i] { #elem(node_id:, tag: _, attrs: _) -> node_id == top_n.id, _ -> false };
+            if is_hit {
+                hit' = true;
+            };
+        }.hit;
+        if !in_afe { tb_pop_one(tb) } else { tb_adoption_loop(tb, subject) }
+    } else { tb_adoption_loop(tb, subject) }
 }
 
 /// Runs the inner loop of Adoption Agency Algorithm cloning intermediate formatting elements.
 local tb_adoption_inner(cur: TreeBuilder, fe_nid: int, fe_open_pos: int, fb: int, fb_id: int) -> (
-  TreeBuilder,
-  int,
+    TreeBuilder,
+    int,
 ) {
-  res = loop {
-    initial inner = 0;
-    initial node_pos = fb;
-    initial .last_node = fb_id;
-    initial .t = cur;
-    while node_pos > fe_open_pos;
-    next_pos = node_pos - 1;
-    nid = get_int(t.open_elems, next_pos, -1);
-    if nid == fe_nid {
-      node_pos' = next_pos;
-    } else {
-      inner' = inner + 1;
-      afe_pos = loop {
-        initial ai = t.afe.len - 1;
-        initial .hit = -1;
-        while ai >= 0 && hit < 0;
-        is_hit = match t.afe[ai] { #elem(node_id:, tag: _, attrs: _) -> node_id == nid, _ -> false };
-        if is_hit {
-          hit' = ai;
+    res = loop {
+        initial inner = 0;
+        initial node_pos = fb;
+        initial .last_node = fb_id;
+        initial .t = cur;
+        while node_pos > fe_open_pos;
+        next_pos = node_pos - 1;
+        nid = get_int(t.open_elems, next_pos, -1);
+        if nid == fe_nid {
+            node_pos' = next_pos;
         } else {
-          ai' = ai - 1;
+            inner' = inner + 1;
+            afe_pos = loop {
+                initial ai = t.afe.len - 1;
+                initial .hit = -1;
+                while ai >= 0 && hit < 0;
+                is_hit = match t.afe[ai] { #elem(node_id:, tag: _, attrs: _) -> node_id == nid, _ -> false };
+                if is_hit {
+                    hit' = ai;
+                } else {
+                    ai' = ai - 1;
+                };
+            }.hit;
+            if afe_pos < 0 {
+                t' = t with { open_elems = stack_remove_id(t.open_elems, nid) };
+                node_pos' = next_pos;
+            } else if inner + 1 > 3 {
+                t' = t with {
+                    afe = afe_remove_idx(t.afe, afe_pos),
+                    open_elems = stack_remove_id(t.open_elems, nid),
+                };
+                node_pos' = next_pos;
+            } else {
+                orig_n = afe_node(t.arena, nid);
+                (t_a1, clone_id) = dom_create_element_ns(t.arena, #html, orig_n.tag);
+                cn0 = afe_node(t_a1, clone_id);
+                t_a2 = dom_put_node(t_a1, clone_id, cn0 with { attrs = orig_n.attrs });
+                t_a3 = dom_append_child(t_a2, clone_id, last_node);
+                new_entry = #elem(node_id: clone_id, tag: orig_n.tag, attrs: orig_n.attrs);
+                n_afe = if afe_pos >= 0 && afe_pos < t.afe.len { t.afe.set(afe_pos, new_entry) } else {
+                    t.afe
+                };
+                n_stack = set_int(t.open_elems, next_pos, clone_id);
+                t' = t with { arena = t_a3, afe = n_afe, open_elems = n_stack };
+                last_node' = clone_id;
+                node_pos' = next_pos;
+            };
         };
-      }.hit;
-      if afe_pos < 0 {
-        t' = t with { open_elems = stack_remove_id(t.open_elems, nid) };
-        node_pos' = next_pos;
-      } else if inner + 1 > 3 {
-        t' = t with { afe = afe_remove_idx(t.afe, afe_pos), open_elems = stack_remove_id(t.open_elems, nid) };
-        node_pos' = next_pos;
-      } else {
-        orig_n = afe_node(t.arena, nid);
-        (t_a1, clone_id) = dom_create_element_ns(t.arena, #html, orig_n.tag);
-        cn0 = afe_node(t_a1, clone_id);
-        t_a2 = dom_put_node(t_a1, clone_id, cn0 with { attrs = orig_n.attrs });
-        t_a3 = dom_append_child(t_a2, clone_id, last_node);
-        new_entry = #elem(node_id: clone_id, tag: orig_n.tag, attrs: orig_n.attrs);
-        n_afe = if afe_pos >= 0 && afe_pos < t.afe.len { t.afe.set(afe_pos, new_entry) } else { t.afe };
-        n_stack = set_int(t.open_elems, next_pos, clone_id);
-        t' = t with { arena = t_a3, afe = n_afe, open_elems = n_stack };
-        last_node' = clone_id;
-        node_pos' = next_pos;
-      };
     };
-  };
-  (res.t, res.last_node)
+    (res.t, res.last_node)
 }
 
 local tb_adoption_loop(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder = loop {
-  initial outer = 0;
-  initial .cur = tb;
-  initial .done = false;
-  while outer < 8 && !done;
-  fe = loop {
-    initial i = cur.afe.len - 1;
-    initial .idx = -1;
-    initial .nid = -1;
-    initial .etag = "";
-    initial .eattrs: [DomAttr] = [];
-    initial .stop = false;
-    while i >= 0 && !stop;
-    match cur.afe[i] {
-      #marker -> {
-        stop' = true;
-      },
-      #elem(node_id:, tag:, attrs:) -> if tag == subject {
-        idx' = i;
-        nid' = node_id;
-        etag' = tag;
-        eattrs' = attrs;
-        stop' = true;
-      } else {
-        i' = i - 1;
-      },
-    };
-  };
-  if fe.idx < 0 {
-    done' = true;
-  } else {
-    fe_open_pos = loop {
-      initial i = cur.open_elems.len - 1;
-      initial .hit = -1;
-      while i >= 0 && hit < 0;
-      if get_int(cur.open_elems, i, -1) == fe.nid {
-        hit' = i;
-      } else {
-        i' = i - 1;
-      }
-    }.hit;
-    if fe_open_pos < 0 {
-      cur' = cur with { afe = afe_remove_idx(cur.afe, fe.idx) };
-      done' = true;
-    } else if !tb_has_in_scope(cur, subject, 0) {
-      done' = true;
-    } else {
-      fb = loop {
-        initial k = fe_open_pos + 1;
-        initial .pos = -1;
-        while k < cur.open_elems.len && pos < 0;
-        nd = afe_node(cur.arena, get_int(cur.open_elems, k, -1));
-        if is_special_tag(nd.tag) {
-          pos' = k;
-        } else {
-          k' = k + 1;
-        }
-      }.pos;
-      if fb < 0 {
-        cur' = cur with {
-          open_elems = cur.open_elems.slice(0, fe_open_pos),
-          afe = afe_remove_idx(cur.afe, fe.idx),
+    initial outer = 0;
+    initial .cur = tb;
+    initial .done = false;
+    while outer < 8 && !done;
+    fe = loop {
+        initial i = cur.afe.len - 1;
+        initial .idx = -1;
+        initial .nid = -1;
+        initial .etag = "";
+        initial .eattrs: [DomAttr] = [];
+        initial .stop = false;
+        while i >= 0 && !stop;
+        match cur.afe[i] {
+            #marker -> {
+                stop' = true;
+            },
+            #elem(node_id:, tag:, attrs:) -> if tag == subject {
+                idx' = i;
+                nid' = node_id;
+                etag' = tag;
+                eattrs' = attrs;
+                stop' = true;
+            } else {
+                i' = i - 1;
+            },
         };
-        done' = true;
-      } else {
-        fb_id = get_int(cur.open_elems, fb, -1);
-        ca_id = get_int(cur.open_elems, max(0, fe_open_pos - 1), cur.arena.document_id);
-        (t1, last_node) = tb_adoption_inner(cur, fe.nid, fe_open_pos, fb, fb_id);
-        a_ca = dom_append_child(t1.arena, ca_id, last_node);
-        (a_new, new_fe_id) = dom_create_element_ns(a_ca, #html, fe.etag);
-        nfe = afe_node(a_new, new_fe_id);
-        a_new2 = dom_put_node(a_new, new_fe_id, nfe with { attrs = fe.eattrs });
-        fb_kids = dom_children(a_new2, fb_id);
-        a_moved = loop mk {
-          initial .ca = a_new2;
-          while mk < fb_kids.len;
-          ca' = dom_append_child(ca, new_fe_id, get_int(fb_kids, mk, -1));
-        }.ca;
-        a_final = dom_append_child(a_moved, fb_id, new_fe_id);
-        afe2 = afe_remove_idx(t1.afe, fe.idx).push(#elem(node_id: new_fe_id, tag: fe.etag, attrs: fe.eattrs));
-        st_no_fe = stack_remove_id(t1.open_elems, fe.nid);
-        st_final = loop si {
-          initial .out: [int] = [];
-          while si < st_no_fe.len;
-          v = get_int(st_no_fe, si, -1);
-          out' = if v == fb_id { out.push(v).push(new_fe_id) } else { out.push(v) };
-        }.out;
-        cur' = t1 with { arena = a_final, afe = afe2, open_elems = st_final };
-        outer' = outer + 1;
-      };
     };
-  };
+    if fe.idx < 0 {
+        done' = true;
+    } else {
+        fe_open_pos = loop {
+            initial i = cur.open_elems.len - 1;
+            initial .hit = -1;
+            while i >= 0 && hit < 0;
+            if get_int(cur.open_elems, i, -1) == fe.nid {
+                hit' = i;
+            } else {
+                i' = i - 1;
+            }
+        }.hit;
+        if fe_open_pos < 0 {
+            cur' = cur with { afe = afe_remove_idx(cur.afe, fe.idx) };
+            done' = true;
+        } else if !tb_has_in_scope(cur, subject, 0) {
+            done' = true;
+        } else {
+            fb = loop {
+                initial k = fe_open_pos + 1;
+                initial .pos = -1;
+                while k < cur.open_elems.len && pos < 0;
+                nd = afe_node(cur.arena, get_int(cur.open_elems, k, -1));
+                if is_special_tag(nd.tag) {
+                    pos' = k;
+                } else {
+                    k' = k + 1;
+                }
+            }.pos;
+            if fb < 0 {
+                cur' = cur with {
+                    open_elems = cur.open_elems.slice(0, fe_open_pos),
+                    afe = afe_remove_idx(cur.afe, fe.idx),
+                };
+                done' = true;
+            } else {
+                fb_id = get_int(cur.open_elems, fb, -1);
+                ca_id = get_int(cur.open_elems, max(0, fe_open_pos - 1), cur.arena.document_id);
+                (t1, last_node) = tb_adoption_inner(cur, fe.nid, fe_open_pos, fb, fb_id);
+                a_ca = dom_append_child(t1.arena, ca_id, last_node);
+                (a_new, new_fe_id) = dom_create_element_ns(a_ca, #html, fe.etag);
+                nfe = afe_node(a_new, new_fe_id);
+                a_new2 = dom_put_node(a_new, new_fe_id, nfe with { attrs = fe.eattrs });
+                fb_kids = dom_children(a_new2, fb_id);
+                a_moved = loop mk {
+                    initial .ca = a_new2;
+                    while mk < fb_kids.len;
+                    ca' = dom_append_child(ca, new_fe_id, get_int(fb_kids, mk, -1));
+                }.ca;
+                a_final = dom_append_child(a_moved, fb_id, new_fe_id);
+                afe2 = afe_remove_idx(t1.afe, fe.idx).push(
+                    #elem(node_id: new_fe_id, tag: fe.etag, attrs: fe.eattrs),
+                );
+                st_no_fe = stack_remove_id(t1.open_elems, fe.nid);
+                st_final = loop si {
+                    initial .out: [int] = [];
+                    while si < st_no_fe.len;
+                    v = get_int(st_no_fe, si, -1);
+                    out' = if v == fb_id { out.push(v).push(new_fe_id) } else { out.push(v) };
+                }.out;
+                cur' = t1 with { arena = a_final, afe = afe2, open_elems = st_final };
+                outer' = outer + 1;
+            };
+        };
+    };
 }.cur;

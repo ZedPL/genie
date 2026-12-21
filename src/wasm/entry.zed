@@ -7,28 +7,28 @@
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 
 main(m: MainArgs) -> int {
-  s0 = engine_session_new("https://app.genie.test/", 1000.0, 42);
-  if m.args.len >= 2 {
-    _ = loop {
-      initial i = 1;
-      initial .s = s0;
-      while i < m.args.len;
-      req = m.args[i];
-      out_line = if req != "" {
-        (s', resp) = bridge_handle_json(s, req);
-        resp ++ "\n"
-      } else { "" };
-      m.stdout <- out_line;
-      i' = i + 1;
-    };
-    0
-  } else {
-    (_, resp) = bridge_handle_json(
-      s0,
-      "{\"op\":\"loadHtml\",\"html\":\"<!DOCTYPE html><html><head><title>GenieW"
-        ++ "asm</title></head><body><button id='b'>Hi</button></body></html>\"}",
-    );
-    m.stdout <- resp ++ "\n";
-    0
-  }
+    s0 = engine_session_new("https://app.genie.test/", 1000.0, 42);
+    if m.args.len >= 2 {
+        _ = loop {
+            initial i = 1;
+            initial .s = s0;
+            while i < m.args.len;
+            req = m.args[i];
+            out_line = if req != "" {
+                (s', resp) = bridge_handle_json(s, req);
+                resp ++ "\n"
+            } else { "" };
+            m.stdout <- out_line;
+            i' = i + 1;
+        };
+        0
+    } else {
+        (_, resp) = bridge_handle_json(
+            s0,
+            "{\"op\":\"loadHtml\",\"html\":\"<!DOCTYPE html><html><head><title>GenieW"
+                ++ "asm</title></head><body><button id='b'>Hi</button></body></html>\"}",
+        );
+        m.stdout <- resp ++ "\n";
+        0
+    }
 }

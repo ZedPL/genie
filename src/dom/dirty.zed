@@ -12,86 +12,86 @@ struct DirtyFlags { style_dirty: [bool], layout_dirty: [bool], subtree_dirty: [b
 
 /// Allocates clean [DirtyFlags] for [node_count] DOM nodes (all `false`).
 dirty_flags_new(node_count: int[0..]) -> DirtyFlags = DirtyFlags(
-  style_dirty: fill_bools(node_count, false),
-  layout_dirty: fill_bools(node_count, false),
-  subtree_dirty: fill_bools(node_count, false),
+    style_dirty: fill_bools(node_count, false),
+    layout_dirty: fill_bools(node_count, false),
+    subtree_dirty: fill_bools(node_count, false),
 );
 
 /// Grows [df] to cover at least [node_count] nodes (new nodes start dirty so first pass visits them).
 dirty_flags_ensure(df: DirtyFlags, node_count: int[0..]) -> DirtyFlags {
-  if df.style_dirty.len >= node_count { df } else {
-    st = loop {
-      initial .sd = df.style_dirty;
-      initial .ld = df.layout_dirty;
-      initial .sub = df.subtree_dirty;
-      while sd.len < node_count;
-      sd' = sd.push(true);
-      ld' = ld.push(true);
-      sub' = sub.push(true);
-    };
-    DirtyFlags(style_dirty: st.sd, layout_dirty: st.ld, subtree_dirty: st.sub)
-  }
+    if df.style_dirty.len >= node_count { df } else {
+        st = loop {
+            initial .sd = df.style_dirty;
+            initial .ld = df.layout_dirty;
+            initial .sub = df.subtree_dirty;
+            while sd.len < node_count;
+            sd' = sd.push(true);
+            ld' = ld.push(true);
+            sub' = sub.push(true);
+        };
+        DirtyFlags(style_dirty: st.sd, layout_dirty: st.ld, subtree_dirty: st.sub)
+    }
 }
 
 /// Propagates `subtree_dirty` up the parent chain from [start_nid] in `O(depth)`.
 local mark_ancestors_subtree_dirty(df0: DirtyFlags, a: DomArena, start_nid: int) -> DirtyFlags {
-  sub_final = loop {
-    initial cur = start_nid;
-    initial .sub = df0.subtree_dirty;
-    initial guard = 0;
-    while cur >= 0 && cur < a.nodes.len && guard <= a.nodes.len;
-    sub' = set_bool(sub, cur, true);
-    nd = dom_get_node(a, cur) else #outOfBounds -> @sentinel dom_dummy_node();
-    cur' = nd.parent;
-    guard' = guard + 1;
-  }.sub;
-  df0 with { subtree_dirty = sub_final }
+    sub_final = loop {
+        initial cur = start_nid;
+        initial .sub = df0.subtree_dirty;
+        initial guard = 0;
+        while cur >= 0 && cur < a.nodes.len && guard <= a.nodes.len;
+        sub' = set_bool(sub, cur, true);
+        nd = dom_get_node(a, cur) else #outOfBounds -> @sentinel dom_dummy_node();
+        cur' = nd.parent;
+        guard' = guard + 1;
+    }.sub;
+    df0 with { subtree_dirty = sub_final }
 }
 
 /// Marks [nid] and all descendants dirty (`style_dirty` when [mark_style], always `layout_dirty`) in
 /// `O(subtree_size)` using an explicit work stack.
 local mark_subtree_dirty(df0: DirtyFlags, a: DomArena, nid: int, mark_style: bool) -> DirtyFlags {
-  res = loop {
-    initial .stack: [int] = [nid];
-    initial .sd = df0.style_dirty;
-    initial .ld = df0.layout_dirty;
-    initial .sub = df0.subtree_dirty;
-    initial guard = 0;
-    while stack.len > 0 && guard <= a.nodes.len;
-    top = get_int(stack, stack.len - 1, -1);
-    popped = stack.slice(0, stack.len - 1);
-    if top >= 0 && top < a.nodes.len {
-      if mark_style {
-        sd' = set_bool(sd, top, true);
-      };
-      ld' = set_bool(ld, top, true);
-      sub' = set_bool(sub, top, true);
-      kids = dom_children(a, top);
-      stack' = loop ki {
-        initial .st = popped;
-        while ki < kids.len;
-        st' = st.push(get_int(kids, ki, -1));
-      }.st;
-    } else {
-      stack' = popped;
+    res = loop {
+        initial .stack: [int] = [nid];
+        initial .sd = df0.style_dirty;
+        initial .ld = df0.layout_dirty;
+        initial .sub = df0.subtree_dirty;
+        initial guard = 0;
+        while stack.len > 0 && guard <= a.nodes.len;
+        top = get_int(stack, stack.len - 1, -1);
+        popped = stack.slice(0, stack.len - 1);
+        if top >= 0 && top < a.nodes.len {
+            if mark_style {
+                sd' = set_bool(sd, top, true);
+            };
+            ld' = set_bool(ld, top, true);
+            sub' = set_bool(sub, top, true);
+            kids = dom_children(a, top);
+            stack' = loop ki {
+                initial .st = popped;
+                while ki < kids.len;
+                st' = st.push(get_int(kids, ki, -1));
+            }.st;
+        } else {
+            stack' = popped;
+        };
+        guard' = guard + 1;
     };
-    guard' = guard + 1;
-  };
-  DirtyFlags(style_dirty: res.sd, layout_dirty: res.ld, subtree_dirty: res.sub)
+    DirtyFlags(style_dirty: res.sd, layout_dirty: res.ld, subtree_dirty: res.sub)
 }
 
 /// Marks [nid] (and its subtree + ancestor chain) style-dirty and layout-dirty (`O(depth + subtree)`).
 dirty_mark_style(df: DirtyFlags, a: DomArena, nid: int) -> DirtyFlags {
-  d0 = dirty_flags_ensure(df, a.nodes.len);
-  d1 = mark_subtree_dirty(d0, a, nid, true);
-  mark_ancestors_subtree_dirty(d1, a, nid)
+    d0 = dirty_flags_ensure(df, a.nodes.len);
+    d1 = mark_subtree_dirty(d0, a, nid, true);
+    mark_ancestors_subtree_dirty(d1, a, nid)
 }
 
 /// Marks [nid] (and its ancestor chain) layout-dirty (`O(depth)`).
 dirty_mark_layout(df: DirtyFlags, a: DomArena, nid: int) -> DirtyFlags {
-  d0 = dirty_flags_ensure(df, a.nodes.len);
-  d1 = d0 with { layout_dirty = set_bool(d0.layout_dirty, nid, true) };
-  mark_ancestors_subtree_dirty(d1, a, nid)
+    d0 = dirty_flags_ensure(df, a.nodes.len);
+    d1 = d0 with { layout_dirty = set_bool(d0.layout_dirty, nid, true) };
+    mark_ancestors_subtree_dirty(d1, a, nid)
 }
 
 /// Clears all dirty bits after a completed restyle/layout pass.

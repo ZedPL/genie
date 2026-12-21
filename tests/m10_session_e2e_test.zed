@@ -6,245 +6,245 @@ import src.layout.geom.{LayoutRect};
 import src.net.csp.{csp_parse};
 import src.paint.canvas_svg_m9.{Rgba8, canvas_encoder_new, canvas_fill_rect, canvas_finish};
 import src.session.nav_m10.{
-  ResourceFetchBridge,
-  nav_action_to_str,
-  nav_parse_action,
-  nav_parse_status,
-  nav_status_to_str,
-  resource_kind_to_str,
-  session_back,
-  session_bridge_new,
-  session_bridge_register,
-  session_bridge_register_css,
-  session_bridge_register_html,
-  session_bridge_with_csp,
-  session_can_go_back,
-  session_can_go_forward,
-  session_current_url,
-  session_forward,
-  session_history_len,
-  session_load_stylesheet,
-  session_navigate,
-  session_new,
-  session_push_state,
-  session_reload,
-  session_save_scroll,
+    ResourceFetchBridge,
+    nav_action_to_str,
+    nav_parse_action,
+    nav_parse_status,
+    nav_status_to_str,
+    resource_kind_to_str,
+    session_back,
+    session_bridge_new,
+    session_bridge_register,
+    session_bridge_register_css,
+    session_bridge_register_html,
+    session_bridge_with_csp,
+    session_can_go_back,
+    session_can_go_forward,
+    session_current_url,
+    session_forward,
+    session_history_len,
+    session_load_stylesheet,
+    session_navigate,
+    session_new,
+    session_push_state,
+    session_reload,
+    session_save_scroll,
 };
 import src.session.pipeline_m10.{
-  pipeline_agent_snapshot,
-  pipeline_config_viewport,
-  pipeline_inspect,
-  pipeline_parse_css_color,
-  pipeline_render_session,
-  pipeline_repaint_dirty,
-  pipeline_sample_pixel,
+    pipeline_agent_snapshot,
+    pipeline_config_viewport,
+    pipeline_inspect,
+    pipeline_parse_css_color,
+    pipeline_render_session,
+    pipeline_repaint_dirty,
+    pipeline_sample_pixel,
 };
 
 local page_a_html() -> Utf8String = [
-  "<html><head><title>Genie Home</title><style>",
-  "div { display: block; width: 96px; height: 48px; background-color: #ff0000; }",
-  " .hidden { display: none; }</style></head><body><main><div><h1>Welcome</h1>",
-  "<button>Launch</button></div>",
-  "<aside class=\"hidden\" aria-label=\"HiddenSecret\"></aside></main></body></html>",
+    "<html><head><title>Genie Home</title><style>",
+    "div { display: block; width: 96px; height: 48px; background-color: #ff0000; }",
+    " .hidden { display: none; }</style></head><body><main><div><h1>Welcome</h1>",
+    "<button>Launch</button></div>",
+    "<aside class=\"hidden\" aria-label=\"HiddenSecret\"></aside></main></body></html>",
 ].concat("");
 
 local page_b_html() -> Utf8String = [
-  "<html><head><title>Genie Docs</title><style>",
-  "div { display: block; width: 96px; height: 48px; background-color: #008000; }",
-  "</style></head><body><main><div><h2>Guide</h2>",
-  "<a href=\"/home\">Back Home</a></div></main></body></html>",
+    "<html><head><title>Genie Docs</title><style>",
+    "div { display: block; width: 96px; height: 48px; background-color: #008000; }",
+    "</style></head><body><main><div><h2>Guide</h2>",
+    "<a href=\"/home\">Back Home</a></div></main></body></html>",
 ].concat("");
 
 local page_c_html() -> Utf8String = [
-  "<html><head><title>Genie Settings</title><style>",
-  "div { display: block; width: 80px; height: 40px; background-color: navy; }",
-  "</style></head><body><main><div><h3>Settings</h3></div></main></body></html>",
+    "<html><head><title>Genie Settings</title><style>",
+    "div { display: block; width: 80px; height: 40px; background-color: navy; }",
+    "</style></head><body><main><div><h3>Settings</h3></div></main></body></html>",
 ].concat("");
 
 local build_demo_bridge() -> ResourceFetchBridge {
-  b0 = session_bridge_new();
-  b1 = session_bridge_register_html(b0, "https://app.example/home", page_a_html());
-  b2 = session_bridge_register_html(b1, "https://app.example/docs/guide", page_b_html());
-  b3 = session_bridge_register_html(b2, "https://app.example/settings", page_c_html());
-  b4 = session_bridge_register_css(b3, "https://app.example/theme.css", "body { margin: 0px; }");
-  b5 = session_bridge_register_html(b4, "https://evil.example/track", "<html><body>Evil</body></html>");
-  session_bridge_register(b5, "https://app.example/fail500", 500, #resHtml, "text/html", "Internal Error")
+    b0 = session_bridge_new();
+    b1 = session_bridge_register_html(b0, "https://app.example/home", page_a_html());
+    b2 = session_bridge_register_html(b1, "https://app.example/docs/guide", page_b_html());
+    b3 = session_bridge_register_html(b2, "https://app.example/settings", page_c_html());
+    b4 = session_bridge_register_css(b3, "https://app.example/theme.css", "body { margin: 0px; }");
+    b5 = session_bridge_register_html(b4, "https://evil.example/track", "<html><body>Evil</body></html>");
+    session_bridge_register(b5, "https://app.example/fail500", 500, #resHtml, "text/html", "Internal Error")
 }
 
 /// Property 1: BiMap wire tables, multi-page history, scroll restore, replace, reload & pushState SOP.
 prop_m10_nav_history_scroll_and_bimap() -> bool {
-  bimap_ok = nav_action_to_str(#navGoto) == "goto"
-    && nav_parse_action("  PUSH_STATE ") == #navPushState
-    && nav_parse_action("teleport") == #unknownAction
-    && nav_status_to_str(#navCspBlocked) == "csp_blocked"
-    && nav_parse_status("history_bounds") == #navHistoryBounds
-    && nav_parse_status("bogus") == #unknownStatus
-    && resource_kind_to_str(#resCss) == "css";
+    bimap_ok = nav_action_to_str(#navGoto) == "goto"
+        && nav_parse_action("  PUSH_STATE ") == #navPushState
+        && nav_parse_action("teleport") == #unknownAction
+        && nav_status_to_str(#navCspBlocked) == "csp_blocked"
+        && nav_parse_status("history_bounds") == #navHistoryBounds
+        && nav_parse_status("bogus") == #unknownStatus
+        && resource_kind_to_str(#resCss) == "css";
 
-  s0 = session_new("https://app.example/home", build_demo_bridge());
-  s1 = session_save_scroll(s0, 0, 120);
-  (s2, st2) = session_navigate(s1, "https://app.example/docs/guide", false);
-  (s3, st3) = session_navigate(s2, "https://app.example/settings", false);
-  (s4, st4) = session_back(s3);
-  (s5, st5) = session_back(s4);
-  (s6, st6) = session_back(s5);
-  (s7, st7) = session_forward(s6);
-  (s8, st8) = session_reload(s7);
-  (s9, st9) = session_navigate(s8, "https://app.example/settings", true);
-  (s10, st10) = session_push_state(s9, "{\"tab\":1}", "Tab 1", "/settings?tab=1");
-  (s11, st11) = session_push_state(s10, "{}", "Evil", "https://evil.example/hijack");
+    s0 = session_new("https://app.example/home", build_demo_bridge());
+    s1 = session_save_scroll(s0, 0, 120);
+    (s2, st2) = session_navigate(s1, "https://app.example/docs/guide", false);
+    (s3, st3) = session_navigate(s2, "https://app.example/settings", false);
+    (s4, st4) = session_back(s3);
+    (s5, st5) = session_back(s4);
+    (s6, st6) = session_back(s5);
+    (s7, st7) = session_forward(s6);
+    (s8, st8) = session_reload(s7);
+    (s9, st9) = session_navigate(s8, "https://app.example/settings", true);
+    (s10, st10) = session_push_state(s9, "{\"tab\":1}", "Tab 1", "/settings?tab=1");
+    (s11, st11) = session_push_state(s10, "{}", "Evil", "https://evil.example/hijack");
 
-  nav_ok = st2 == #navOk
-    && st3 == #navOk
-    && session_history_len(s3) == 3
-    && st4 == #navOk
-    && session_current_url(s4) == "https://app.example/docs/guide"
-    && st5 == #navOk
-    && session_current_url(s5) == "https://app.example/home"
-    && s5.scroll_y == 120
-    && !session_can_go_back(s5)
-    && session_can_go_forward(s5)
-    && st6 == #navHistoryBounds
-    && st7 == #navOk
-    && session_current_url(s7) == "https://app.example/docs/guide"
-    && st8 == #navOk
-    && session_history_len(s8) == 3
-    && st9 == #navOk
-    && session_history_len(s9) == 3
-    && session_current_url(s9) == "https://app.example/settings"
-    && st10 == #navOk
-    && session_current_url(s10) == "https://app.example/settings?tab=1"
-    && st11 == #navSecurityError
-    && session_current_url(s11) == "https://app.example/settings?tab=1"
-    && s11.nav_log.len == 10;
+    nav_ok = st2 == #navOk
+        && st3 == #navOk
+        && session_history_len(s3) == 3
+        && st4 == #navOk
+        && session_current_url(s4) == "https://app.example/docs/guide"
+        && st5 == #navOk
+        && session_current_url(s5) == "https://app.example/home"
+        && s5.scroll_y == 120
+        && !session_can_go_back(s5)
+        && session_can_go_forward(s5)
+        && st6 == #navHistoryBounds
+        && st7 == #navOk
+        && session_current_url(s7) == "https://app.example/docs/guide"
+        && st8 == #navOk
+        && session_history_len(s8) == 3
+        && st9 == #navOk
+        && session_history_len(s9) == 3
+        && session_current_url(s9) == "https://app.example/settings"
+        && st10 == #navOk
+        && session_current_url(s10) == "https://app.example/settings?tab=1"
+        && st11 == #navSecurityError
+        && session_current_url(s11) == "https://app.example/settings?tab=1"
+        && s11.nav_log.len == 10;
 
-  bimap_ok && nav_ok
+    bimap_ok && nav_ok
 }
 
 /// Property 2: Relative URL resolution, companion CSS fetch, CSP blocking & fail-closed error handling.
 prop_m10_fetch_bridge_relative_csp_and_errors() -> bool {
-  b_csp = session_bridge_with_csp(build_demo_bridge(), csp_parse("default-src 'self'"));
-  s0 = session_new("https://app.example/home", b_csp);
-  (s1, st_rel) = session_navigate(s0, "docs/guide", false);
-  (s2, st_css) = session_load_stylesheet(s1, "../theme.css");
-  (s3, st_csp) = session_navigate(s2, "https://evil.example/track", false);
-  (s4, st_404) = session_navigate(s3, "https://app.example/missing", false);
-  (s5, st_500) = session_navigate(s4, "https://app.example/fail500", false);
-  (s6, st_bad) = session_navigate(s5, "http://[invalid", false);
+    b_csp = session_bridge_with_csp(build_demo_bridge(), csp_parse("default-src 'self'"));
+    s0 = session_new("https://app.example/home", b_csp);
+    (s1, st_rel) = session_navigate(s0, "docs/guide", false);
+    (s2, st_css) = session_load_stylesheet(s1, "../theme.css");
+    (s3, st_csp) = session_navigate(s2, "https://evil.example/track", false);
+    (s4, st_404) = session_navigate(s3, "https://app.example/missing", false);
+    (s5, st_500) = session_navigate(s4, "https://app.example/fail500", false);
+    (s6, st_bad) = session_navigate(s5, "http://[invalid", false);
 
-  st_rel == #navOk
-    && session_current_url(s1) == "https://app.example/docs/guide"
-    && st_css == #navOk
-    && str_contains(s2.current_css, "margin")
-    && st_csp == #navCspBlocked
-    && st_404 == #navNotFound
-    && st_500 == #navHttpError
-    && st_bad == #navBadUrl
-    && session_current_url(s6) == "https://app.example/docs/guide"
-    && s6.bridge.blocked_count == 2
-    && s6.bridge.fetch_count >= 4
+    st_rel == #navOk
+        && session_current_url(s1) == "https://app.example/docs/guide"
+        && st_css == #navOk
+        && str_contains(s2.current_css, "margin")
+        && st_csp == #navCspBlocked
+        && st_404 == #navNotFound
+        && st_500 == #navHttpError
+        && st_bad == #navBadUrl
+        && session_current_url(s6) == "https://app.example/docs/guide"
+        && s6.bridge.blocked_count == 2
+        && s6.bridge.fetch_count >= 4
 }
 
 /// Property 3: End-to-end HTML -> DOM -> CSS -> Layout -> Paint -> Tile Raster -> A11y -> Agent Snapshot.
 prop_m10_full_e2e_html_to_paint_and_a11y() -> bool {
-  c_hex = pipeline_parse_css_color("#ff0000", 1.0);
-  c_short = pipeline_parse_css_color("#0f0", 0.5);
-  c_named = pipeline_parse_css_color("navy", 1.0);
-  color_ok = c_hex.r == 255
-    && c_hex.g == 0
-    && c_hex.b == 0
-    && c_hex.a == 255
-    && c_short.g == 255
-    && c_short.a == 127
-    && c_named.b == 128
-    && c_named.a == 255;
+    c_hex = pipeline_parse_css_color("#ff0000", 1.0);
+    c_short = pipeline_parse_css_color("#0f0", 0.5);
+    c_named = pipeline_parse_css_color("navy", 1.0);
+    color_ok = c_hex.r == 255
+        && c_hex.g == 0
+        && c_hex.b == 0
+        && c_hex.a == 255
+        && c_short.g == 255
+        && c_short.a == 127
+        && c_named.b == 128
+        && c_named.a == 255;
 
-  s0 = session_new("https://app.example/home", build_demo_bridge());
-  (s1, st_css) = session_load_stylesheet(s0, "/theme.css");
-  cfg = pipeline_config_viewport(128, 128);
-  doc = pipeline_render_session(s1, cfg);
-  snap = pipeline_agent_snapshot(doc);
-  hit = pipeline_inspect(
-    doc,
-    InspectRequest(wire_cmd: "hit_point", target_dom_id: -1, x: 12.0, y: 12.0, w: 0.0, h: 0.0),
-  );
-  bad = pipeline_inspect(
-    doc,
-    InspectRequest(wire_cmd: "invalid_cmd", target_dom_id: -1, x: 0.0, y: 0.0, w: 0.0, h: 0.0),
-  );
-  px = pipeline_sample_pixel(doc, 12, 12);
+    s0 = session_new("https://app.example/home", build_demo_bridge());
+    (s1, st_css) = session_load_stylesheet(s0, "/theme.css");
+    cfg = pipeline_config_viewport(128, 128);
+    doc = pipeline_render_session(s1, cfg);
+    snap = pipeline_agent_snapshot(doc);
+    hit = pipeline_inspect(
+        doc,
+        InspectRequest(wire_cmd: "hit_point", target_dom_id: -1, x: 12.0, y: 12.0, w: 0.0, h: 0.0),
+    );
+    bad = pipeline_inspect(
+        doc,
+        InspectRequest(wire_cmd: "invalid_cmd", target_dom_id: -1, x: 0.0, y: 0.0, w: 0.0, h: 0.0),
+    );
+    px = pipeline_sample_pixel(doc, 12, 12);
 
-  color_ok
-    && st_css == #navOk
-    && doc.title == "Genie Home"
-    && doc.metrics.dom_nodes > 5
-    && doc.metrics.layout_frags > 0
-    && doc.metrics.paint_cmds > 0
-    && doc.metrics.tiles_rendered == 4
-    && doc.metrics.frame_checksum != 0
-    && doc.metrics.a11y_nodes > 0
-    && px.r == 255
-    && px.g == 0
-    && px.b == 0
-    && px.a == 255
-    && snap.ok
-    && str_contains(snap.payload, "Welcome")
-    && str_contains(snap.payload, "Launch")
-    && !str_contains(snap.payload, "HiddenSecret")
-    && hit.ok
-    && hit.hit_dom_id >= 0
-    && !bad.ok
-    && bad.err_code == #unknownCmd
+    color_ok
+        && st_css == #navOk
+        && doc.title == "Genie Home"
+        && doc.metrics.dom_nodes > 5
+        && doc.metrics.layout_frags > 0
+        && doc.metrics.paint_cmds > 0
+        && doc.metrics.tiles_rendered == 4
+        && doc.metrics.frame_checksum != 0
+        && doc.metrics.a11y_nodes > 0
+        && px.r == 255
+        && px.g == 0
+        && px.b == 0
+        && px.a == 255
+        && snap.ok
+        && str_contains(snap.payload, "Welcome")
+        && str_contains(snap.payload, "Launch")
+        && !str_contains(snap.payload, "HiddenSecret")
+        && hit.ok
+        && hit.hit_dom_id >= 0
+        && !bad.ok
+        && bad.err_code == #unknownCmd
 }
 
 /// Property 4: Multi-page roundtrip bit-exact parity (`A -> B -> Back A`) + incremental dirty-tile repaint.
 prop_m10_multipage_roundtrip_and_dirty_tile_repaint() -> bool {
-  cfg = pipeline_config_viewport(128, 128);
-  s0 = session_new("https://app.example/home", build_demo_bridge());
-  doc_a1 = pipeline_render_session(s0, cfg);
-  snap_a1 = pipeline_agent_snapshot(doc_a1);
+    cfg = pipeline_config_viewport(128, 128);
+    s0 = session_new("https://app.example/home", build_demo_bridge());
+    doc_a1 = pipeline_render_session(s0, cfg);
+    snap_a1 = pipeline_agent_snapshot(doc_a1);
 
-  (s1, st_b) = session_navigate(s0, "https://app.example/docs/guide", false);
-  doc_b = pipeline_render_session(s1, cfg);
-  px_b = pipeline_sample_pixel(doc_b, 12, 12);
+    (s1, st_b) = session_navigate(s0, "https://app.example/docs/guide", false);
+    doc_b = pipeline_render_session(s1, cfg);
+    px_b = pipeline_sample_pixel(doc_b, 12, 12);
 
-  (s2, st_back) = session_back(s1);
-  doc_a2 = pipeline_render_session(s2, cfg);
-  snap_a2 = pipeline_agent_snapshot(doc_a2);
+    (s2, st_back) = session_back(s1);
+    doc_a2 = pipeline_render_session(s2, cfg);
+    snap_a2 = pipeline_agent_snapshot(doc_a2);
 
-  overlay_rect = LayoutRect(x: 0.0, y: 0.0, w: 16.0, h: 16.0);
-  blue = Rgba8(r: 0, g: 0, b: 255, a: 255);
-  overlay_cmds = canvas_finish(canvas_fill_rect(canvas_encoder_new(), overlay_rect, blue));
-  (doc_dirty, rstats) = pipeline_repaint_dirty(doc_a2, overlay_rect, overlay_cmds);
-  px_dirty = pipeline_sample_pixel(doc_dirty, 4, 4);
-  px_clean = pipeline_sample_pixel(doc_dirty, 80, 12);
+    overlay_rect = LayoutRect(x: 0.0, y: 0.0, w: 16.0, h: 16.0);
+    blue = Rgba8(r: 0, g: 0, b: 255, a: 255);
+    overlay_cmds = canvas_finish(canvas_fill_rect(canvas_encoder_new(), overlay_rect, blue));
+    (doc_dirty, rstats) = pipeline_repaint_dirty(doc_a2, overlay_rect, overlay_cmds);
+    px_dirty = pipeline_sample_pixel(doc_dirty, 4, 4);
+    px_clean = pipeline_sample_pixel(doc_dirty, 80, 12);
 
-  st_b == #navOk
-    && st_back == #navOk
-    && doc_b.title == "Genie Docs"
-    && px_b.r == 0
-    && px_b.g == 128
-    && px_b.b == 0
-    && doc_a1.metrics.frame_checksum != doc_b.metrics.frame_checksum
-    && doc_a1.metrics.frame_checksum == doc_a2.metrics.frame_checksum
-    && snap_a1.payload == snap_a2.payload
-    && rstats.tiles_rendered == 1
-    && rstats.tiles_skipped == 3
-    && doc_dirty.metrics.frame_checksum != doc_a2.metrics.frame_checksum
-    && px_dirty.r == 0
-    && px_dirty.g == 0
-    && px_dirty.b == 255
-    && px_dirty.a == 255
-    && px_clean.r == 255
-    && px_clean.g == 0
-    && px_clean.b == 0
+    st_b == #navOk
+        && st_back == #navOk
+        && doc_b.title == "Genie Docs"
+        && px_b.r == 0
+        && px_b.g == 128
+        && px_b.b == 0
+        && doc_a1.metrics.frame_checksum != doc_b.metrics.frame_checksum
+        && doc_a1.metrics.frame_checksum == doc_a2.metrics.frame_checksum
+        && snap_a1.payload == snap_a2.payload
+        && rstats.tiles_rendered == 1
+        && rstats.tiles_skipped == 3
+        && doc_dirty.metrics.frame_checksum != doc_a2.metrics.frame_checksum
+        && px_dirty.r == 0
+        && px_dirty.g == 0
+        && px_dirty.b == 255
+        && px_dirty.a == 255
+        && px_clean.r == 255
+        && px_clean.g == 0
+        && px_clean.b == 0
 }
 
 /// Runs all M10 headless session & end-to-end pipeline integration tests (`0` = pass).
 main() -> int {
-  p1 = prop_m10_nav_history_scroll_and_bimap();
-  p2 = prop_m10_fetch_bridge_relative_csp_and_errors();
-  p3 = prop_m10_full_e2e_html_to_paint_and_a11y();
-  p4 = prop_m10_multipage_roundtrip_and_dirty_tile_repaint();
-  if p1 && p2 && p3 && p4 { 0 } else { 1 }
+    p1 = prop_m10_nav_history_scroll_and_bimap();
+    p2 = prop_m10_fetch_bridge_relative_csp_and_errors();
+    p3 = prop_m10_full_e2e_html_to_paint_and_a11y();
+    p4 = prop_m10_multipage_roundtrip_and_dirty_tile_repaint();
+    if p1 && p2 && p3 && p4 { 0 } else { 1 }
 }

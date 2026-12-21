@@ -9,226 +9,226 @@ import src.css.values.{ComputedStyle, CssEnv, CssLen, css_parse_int_or, css_reso
 local max_f(a: f64, b: f64) -> f64 = if a >= b { a } else { b };
 
 local str_at(xs: [Utf8String], i: int, def: Utf8String) -> Utf8String = if i >= 0 && i < xs.len {
-  xs[i]
+    xs[i]
 } else { def };
 
 local css_is_unitless(raw: Utf8String) -> bool {
-  ts = css_tokenize(raw);
-  if ts.len > 0 { match ts[0] { #number(val: _, is_int: _) -> true, _ -> false } } else { false }
+    ts = css_tokenize(raw);
+    if ts.len > 0 { match ts[0] { #number(val: _, is_int: _) -> true, _ -> false } } else { false }
 }
 
 /// Expands 1..4 value CSS box shorthand into `(top, right, bottom, left)` lengths.
 local parse_four_lens(raw: Utf8String, env: CssEnv, em_px: f64) -> (CssLen, CssLen, CssLen, CssLen) {
-  ps = split_ascii_ws(str_trim_ascii(raw));
-  l0 = css_parse_len(str_at(ps, 0, "0px"), env, em_px);
-  if ps.len == 1 { (l0, l0, l0, l0) } else if ps.len == 2 {
-    l1 = css_parse_len(ps[1], env, em_px);
-    (l0, l1, l0, l1)
-  } else if ps.len == 3 {
-    l1 = css_parse_len(ps[1], env, em_px);
-    l2 = css_parse_len(ps[2], env, em_px);
-    (l0, l1, l2, l1)
-  } else {
-    l1 = css_parse_len(str_at(ps, 1, "0px"), env, em_px);
-    l2 = css_parse_len(str_at(ps, 2, "0px"), env, em_px);
-    l3 = css_parse_len(str_at(ps, 3, "0px"), env, em_px);
-    (l0, l1, l2, l3)
-  }
+    ps = split_ascii_ws(str_trim_ascii(raw));
+    l0 = css_parse_len(str_at(ps, 0, "0px"), env, em_px);
+    if ps.len == 1 { (l0, l0, l0, l0) } else if ps.len == 2 {
+        l1 = css_parse_len(ps[1], env, em_px);
+        (l0, l1, l0, l1)
+    } else if ps.len == 3 {
+        l1 = css_parse_len(ps[1], env, em_px);
+        l2 = css_parse_len(ps[2], env, em_px);
+        (l0, l1, l2, l1)
+    } else {
+        l1 = css_parse_len(str_at(ps, 1, "0px"), env, em_px);
+        l2 = css_parse_len(str_at(ps, 2, "0px"), env, em_px);
+        l3 = css_parse_len(str_at(ps, 3, "0px"), env, em_px);
+        (l0, l1, l2, l3)
+    }
 }
 
 /// Applies one resolved property-value pair `(prop, raw_v)` onto [ComputedStyle].
 css_apply_property(st: ComputedStyle, prop: Utf8String, raw_v: Utf8String, env: CssEnv) -> ComputedStyle {
-  v = str_trim_ascii(raw_v);
-  lv = str_to_ascii_lower(v);
-  em = st.font_size;
-  if prop == "display" { st with { display = lv } } else if prop == "position" {
-    st with { position = lv }
-  } else if prop == "float" { st with { float_mode = lv } } else if prop == "clear" {
-    st with { clear_mode = lv }
-  } else if prop == "box-sizing" { st with { box_sizing = lv } } else if prop == "visibility" {
-    st with { visibility = lv }
-  } else if prop == "overflow" { st with { overflow_x = lv, overflow_y = lv } } else if prop == "overflow-x" {
-    st with { overflow_x = lv }
-  } else if prop == "overflow-y" { st with { overflow_y = lv } } else if prop == "width" {
-    st with { width = css_parse_len(v, env, em) }
-  } else if prop == "height" { st with { height = css_parse_len(v, env, em) } } else if prop == "min-width" {
-    st with { min_width = css_parse_len(v, env, em) }
-  } else if prop == "max-width" { st with { max_width = css_parse_len(v, env, em) } } else if prop
-    == "min-height" { st with { min_height = css_parse_len(v, env, em) } } else if prop == "max-height" {
-    st with { max_height = css_parse_len(v, env, em) }
-  } else if prop == "margin" {
-    (t, r, b, l) = parse_four_lens(v, env, em);
-    st with { margin_top = t, margin_right = r, margin_bottom = b, margin_left = l }
-  } else if prop == "margin-top" { st with { margin_top = css_parse_len(v, env, em) } } else if prop
-    == "margin-right" { st with { margin_right = css_parse_len(v, env, em) } } else if prop
-    == "margin-bottom" { st with { margin_bottom = css_parse_len(v, env, em) } } else if prop
-    == "margin-left" { st with { margin_left = css_parse_len(v, env, em) } } else if prop == "padding" {
-    (t, r, b, l) = parse_four_lens(v, env, em);
-    st with {
-      padding_top = css_len_to_px(t, 0.0, 0.0),
-      padding_right = css_len_to_px(r, 0.0, 0.0),
-      padding_bottom = css_len_to_px(b, 0.0, 0.0),
-      padding_left = css_len_to_px(l, 0.0, 0.0),
-    }
-  } else if prop == "padding-top" {
-    st with { padding_top = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "padding-right" {
-    st with { padding_right = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "padding-bottom" {
-    st with { padding_bottom = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "padding-left" {
-    st with { padding_left = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "border" || prop == "border-width" {
-    bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
-    bw = css_len_to_px(bw_len, 0.0, 1.0);
-    st with { border_top = bw, border_right = bw, border_bottom = bw, border_left = bw }
-  } else if prop == "top" { st with { top = css_parse_len(v, env, em) } } else if prop == "right" {
-    st with { right = css_parse_len(v, env, em) }
-  } else if prop == "bottom" { st with { bottom = css_parse_len(v, env, em) } } else if prop == "left" {
-    st with { left = css_parse_len(v, env, em) }
-  } else if prop == "z-index" {
-    if lv == "auto" { st with { z_index_auto = true, z_index = 0 } } else {
-      st with { z_index_auto = false, z_index = css_parse_int_or(v, 0) }
-    }
-  } else { apply_flex_grid_typo_prop(st, prop, v, lv, env) }
+    v = str_trim_ascii(raw_v);
+    lv = str_to_ascii_lower(v);
+    em = st.font_size;
+    if prop == "display" { st with { display = lv } } else if prop == "position" {
+        st with { position = lv }
+    } else if prop == "float" { st with { float_mode = lv } } else if prop == "clear" {
+        st with { clear_mode = lv }
+    } else if prop == "box-sizing" { st with { box_sizing = lv } } else if prop == "visibility" {
+        st with { visibility = lv }
+    } else if prop == "overflow" { st with { overflow_x = lv, overflow_y = lv } } else if prop
+        == "overflow-x" { st with { overflow_x = lv } } else if prop == "overflow-y" {
+        st with { overflow_y = lv }
+    } else if prop == "width" { st with { width = css_parse_len(v, env, em) } } else if prop == "height" {
+        st with { height = css_parse_len(v, env, em) }
+    } else if prop == "min-width" { st with { min_width = css_parse_len(v, env, em) } } else if prop
+        == "max-width" { st with { max_width = css_parse_len(v, env, em) } } else if prop == "min-height" {
+        st with { min_height = css_parse_len(v, env, em) }
+    } else if prop == "max-height" { st with { max_height = css_parse_len(v, env, em) } } else if prop
+        == "margin" {
+        (t, r, b, l) = parse_four_lens(v, env, em);
+        st with { margin_top = t, margin_right = r, margin_bottom = b, margin_left = l }
+    } else if prop == "margin-top" { st with { margin_top = css_parse_len(v, env, em) } } else if prop
+        == "margin-right" { st with { margin_right = css_parse_len(v, env, em) } } else if prop
+        == "margin-bottom" { st with { margin_bottom = css_parse_len(v, env, em) } } else if prop
+        == "margin-left" { st with { margin_left = css_parse_len(v, env, em) } } else if prop == "padding" {
+        (t, r, b, l) = parse_four_lens(v, env, em);
+        st with {
+            padding_top = css_len_to_px(t, 0.0, 0.0),
+            padding_right = css_len_to_px(r, 0.0, 0.0),
+            padding_bottom = css_len_to_px(b, 0.0, 0.0),
+            padding_left = css_len_to_px(l, 0.0, 0.0),
+        }
+    } else if prop == "padding-top" {
+        st with { padding_top = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "padding-right" {
+        st with { padding_right = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "padding-bottom" {
+        st with { padding_bottom = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "padding-left" {
+        st with { padding_left = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "border" || prop == "border-width" {
+        bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
+        bw = css_len_to_px(bw_len, 0.0, 1.0);
+        st with { border_top = bw, border_right = bw, border_bottom = bw, border_left = bw }
+    } else if prop == "top" { st with { top = css_parse_len(v, env, em) } } else if prop == "right" {
+        st with { right = css_parse_len(v, env, em) }
+    } else if prop == "bottom" { st with { bottom = css_parse_len(v, env, em) } } else if prop == "left" {
+        st with { left = css_parse_len(v, env, em) }
+    } else if prop == "z-index" {
+        if lv == "auto" { st with { z_index_auto = true, z_index = 0 } } else {
+            st with { z_index_auto = false, z_index = css_parse_int_or(v, 0) }
+        }
+    } else { apply_flex_grid_typo_prop(st, prop, v, lv, env) }
 }
 
 local apply_flex_grid_typo_prop(
-  st: ComputedStyle,
-  prop: Utf8String,
-  v: Utf8String,
-  lv: Utf8String,
-  env: CssEnv,
+    st: ComputedStyle,
+    prop: Utf8String,
+    v: Utf8String,
+    lv: Utf8String,
+    env: CssEnv,
 ) -> ComputedStyle {
-  em = st.font_size;
-  if prop == "flex-direction" { st with { flex_direction = lv } } else if prop == "flex-wrap" {
-    st with { flex_wrap = lv }
-  } else if prop == "justify-content" { st with { justify_content = lv } } else if prop == "align-items" {
-    st with { align_items = lv }
-  } else if prop == "align-content" { st with { align_content = lv } } else if prop == "align-self" {
-    st with { align_self = lv }
-  } else if prop == "flex-grow" {
-    fg = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 0.0 };
-    st with { flex_grow = max_f(0.0, fg) }
-  } else if prop == "flex-shrink" {
-    fs = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 1.0 };
-    st with { flex_shrink = max_f(0.0, fs) }
-  } else if prop == "flex-basis" { st with { flex_basis = css_parse_len(v, env, em) } } else if prop
-    == "flex" {
-    ps = split_ascii_ws(v);
-    if lv == "none" { st with { flex_grow = 0.0, flex_shrink = 0.0, flex_basis = #auto } } else if ps.len
-      == 1 {
-      fg = match css_parse_len(ps[0], env, em) { #px(v: x) -> x, _ -> 1.0 };
-      st with { flex_grow = max_f(0.0, fg), flex_shrink = 1.0, flex_basis = #px(v: 0.0) }
-    } else {
-      fg = match css_parse_len(str_at(ps, 0, "0"), env, em) { #px(v: x) -> x, _ -> 0.0 };
-      fb = if ps.len >= 3 { css_parse_len(ps[2], env, em) } else { #px(v: 0.0) };
-      st with { flex_grow = max_f(0.0, fg), flex_basis = fb }
+    em = st.font_size;
+    if prop == "flex-direction" { st with { flex_direction = lv } } else if prop == "flex-wrap" {
+        st with { flex_wrap = lv }
+    } else if prop == "justify-content" { st with { justify_content = lv } } else if prop == "align-items" {
+        st with { align_items = lv }
+    } else if prop == "align-content" { st with { align_content = lv } } else if prop == "align-self" {
+        st with { align_self = lv }
+    } else if prop == "flex-grow" {
+        fg = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 0.0 };
+        st with { flex_grow = max_f(0.0, fg) }
+    } else if prop == "flex-shrink" {
+        fs = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 1.0 };
+        st with { flex_shrink = max_f(0.0, fs) }
+    } else if prop == "flex-basis" { st with { flex_basis = css_parse_len(v, env, em) } } else if prop
+        == "flex" {
+        ps = split_ascii_ws(v);
+        if lv == "none" { st with { flex_grow = 0.0, flex_shrink = 0.0, flex_basis = #auto } } else if ps.len
+            == 1 {
+            fg = match css_parse_len(ps[0], env, em) { #px(v: x) -> x, _ -> 1.0 };
+            st with { flex_grow = max_f(0.0, fg), flex_shrink = 1.0, flex_basis = #px(v: 0.0) }
+        } else {
+            fg = match css_parse_len(str_at(ps, 0, "0"), env, em) { #px(v: x) -> x, _ -> 0.0 };
+            fb = if ps.len >= 3 { css_parse_len(ps[2], env, em) } else { #px(v: 0.0) };
+            st with { flex_grow = max_f(0.0, fg), flex_basis = fb }
+        }
+    } else if prop == "order" { st with { order = css_parse_int_or(v, 0) } } else if prop == "gap" {
+        ps = split_ascii_ws(v);
+        r_px = css_len_to_px(css_parse_len(str_at(ps, 0, "0px"), env, em), 0.0, 0.0);
+        c_px = if ps.len >= 2 { css_len_to_px(css_parse_len(ps[1], env, em), 0.0, 0.0) } else { r_px };
+        st with { gap_row = r_px, gap_col = c_px }
+    } else if prop == "row-gap" {
+        st with { gap_row = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "column-gap" {
+        st with { gap_col = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
+    } else if prop == "grid-template-columns" { st with { grid_cols_raw = v } } else if prop
+        == "grid-template-rows" { st with { grid_rows_raw = v } } else if prop == "grid-column" {
+        (gs, gspan) = css_parse_grid_placement(v);
+        st with { grid_col_start = gs, grid_col_span = gspan }
+    } else if prop == "grid-row" {
+        (gs, gspan) = css_parse_grid_placement(v);
+        st with { grid_row_start = gs, grid_row_span = gspan }
+    } else if prop == "grid-auto-flow" { st with { grid_auto_flow = lv } } else if prop == "font-size" {
+        fs_px = css_len_to_px(css_parse_len(v, env, em), em, 16.0);
+        st with { font_size = fs_px, line_height = fs_px * 1.2 }
+    } else if prop == "line-height" {
+        lh = match css_parse_len(v, env, em) {
+            #px(v: x) -> if lv == "normal" { em * 1.2 } else if css_is_unitless(v) { x * em } else { x },
+            #pct(v: p) -> em * p / 100.0,
+            _ -> em * 1.2,
+        };
+        st with { line_height = lh }
+    } else if prop == "font-weight" {
+        fw = if lv == "bold" { 700 } else if lv == "normal" { 400 } else { css_parse_int_or(v, 400) };
+        st with { font_weight = fw }
+    } else if prop == "text-align" { st with { text_align = lv } } else if prop == "white-space" {
+        st with { white_space = lv }
+    } else if prop == "color" { st with { color = v } } else if prop == "background-color"
+        || prop == "background" { st with { background_color = v } } else if prop == "opacity" {
+        op = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 1.0 };
+        st with { opacity = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op } }
+    } else if prop == "table-layout" { st with { table_layout = lv } } else {
+        st with { extra_props = st.extra_props.set(prop, v) }
     }
-  } else if prop == "order" { st with { order = css_parse_int_or(v, 0) } } else if prop == "gap" {
-    ps = split_ascii_ws(v);
-    r_px = css_len_to_px(css_parse_len(str_at(ps, 0, "0px"), env, em), 0.0, 0.0);
-    c_px = if ps.len >= 2 { css_len_to_px(css_parse_len(ps[1], env, em), 0.0, 0.0) } else { r_px };
-    st with { gap_row = r_px, gap_col = c_px }
-  } else if prop == "row-gap" {
-    st with { gap_row = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "column-gap" {
-    st with { gap_col = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
-  } else if prop == "grid-template-columns" { st with { grid_cols_raw = v } } else if prop
-    == "grid-template-rows" { st with { grid_rows_raw = v } } else if prop == "grid-column" {
-    (gs, gspan) = css_parse_grid_placement(v);
-    st with { grid_col_start = gs, grid_col_span = gspan }
-  } else if prop == "grid-row" {
-    (gs, gspan) = css_parse_grid_placement(v);
-    st with { grid_row_start = gs, grid_row_span = gspan }
-  } else if prop == "grid-auto-flow" { st with { grid_auto_flow = lv } } else if prop == "font-size" {
-    fs_px = css_len_to_px(css_parse_len(v, env, em), em, 16.0);
-    st with { font_size = fs_px, line_height = fs_px * 1.2 }
-  } else if prop == "line-height" {
-    lh = match css_parse_len(v, env, em) {
-      #px(v: x) -> if lv == "normal" { em * 1.2 } else if css_is_unitless(v) { x * em } else { x },
-      #pct(v: p) -> em * p / 100.0,
-      _ -> em * 1.2,
-    };
-    st with { line_height = lh }
-  } else if prop == "font-weight" {
-    fw = if lv == "bold" { 700 } else if lv == "normal" { 400 } else { css_parse_int_or(v, 400) };
-    st with { font_weight = fw }
-  } else if prop == "text-align" { st with { text_align = lv } } else if prop == "white-space" {
-    st with { white_space = lv }
-  } else if prop == "color" { st with { color = v } } else if prop == "background-color"
-    || prop == "background" { st with { background_color = v } } else if prop == "opacity" {
-    op = match css_parse_len(v, env, em) { #px(v: x) -> x, _ -> 1.0 };
-    st with { opacity = if op < 0.0 { 0.0 } else if op > 1.0 { 1.0 } else { op } }
-  } else if prop == "table-layout" { st with { table_layout = lv } } else {
-    st with { extra_props = st.extra_props.set(prop, v) }
-  }
 }
 
 local lerp_px_len(a: CssLen, b: CssLen, frac: f64) -> CssLen = match a {
-  #px(v: av) -> match b { #px(v: bv) -> #px(v: av + (bv - av) * frac), _ -> b },
-  _ -> b,
+    #px(v: av) -> match b { #px(v: bv) -> #px(v: av + (bv - av) * frac), _ -> b },
+    _ -> b,
 };
 
 local empty_css_decls() -> [CssDecl] = [];
 
 local apply_stop_decls(base: ComputedStyle, decls: [CssDecl], env: CssEnv) -> ComputedStyle = loop i {
-  initial .cur = base;
-  while i < decls.len;
-  d = decls[i];
-  cur' = css_apply_property(cur, d.prop, css_resolve_var(d.raw_val, cur.custom_vars, 0), env);
+    initial .cur = base;
+    while i < decls.len;
+    d = decls[i];
+    cur' = css_apply_property(cur, d.prop, css_resolve_var(d.raw_val, cur.custom_vars, 0), env);
 }.cur;
 
 /// Evaluates `@keyframes` named [anim_name] at normalized progress `t` in `[0.0, 1.0]`.
 css_sample_keyframes(
-  sheet: CssStylesheet,
-  base: ComputedStyle,
-  anim_name: Utf8String,
-  t: f64,
-  env: CssEnv,
+    sheet: CssStylesheet,
+    base: ComputedStyle,
+    anim_name: Utf8String,
+    t: f64,
+    env: CssEnv,
 ) -> ComputedStyle {
-  tt = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t };
-  kf_idx = loop i {
-    initial .hit = -1;
-    while i < sheet.keyframes.len && hit < 0;
-    kf = sheet.keyframes[i];
-    if kf.name == anim_name {
-      hit' = i;
-    };
-  }.hit;
-  if kf_idx < 0 || kf_idx >= sheet.keyframes.len { base } else {
-    kf = sheet.keyframes[kf_idx];
-    if kf.stops.len == 0 { base } else {
-      dummy_stop = KeyframeStop(offset: 0.0, decls: empty_css_decls());
-      br = loop i {
-        initial .lo_i = 0;
-        initial .hi_i = 0;
-        initial .lo_off = -1.0;
-        initial .hi_off = 2.0;
-        while i < kf.stops.len;
-        st = kf.stops[i];
-        if st.offset <= tt && st.offset >= lo_off {
-          lo_i' = i;
-          lo_off' = st.offset;
+    tt = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t };
+    kf_idx = loop i {
+        initial .hit = -1;
+        while i < sheet.keyframes.len && hit < 0;
+        kf = sheet.keyframes[i];
+        if kf.name == anim_name {
+            hit' = i;
         };
-        if st.offset >= tt && st.offset <= hi_off {
-          hi_i' = i;
-          hi_off' = st.offset;
-        };
-      };
-      lo_st = if br.lo_i >= 0 && br.lo_i < kf.stops.len { kf.stops[br.lo_i] } else { dummy_stop };
-      hi_st = if br.hi_i >= 0 && br.hi_i < kf.stops.len { kf.stops[br.hi_i] } else { lo_st };
-      s_lo = apply_stop_decls(base, lo_st.decls, env);
-      s_hi = apply_stop_decls(base, hi_st.decls, env);
-      denom = hi_st.offset - lo_st.offset;
-      frac = if br.lo_i == br.hi_i || denom <= 0.000001 { 0.0 } else { (tt - lo_st.offset) / denom };
-      s_lo with {
-        opacity = s_lo.opacity + (s_hi.opacity - s_lo.opacity) * frac,
-        width = lerp_px_len(s_lo.width, s_hi.width, frac),
-        height = lerp_px_len(s_lo.height, s_hi.height, frac),
-        top = lerp_px_len(s_lo.top, s_hi.top, frac),
-        left = lerp_px_len(s_lo.left, s_hi.left, frac),
-      }
+    }.hit;
+    if kf_idx < 0 || kf_idx >= sheet.keyframes.len { base } else {
+        kf = sheet.keyframes[kf_idx];
+        if kf.stops.len == 0 { base } else {
+            dummy_stop = KeyframeStop(offset: 0.0, decls: empty_css_decls());
+            br = loop i {
+                initial .lo_i = 0;
+                initial .hi_i = 0;
+                initial .lo_off = -1.0;
+                initial .hi_off = 2.0;
+                while i < kf.stops.len;
+                st = kf.stops[i];
+                if st.offset <= tt && st.offset >= lo_off {
+                    lo_i' = i;
+                    lo_off' = st.offset;
+                };
+                if st.offset >= tt && st.offset <= hi_off {
+                    hi_i' = i;
+                    hi_off' = st.offset;
+                };
+            };
+            lo_st = if br.lo_i >= 0 && br.lo_i < kf.stops.len { kf.stops[br.lo_i] } else { dummy_stop };
+            hi_st = if br.hi_i >= 0 && br.hi_i < kf.stops.len { kf.stops[br.hi_i] } else { lo_st };
+            s_lo = apply_stop_decls(base, lo_st.decls, env);
+            s_hi = apply_stop_decls(base, hi_st.decls, env);
+            denom = hi_st.offset - lo_st.offset;
+            frac = if br.lo_i == br.hi_i || denom <= 0.000001 { 0.0 } else { (tt - lo_st.offset) / denom };
+            s_lo with {
+                opacity = s_lo.opacity + (s_hi.opacity - s_lo.opacity) * frac,
+                width = lerp_px_len(s_lo.width, s_hi.width, frac),
+                height = lerp_px_len(s_lo.height, s_hi.height, frac),
+                top = lerp_px_len(s_lo.top, s_hi.top, frac),
+                left = lerp_px_len(s_lo.left, s_hi.left, frac),
+            }
+        }
     }
-  }
 }

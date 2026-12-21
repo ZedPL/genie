@@ -15,10 +15,10 @@ import src.layout.geom.{LayoutRect};
 import src.layout.incremental.{layout_incremental_subtree};
 import src.layout.paint.{PaintDisplayList, paint_hit_test};
 import src.layout.text_layout.{
-  glyph_advance_px,
-  paint_shaped_paragraph,
-  shape_and_wrap_text,
-  text_collapse_whitespace,
+    glyph_advance_px,
+    paint_shaped_paragraph,
+    shape_and_wrap_text,
+    text_collapse_whitespace,
 };
 import src.layout.text_metrics.{text_metrics_builtin};
 
@@ -26,161 +26,162 @@ local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
 
 /// (a) Verifies indexed rightmost-key CSS cascade matches naive full-scan cascade bit-for-bit.
 prop_css_indexed_cascade_parity() -> bool {
-  css = "@layer base, theme;"
-    ++ " * { opacity: 0.9; }"
-    ++ " div { color: black; }"
-    ++ " @layer base { .card { color: red !important; background-color: #111; } }"
-    ++ " @layer theme { .card { color: green; background-color: #222; } }"
-    ++ " #hero { background-color: #333; width: 240px; }";
-  html = "<!DOCTYPE html><body><div id=hero class=card>Hi</div><div class=card>B</div></body>";
-  doc = dom_parse_html(html);
-  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
-  env = css_env_default();
-  sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
-  (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
-  hero = dom_get_element_by_id(doc, doc.document_id, "hero") else #notFound -> @sentinel -1;
-  cards = dom_get_elements_by_class(doc, doc.document_id, "card");
-  c1 = if cards.len > 1 { cards[1] } else { -1 };
-  idx = css_build_selector_index(sh);
-  hero >= 0
-    && c1 >= 0
-    && idx.rule_count == sh.rules.len
-    && cssom_get_computed_style(sm_naive, hero, "color") == cssom_get_computed_style(sm_idx, hero, "color")
-    && cssom_get_computed_style(sm_naive, hero, "background-color")
-      == cssom_get_computed_style(sm_idx, hero, "background-color")
-    && cssom_get_computed_style(sm_naive, c1, "color") == cssom_get_computed_style(sm_idx, c1, "color")
-    && stats.cascaded > 0
+    css = "@layer base, theme;"
+        ++ " * { opacity: 0.9; }"
+        ++ " div { color: black; }"
+        ++ " @layer base { .card { color: red !important; background-color: #111; } }"
+        ++ " @layer theme { .card { color: green; background-color: #222; } }"
+        ++ " #hero { background-color: #333; width: 240px; }";
+    html = "<!DOCTYPE html><body><div id=hero class=card>Hi</div><div class=card>B</div></body>";
+    doc = dom_parse_html(html);
+    sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+    env = css_env_default();
+    sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
+    (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
+    hero = dom_get_element_by_id(doc, doc.document_id, "hero") else #notFound -> @sentinel -1;
+    cards = dom_get_elements_by_class(doc, doc.document_id, "card");
+    c1 = if cards.len > 1 { cards[1] } else { -1 };
+    idx = css_build_selector_index(sh);
+    hero >= 0
+        && c1 >= 0
+        && idx.rule_count == sh.rules.len
+        && cssom_get_computed_style(sm_naive, hero, "color")
+            == cssom_get_computed_style(sm_idx, hero, "color")
+        && cssom_get_computed_style(sm_naive, hero, "background-color")
+            == cssom_get_computed_style(sm_idx, hero, "background-color")
+        && cssom_get_computed_style(sm_naive, c1, "color") == cssom_get_computed_style(sm_idx, c1, "color")
+        && stats.cascaded > 0
 }
 
 /// (b) Verifies sibling style sharing hits on identical class siblings and bypasses `#id`/`style`.
 prop_css_style_sharing_hits() -> bool {
-  css = ".row { color: #246; background-color: #eee; } #unique { color: #900; }";
-  items = loop i {
-    initial .ps: [Utf8String] = ["<!DOCTYPE html><body><ul>"];
-    while i < 12;
-    ps' = ps.push("<li class=row>item</li>");
-  }.ps
-    .push("<li id=unique class=row>u</li></ul></body>")
-    .concat("");
-  doc = dom_parse_html(items);
-  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
-  env = css_env_default();
-  (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
-  sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
-  uid = dom_get_element_by_id(doc, doc.document_id, "unique") else #notFound -> @sentinel -1;
-  rows = dom_get_elements_by_class(doc, doc.document_id, "row");
-  r5 = if rows.len > 5 { rows[5] } else { -1 };
-  stats.shared_hits >= 10
-    && cssom_get_computed_style(sm_idx, uid, "color") == "#900"
-    && cssom_get_computed_style(sm_idx, r5, "color") == cssom_get_computed_style(sm_naive, r5, "color")
+    css = ".row { color: #246; background-color: #eee; } #unique { color: #900; }";
+    items = loop i {
+        initial .ps: [Utf8String] = ["<!DOCTYPE html><body><ul>"];
+        while i < 12;
+        ps' = ps.push("<li class=row>item</li>");
+    }.ps
+        .push("<li id=unique class=row>u</li></ul></body>")
+        .concat("");
+    doc = dom_parse_html(items);
+    sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+    env = css_env_default();
+    (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
+    sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
+    uid = dom_get_element_by_id(doc, doc.document_id, "unique") else #notFound -> @sentinel -1;
+    rows = dom_get_elements_by_class(doc, doc.document_id, "row");
+    r5 = if rows.len > 5 { rows[5] } else { -1 };
+    stats.shared_hits >= 10
+        && cssom_get_computed_style(sm_idx, uid, "color") == "#900"
+        && cssom_get_computed_style(sm_idx, r5, "color") == cssom_get_computed_style(sm_naive, r5, "color")
 }
 
 /// (c) Verifies multi-line greedy text wrap, `nowrap`/`pre` modes, baselines, and wrapped-line hit-test.
 prop_text_wrap_modes_baselines_and_hit_test() -> bool {
-  tm = text_metrics_builtin();
-  doc = dom_parse_html("<!DOCTYPE html><body><p id=p>hi</p></body>");
-  sh = css_parse_stylesheet(
-    "#p { font-size: 16px; line-height: 20px; }",
-    css_origin_author(),
-    stylesheet_new(),
-  );
-  sm = restyle_document(doc, sh, css_env_default(), ui_state_empty(), 1);
-  pid = dom_get_element_by_id(doc, doc.document_id, "p") else #notFound -> @sentinel -1;
-  st_norm = style_map_get(sm, pid);
-  st_nowrap = st_norm with { white_space = "nowrap" };
-  st_pre = st_norm with { white_space = "pre" };
-  sample = "alpha   beta   gamma   delta   epsilon   zeta";
-  p_norm = shape_and_wrap_text(tm, st_norm, sample, 100.0, 10.0, 20.0);
-  p_nowr = shape_and_wrap_text(tm, st_nowrap, sample, 100.0, 10.0, 20.0);
-  p_pre = shape_and_wrap_text(tm, st_pre, "a  b\nc  d", 100.0, 10.0, 20.0);
-  dl0 = PaintDisplayList(
-    cmds: [],
-    viewport: LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0),
-    culled_count: 0,
-    push_clips: 0,
-    pop_clips: 0,
-  );
-  dl1 = paint_shaped_paragraph(dl0, 1, pid, p_norm, st_norm);
-  hit_l0 = paint_hit_test(dl1, 15.0, 25.0);
-  hit_l1 = paint_hit_test(dl1, 15.0, 45.0);
-  ws_ok = text_collapse_whitespace("  a   b\tc  ", "normal") == "a b c"
-    && text_collapse_whitespace("a  b\nc", "pre") == "a  b\nc";
-  adv_ok = glyph_advance_px(77, 16.0, false, false) > glyph_advance_px(105, 16.0, false, false)
-    && approx_eq(glyph_advance_px(77, 16.0, true, false), glyph_advance_px(105, 16.0, true, false));
-  bl_ok = approx_eq(p_norm.first_baseline, 20.0 + 16.0);
-  ws_ok
-    && adv_ok
-    && bl_ok
-    && p_norm.lines.len >= 2
-    && p_nowr.lines.len == 1
-    && p_pre.lines.len == 2
-    && hit_l0 == pid
-    && hit_l1 == pid
+    tm = text_metrics_builtin();
+    doc = dom_parse_html("<!DOCTYPE html><body><p id=p>hi</p></body>");
+    sh = css_parse_stylesheet(
+        "#p { font-size: 16px; line-height: 20px; }",
+        css_origin_author(),
+        stylesheet_new(),
+    );
+    sm = restyle_document(doc, sh, css_env_default(), ui_state_empty(), 1);
+    pid = dom_get_element_by_id(doc, doc.document_id, "p") else #notFound -> @sentinel -1;
+    st_norm = style_map_get(sm, pid);
+    st_nowrap = st_norm with { white_space = "nowrap" };
+    st_pre = st_norm with { white_space = "pre" };
+    sample = "alpha   beta   gamma   delta   epsilon   zeta";
+    p_norm = shape_and_wrap_text(tm, st_norm, sample, 100.0, 10.0, 20.0);
+    p_nowr = shape_and_wrap_text(tm, st_nowrap, sample, 100.0, 10.0, 20.0);
+    p_pre = shape_and_wrap_text(tm, st_pre, "a  b\nc  d", 100.0, 10.0, 20.0);
+    dl0 = PaintDisplayList(
+        cmds: [],
+        viewport: LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0),
+        culled_count: 0,
+        push_clips: 0,
+        pop_clips: 0,
+    );
+    dl1 = paint_shaped_paragraph(dl0, 1, pid, p_norm, st_norm);
+    hit_l0 = paint_hit_test(dl1, 15.0, 25.0);
+    hit_l1 = paint_hit_test(dl1, 15.0, 45.0);
+    ws_ok = text_collapse_whitespace("  a   b\tc  ", "normal") == "a b c"
+        && text_collapse_whitespace("a  b\nc", "pre") == "a  b\nc";
+    adv_ok = glyph_advance_px(77, 16.0, false, false) > glyph_advance_px(105, 16.0, false, false)
+        && approx_eq(glyph_advance_px(77, 16.0, true, false), glyph_advance_px(105, 16.0, true, false));
+    bl_ok = approx_eq(p_norm.first_baseline, 20.0 + 16.0);
+    ws_ok
+        && adv_ok
+        && bl_ok
+        && p_norm.lines.len >= 2
+        && p_nowr.lines.len == 1
+        && p_pre.lines.len == 2
+        && hit_l0 == pid
+        && hit_l1 == pid
 }
 
 /// (d) Verifies incremental dirty-subtree layout reuses clean siblings and matches full layout bit-for-bit.
 prop_incremental_dirty_layout_parity() -> bool {
-  css = "#a { width: 120px; height: 40px; background-color: #111; }"
-    ++ " #b { width: 120px; height: 40px; background-color: #222; }"
-    ++ " .alt { background-color: #999; }";
-  doc0 = dom_parse_html("<!DOCTYPE html><body><div id=a></div><div id=b></div></body>");
-  sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
-  env = css_env_default();
-  tm = text_metrics_builtin();
-  sm0 = restyle_document(doc0, sh, env, ui_state_empty(), 1);
-  (_, lt0) = layout_document(doc0, sm0, tm, env, 1);
-  bid = dom_get_element_by_id(doc0, doc0.document_id, "b") else #notFound -> @sentinel -1;
-  aid = dom_get_element_by_id(doc0, doc0.document_id, "a") else #notFound -> @sentinel -1;
-  // Mutate only `#b`'s class (same fixed 120x40 box), mark `#b` dirty, keep `#a` clean.
-  doc1 = dom_set_attr(doc0, bid, "class", "alt");
-  df0 = dirty_flags_new(doc1.nodes.len);
-  df1 = dirty_mark_style(df0, doc1, bid);
-  sm1 = restyle_document(doc1, sh, env, ui_state_empty(), 1);
-  (lt_inc, istats) = layout_incremental_subtree(doc1, sm1, lt0, df1, tm, env, 1);
-  (_, lt_full) = layout_document(doc1, sm1, tm, env, 1);
-  ra_inc = cssom_get_bounding_client_rect(lt_inc, aid);
-  ra_full = cssom_get_bounding_client_rect(lt_full, aid);
-  rb_inc = cssom_get_bounding_client_rect(lt_inc, bid);
-  rb_full = cssom_get_bounding_client_rect(lt_full, bid);
-  df_clean = dirty_clear_all(df1);
-  dirty_is_style(df1, bid)
-    && !dirty_is_layout(df1, aid)
-    && !dirty_is_layout(df_clean, bid)
-    && istats.reused_boxes >= 1
-    && approx_eq(ra_inc.x, ra_full.x)
-    && approx_eq(ra_inc.y, ra_full.y)
-    && approx_eq(ra_inc.w, ra_full.w)
-    && approx_eq(ra_inc.h, ra_full.h)
-    && approx_eq(rb_inc.x, rb_full.x)
-    && approx_eq(rb_inc.y, rb_full.y)
-    && approx_eq(rb_inc.w, rb_full.w)
-    && approx_eq(rb_inc.h, rb_full.h)
+    css = "#a { width: 120px; height: 40px; background-color: #111; }"
+        ++ " #b { width: 120px; height: 40px; background-color: #222; }"
+        ++ " .alt { background-color: #999; }";
+    doc0 = dom_parse_html("<!DOCTYPE html><body><div id=a></div><div id=b></div></body>");
+    sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
+    env = css_env_default();
+    tm = text_metrics_builtin();
+    sm0 = restyle_document(doc0, sh, env, ui_state_empty(), 1);
+    (_, lt0) = layout_document(doc0, sm0, tm, env, 1);
+    bid = dom_get_element_by_id(doc0, doc0.document_id, "b") else #notFound -> @sentinel -1;
+    aid = dom_get_element_by_id(doc0, doc0.document_id, "a") else #notFound -> @sentinel -1;
+    // Mutate only `#b`'s class (same fixed 120x40 box), mark `#b` dirty, keep `#a` clean.
+    doc1 = dom_set_attr(doc0, bid, "class", "alt");
+    df0 = dirty_flags_new(doc1.nodes.len);
+    df1 = dirty_mark_style(df0, doc1, bid);
+    sm1 = restyle_document(doc1, sh, env, ui_state_empty(), 1);
+    (lt_inc, istats) = layout_incremental_subtree(doc1, sm1, lt0, df1, tm, env, 1);
+    (_, lt_full) = layout_document(doc1, sm1, tm, env, 1);
+    ra_inc = cssom_get_bounding_client_rect(lt_inc, aid);
+    ra_full = cssom_get_bounding_client_rect(lt_full, aid);
+    rb_inc = cssom_get_bounding_client_rect(lt_inc, bid);
+    rb_full = cssom_get_bounding_client_rect(lt_full, bid);
+    df_clean = dirty_clear_all(df1);
+    dirty_is_style(df1, bid)
+        && !dirty_is_layout(df1, aid)
+        && !dirty_is_layout(df_clean, bid)
+        && istats.reused_boxes >= 1
+        && approx_eq(ra_inc.x, ra_full.x)
+        && approx_eq(ra_inc.y, ra_full.y)
+        && approx_eq(ra_inc.w, ra_full.w)
+        && approx_eq(ra_inc.h, ra_full.h)
+        && approx_eq(rb_inc.x, rb_full.x)
+        && approx_eq(rb_inc.y, rb_full.y)
+        && approx_eq(rb_inc.w, rb_full.w)
+        && approx_eq(rb_inc.h, rb_full.h)
 }
 
 /// (e) Verifies `O(N)` scaling smoke over 64 styled siblings + 64-word wrapped paragraph.
 prop_linear_scaling_smoke() -> bool {
-  words = loop i {
-    initial .ps: [Utf8String] = [];
-    while i < 64;
-    ps' = ps.push("word");
-  }.ps.concat(" ");
-  doc = dom_parse_html("<!DOCTYPE html><body><div id=w>" ++ words ++ "</div></body>");
-  sh = css_parse_stylesheet(
-    "#w { font-size: 16px; line-height: 20px; }",
-    css_origin_author(),
-    stylesheet_new(),
-  );
-  (sm, _) = restyle_document_indexed(doc, sh, css_env_default(), ui_state_empty());
-  wid = dom_get_element_by_id(doc, doc.document_id, "w") else #notFound -> @sentinel -1;
-  para = shape_and_wrap_text(text_metrics_builtin(), style_map_get(sm, wid), words, 160.0, 0.0, 0.0);
-  para.lines.len >= 4 && para.total_height > 60.0
+    words = loop i {
+        initial .ps: [Utf8String] = [];
+        while i < 64;
+        ps' = ps.push("word");
+    }.ps.concat(" ");
+    doc = dom_parse_html("<!DOCTYPE html><body><div id=w>" ++ words ++ "</div></body>");
+    sh = css_parse_stylesheet(
+        "#w { font-size: 16px; line-height: 20px; }",
+        css_origin_author(),
+        stylesheet_new(),
+    );
+    (sm, _) = restyle_document_indexed(doc, sh, css_env_default(), ui_state_empty());
+    wid = dom_get_element_by_id(doc, doc.document_id, "w") else #notFound -> @sentinel -1;
+    para = shape_and_wrap_text(text_metrics_builtin(), style_map_get(sm, wid), words, 160.0, 0.0, 0.0);
+    para.lines.len >= 4 && para.total_height > 60.0
 }
 
 main() -> int {
-  ok = prop_css_indexed_cascade_parity()
-    && prop_css_style_sharing_hits()
-    && prop_text_wrap_modes_baselines_and_hit_test()
-    && prop_incremental_dirty_layout_parity()
-    && prop_linear_scaling_smoke();
-  if ok { 0 } else { 1 }
+    ok = prop_css_indexed_cascade_parity()
+        && prop_css_style_sharing_hits()
+        && prop_text_wrap_modes_baselines_and_hit_test()
+        && prop_incremental_dirty_layout_parity()
+        && prop_linear_scaling_smoke();
+    if ok { 0 } else { 1 }
 }

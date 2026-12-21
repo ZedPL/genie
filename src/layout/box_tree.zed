@@ -12,26 +12,26 @@ import src.dom.shadow.{dom_flattened_children};
 
 /// Physical layout formatting box kind.
 type BoxKind = #block
-  | #inlineBox
-  | #inlineBlock
-  | #flex
-  | #grid
-  | #table
-  | #tableRowGroup
-  | #tableRow
-  | #tableCell
-  | #textRun
-  | #anonBlock;
+    | #inlineBox
+    | #inlineBlock
+    | #flex
+    | #grid
+    | #table
+    | #tableRowGroup
+    | #tableRow
+    | #tableCell
+    | #textRun
+    | #anonBlock;
 
 /// One node in the Quantum layout box tree.
 struct LayoutBox {
-  id: int[0..],
-  dom_id: int,
-  kind: BoxKind,
-  parent: int,
-  children: [int],
-  text: Utf8String,
-  style: ComputedStyle,
+    id: int[0..],
+    dom_id: int,
+    kind: BoxKind,
+    parent: int,
+    children: [int],
+    text: Utf8String,
+    style: ComputedStyle,
 }
 
 /// Complete layout box tree ready for parallel geometry resolution.
@@ -41,207 +41,214 @@ local empty_boxes() -> [LayoutBox] = [];
 
 /// Sentinel dummy [LayoutBox].
 dummy_layout_box() -> LayoutBox = LayoutBox(
-  id: 0,
-  dom_id: -1,
-  kind: #block,
-  parent: -1,
-  children: [],
-  text: "",
-  style: computed_style_initial(),
+    id: 0,
+    dom_id: -1,
+    kind: #block,
+    parent: -1,
+    children: [],
+    text: "",
+    style: computed_style_initial(),
 );
 
 /// Maps CSS `display` string to internal [BoxKind].
 local display_to_box_kind(disp: Utf8String) -> BoxKind = if disp == "inline" { #inlineBox } else if disp
-  == "inline-block" { #inlineBlock } else if disp == "flex" || disp == "inline-flex" { #flex } else if disp
-  == "grid"
-  || disp == "inline-grid" { #grid } else if disp == "table" || disp == "inline-table" { #table } else if disp
-  == "table-row-group"
-  || disp == "table-header-group"
-  || disp == "table-footer-group" { #tableRowGroup } else if disp == "table-row" { #tableRow } else if disp
-  == "table-cell" { #tableCell } else { #block };
+    == "inline-block" { #inlineBlock } else if disp == "flex" || disp == "inline-flex" { #flex } else if disp
+    == "grid"
+    || disp == "inline-grid" { #grid } else if disp == "table" || disp == "inline-table" {
+    #table
+} else if disp == "table-row-group" || disp == "table-header-group" || disp == "table-footer-group" {
+    #tableRowGroup
+} else if disp == "table-row" { #tableRow } else if disp == "table-cell" { #tableCell } else { #block };
 
 /// Returns `true` when [k] participates in inline formatting at parent level.
 box_is_inline_level(k: BoxKind) -> bool = match k {
-  #inlineBox -> true,
-  #inlineBlock -> true,
-  #textRun -> true,
-  _ -> false,
+    #inlineBox -> true,
+    #inlineBlock -> true,
+    #textRun -> true,
+    _ -> false,
 };
 
 local alloc_box(
-  t0: LayoutBoxTree,
-  dom_id: int,
-  kind: BoxKind,
-  parent: int,
-  text: Utf8String,
-  style: ComputedStyle,
+    t0: LayoutBoxTree,
+    dom_id: int,
+    kind: BoxKind,
+    parent: int,
+    text: Utf8String,
+    style: ComputedStyle,
 ) -> (LayoutBoxTree, int[0..]) {
-  bid = t0.boxes.len;
-  b = LayoutBox(id: bid, dom_id:, kind:, parent:, children: [], text:, style:);
-  d2b = if dom_id >= 0 && dom_id < t0.dom_to_box.len { set_int(t0.dom_to_box, dom_id, bid) } else {
-    t0.dom_to_box
-  };
-  (t0 with { boxes = t0.boxes.push(b), dom_to_box = d2b }, bid)
+    bid = t0.boxes.len;
+    b = LayoutBox(id: bid, dom_id:, kind:, parent:, children: [], text:, style:);
+    d2b = if dom_id >= 0 && dom_id < t0.dom_to_box.len { set_int(t0.dom_to_box, dom_id, bid) } else {
+        t0.dom_to_box
+    };
+    (t0 with { boxes = t0.boxes.push(b), dom_to_box = d2b }, bid)
 }
 
 local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> LayoutBoxTree = if parent_id < 0
-  || parent_id >= t0.boxes.len
-  || child_id < 0
-  || child_id >= t0.boxes.len { t0 } else {
-  pb = t0.boxes[parent_id];
-  cb = t0.boxes[child_id];
-  b1: [LayoutBox] = t0.boxes.set(parent_id, pb with { children = pb.children.push(child_id) });
-  b2: [LayoutBox] = b1.set(child_id, cb with { parent = parent_id });
-  t0 with { boxes = b2 }
+    || parent_id >= t0.boxes.len
+    || child_id < 0
+    || child_id >= t0.boxes.len { t0 } else {
+    pb = t0.boxes[parent_id];
+    cb = t0.boxes[child_id];
+    b1: [LayoutBox] = t0.boxes.set(parent_id, pb with { children = pb.children.push(child_id) });
+    b2: [LayoutBox] = b1.set(child_id, cb with { parent = parent_id });
+    t0 with { boxes = b2 }
 };
 
 /// Wraps contiguous runs of inline children inside a block/anon container into `#anonBlock` when mixed with
 /// block siblings.
 local box_or_dummy(t: LayoutBoxTree, id: int) -> LayoutBox {
-  bs = t.boxes;
-  if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
+    bs = t.boxes;
+    if id >= 0 && id < bs.len { bs[id] } else { dummy_layout_box() }
 }
 
 local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if box_id < 0
-  || box_id >= t0.boxes.len { t0 } else {
-  bx = t0.boxes[box_id];
-  if !(bx.kind is #block || bx.kind is #anonBlock || bx.kind is #tableCell || bx.kind is #inlineBlock) {
-    t0
-  } else {
-    counts = loop i {
-      initial .has_block = false;
-      initial .has_inline = false;
-      while i < bx.children.len;
-      ck = box_or_dummy(t0, get_int(bx.children, i, -1)).kind;
-      if box_is_inline_level(ck) {
-        has_inline' = true;
-      } else {
-        has_block' = true;
-      };
-    };
-    if !(counts.has_block && counts.has_inline) { t0 } else {
-      st = loop i {
-        initial .t = t0;
-        initial .new_kids: [int] = [];
-        initial .cur_anon = -1;
-        while i < bx.children.len;
-        cid = get_int(bx.children, i, -1);
-        cb = box_or_dummy(t, cid);
-        if box_is_inline_level(cb.kind) {
-          (t1, anon_id) = if cur_anon >= 0 { (t, cur_anon) } else {
-            (ta, aid) = alloc_box(t, -1, #anonBlock, box_id, "", bx.style with { display = "block" });
-            (ta, aid)
-          };
-          cur_anon' = anon_id;
-          t2 = attach_child_box(t1, anon_id, cid);
-          t' = t2;
-          if cur_anon < 0 {
-            new_kids' = new_kids.push(anon_id);
-          };
-        } else {
-          cur_anon' = -1;
-          new_kids' = new_kids.push(cid);
+    || box_id >= t0.boxes.len { t0 } else {
+    bx = t0.boxes[box_id];
+    if !(bx.kind is #block || bx.kind is #anonBlock || bx.kind is #tableCell || bx.kind is #inlineBlock) {
+        t0
+    } else {
+        counts = loop i {
+            initial .has_block = false;
+            initial .has_inline = false;
+            while i < bx.children.len;
+            ck = box_or_dummy(t0, get_int(bx.children, i, -1)).kind;
+            if box_is_inline_level(ck) {
+                has_inline' = true;
+            } else {
+                has_block' = true;
+            };
         };
-      };
-      // Replace `bx.children` with wrapped child list cleanly.
-      bx_now = box_or_dummy(st.t, box_id);
-      bs = st.t.boxes;
-      boxes1: [LayoutBox] = if box_id >= 0 && box_id < bs.len {
-        bs.set(box_id, bx_now with { children = st.new_kids })
-      } else { empty_boxes() };
-      st.t with { boxes = boxes1 }
+        if !(counts.has_block && counts.has_inline) { t0 } else {
+            st = loop i {
+                initial .t = t0;
+                initial .new_kids: [int] = [];
+                initial .cur_anon = -1;
+                while i < bx.children.len;
+                cid = get_int(bx.children, i, -1);
+                cb = box_or_dummy(t, cid);
+                if box_is_inline_level(cb.kind) {
+                    (t1, anon_id) = if cur_anon >= 0 { (t, cur_anon) } else {
+                        (ta, aid) = alloc_box(
+                            t,
+                            -1,
+                            #anonBlock,
+                            box_id,
+                            "",
+                            bx.style with { display = "block" },
+                        );
+                        (ta, aid)
+                    };
+                    cur_anon' = anon_id;
+                    t2 = attach_child_box(t1, anon_id, cid);
+                    t' = t2;
+                    if cur_anon < 0 {
+                        new_kids' = new_kids.push(anon_id);
+                    };
+                } else {
+                    cur_anon' = -1;
+                    new_kids' = new_kids.push(cid);
+                };
+            };
+            // Replace `bx.children` with wrapped child list cleanly.
+            bx_now = box_or_dummy(st.t, box_id);
+            bs = st.t.boxes;
+            boxes1: [LayoutBox] = if box_id >= 0 && box_id < bs.len {
+                bs.set(box_id, bx_now with { children = st.new_kids })
+            } else { empty_boxes() };
+            st.t with { boxes = boxes1 }
+        }
     }
-  }
 };
 
 /// Finds root element (`<html>` or first element child of document) and iteratively builds [LayoutBoxTree].
 build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
-  init_map = loop i {
-    initial .out: [int] = [];
-    while i < a.nodes.len;
-    out' = out.push(-1);
-  }.out;
-  t0 = LayoutBoxTree(boxes: [], dom_to_box: init_map, root_box: 0);
-  // Find root element ID under document.
-  doc_kids = dom_flattened_children(a, a.document_id);
-  root_eid = loop i {
-    initial .hit = -1;
-    while i < doc_kids.len && hit < 0;
-    nid = get_int(doc_kids, i, -1);
-    nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
-    if nd.kind is #element {
-      hit' = nid;
-    };
-  }.hit;
-  if root_eid < 0 { t0 } else {
-    // Stack of `(dom_id, target_parent_box_id)`.
-    root_st = style_map_get(sm, root_eid);
-    (t1, rbox) = alloc_box(t0, root_eid, #block, -1, "", root_st with { display = "block" });
-    r_kids = dom_flattened_children(a, root_eid);
-    init_st = loop {
-      initial j = r_kids.len - 1;
-      initial .s: [(int, int)] = [];
-      while j >= 0;
-      s' = s.push((get_int(r_kids, j, -1), rbox));
-      j' = j - 1;
-    }.s;
-    t_built = loop {
-      initial .t = t1 with { root_box = rbox };
-      initial stack = init_st;
-      initial guard = 0;
-      while stack.len > 0 && guard <= a.nodes.len * 4;
-      (rest_s, frame) = stack.pop();
-      (nid, pbox) = frame;
-      nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
-      if nd.kind is #text {
-        parent_st = box_or_dummy(t, pbox).style;
-        keep = parent_st.white_space == "pre"
-          || parent_st.white_space == "pre-wrap"
-          || str_trim_ascii(nd.text) != "";
-        if keep {
-          (t_nx, tid) = alloc_box(t, nid, #textRun, pbox, nd.text, parent_st);
-          t' = attach_child_box(t_nx, pbox, tid);
+    init_map = loop i {
+        initial .out: [int] = [];
+        while i < a.nodes.len;
+        out' = out.push(-1);
+    }.out;
+    t0 = LayoutBoxTree(boxes: [], dom_to_box: init_map, root_box: 0);
+    // Find root element ID under document.
+    doc_kids = dom_flattened_children(a, a.document_id);
+    root_eid = loop i {
+        initial .hit = -1;
+        while i < doc_kids.len && hit < 0;
+        nid = get_int(doc_kids, i, -1);
+        nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
+        if nd.kind is #element {
+            hit' = nid;
         };
-        stack' = rest_s;
-      } else if nd.kind is #element {
-        st = style_map_get(sm, nid);
-        if st.display == "none" {
-          stack' = rest_s;
-        } else if st.display == "contents" {
-          kids = dom_flattened_children(a, nid);
-          stack' = loop {
-            initial j = kids.len - 1;
-            initial .s = rest_s;
+    }.hit;
+    if root_eid < 0 { t0 } else {
+        // Stack of `(dom_id, target_parent_box_id)`.
+        root_st = style_map_get(sm, root_eid);
+        (t1, rbox) = alloc_box(t0, root_eid, #block, -1, "", root_st with { display = "block" });
+        r_kids = dom_flattened_children(a, root_eid);
+        init_st = loop {
+            initial j = r_kids.len - 1;
+            initial .s: [(int, int)] = [];
             while j >= 0;
-            s' = s.push((get_int(kids, j, -1), pbox));
+            s' = s.push((get_int(r_kids, j, -1), rbox));
             j' = j - 1;
-          }.s;
-        } else {
-          kind = display_to_box_kind(st.display);
-          (t_a, bid) = alloc_box(t, nid, kind, pbox, "", st);
-          t_b = attach_child_box(t_a, pbox, bid);
-          t' = t_b;
-          kids = dom_flattened_children(a, nid);
-          stack' = loop {
-            initial j = kids.len - 1;
-            initial .s = rest_s;
-            while j >= 0;
-            s' = s.push((get_int(kids, j, -1), bid));
-            j' = j - 1;
-          }.s;
-        };
-      } else {
-        stack' = rest_s;
-      };
-      guard' = guard + 1;
-    }.t;
-    // Apply anonymous block fixup across all block containers bottom-up / in index order.
-    loop {
-      initial idx = t_built.boxes.len - 1;
-      initial .cur = t_built;
-      while idx >= 0;
-      cur' = fixup_mixed_children(cur, idx);
-      idx' = idx - 1;
-    }.cur
-  }
+        }.s;
+        t_built = loop {
+            initial .t = t1 with { root_box = rbox };
+            initial stack = init_st;
+            initial guard = 0;
+            while stack.len > 0 && guard <= a.nodes.len * 4;
+            (rest_s, frame) = stack.pop();
+            (nid, pbox) = frame;
+            nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
+            if nd.kind is #text {
+                parent_st = box_or_dummy(t, pbox).style;
+                keep = parent_st.white_space == "pre"
+                    || parent_st.white_space == "pre-wrap"
+                    || str_trim_ascii(nd.text) != "";
+                if keep {
+                    (t_nx, tid) = alloc_box(t, nid, #textRun, pbox, nd.text, parent_st);
+                    t' = attach_child_box(t_nx, pbox, tid);
+                };
+                stack' = rest_s;
+            } else if nd.kind is #element {
+                st = style_map_get(sm, nid);
+                if st.display == "none" {
+                    stack' = rest_s;
+                } else if st.display == "contents" {
+                    kids = dom_flattened_children(a, nid);
+                    stack' = loop {
+                        initial j = kids.len - 1;
+                        initial .s = rest_s;
+                        while j >= 0;
+                        s' = s.push((get_int(kids, j, -1), pbox));
+                        j' = j - 1;
+                    }.s;
+                } else {
+                    kind = display_to_box_kind(st.display);
+                    (t_a, bid) = alloc_box(t, nid, kind, pbox, "", st);
+                    t_b = attach_child_box(t_a, pbox, bid);
+                    t' = t_b;
+                    kids = dom_flattened_children(a, nid);
+                    stack' = loop {
+                        initial j = kids.len - 1;
+                        initial .s = rest_s;
+                        while j >= 0;
+                        s' = s.push((get_int(kids, j, -1), bid));
+                        j' = j - 1;
+                    }.s;
+                };
+            } else {
+                stack' = rest_s;
+            };
+            guard' = guard + 1;
+        }.t;
+        // Apply anonymous block fixup across all block containers bottom-up / in index order.
+        loop {
+            initial idx = t_built.boxes.len - 1;
+            initial .cur = t_built;
+            while idx >= 0;
+            cur' = fixup_mixed_children(cur, idx);
+            idx' = idx - 1;
+        }.cur
+    }
 }

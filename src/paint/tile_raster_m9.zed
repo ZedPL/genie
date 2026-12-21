@@ -11,327 +11,327 @@ import src.paint.canvas_svg_m9.{CanvasCmd, Rgba8, rgba8_blend_over, rgba8_pack, 
 
 /// One `64x64` (or edge-clamped) RGBA8888 software raster tile.
 struct RasterTile {
-  tx: int[0..],
-  ty: int[0..],
-  origin_x: int[0..],
-  origin_y: int[0..],
-  w: int[0..],
-  h: int[0..],
-  pixels: [int],
-  checksum: int,
-  dirty: bool,
-  render_count: int[0..],
+    tx: int[0..],
+    ty: int[0..],
+    origin_x: int[0..],
+    origin_y: int[0..],
+    w: int[0..],
+    h: int[0..],
+    pixels: [int],
+    checksum: int,
+    dirty: bool,
+    render_count: int[0..],
 }
 
 /// Complete `64x64` tiled framebuffer with incremental dirty-rect state.
 struct TileGrid {
-  width: int[1..],
-  height: int[1..],
-  cols: int[1..],
-  rows: int[1..],
-  tiles: [RasterTile],
-  bg: Rgba8,
+    width: int[1..],
+    height: int[1..],
+    cols: int[1..],
+    rows: int[1..],
+    tiles: [RasterTile],
+    bg: Rgba8,
 }
 
 /// Per-frame rasterization diagnostics and deterministic frame checksum.
 struct RasterStats { tiles_rendered: int[0..], tiles_skipped: int[0..], frame_checksum: int }
 
 local dummy_tile() -> RasterTile = RasterTile(
-  tx: 0,
-  ty: 0,
-  origin_x: 0,
-  origin_y: 0,
-  w: 0,
-  h: 0,
-  pixels: [],
-  checksum: 0,
-  dirty: false,
-  render_count: 0,
+    tx: 0,
+    ty: 0,
+    origin_x: 0,
+    origin_y: 0,
+    w: 0,
+    h: 0,
+    pixels: [],
+    checksum: 0,
+    dirty: false,
+    render_count: 0,
 );
 
 /// Computes signed-safe 60-bit FNV-1a checksum over packed RGBA8888 pixel buffer [pxs].
 tile_pixels_checksum(pxs: [int]) -> int {
-  st = loop i {
-    initial .h1 = 16909253;
-    initial .h2 = 18751813;
-    while i < pxs.len;
-    px = get_int(pxs, i, 0);
-    lo = bitAnd(px, 65535);
-    hi = bitAnd(px div 65536, 65535);
-    h1' = bitAnd(bitXor(h1, lo) * 16777619, 1073741823);
-    h2' = bitAnd(bitXor(h2, hi + 17) * 16777619, 1073741823);
-  };
-  bitOr(shl(st.h1, 30), st.h2)
+    st = loop i {
+        initial .h1 = 16909253;
+        initial .h2 = 18751813;
+        while i < pxs.len;
+        px = get_int(pxs, i, 0);
+        lo = bitAnd(px, 65535);
+        hi = bitAnd(px div 65536, 65535);
+        h1' = bitAnd(bitXor(h1, lo) * 16777619, 1073741823);
+        h2' = bitAnd(bitXor(h2, hi + 17) * 16777619, 1073741823);
+    };
+    bitOr(shl(st.h1, 30), st.h2)
 }
 
 /// Combines per-tile checksums in row-major order into one deterministic frame checksum.
 grid_frame_checksum(tiles: [RasterTile]) -> int {
-  st = loop i {
-    initial .h1 = 16909253;
-    initial .h2 = 18751813;
-    while i < tiles.len;
-    t = tiles[i];
-    c_lo = bitAnd(t.checksum, 1073741823);
-    c_hi = bitAnd(t.checksum div 1073741824, 1073741823);
-    h1' = bitAnd(bitXor(h1, c_lo) * 16777619, 1073741823);
-    h2' = bitAnd(bitXor(h2, c_hi + 31) * 16777619, 1073741823);
-  };
-  bitOr(shl(st.h1, 30), st.h2)
+    st = loop i {
+        initial .h1 = 16909253;
+        initial .h2 = 18751813;
+        while i < tiles.len;
+        t = tiles[i];
+        c_lo = bitAnd(t.checksum, 1073741823);
+        c_hi = bitAnd(t.checksum div 1073741824, 1073741823);
+        h1' = bitAnd(bitXor(h1, c_lo) * 16777619, 1073741823);
+        h2' = bitAnd(bitXor(h2, c_hi + 31) * 16777619, 1073741823);
+    };
+    bitOr(shl(st.h1, 30), st.h2)
 }
 
 /// Allocates a fresh `64x64` tiled framebuffer with all tiles marked dirty.
 tile_grid_new(width: int[1..], height: int[1..], bg: Rgba8) -> TileGrid {
-  cols = (width + 63) div 64;
-  rows = (height + 63) div 64;
-  bg_px = rgba8_pack(bg);
-  tiles = loop idx {
-    initial .out: [RasterTile] = [];
-    while idx < cols * rows;
-    ty = idx div cols;
-    tx = idx mod cols;
-    ox = tx * 64;
-    oy = ty * 64;
-    rem_w = width - ox;
-    rem_h = height - oy;
-    tw: int[0..] = if ox + 64 <= width { 64 } else if rem_w >= 0 { rem_w } else { 0 };
-    th: int[0..] = if oy + 64 <= height { 64 } else if rem_h >= 0 { rem_h } else { 0 };
-    pxs = loop p {
-      initial .buf: [int] = [];
-      while p < tw * th;
-      buf' = buf.push(bg_px);
-    }.buf;
-    cs = tile_pixels_checksum(pxs);
-    out' = out.push(
-      RasterTile(
-        tx:,
-        ty:,
-        origin_x: ox,
-        origin_y: oy,
-        w: tw,
-        h: th,
-        pixels: pxs,
-        checksum: cs,
-        dirty: true,
-        render_count: 0,
-      ),
-    );
-  }.out;
-  TileGrid(width:, height:, cols:, rows:, tiles:, bg:)
+    cols = (width + 63) div 64;
+    rows = (height + 63) div 64;
+    bg_px = rgba8_pack(bg);
+    tiles = loop idx {
+        initial .out: [RasterTile] = [];
+        while idx < cols * rows;
+        ty = idx div cols;
+        tx = idx mod cols;
+        ox = tx * 64;
+        oy = ty * 64;
+        rem_w = width - ox;
+        rem_h = height - oy;
+        tw: int[0..] = if ox + 64 <= width { 64 } else if rem_w >= 0 { rem_w } else { 0 };
+        th: int[0..] = if oy + 64 <= height { 64 } else if rem_h >= 0 { rem_h } else { 0 };
+        pxs = loop p {
+            initial .buf: [int] = [];
+            while p < tw * th;
+            buf' = buf.push(bg_px);
+        }.buf;
+        cs = tile_pixels_checksum(pxs);
+        out' = out.push(
+            RasterTile(
+                tx:,
+                ty:,
+                origin_x: ox,
+                origin_y: oy,
+                w: tw,
+                h: th,
+                pixels: pxs,
+                checksum: cs,
+                dirty: true,
+                render_count: 0,
+            ),
+        );
+    }.out;
+    TileGrid(width:, height:, cols:, rows:, tiles:, bg:)
 }
 
 /// Returns the world-space bounding [LayoutRect] of [t].
 tile_bounds(t: RasterTile) -> LayoutRect = LayoutRect(
-  x: f64(t.origin_x),
-  y: f64(t.origin_y),
-  w: f64(t.w),
-  h: f64(t.h),
+    x: f64(t.origin_x),
+    y: f64(t.origin_y),
+    w: f64(t.w),
+    h: f64(t.h),
 );
 
 /// Marks only tiles intersecting [dirty_rect] as `dirty = true`, preserving clean tiles.
 tile_grid_invalidate_rect(grid: TileGrid, dirty_rect: LayoutRect) -> TileGrid {
-  tiles1 = loop i {
-    initial .out: [RasterTile] = [];
-    while i < grid.tiles.len;
-    t = grid.tiles[i];
-    hit = !rect_is_empty(dirty_rect) && rect_intersects(tile_bounds(t), dirty_rect);
-    out' = out.push(if hit { t with { dirty = true } } else { t });
-  }.out;
-  grid with { tiles = tiles1 }
+    tiles1 = loop i {
+        initial .out: [RasterTile] = [];
+        while i < grid.tiles.len;
+        t = grid.tiles[i];
+        hit = !rect_is_empty(dirty_rect) && rect_intersects(tile_bounds(t), dirty_rect);
+        out' = out.push(if hit { t with { dirty = true } } else { t });
+    }.out;
+    grid with { tiles = tiles1 }
 }
 
 /// Marks every tile in [grid] dirty for a full re-render.
 tile_grid_invalidate_all(grid: TileGrid) -> TileGrid {
-  tiles1 = loop i {
-    initial .out: [RasterTile] = [];
-    while i < grid.tiles.len;
-    t = grid.tiles[i];
-    out' = out.push(t with { dirty = true });
-  }.out;
-  grid with { tiles = tiles1 }
+    tiles1 = loop i {
+        initial .out: [RasterTile] = [];
+        while i < grid.tiles.len;
+        t = grid.tiles[i];
+        out' = out.push(t with { dirty = true });
+    }.out;
+    grid with { tiles = tiles1 }
 }
 
 /// Returns `true` when world pixel center `(px + 0.5, py + 0.5)` lies inside rounded rect [r] with [rad].
 local pt_in_round_rect(wx: f64, wy: f64, r: LayoutRect, rad: f64) -> bool {
-  if wx < r.x || wx >= r.x + r.w || wy < r.y || wy >= r.y + r.h { false } else if rad <= 0.0 { true } else {
-    lx = r.x + rad;
-    rx = r.x + r.w - rad;
-    ty = r.y + rad;
-    by = r.y + r.h - rad;
-    dx = if wx < lx { lx - wx } else if wx > rx { wx - rx } else { 0.0 };
-    dy = if wy < ty { ty - wy } else if wy > by { wy - by } else { 0.0 };
-    dx * dx + dy * dy <= rad * rad
-  }
+    if wx < r.x || wx >= r.x + r.w || wy < r.y || wy >= r.y + r.h { false } else if rad <= 0.0 { true } else {
+        lx = r.x + rad;
+        rx = r.x + r.w - rad;
+        ty = r.y + rad;
+        by = r.y + r.h - rad;
+        dx = if wx < lx { lx - wx } else if wx > rx { wx - rx } else { 0.0 };
+        dy = if wy < ty { ty - wy } else if wy > by { wy - by } else { 0.0 };
+        dx * dx + dy * dy <= rad * rad
+    }
 }
 
 /// Returns `true` when point `(wx, wy)` lies within `half_w` of segment `(x0, y0)-(x1, y1)`.
 local pt_near_seg(wx: f64, wy: f64, x0: f64, y0: f64, x1: f64, y1: f64, half_w: f64) -> bool {
-  vx = x1 - x0;
-  vy = y1 - y0;
-  len2 = vx * vx + vy * vy;
-  t_raw = if len2 <= 0.000001 { 0.0 } else { ((wx - x0) * vx + (wy - y0) * vy) / len2 };
-  t = if t_raw < 0.0 { 0.0 } else if t_raw > 1.0 { 1.0 } else { t_raw };
-  px = x0 + t * vx;
-  py = y0 + t * vy;
-  dx = wx - px;
-  dy = wy - py;
-  dx * dx + dy * dy <= half_w * half_w
+    vx = x1 - x0;
+    vy = y1 - y0;
+    len2 = vx * vx + vy * vy;
+    t_raw = if len2 <= 0.000001 { 0.0 } else { ((wx - x0) * vx + (wy - y0) * vy) / len2 };
+    t = if t_raw < 0.0 { 0.0 } else if t_raw > 1.0 { 1.0 } else { t_raw };
+    px = x0 + t * vx;
+    py = y0 + t * vy;
+    dx = wx - px;
+    dy = wy - py;
+    dx * dx + dy * dy <= half_w * half_w
 }
 
 /// Evaluates whether world pixel `(wx, wy)` is covered by [cmd] and returns `(covered, color)`.
 local eval_cmd_pixel(cmd: CanvasCmd, wx: f64, wy: f64, clip: LayoutRect) -> (bool, Rgba8) {
-  zero_c = Rgba8(r: 0, g: 0, b: 0, a: 0);
-  if wx < clip.x || wx >= clip.x + clip.w || wy < clip.y || wy >= clip.y + clip.h { (false, zero_c) } else {
-    match cmd {
-      #cmdFillRect(rect:, color:) -> (
-        wx >= rect.x && wx < rect.x + rect.w && wy >= rect.y && wy < rect.y + rect.h,
-        color,
-      ),
-      #cmdStrokeRect(rect:, color:, stroke_w:) -> {
-        in_out = wx >= rect.x && wx < rect.x + rect.w && wy >= rect.y && wy < rect.y + rect.h;
-        in_in = wx >= rect.x + stroke_w
-          && wx < rect.x + rect.w - stroke_w
-          && wy >= rect.y + stroke_w
-          && wy < rect.y + rect.h - stroke_w;
-        (in_out && !in_in, color)
-      },
-      #cmdRoundRect(rect:, radius:, color:) -> (pt_in_round_rect(wx, wy, rect, radius), color),
-      #cmdPathSeg(x0:, y0:, x1:, y1:, color:, stroke_w:) -> (
-        pt_near_seg(wx, wy, x0, y0, x1, y1, fmax(0.5, stroke_w / 2.0)),
-        color,
-      ),
-      #cmdPushClip(rect: _) -> (false, zero_c),
-      #cmdPopClip -> (false, zero_c),
+    zero_c = Rgba8(r: 0, g: 0, b: 0, a: 0);
+    if wx < clip.x || wx >= clip.x + clip.w || wy < clip.y || wy >= clip.y + clip.h { (false, zero_c) } else {
+        match cmd {
+            #cmdFillRect(rect:, color:) -> (
+                wx >= rect.x && wx < rect.x + rect.w && wy >= rect.y && wy < rect.y + rect.h,
+                color,
+            ),
+            #cmdStrokeRect(rect:, color:, stroke_w:) -> {
+                in_out = wx >= rect.x && wx < rect.x + rect.w && wy >= rect.y && wy < rect.y + rect.h;
+                in_in = wx >= rect.x + stroke_w
+                    && wx < rect.x + rect.w - stroke_w
+                    && wy >= rect.y + stroke_w
+                    && wy < rect.y + rect.h - stroke_w;
+                (in_out && !in_in, color)
+            },
+            #cmdRoundRect(rect:, radius:, color:) -> (pt_in_round_rect(wx, wy, rect, radius), color),
+            #cmdPathSeg(x0:, y0:, x1:, y1:, color:, stroke_w:) -> (
+                pt_near_seg(wx, wy, x0, y0, x1, y1, fmax(0.5, stroke_w / 2.0)),
+                color,
+            ),
+            #cmdPushClip(rect: _) -> (false, zero_c),
+            #cmdPopClip -> (false, zero_c),
+        }
     }
-  }
 }
 
 /// Pops top clip rect from [stack] cleanly without `RC=2` `.pop` fallback capture.
 local pop_clip_stack(stack: [LayoutRect], fallback: LayoutRect) -> ([LayoutRect], LayoutRect) {
-  n = stack.len;
-  if n <= 1 { (stack, fallback) } else {
-    rest = loop i {
-      initial .out: [LayoutRect] = [];
-      while i < n - 1;
-      r = stack[i];
-      out' = out.push(r);
-    }.out;
-    top = if rest.len > 0 { rest[rest.len - 1] } else { fallback };
-    (rest, top)
-  }
+    n = stack.len;
+    if n <= 1 { (stack, fallback) } else {
+        rest = loop i {
+            initial .out: [LayoutRect] = [];
+            while i < n - 1;
+            r = stack[i];
+            out' = out.push(r);
+        }.out;
+        top = if rest.len > 0 { rest[rest.len - 1] } else { fallback };
+        (rest, top)
+    }
 }
 
 /// Computes the world bounding box of one [CanvasCmd] for fast tile-level culling.
 local cmd_bounds(cmd: CanvasCmd) -> LayoutRect = match cmd {
-  #cmdFillRect(rect:, color: _) -> rect,
-  #cmdStrokeRect(rect:, color: _, stroke_w: _) -> rect,
-  #cmdRoundRect(rect:, radius: _, color: _) -> rect,
-  #cmdPathSeg(x0:, y0:, x1:, y1:, color: _, stroke_w:) -> {
-    pad = fmax(1.0, stroke_w);
-    x_lo = fmin(x0, x1) - pad;
-    y_lo = fmin(y0, y1) - pad;
-    x_hi = fmax(x0, x1) + pad;
-    y_hi = fmax(y0, y1) + pad;
-    LayoutRect(x: x_lo, y: y_lo, w: x_hi - x_lo, h: y_hi - y_lo)
-  },
-  #cmdPushClip(rect:) -> rect,
-  #cmdPopClip -> LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
+    #cmdFillRect(rect:, color: _) -> rect,
+    #cmdStrokeRect(rect:, color: _, stroke_w: _) -> rect,
+    #cmdRoundRect(rect:, radius: _, color: _) -> rect,
+    #cmdPathSeg(x0:, y0:, x1:, y1:, color: _, stroke_w:) -> {
+        pad = fmax(1.0, stroke_w);
+        x_lo = fmin(x0, x1) - pad;
+        y_lo = fmin(y0, y1) - pad;
+        x_hi = fmax(x0, x1) + pad;
+        y_hi = fmax(y0, y1) + pad;
+        LayoutRect(x: x_lo, y: y_lo, w: x_hi - x_lo, h: y_hi - y_lo)
+    },
+    #cmdPushClip(rect:) -> rect,
+    #cmdPopClip -> LayoutRect(x: 0.0, y: 0.0, w: 0.0, h: 0.0),
 };
 
 /// Filters [cmds] into `(cmd, effective_clip)` pairs overlapping [tb] in one `O(C)` pass.
 local collect_tile_cmds(cmds: [CanvasCmd], tb: LayoutRect) -> [(CanvasCmd, LayoutRect)] = loop i {
-  initial .cstack: [LayoutRect] = [tb];
-  initial .cur_clip = tb;
-  initial .active: [(CanvasCmd, LayoutRect)] = [];
-  while i < cmds.len;
-  cmd = cmds[i];
-  match cmd {
-    #cmdPushClip(rect:) -> {
-      nxt = rect_intersect(cur_clip, rect);
-      cstack' = cstack.push(nxt);
-      cur_clip' = nxt;
-    },
-    #cmdPopClip -> {
-      (st1, top1) = pop_clip_stack(cstack, tb);
-      cstack' = st1;
-      cur_clip' = top1;
-    },
-    _ -> if !rect_is_empty(cur_clip) && rect_intersects(cmd_bounds(cmd), cur_clip) {
-      active' = active.push((cmd, cur_clip));
-    },
-  };
+    initial .cstack: [LayoutRect] = [tb];
+    initial .cur_clip = tb;
+    initial .active: [(CanvasCmd, LayoutRect)] = [];
+    while i < cmds.len;
+    cmd = cmds[i];
+    match cmd {
+        #cmdPushClip(rect:) -> {
+            nxt = rect_intersect(cur_clip, rect);
+            cstack' = cstack.push(nxt);
+            cur_clip' = nxt;
+        },
+        #cmdPopClip -> {
+            (st1, top1) = pop_clip_stack(cstack, tb);
+            cstack' = st1;
+            cur_clip' = top1;
+        },
+        _ -> if !rect_is_empty(cur_clip) && rect_intersects(cmd_bounds(cmd), cur_clip) {
+            active' = active.push((cmd, cur_clip));
+        },
+    };
 }.active;
 
 /// Rasterizes one dirty [RasterTile] against [cmds] and background [bg] with zero in-place `.set` aliasing.
 local rasterize_one_tile(t: RasterTile, cmds: [CanvasCmd], bg: Rgba8) -> RasterTile {
-  tb = tile_bounds(t);
-  active = collect_tile_cmds(cmds, tb);
-  bg_px = rgba8_pack(bg);
-  total = t.w * t.h;
-  pxs = loop p {
-    initial .buf: [int] = [];
-    while p < total;
-    ly = if t.w > 0 { p div t.w } else { 0 };
-    lx = if t.w > 0 { p mod t.w } else { 0 };
-    wx = f64(t.origin_x + lx) + 0.5;
-    wy = f64(t.origin_y + ly) + 0.5;
-    final_px = if active.len == 0 { bg_px } else {
-      c_out = loop ci {
-        initial .col = bg;
-        while ci < active.len;
-        (cmd, clip) = active[ci];
-        (hit, src) = eval_cmd_pixel(cmd, wx, wy, clip);
-        if hit {
-          col' = rgba8_blend_over(col, src);
+    tb = tile_bounds(t);
+    active = collect_tile_cmds(cmds, tb);
+    bg_px = rgba8_pack(bg);
+    total = t.w * t.h;
+    pxs = loop p {
+        initial .buf: [int] = [];
+        while p < total;
+        ly = if t.w > 0 { p div t.w } else { 0 };
+        lx = if t.w > 0 { p mod t.w } else { 0 };
+        wx = f64(t.origin_x + lx) + 0.5;
+        wy = f64(t.origin_y + ly) + 0.5;
+        final_px = if active.len == 0 { bg_px } else {
+            c_out = loop ci {
+                initial .col = bg;
+                while ci < active.len;
+                (cmd, clip) = active[ci];
+                (hit, src) = eval_cmd_pixel(cmd, wx, wy, clip);
+                if hit {
+                    col' = rgba8_blend_over(col, src);
+                };
+            }.col;
+            rgba8_pack(c_out)
         };
-      }.col;
-      rgba8_pack(c_out)
-    };
-    buf' = buf.push(final_px);
-  }.buf;
-  cs = tile_pixels_checksum(pxs);
-  t with { pixels = pxs, checksum = cs, dirty = false, render_count = t.render_count + 1 }
+        buf' = buf.push(final_px);
+    }.buf;
+    cs = tile_pixels_checksum(pxs);
+    t with { pixels = pxs, checksum = cs, dirty = false, render_count = t.render_count + 1 }
 }
 
 /// Renders all dirty tiles in [grid] against [cmds], skipping clean tiles and returning updated stats.
 tile_grid_render(grid: TileGrid, cmds: [CanvasCmd]) -> (TileGrid, RasterStats) {
-  res = loop i {
-    initial .out: [RasterTile] = [];
-    initial .rendered: int[0..] = 0;
-    initial .skipped: int[0..] = 0;
-    while i < grid.tiles.len;
-    t = grid.tiles[i];
-    if t.dirty {
-      t1 = rasterize_one_tile(t, cmds, grid.bg);
-      out' = out.push(t1);
-      rendered' = rendered + 1;
-    } else {
-      out' = out.push(t);
-      skipped' = skipped + 1;
+    res = loop i {
+        initial .out: [RasterTile] = [];
+        initial .rendered: int[0..] = 0;
+        initial .skipped: int[0..] = 0;
+        while i < grid.tiles.len;
+        t = grid.tiles[i];
+        if t.dirty {
+            t1 = rasterize_one_tile(t, cmds, grid.bg);
+            out' = out.push(t1);
+            rendered' = rendered + 1;
+        } else {
+            out' = out.push(t);
+            skipped' = skipped + 1;
+        };
     };
-  };
-  fc = grid_frame_checksum(res.out);
-  g1 = grid with { tiles = res.out };
-  (g1, RasterStats(tiles_rendered: res.rendered, tiles_skipped: res.skipped, frame_checksum: fc))
+    fc = grid_frame_checksum(res.out);
+    g1 = grid with { tiles = res.out };
+    (g1, RasterStats(tiles_rendered: res.rendered, tiles_skipped: res.skipped, frame_checksum: fc))
 }
 
 /// Reads the packed RGBA8888 pixel at world coordinate `(x, y)` from [grid].
 tile_grid_get_pixel(grid: TileGrid, x: int, y: int) -> Rgba8 {
-  if x < 0 || x >= grid.width || y < 0 || y >= grid.height { Rgba8(r: 0, g: 0, b: 0, a: 0) } else {
-    tx = x div 64;
-    ty = y div 64;
-    tidx = ty * grid.cols + tx;
-    t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
-    lx = x - t.origin_x;
-    ly = y - t.origin_y;
-    rgba8_unpack(get_int(t.pixels, ly * t.w + lx, 0))
-  }
+    if x < 0 || x >= grid.width || y < 0 || y >= grid.height { Rgba8(r: 0, g: 0, b: 0, a: 0) } else {
+        tx = x div 64;
+        ty = y div 64;
+        tidx = ty * grid.cols + tx;
+        t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
+        lx = x - t.origin_x;
+        ly = y - t.origin_y;
+        rgba8_unpack(get_int(t.pixels, ly * t.w + lx, 0))
+    }
 }
 
 /// Returns `(dirty, render_count, checksum)` diagnostics for tile `(tx, ty)`.
 tile_grid_tile_info(grid: TileGrid, tx: int, ty: int) -> (bool, int, int) {
-  if tx < 0 || tx >= grid.cols || ty < 0 || ty >= grid.rows { (false, 0, 0) } else {
-    tidx = ty * grid.cols + tx;
-    t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
-    (t.dirty, t.render_count, t.checksum)
-  }
+    if tx < 0 || tx >= grid.cols || ty < 0 || ty >= grid.rows { (false, 0, 0) } else {
+        tidx = ty * grid.cols + tx;
+        t = if tidx >= 0 && tidx < grid.tiles.len { grid.tiles[tidx] } else { dummy_tile() };
+        (t.dirty, t.render_count, t.checksum)
+    }
 }

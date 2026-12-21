@@ -4,15 +4,15 @@ import src.core.str_ops.{get_int};
 import src.js.ast.{JsAstArena, JsExpr, JsPat, JsStmt, JsVarDeclarator, ast_get_expr, ast_get_stmt};
 import src.js.bytecode.{JsFuncProto, JsModuleCode, JsOp};
 import src.js.compiler_ctx.{
-  JsCompMod,
-  JsModPair,
-  alloc_reg,
-  comp_commit_fn,
-  comp_intern,
-  comp_reserve_fn,
-  emit_u,
-  js_comp_mod_new,
-  js_fn_ctx_new,
+    JsCompMod,
+    JsModPair,
+    alloc_reg,
+    comp_commit_fn,
+    comp_intern,
+    comp_reserve_fn,
+    emit_u,
+    js_comp_mod_new,
+    js_fn_ctx_new,
 };
 import src.js.compiler_expr.{compile_expr, compile_pat_assign};
 import src.js.compiler_stmt.{compile_stmt_list};
@@ -21,170 +21,182 @@ local empty_ints_cm() -> [int] = [];
 
 /// Compiles one function body (`params`, `rest_param`, `body_stmts` | `expr_body`) into [JsCompMod].
 local compile_fn_item(
-  m0: JsCompMod,
-  ast: JsAstArena,
-  fn_id: int[0..],
-  name: Utf8String,
-  params: [JsPat],
-  rest_param: Utf8String,
-  body_stmts: [int],
-  expr_body: int,
-  is_async: bool,
-  is_gen: bool,
+    m0: JsCompMod,
+    ast: JsAstArena,
+    fn_id: int[0..],
+    name: Utf8String,
+    params: [JsPat],
+    rest_param: Utf8String,
+    body_stmts: [int],
+    expr_body: int,
+    is_async: bool,
+    is_gen: bool,
 ) -> JsCompMod {
-  p_st = loop i {
-    initial .c = js_fn_ctx_new();
-    initial .m = m0;
-    initial .pa = empty_ints_cm();
-    while i < params.len;
-    pat = params[i];
-    match pat {
-      #patIdent(name: pn) -> {
-        (ma, aid) = comp_intern(m, pn);
-        pa' = pa.push(aid);
-        m' = ma;
-      },
-      _ -> {
-        pname = "__arg_" ++ int_to_dec(i);
-        (ma, aid) = comp_intern(m, pname);
-        (ca, ar) = alloc_reg(c);
-        cb = emit_u(ca, #opGetLocal(dst: ar, atom: aid));
-        (cc, mp) = compile_pat_assign(cb, ma, ast, pat, ar, true);
-        pa' = pa.push(aid);
-        c' = cc;
-        m' = mp.m;
-      },
+    p_st = loop i {
+        initial .c = js_fn_ctx_new();
+        initial .m = m0;
+        initial .pa = empty_ints_cm();
+        while i < params.len;
+        pat = params[i];
+        match pat {
+            #patIdent(name: pn) -> {
+                (ma, aid) = comp_intern(m, pn);
+                pa' = pa.push(aid);
+                m' = ma;
+            },
+            _ -> {
+                pname = "__arg_" ++ int_to_dec(i);
+                (ma, aid) = comp_intern(m, pname);
+                (ca, ar) = alloc_reg(c);
+                cb = emit_u(ca, #opGetLocal(dst: ar, atom: aid));
+                (cc, mp) = compile_pat_assign(cb, ma, ast, pat, ar, true);
+                pa' = pa.push(aid);
+                c' = cc;
+                m' = mp.m;
+            },
+        };
     };
-  };
-  (m1, rest_aid) = if rest_param != "" { comp_intern(p_st.m, rest_param) } else { (p_st.m, -1) };
-  (c2, mp2) = if expr_body >= 0 {
-    (ca, rr) = alloc_reg(p_st.c);
-    (cb, ma) = compile_expr(ca, m1, ast, expr_body, rr);
-    (emit_u(cb, #opRet(src: rr)), JsModPair(m: ma))
-  } else {
-    (ca, mp) = compile_stmt_list(p_st.c, m1, ast, body_stmts, -1);
-    (cb, rr) = alloc_reg(ca);
-    (emit_u(emit_u(cb, #opLoadUndef(dst: rr)), #opRet(src: rr)), mp)
-  };
-  fp = JsFuncProto(
-    id: fn_id,
-    name:,
-    params: p_st.pa,
-    rest_param: rest_aid,
-    is_async:,
-    is_generator: is_gen,
-    code: c2.code,
-    consts: c2.consts,
-    ic_count: c2.ic_count + 1,
-    reg_count: max(1, c2.next_reg),
-  );
-  comp_commit_fn(mp2.m, fp)
+    (m1, rest_aid) = if rest_param != "" { comp_intern(p_st.m, rest_param) } else { (p_st.m, -1) };
+    (c2, mp2) = if expr_body >= 0 {
+        (ca, rr) = alloc_reg(p_st.c);
+        (cb, ma) = compile_expr(ca, m1, ast, expr_body, rr);
+        (emit_u(cb, #opRet(src: rr)), JsModPair(m: ma))
+    } else {
+        (ca, mp) = compile_stmt_list(p_st.c, m1, ast, body_stmts, -1);
+        (cb, rr) = alloc_reg(ca);
+        (emit_u(emit_u(cb, #opLoadUndef(dst: rr)), #opRet(src: rr)), mp)
+    };
+    fp = JsFuncProto(
+        id: fn_id,
+        name:,
+        params: p_st.pa,
+        rest_param: rest_aid,
+        is_async:,
+        is_generator: is_gen,
+        code: c2.code,
+        consts: c2.consts,
+        ic_count: c2.ic_count + 1,
+        reg_count: max(1, c2.next_reg),
+    );
+    comp_commit_fn(mp2.m, fp)
 }
 
 /// Compiles parsed ES2024+ AST [ast] into executable [JsModuleCode].
 js_compile_module(ast: JsAstArena) -> JsModuleCode {
-  m0 = js_comp_mod_new();
-  (m1, main_id) = comp_reserve_fn(m0, "<module>");
-  exps = loop i {
-    initial .out: [(Utf8String, int)] = [];
-    while i < ast.top_stmts.len;
-    sid = get_int(ast.top_stmts, i, -1);
-    out' = match ast_get_stmt(ast, sid) {
-      #stExport(is_default:, stmt_id: inner_sid, expr_id: _, names:) -> {
-        out0: [(Utf8String, int)] = if is_default { out.push(("default", 1)) } else { out };
-        out1: [(Utf8String, int)] = if inner_sid >= 0 && !is_default {
-          match ast_get_stmt(ast, inner_sid) {
-            #stFnDecl(name:, params: _, rest_param: _, body_stmts: _, is_async: _, is_gen: _) -> out0.push(
-              (name, 1),
-            ),
-            #stClassDecl(name:, super_expr: _, ctor_fn: _, methods: _) -> out0.push((name, 1)),
-            #stVar(kind: _, decls:) -> loop j {
-              initial .a: [(Utf8String, int)] = out0;
-              while j < decls.len;
-              d = decls[j];
-              a' = match d.pat { #patIdent(name:) -> a.push((name, 1)), _ -> a };
-            }.a,
-            _ -> out0,
-          }
-        } else { out0 };
-        loop k {
-          initial .a: [(Utf8String, int)] = out1;
-          while k < names.len;
-          (_, en) = names[k];
-          a' = a.push((en, 1));
-        }.a
-      },
-      _ -> out,
-    };
-  }.out;
-  (c_init, res_r) = alloc_reg(js_fn_ctx_new());
-  c_load = emit_u(c_init, #opLoadUndef(dst: res_r));
-  (c_top, mp_top) = compile_stmt_list(c_load, m1, ast, ast.top_stmts, res_r);
-  c_ret = emit_u(c_top, #opRet(src: res_r));
-  main_fp = JsFuncProto(
-    id: main_id,
-    name: "<module>",
-    params: [],
-    rest_param: -1,
-    is_async: false,
-    is_generator: false,
-    code: c_ret.code,
-    consts: c_ret.consts,
-    ic_count: c_ret.ic_count + 1,
-    reg_count: max(1, c_ret.next_reg),
-  );
-  m2 = comp_commit_fn(mp_top.m, main_fp);
-  m_fin = loop idx {
-    initial .m = m2;
-    while idx < m.pending_fns.len && idx < 4096;
-    (fid, ref_id) = m.pending_fns[idx];
-    if fid >= 0 {
-      m' = if ref_id == -1 {
-        compile_fn_item(m, ast, fid, "<ctor>", [], "", [], -1, false, false)
-      } else if ref_id < -1 {
-        sid = 0 - ref_id - 2;
-        match ast_get_stmt(ast, sid) {
-          #stFnDecl(name:, params:, rest_param:, body_stmts:, is_async:, is_gen:) -> compile_fn_item(
-            m,
-            ast,
-            fid,
-            name,
-            params,
-            rest_param,
-            body_stmts,
-            -1,
-            is_async,
-            is_gen,
-          ),
-          _ -> m,
-        }
-      } else {
-        match ast_get_expr(ast, ref_id) {
-          #exFn(
-            name:,
-            params:,
-            rest_param:,
-            body_stmts:,
-            expr_body:,
-            is_async:,
-            is_gen:,
-            is_arrow: _,
-          ) -> compile_fn_item(
-            m,
-            ast,
-            fid,
-            name,
-            params,
-            rest_param,
-            body_stmts,
-            expr_body,
-            is_async,
-            is_gen,
-          ),
-          _ -> m,
-        }
-      };
-    };
-  }.m;
-  JsModuleCode(funcs: m_fin.funcs, main_fn: main_id, atoms: m_fin.atoms, exports: exps)
+    m0 = js_comp_mod_new();
+    (m1, main_id) = comp_reserve_fn(m0, "<module>");
+    exps = loop i {
+        initial .out: [(Utf8String, int)] = [];
+        while i < ast.top_stmts.len;
+        sid = get_int(ast.top_stmts, i, -1);
+        out' = match ast_get_stmt(ast, sid) {
+            #stExport(is_default:, stmt_id: inner_sid, expr_id: _, names:) -> {
+                out0: [(Utf8String, int)] = if is_default { out.push(("default", 1)) } else { out };
+                out1: [(Utf8String, int)] = if inner_sid >= 0 && !is_default {
+                    match ast_get_stmt(ast, inner_sid) {
+                        #stFnDecl(
+                            name:,
+                            params: _,
+                            rest_param: _,
+                            body_stmts: _,
+                            is_async: _,
+                            is_gen: _,
+                        ) -> out0.push((name, 1)),
+                        #stClassDecl(name:, super_expr: _, ctor_fn: _, methods: _) -> out0.push((name, 1)),
+                        #stVar(kind: _, decls:) -> loop j {
+                            initial .a: [(Utf8String, int)] = out0;
+                            while j < decls.len;
+                            d = decls[j];
+                            a' = match d.pat { #patIdent(name:) -> a.push((name, 1)), _ -> a };
+                        }.a,
+                        _ -> out0,
+                    }
+                } else { out0 };
+                loop k {
+                    initial .a: [(Utf8String, int)] = out1;
+                    while k < names.len;
+                    (_, en) = names[k];
+                    a' = a.push((en, 1));
+                }.a
+            },
+            _ -> out,
+        };
+    }.out;
+    (c_init, res_r) = alloc_reg(js_fn_ctx_new());
+    c_load = emit_u(c_init, #opLoadUndef(dst: res_r));
+    (c_top, mp_top) = compile_stmt_list(c_load, m1, ast, ast.top_stmts, res_r);
+    c_ret = emit_u(c_top, #opRet(src: res_r));
+    main_fp = JsFuncProto(
+        id: main_id,
+        name: "<module>",
+        params: [],
+        rest_param: -1,
+        is_async: false,
+        is_generator: false,
+        code: c_ret.code,
+        consts: c_ret.consts,
+        ic_count: c_ret.ic_count + 1,
+        reg_count: max(1, c_ret.next_reg),
+    );
+    m2 = comp_commit_fn(mp_top.m, main_fp);
+    m_fin = loop idx {
+        initial .m = m2;
+        while idx < m.pending_fns.len && idx < 4096;
+        (fid, ref_id) = m.pending_fns[idx];
+        if fid >= 0 {
+            m' = if ref_id == -1 {
+                compile_fn_item(m, ast, fid, "<ctor>", [], "", [], -1, false, false)
+            } else if ref_id < -1 {
+                sid = 0 - ref_id - 2;
+                match ast_get_stmt(ast, sid) {
+                    #stFnDecl(
+                        name:,
+                        params:,
+                        rest_param:,
+                        body_stmts:,
+                        is_async:,
+                        is_gen:,
+                    ) -> compile_fn_item(
+                        m,
+                        ast,
+                        fid,
+                        name,
+                        params,
+                        rest_param,
+                        body_stmts,
+                        -1,
+                        is_async,
+                        is_gen,
+                    ),
+                    _ -> m,
+                }
+            } else {
+                match ast_get_expr(ast, ref_id) {
+                    #exFn(
+                        name:,
+                        params:,
+                        rest_param:,
+                        body_stmts:,
+                        expr_body:,
+                        is_async:,
+                        is_gen:,
+                        is_arrow: _,
+                    ) -> compile_fn_item(
+                        m,
+                        ast,
+                        fid,
+                        name,
+                        params,
+                        rest_param,
+                        body_stmts,
+                        expr_body,
+                        is_async,
+                        is_gen,
+                    ),
+                    _ -> m,
+                }
+            };
+        };
+    }.m;
+    JsModuleCode(funcs: m_fin.funcs, main_fn: main_id, atoms: m_fin.atoms, exports: exps)
 }

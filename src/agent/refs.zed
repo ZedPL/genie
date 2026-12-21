@@ -6,155 +6,157 @@ import src.agent.ax_tree.{AxNode};
 
 /// Bound accessibility ref entry linking `@eN` to DOM node `(dom_id, node_gen)` and semantic identity.
 struct RefEntry {
-  ref_id: Utf8String,
-  dom_id: int,
-  node_gen: int[0..],
-  role: Utf8String,
-  name: Utf8String,
-  nth: int[0..],
+    ref_id: Utf8String,
+    dom_id: int,
+    node_gen: int[0..],
+    role: Utf8String,
+    name: Utf8String,
+    nth: int[0..],
 }
 
 /// Monotonic non-recycling `@e1..@eN` registry with tombstones for removed/replaced DOM elements.
 struct RefRegistry {
-  next_id: int[1..],
-  active_keys: [Utf8String],
-  entries: Map(Utf8String, RefEntry),
-  dom_to_ref: Map(int, Utf8String),
-  removed_refs: Map(Utf8String, bool),
+    next_id: int[1..],
+    active_keys: [Utf8String],
+    entries: Map(Utf8String, RefEntry),
+    dom_to_ref: Map(int, Utf8String),
+    removed_refs: Map(Utf8String, bool),
 }
 
 local dummy_ref_entry() -> RefEntry = RefEntry(
-  ref_id: "",
-  dom_id: -1,
-  node_gen: 0,
-  role: "",
-  name: "",
-  nth: 0,
+    ref_id: "",
+    dom_id: -1,
+    node_gen: 0,
+    role: "",
+    name: "",
+    nth: 0,
 );
 
 /// Creates a fresh empty [RefRegistry] starting at `@e1`.
 refs_registry_new() -> RefRegistry = RefRegistry(
-  next_id: 1,
-  active_keys: [],
-  entries: Map(),
-  dom_to_ref: Map(),
-  removed_refs: Map(),
+    next_id: 1,
+    active_keys: [],
+    entries: Map(),
+    dom_to_ref: Map(),
+    removed_refs: Map(),
 );
 
 /// Normalizes `"e3"` or `"@e3"` cleanly into canonical `"@e3"` key form.
 refs_normalize_key(raw: Utf8String) -> Utf8String {
-  s = str_trim_ascii(raw);
-  if s == "" { "" } else if str_starts_with(s, "@") { s } else if str_starts_with(s, "e") { "@" ++ s } else {
-    s
-  }
+    s = str_trim_ascii(raw);
+    if s == "" { "" } else if str_starts_with(s, "@") { s } else if str_starts_with(s, "e") {
+        "@" ++ s
+    } else { s }
 }
 
 /// Tombstones every active ref without resetting `next_id` (e.g. on cross-document navigation).
 refs_invalidate_all(reg: RefRegistry) -> RefRegistry {
-  rem1 = loop i {
-    initial .rm = reg.removed_refs;
-    while i < reg.active_keys.len;
-    k = reg.active_keys[i];
-    if k != "" {
-      rm' = rm.set(k, true);
-    };
-  }.rm;
-  RefRegistry(next_id: reg.next_id, active_keys: [], entries: Map(), dom_to_ref: Map(), removed_refs: rem1)
+    rem1 = loop i {
+        initial .rm = reg.removed_refs;
+        while i < reg.active_keys.len;
+        k = reg.active_keys[i];
+        if k != "" {
+            rm' = rm.set(k, true);
+        };
+    }.rm;
+    RefRegistry(next_id: reg.next_id, active_keys: [], entries: Map(), dom_to_ref: Map(), removed_refs: rem1)
 }
 
 /// Synchronizes [reg0] against current visible [candidates], tombstoning gone/mutated elements and allocating
 /// strictly fresh monotonic `@eN` IDs for new elements (`preserve_outside` retains live out-of-scope refs).
 refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside: bool) -> (
-  RefRegistry,
-  [Utf8String],
+    RefRegistry,
+    [Utf8String],
 ) {
-  cand_by_dom = loop i {
-    initial .m: Map(int, AxNode) = Map();
-    while i < candidates.len;
-    ax = candidates[i];
-    m' = m.set(ax.dom_id, ax);
-  }.m;
-  // Pass 1: retain unchanged connected elements (`dom_id`, `gen`, `role` match) or tombstone stale refs.
-  kept = loop i {
-    initial .aks: [Utf8String] = [];
-    initial .ents: Map(Utf8String, RefEntry) = Map();
-    initial .d2r: Map(int, Utf8String) = Map();
-    initial .rem = reg0.removed_refs;
-    while i < reg0.active_keys.len;
-    rk = reg0.active_keys[i];
-    ent = reg0.entries.get(rk) else #notFound -> @sentinel dummy_ref_entry();
-    nd = if ent.dom_id >= 0 && ent.dom_id < a.nodes.len { a.nodes[ent.dom_id] } else { dom_dummy_node() };
-    base_alive = rk != "" && ent.dom_id >= 0 && nd.connected && nd.gen == ent.node_gen;
-    (alive, ent_next) = if !base_alive { (false, ent) } else {
-      match cand_by_dom.get(ent.dom_id) {
-        #notFound -> if preserve_outside { (true, ent) } else { (false, ent) },
-        ax -> if ax.role == ent.role { (true, ent with { name = ax.name, nth = ax.nth_index }) } else {
-          (false, ent)
-        },
-      }
+    cand_by_dom = loop i {
+        initial .m: Map(int, AxNode) = Map();
+        while i < candidates.len;
+        ax = candidates[i];
+        m' = m.set(ax.dom_id, ax);
+    }.m;
+    // Pass 1: retain unchanged connected elements (`dom_id`, `gen`, `role` match) or tombstone stale refs.
+    kept = loop i {
+        initial .aks: [Utf8String] = [];
+        initial .ents: Map(Utf8String, RefEntry) = Map();
+        initial .d2r: Map(int, Utf8String) = Map();
+        initial .rem = reg0.removed_refs;
+        while i < reg0.active_keys.len;
+        rk = reg0.active_keys[i];
+        ent = reg0.entries.get(rk) else #notFound -> @sentinel dummy_ref_entry();
+        nd = if ent.dom_id >= 0 && ent.dom_id < a.nodes.len { a.nodes[ent.dom_id] } else { dom_dummy_node() };
+        base_alive = rk != "" && ent.dom_id >= 0 && nd.connected && nd.gen == ent.node_gen;
+        (alive, ent_next) = if !base_alive { (false, ent) } else {
+            match cand_by_dom.get(ent.dom_id) {
+                #notFound -> if preserve_outside { (true, ent) } else { (false, ent) },
+                ax -> if ax.role == ent.role {
+                    (true, ent with { name = ax.name, nth = ax.nth_index })
+                } else { (false, ent) },
+            }
+        };
+        if alive {
+            aks' = aks.push(rk);
+            ents' = ents.set(rk, ent_next);
+            d2r' = d2r.set(ent.dom_id, rk);
+        } else if rk != "" {
+            rem' = rem.set(rk, true);
+        };
     };
-    if alive {
-      aks' = aks.push(rk);
-      ents' = ents.set(rk, ent_next);
-      d2r' = d2r.set(ent.dom_id, rk);
-    } else if rk != "" {
-      rem' = rem.set(rk, true);
+    // Pass 2: assign refs in snapshot tree order, issuing monotonic `@eN` IDs for newly discovered elements.
+    fin = loop i {
+        initial .nid = reg0.next_id;
+        initial .aks = kept.aks;
+        initial .ents = kept.ents;
+        initial .d2r = kept.d2r;
+        initial .out_refs: [Utf8String] = [];
+        while i < candidates.len;
+        ax = candidates[i];
+        match d2r.get(ax.dom_id) {
+            #notFound -> {
+                rk = "@e" ++ int_to_dec(nid);
+                nd = if ax.dom_id >= 0 && ax.dom_id < a.nodes.len { a.nodes[ax.dom_id] } else {
+                    dom_dummy_node()
+                };
+                ent = RefEntry(
+                    ref_id: rk,
+                    dom_id: ax.dom_id,
+                    node_gen: nd.gen,
+                    role: ax.role,
+                    name: ax.name,
+                    nth: ax.nth_index,
+                );
+                nid' = nid + 1;
+                aks' = aks.push(rk);
+                ents' = ents.set(rk, ent);
+                d2r' = d2r.set(ax.dom_id, rk);
+                out_refs' = out_refs.push(rk);
+            },
+            existing_rk -> {
+                out_refs' = out_refs.push(existing_rk);
+            },
+        };
     };
-  };
-  // Pass 2: assign refs in snapshot tree order, issuing monotonic `@eN` IDs for newly discovered elements.
-  fin = loop i {
-    initial .nid = reg0.next_id;
-    initial .aks = kept.aks;
-    initial .ents = kept.ents;
-    initial .d2r = kept.d2r;
-    initial .out_refs: [Utf8String] = [];
-    while i < candidates.len;
-    ax = candidates[i];
-    match d2r.get(ax.dom_id) {
-      #notFound -> {
-        rk = "@e" ++ int_to_dec(nid);
-        nd = if ax.dom_id >= 0 && ax.dom_id < a.nodes.len { a.nodes[ax.dom_id] } else { dom_dummy_node() };
-        ent = RefEntry(
-          ref_id: rk,
-          dom_id: ax.dom_id,
-          node_gen: nd.gen,
-          role: ax.role,
-          name: ax.name,
-          nth: ax.nth_index,
-        );
-        nid' = nid + 1;
-        aks' = aks.push(rk);
-        ents' = ents.set(rk, ent);
-        d2r' = d2r.set(ax.dom_id, rk);
-        out_refs' = out_refs.push(rk);
-      },
-      existing_rk -> {
-        out_refs' = out_refs.push(existing_rk);
-      },
-    };
-  };
-  (
-    RefRegistry(
-      next_id: max(1, fin.nid),
-      active_keys: fin.aks,
-      entries: fin.ents,
-      dom_to_ref: fin.d2r,
-      removed_refs: kept.rem,
-    ),
-    fin.out_refs,
-  )
+    (
+        RefRegistry(
+            next_id: max(1, fin.nid),
+            active_keys: fin.aks,
+            entries: fin.ents,
+            dom_to_ref: fin.d2r,
+            removed_refs: kept.rem,
+        ),
+        fin.out_refs,
+    )
 }
 
 /// Resolves [raw_ref] against [reg] and live DOM [a], failing closed with `#staleRef` or `#unknownRef`.
 refs_resolve(reg: RefRegistry, a: DomArena, raw_ref: Utf8String) -> RefEntry | #staleRef | #unknownRef {
-  k = refs_normalize_key(raw_ref);
-  if k == "" { #unknownRef } else if reg.removed_refs.contains(k) { #staleRef } else {
-    match reg.entries.get(k) {
-      #notFound -> #unknownRef,
-      ent -> match dom_get_node(a, ent.dom_id) {
-        #outOfBounds -> #staleRef,
-        nd -> if !nd.connected || nd.gen != ent.node_gen { #staleRef } else { ent },
-      },
+    k = refs_normalize_key(raw_ref);
+    if k == "" { #unknownRef } else if reg.removed_refs.contains(k) { #staleRef } else {
+        match reg.entries.get(k) {
+            #notFound -> #unknownRef,
+            ent -> match dom_get_node(a, ent.dom_id) {
+                #outOfBounds -> #staleRef,
+                nd -> if !nd.connected || nd.gen != ent.node_gen { #staleRef } else { ent },
+            },
+        }
     }
-  }
 }

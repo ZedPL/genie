@@ -3,140 +3,142 @@
 //! (`height < 0`) row ordering, 4-byte scanline padding, and strict `DecodeLimits` enforcement.
 
 import src.media.image_common.{
-  DecodeLimits,
-  DecodedImage,
-  MediaError,
-  b_at,
-  check_image_bounds,
-  i32_le,
-  push_u16_le,
-  push_u32_le,
-  u16_le,
-  u32_le,
+    DecodeLimits,
+    DecodedImage,
+    MediaError,
+    b_at,
+    check_image_bounds,
+    i32_le,
+    push_u16_le,
+    push_u32_le,
+    u16_le,
+    u32_le,
 };
 
 /// Total constant map for BMP file & BITMAPINFOHEADER constants.
 local BMP_CFG = {
-  #fileHdrLen -> 14,
-  #dibMinLen -> 40,
-  #minTotalHdr -> 54,
-  #magicB -> 66,
-  #magicM -> 77,
-  #compRgb -> 0,
+    #fileHdrLen -> 14,
+    #dibMinLen -> 40,
+    #minTotalHdr -> 54,
+    #magicB -> 66,
+    #magicM -> 77,
+    #compRgb -> 0,
 };
 
 /// Compute 4-byte aligned BMP scanline stride in bytes.
 local bmp_row_stride(width: int, bpp: int) -> int {
-  row_bytes = width * (bpp div 8);
-  (row_bytes + 3) div 4 * 4
+    row_bytes = width * (bpp div 8);
+    (row_bytes + 3) div 4 * 4
 }
 
 /// Decode uncompressed 24-bit BGR or 32-bit BGRA BMP pixel rows into flat RGBA8888.
 local bmp_decode_rows(
-  data: [int],
-  px_off: int,
-  w: int,
-  h: int,
-  bpp: int,
-  top_down: bool,
-  stride: int,
+    data: [int],
+    px_off: int,
+    w: int,
+    h: int,
+    bpp: int,
+    top_down: bool,
+    stride: int,
 ) -> [int] {
-  bytes_pp = bpp div 8;
-  loop {
-    initial y = 0;
-    initial .out: [int] = [];
-    while y < h;
-    src_y = if top_down { y } else { h - 1 - y };
-    row_base = px_off + src_y * stride;
-    out' = loop {
-      initial x = 0;
-      initial .row_out = out;
-      while x < w;
-      off = row_base + x * bytes_pp;
-      b = b_at(data, off);
-      g = b_at(data, off + 1);
-      r = b_at(data, off + 2);
-      a = if bpp == 32 { b_at(data, off + 3) } else { 255 };
-      row_out' = row_out.push(r).push(g).push(b).push(a);
-      x' = x + 1;
-    }.row_out;
-    y' = y + 1;
-  }.out
+    bytes_pp = bpp div 8;
+    loop {
+        initial y = 0;
+        initial .out: [int] = [];
+        while y < h;
+        src_y = if top_down { y } else { h - 1 - y };
+        row_base = px_off + src_y * stride;
+        out' = loop {
+            initial x = 0;
+            initial .row_out = out;
+            while x < w;
+            off = row_base + x * bytes_pp;
+            b = b_at(data, off);
+            g = b_at(data, off + 1);
+            r = b_at(data, off + 2);
+            a = if bpp == 32 { b_at(data, off + 3) } else { 255 };
+            row_out' = row_out.push(r).push(g).push(b).push(a);
+            x' = x + 1;
+        }.row_out;
+        y' = y + 1;
+    }.out
 }
 
 /// Decode a Windows BMP byte stream into canonical `DecodedImage` under strict `limits`.
 bmp_decode(data: [int], limits: DecodeLimits) -> DecodedImage | MediaError {
-  if data.len < BMP_CFG[#minTotalHdr] { #truncatedInput } else if b_at(data, 0) != BMP_CFG[#magicB]
-    || b_at(data, 1) != BMP_CFG[#magicM] { #corruptImage } else {
-    px_off = u32_le(data, 10);
-    dib_len = u32_le(data, 14);
-    w = i32_le(data, 18);
-    raw_h = i32_le(data, 22);
-    planes = u16_le(data, 26);
-    bpp = u16_le(data, 28);
-    comp = u32_le(data, 30);
-    top_down = raw_h < 0;
-    h = if top_down { 0 - raw_h } else { raw_h };
-    if dib_len < BMP_CFG[#dibMinLen] || px_off < BMP_CFG[#fileHdrLen] + dib_len || px_off > data.len {
-      #corruptImage
-    } else if planes != 1 || bpp != 24 && bpp != 32 || comp != BMP_CFG[#compRgb] { #unsupportedFormat } else {
-      match check_image_bounds(w, h, limits) {
-        #ok -> {
-          stride = bmp_row_stride(w, bpp);
-          if px_off + stride * h > data.len { #truncatedInput } else {
-            rgba = bmp_decode_rows(data, px_off, w, h, bpp, top_down, stride);
-            DecodedImage(format: #bmp, width: w, height: h, rgba:)
-          }
-        },
-        e -> e,
-      }
+    if data.len < BMP_CFG[#minTotalHdr] { #truncatedInput } else if b_at(data, 0) != BMP_CFG[#magicB]
+        || b_at(data, 1) != BMP_CFG[#magicM] { #corruptImage } else {
+        px_off = u32_le(data, 10);
+        dib_len = u32_le(data, 14);
+        w = i32_le(data, 18);
+        raw_h = i32_le(data, 22);
+        planes = u16_le(data, 26);
+        bpp = u16_le(data, 28);
+        comp = u32_le(data, 30);
+        top_down = raw_h < 0;
+        h = if top_down { 0 - raw_h } else { raw_h };
+        if dib_len < BMP_CFG[#dibMinLen] || px_off < BMP_CFG[#fileHdrLen] + dib_len || px_off > data.len {
+            #corruptImage
+        } else if planes != 1 || bpp != 24 && bpp != 32 || comp != BMP_CFG[#compRgb] {
+            #unsupportedFormat
+        } else {
+            match check_image_bounds(w, h, limits) {
+                #ok -> {
+                    stride = bmp_row_stride(w, bpp);
+                    if px_off + stride * h > data.len { #truncatedInput } else {
+                        rgba = bmp_decode_rows(data, px_off, w, h, bpp, top_down, stride);
+                        DecodedImage(format: #bmp, width: w, height: h, rgba:)
+                    }
+                },
+                e -> e,
+            }
+        }
     }
-  }
 }
 
 /// Encode canonical flat RGBA pixels (`width * height * 4`) into an uncompressed 24/32-bit BMP.
 bmp_encode(width: int, height: int, bpp: int, top_down: bool, rgba: [int]) -> [int] | MediaError {
-  if width <= 0 || height <= 0 || bpp != 24 && bpp != 32 || rgba.len != width * height * 4 {
-    #corruptImage
-  } else {
-    stride = bmp_row_stride(width, bpp);
-    img_bytes = stride * height;
-    file_size = BMP_CFG[#minTotalHdr] + img_bytes;
-    enc_h = if top_down { 4294967296 - height } else { height };
-    h0 = [BMP_CFG[#magicB], BMP_CFG[#magicM]];
-    h1 = push_u32_le(push_u32_le(push_u32_le(h0, file_size), 0), BMP_CFG[#minTotalHdr]);
-    h2 = push_u32_le(push_u32_le(push_u32_le(h1, BMP_CFG[#dibMinLen]), width), enc_h);
-    h3 = push_u16_le(push_u16_le(h2, 1), bpp);
-    hdr = push_u32_le(
-      push_u32_le(push_u32_le(push_u32_le(push_u32_le(push_u32_le(h3, 0), img_bytes), 2835), 2835), 0),
-      0,
-    );
-    pad = stride - width * (bpp div 8);
-    loop {
-      initial row = 0;
-      initial .out = hdr;
-      while row < height;
-      src_y = if top_down { row } else { height - 1 - row };
-      r_out = loop {
-        initial x = 0;
-        initial .ro = out;
-        while x < width;
-        off = (src_y * width + x) * 4;
-        r = b_at(rgba, off);
-        g = b_at(rgba, off + 1);
-        b = b_at(rgba, off + 2);
-        a = b_at(rgba, off + 3);
-        ro' = if bpp == 32 { ro.push(b).push(g).push(r).push(a) } else { ro.push(b).push(g).push(r) };
-        x' = x + 1;
-      }.ro;
-      out' = loop {
-        initial p = 0;
-        initial .po = r_out;
-        while p < pad;
-        po' = po.push(0);
-        p' = p + 1;
-      }.po;
-      row' = row + 1;
-    }.out
-  }
+    if width <= 0 || height <= 0 || bpp != 24 && bpp != 32 || rgba.len != width * height * 4 {
+        #corruptImage
+    } else {
+        stride = bmp_row_stride(width, bpp);
+        img_bytes = stride * height;
+        file_size = BMP_CFG[#minTotalHdr] + img_bytes;
+        enc_h = if top_down { 4294967296 - height } else { height };
+        h0 = [BMP_CFG[#magicB], BMP_CFG[#magicM]];
+        h1 = push_u32_le(push_u32_le(push_u32_le(h0, file_size), 0), BMP_CFG[#minTotalHdr]);
+        h2 = push_u32_le(push_u32_le(push_u32_le(h1, BMP_CFG[#dibMinLen]), width), enc_h);
+        h3 = push_u16_le(push_u16_le(h2, 1), bpp);
+        hdr = push_u32_le(
+            push_u32_le(push_u32_le(push_u32_le(push_u32_le(push_u32_le(h3, 0), img_bytes), 2835), 2835), 0),
+            0,
+        );
+        pad = stride - width * (bpp div 8);
+        loop {
+            initial row = 0;
+            initial .out = hdr;
+            while row < height;
+            src_y = if top_down { row } else { height - 1 - row };
+            r_out = loop {
+                initial x = 0;
+                initial .ro = out;
+                while x < width;
+                off = (src_y * width + x) * 4;
+                r = b_at(rgba, off);
+                g = b_at(rgba, off + 1);
+                b = b_at(rgba, off + 2);
+                a = b_at(rgba, off + 3);
+                ro' = if bpp == 32 { ro.push(b).push(g).push(r).push(a) } else { ro.push(b).push(g).push(r) };
+                x' = x + 1;
+            }.ro;
+            out' = loop {
+                initial p = 0;
+                initial .po = r_out;
+                while p < pad;
+                po' = po.push(0);
+                p' = p + 1;
+            }.po;
+            row' = row + 1;
+        }.out
+    }
 }

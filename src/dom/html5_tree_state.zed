@@ -3,369 +3,369 @@
 
 import src.core.str_ops.{get_int};
 import src.dom.arena.{
-  DomArena,
-  DomAttr,
-  DomNamespace,
-  DomNode,
-  dom_children,
-  dom_create_element_ns,
-  dom_create_text,
-  dom_dummy_node,
-  dom_put_node,
+    DomArena,
+    DomAttr,
+    DomNamespace,
+    DomNode,
+    dom_children,
+    dom_create_element_ns,
+    dom_create_text,
+    dom_dummy_node,
+    dom_put_node,
 };
 import src.dom.arena_ops.{dom_append_child, dom_insert_before};
 import src.dom.html5_foreign.{
-  adjust_foreign_attrs,
-  is_html_ip,
-  is_in_scope_boundary,
-  is_mathml_text_ip,
-  is_special_tag,
-  svg_adjust_tag_name,
+    adjust_foreign_attrs,
+    is_html_ip,
+    is_in_scope_boundary,
+    is_mathml_text_ip,
+    is_special_tag,
+    svg_adjust_tag_name,
 };
 
 /// WHATWG HTML5 Tree Builder insertion modes.
 type InsertionMode = #initial
-  | #beforeHtml
-  | #beforeHead
-  | #inHead
-  | #afterHead
-  | #inBody
-  | #inTable
-  | #inCaption
-  | #inTableBody
-  | #inRow
-  | #inCell
-  | #inSelect
-  | #inTemplate
-  | #afterBody
-  | #afterAfterBody;
+    | #beforeHtml
+    | #beforeHead
+    | #inHead
+    | #afterHead
+    | #inBody
+    | #inTable
+    | #inCaption
+    | #inTableBody
+    | #inRow
+    | #inCell
+    | #inSelect
+    | #inTemplate
+    | #afterBody
+    | #afterAfterBody;
 
 /// Active Formatting Elements list item (`#marker` or element entry).
 type AfeEntry = #marker | #elem(node_id: int, tag: Utf8String, attrs: [DomAttr]);
 
 /// Mutable state threaded through HTML5 tree construction.
 struct TreeBuilder {
-  arena: DomArena,
-  mode: InsertionMode,
-  orig_mode: InsertionMode,
-  template_modes: [InsertionMode],
-  open_elems: [int],
-  afe: [AfeEntry],
-  head_id: int,
-  form_id: int,
-  foster_parenting: bool,
-  frameset_ok: bool,
-  scripting: bool,
-  is_fragment: bool,
+    arena: DomArena,
+    mode: InsertionMode,
+    orig_mode: InsertionMode,
+    template_modes: [InsertionMode],
+    open_elems: [int],
+    afe: [AfeEntry],
+    head_id: int,
+    form_id: int,
+    foster_parenting: bool,
+    frameset_ok: bool,
+    scripting: bool,
+    is_fragment: bool,
 }
 
 /// Creates a fresh [TreeBuilder] wrapping an initialized [DomArena].
 tb_new(a: DomArena, is_fragment: bool) -> TreeBuilder = TreeBuilder(
-  arena: a,
-  mode: #initial,
-  orig_mode: #initial,
-  template_modes: [],
-  open_elems: [],
-  afe: [],
-  head_id: -1,
-  form_id: -1,
-  foster_parenting: false,
-  frameset_ok: true,
-  scripting: false,
-  is_fragment:,
+    arena: a,
+    mode: #initial,
+    orig_mode: #initial,
+    template_modes: [],
+    open_elems: [],
+    afe: [],
+    head_id: -1,
+    form_id: -1,
+    foster_parenting: false,
+    frameset_ok: true,
+    scripting: false,
+    is_fragment:,
 );
 
 /// Returns the current node ID on top of the stack of open elements (`0` if empty).
 tb_current_id(tb: TreeBuilder) -> int = if tb.open_elems.len == 0 { tb.arena.document_id } else {
-  get_int(tb.open_elems, tb.open_elems.len - 1, tb.arena.document_id)
+    get_int(tb.open_elems, tb.open_elems.len - 1, tb.arena.document_id)
 };
 
 /// Returns the adjusted insertion node ID (handling `<template>` inert content fragment).
 local ts_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
-  dom_dummy_node()
+    dom_dummy_node()
 };
 
 local insertion_target_for(a: DomArena, container_id: int) -> int {
-  cn = ts_node(a, container_id);
-  if cn.ns is #html && cn.tag == "template" && cn.template_content >= 0 { cn.template_content } else {
-    container_id
-  }
+    cn = ts_node(a, container_id);
+    if cn.ns is #html && cn.tag == "template" && cn.template_content >= 0 { cn.template_content } else {
+        container_id
+    }
 }
 
 /// Checks if [tag] is a table-context foster-parenting container.
 local is_table_foster_host(tag: Utf8String, ns: DomNamespace) -> bool = ns is #html
-  && (tag == "table" || tag == "tbody" || tag == "tfoot" || tag == "thead" || tag == "tr");
+    && (tag == "table" || tag == "tbody" || tag == "tfoot" || tag == "thead" || tag == "tr");
 
 /// Inserts [node_id] at appropriate place (honoring Foster Parenting and `<template>` content).
 tb_insert_node(tb: TreeBuilder, node_id: int) -> TreeBuilder {
-  cur_id = tb_current_id(tb);
-  cur_node = ts_node(tb.arena, cur_id);
-  if tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns) {
-    // Find last `<table>` on open stack; insert before it under its parent (or previous open element).
-    t_idx = loop {
-      initial i = tb.open_elems.len - 1;
-      initial .hit = -1;
-      while i >= 0 && hit < 0;
-      nid = get_int(tb.open_elems, i, -1);
-      nd = ts_node(tb.arena, nid);
-      if nd.ns is #html && nd.tag == "table" {
-        hit' = i;
-      } else {
-        i' = i - 1;
-      }
-    }.hit;
-    if t_idx > 0 {
-      table_id = get_int(tb.open_elems, t_idx, -1);
-      tn = ts_node(tb.arena, table_id);
-      if tn.parent >= 0 {
-        a1 = dom_insert_before(tb.arena, tn.parent, node_id, table_id);
-        tb with { arena = a1 }
-      } else {
-        prev_id = insertion_target_for(tb.arena, get_int(tb.open_elems, t_idx - 1, 0));
-        tb with { arena = dom_append_child(tb.arena, prev_id, node_id) }
-      }
+    cur_id = tb_current_id(tb);
+    cur_node = ts_node(tb.arena, cur_id);
+    if tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns) {
+        // Find last `<table>` on open stack; insert before it under its parent (or previous open element).
+        t_idx = loop {
+            initial i = tb.open_elems.len - 1;
+            initial .hit = -1;
+            while i >= 0 && hit < 0;
+            nid = get_int(tb.open_elems, i, -1);
+            nd = ts_node(tb.arena, nid);
+            if nd.ns is #html && nd.tag == "table" {
+                hit' = i;
+            } else {
+                i' = i - 1;
+            }
+        }.hit;
+        if t_idx > 0 {
+            table_id = get_int(tb.open_elems, t_idx, -1);
+            tn = ts_node(tb.arena, table_id);
+            if tn.parent >= 0 {
+                a1 = dom_insert_before(tb.arena, tn.parent, node_id, table_id);
+                tb with { arena = a1 }
+            } else {
+                prev_id = insertion_target_for(tb.arena, get_int(tb.open_elems, t_idx - 1, 0));
+                tb with { arena = dom_append_child(tb.arena, prev_id, node_id) }
+            }
+        } else {
+            root_target = insertion_target_for(tb.arena, get_int(tb.open_elems, 0, tb.arena.document_id));
+            tb with { arena = dom_append_child(tb.arena, root_target, node_id) }
+        }
     } else {
-      root_target = insertion_target_for(tb.arena, get_int(tb.open_elems, 0, tb.arena.document_id));
-      tb with { arena = dom_append_child(tb.arena, root_target, node_id) }
+        target = insertion_target_for(tb.arena, cur_id);
+        tb with { arena = dom_append_child(tb.arena, target, node_id) }
     }
-  } else {
-    target = insertion_target_for(tb.arena, cur_id);
-    tb with { arena = dom_append_child(tb.arena, target, node_id) }
-  }
 }
 
 /// Inserts text [txt], coalescing with an existing trailing `#text` child when adjacent.
 tb_insert_text(tb: TreeBuilder, txt: Utf8String) -> TreeBuilder = if txt == "" { tb } else {
-  cur_id = tb_current_id(tb);
-  cur_node = ts_node(tb.arena, cur_id);
-  foster_target = tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns);
-  if !foster_target {
-    target = insertion_target_for(tb.arena, cur_id);
-    tnode = ts_node(tb.arena, target);
-    last_id = tnode.last_child;
-    if last_id >= 0 {
-      ln = ts_node(tb.arena, last_id);
-      if ln.kind is #text {
-        a1 = dom_put_node(tb.arena, last_id, ln with { text = ln.text ++ txt });
-        tb with { arena = a1 }
-      } else {
+    cur_id = tb_current_id(tb);
+    cur_node = ts_node(tb.arena, cur_id);
+    foster_target = tb.foster_parenting && is_table_foster_host(cur_node.tag, cur_node.ns);
+    if !foster_target {
+        target = insertion_target_for(tb.arena, cur_id);
+        tnode = ts_node(tb.arena, target);
+        last_id = tnode.last_child;
+        if last_id >= 0 {
+            ln = ts_node(tb.arena, last_id);
+            if ln.kind is #text {
+                a1 = dom_put_node(tb.arena, last_id, ln with { text = ln.text ++ txt });
+                tb with { arena = a1 }
+            } else {
+                (a1, tid) = dom_create_text(tb.arena, txt);
+                tb_insert_node(tb with { arena = a1 }, tid)
+            }
+        } else {
+            (a1, tid) = dom_create_text(tb.arena, txt);
+            tb_insert_node(tb with { arena = a1 }, tid)
+        }
+    } else {
         (a1, tid) = dom_create_text(tb.arena, txt);
         tb_insert_node(tb with { arena = a1 }, tid)
-      }
-    } else {
-      (a1, tid) = dom_create_text(tb.arena, txt);
-      tb_insert_node(tb with { arena = a1 }, tid)
     }
-  } else {
-    (a1, tid) = dom_create_text(tb.arena, txt);
-    tb_insert_node(tb with { arena = a1 }, tid)
-  }
 };
 
 /// Creates element `(ns, tag, attrs)`, inserts it at current insertion location, and pushes onto
 /// `open_elems`.
 tb_insert_element(
-  tb: TreeBuilder,
-  ns: DomNamespace,
-  raw_tag: Utf8String,
-  attrs: [DomAttr],
-  push_open: bool,
+    tb: TreeBuilder,
+    ns: DomNamespace,
+    raw_tag: Utf8String,
+    attrs: [DomAttr],
+    push_open: bool,
 ) -> (TreeBuilder, int[0..]) {
-  tag = if ns is #svg { svg_adjust_tag_name(raw_tag) } else { raw_tag };
-  adj_attrs = adjust_foreign_attrs(ns, attrs);
-  (a1, eid) = dom_create_element_ns(tb.arena, ns, tag);
-  en = ts_node(a1, eid);
-  a2 = dom_put_node(a1, eid, en with { attrs = adj_attrs });
-  tb1 = tb_insert_node(tb with { arena = a2 }, eid);
-  if push_open { (tb1 with { open_elems = tb1.open_elems.push(eid) }, eid) } else { (tb1, eid) }
+    tag = if ns is #svg { svg_adjust_tag_name(raw_tag) } else { raw_tag };
+    adj_attrs = adjust_foreign_attrs(ns, attrs);
+    (a1, eid) = dom_create_element_ns(tb.arena, ns, tag);
+    en = ts_node(a1, eid);
+    a2 = dom_put_node(a1, eid, en with { attrs = adj_attrs });
+    tb1 = tb_insert_node(tb with { arena = a2 }, eid);
+    if push_open { (tb1 with { open_elems = tb1.open_elems.push(eid) }, eid) } else { (tb1, eid) }
 }
 
 /// Checks if HTML element [target_tag] is in scope (WHATWG §13.2.4.2; `kind`:
 /// `0=default, 1=button, 2=list, 3=table`).
 tb_has_in_scope(tb: TreeBuilder, target_tag: Utf8String, kind: int[0..=3]) -> bool = loop {
-  initial i = tb.open_elems.len - 1;
-  initial .done = false;
-  initial .res = false;
-  while i >= 0 && !done;
-  nid = get_int(tb.open_elems, i, -1);
-  nd = ts_node(tb.arena, nid);
-  if nd.ns is #html && nd.tag == target_tag {
-    done' = true;
-    res' = true;
-  } else {
-    stop = if kind == 3 {
-      nd.ns is #html && (nd.tag == "html" || nd.tag == "table" || nd.tag == "template")
-    } else if kind == 1 {
-      is_in_scope_boundary(nd.tag, nd.ns) || nd.ns is #html && nd.tag == "button"
-    } else if kind == 2 {
-      is_in_scope_boundary(nd.tag, nd.ns) || nd.ns is #html && (nd.tag == "ol" || nd.tag == "ul")
-    } else { is_in_scope_boundary(nd.tag, nd.ns) };
-    if stop {
-      done' = true;
-      res' = false;
+    initial i = tb.open_elems.len - 1;
+    initial .done = false;
+    initial .res = false;
+    while i >= 0 && !done;
+    nid = get_int(tb.open_elems, i, -1);
+    nd = ts_node(tb.arena, nid);
+    if nd.ns is #html && nd.tag == target_tag {
+        done' = true;
+        res' = true;
     } else {
-      i' = i - 1;
-    };
-  }
+        stop = if kind == 3 {
+            nd.ns is #html && (nd.tag == "html" || nd.tag == "table" || nd.tag == "template")
+        } else if kind == 1 {
+            is_in_scope_boundary(nd.tag, nd.ns) || nd.ns is #html && nd.tag == "button"
+        } else if kind == 2 {
+            is_in_scope_boundary(nd.tag, nd.ns) || nd.ns is #html && (nd.tag == "ol" || nd.tag == "ul")
+        } else { is_in_scope_boundary(nd.tag, nd.ns) };
+        if stop {
+            done' = true;
+            res' = false;
+        } else {
+            i' = i - 1;
+        };
+    }
 }.res;
 
 /// Returns `true` if `open_elems` contains HTML element [tag].
 tb_stack_has_html(tb: TreeBuilder, tag: Utf8String) -> bool = loop {
-  initial i = tb.open_elems.len - 1;
-  initial .hit = false;
-  while i >= 0 && !hit;
-  nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
-  if nd.ns is #html && nd.tag == tag {
-    hit' = true;
-  } else {
-    i' = i - 1;
-  }
+    initial i = tb.open_elems.len - 1;
+    initial .hit = false;
+    while i >= 0 && !hit;
+    nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
+    if nd.ns is #html && nd.tag == tag {
+        hit' = true;
+    } else {
+        i' = i - 1;
+    }
 }.hit;
 
 /// Pops `open_elems` down through and including the first HTML element matching [tag].
 tb_pop_until_html(tb: TreeBuilder, tag: Utf8String) -> TreeBuilder {
-  st = loop {
-    initial .stack = tb.open_elems;
-    initial .done = false;
-    while stack.len > 0 && !done;
-    nid = get_int(stack, stack.len - 1, -1);
-    nd = ts_node(tb.arena, nid);
-    stack' = stack.slice(0, stack.len - 1);
-    if nd.ns is #html && nd.tag == tag {
-      done' = true;
+    st = loop {
+        initial .stack = tb.open_elems;
+        initial .done = false;
+        while stack.len > 0 && !done;
+        nid = get_int(stack, stack.len - 1, -1);
+        nd = ts_node(tb.arena, nid);
+        stack' = stack.slice(0, stack.len - 1);
+        if nd.ns is #html && nd.tag == tag {
+            done' = true;
+        };
     };
-  };
-  tb with { open_elems = st.stack }
+    tb with { open_elems = st.stack }
 }
 
 /// Pops top element of `open_elems`.
 tb_pop_one(tb: TreeBuilder) -> TreeBuilder = if tb.open_elems.len == 0 { tb } else {
-  tb with { open_elems = tb.open_elems.slice(0, tb.open_elems.len - 1) }
+    tb with { open_elems = tb.open_elems.slice(0, tb.open_elems.len - 1) }
 };
 
 /// Generates implied end tags (excluding optional [except_tag]).
 tb_close_implied(tb: TreeBuilder, except_tag: Utf8String) -> TreeBuilder {
-  st = loop {
-    initial .stack = tb.open_elems;
-    initial .done = false;
-    while stack.len > 0 && !done;
-    nd = ts_node(tb.arena, get_int(stack, stack.len - 1, -1));
-    implied = nd.ns is #html
-      && nd.tag != except_tag
-      && (nd.tag == "dd"
-        || nd.tag == "dt"
-        || nd.tag == "li"
-        || nd.tag == "optgroup"
-        || nd.tag == "option"
-        || nd.tag == "p"
-        || nd.tag == "rb"
-        || nd.tag == "rp"
-        || nd.tag == "rt"
-        || nd.tag == "rtc");
-    if implied {
-      stack' = stack.slice(0, stack.len - 1);
-    } else {
-      done' = true;
+    st = loop {
+        initial .stack = tb.open_elems;
+        initial .done = false;
+        while stack.len > 0 && !done;
+        nd = ts_node(tb.arena, get_int(stack, stack.len - 1, -1));
+        implied = nd.ns is #html
+            && nd.tag != except_tag
+            && (nd.tag == "dd"
+                || nd.tag == "dt"
+                || nd.tag == "li"
+                || nd.tag == "optgroup"
+                || nd.tag == "option"
+                || nd.tag == "p"
+                || nd.tag == "rb"
+                || nd.tag == "rp"
+                || nd.tag == "rt"
+                || nd.tag == "rtc");
+        if implied {
+            stack' = stack.slice(0, stack.len - 1);
+        } else {
+            done' = true;
+        };
     };
-  };
-  tb with { open_elems = st.stack }
+    tb with { open_elems = st.stack }
 }
 
 /// Compares two `[DomAttr]` attribute lists element-wise for equality.
 local attrs_eq(a: [DomAttr], b: [DomAttr]) -> bool = if a.len != b.len { false } else {
-  loop i {
-    initial .eq = true;
-    while i < a.len && eq;
-    aa = a[i];
-    ab = b[i];
-    eq' = aa.ns == ab.ns && aa.name == ab.name && aa.value == ab.value;
-  }.eq
+    loop i {
+        initial .eq = true;
+        while i < a.len && eq;
+        aa = a[i];
+        ab = b[i];
+        eq' = aa.ns == ab.ns && aa.name == ab.name && aa.value == ab.value;
+    }.eq
 };
 
 /// Pushes an Active Formatting Element onto `tb.afe` (honoring Noah's Ark 3-duplicate cap).
 tb_push_afe(tb: TreeBuilder, nid: int, tag: Utf8String, attrs: [DomAttr]) -> TreeBuilder {
-  scan = loop {
-    initial i = tb.afe.len - 1;
-    initial .cnt = 0;
-    initial .earliest = -1;
-    initial .done = false;
-    while i >= 0 && !done;
-    entry = tb.afe[i];
-    match entry {
-      #marker -> {
-        done' = true;
-      },
-      #elem(node_id: _, tag: etag, attrs: eattrs) -> {
-        if etag == tag && attrs_eq(eattrs, attrs) {
-          cnt' = cnt + 1;
-          earliest' = i;
+    scan = loop {
+        initial i = tb.afe.len - 1;
+        initial .cnt = 0;
+        initial .earliest = -1;
+        initial .done = false;
+        while i >= 0 && !done;
+        entry = tb.afe[i];
+        match entry {
+            #marker -> {
+                done' = true;
+            },
+            #elem(node_id: _, tag: etag, attrs: eattrs) -> {
+                if etag == tag && attrs_eq(eattrs, attrs) {
+                    cnt' = cnt + 1;
+                    earliest' = i;
+                };
+                i' = i - 1;
+            },
         };
-        i' = i - 1;
-      },
     };
-  };
-  afe1 = if scan.cnt >= 3 && scan.earliest >= 0 {
-    loop k {
-      initial .out: [AfeEntry] = [];
-      while k < tb.afe.len;
-      if k != scan.earliest {
-        out' = out.push(tb.afe[k]);
-      };
-    }.out
-  } else { tb.afe };
-  tb with { afe = afe1.push(#elem(node_id: nid, tag:, attrs:)) }
+    afe1 = if scan.cnt >= 3 && scan.earliest >= 0 {
+        loop k {
+            initial .out: [AfeEntry] = [];
+            while k < tb.afe.len;
+            if k != scan.earliest {
+                out' = out.push(tb.afe[k]);
+            };
+        }.out
+    } else { tb.afe };
+    tb with { afe = afe1.push(#elem(node_id: nid, tag:, attrs:)) }
 }
 
 /// Clears `tb.afe` back up to and including the last `#marker`.
 tb_clear_afe_to_marker(tb: TreeBuilder) -> TreeBuilder {
-  cut = loop {
-    initial i = tb.afe.len - 1;
-    initial .hit = -1;
-    while i >= 0 && hit < 0;
-    match tb.afe[i] {
-      #marker -> {
-        hit' = i;
-      },
-      _ -> {
-        i' = i - 1;
-      },
-    };
-  }.hit;
-  next_afe = if cut >= 0 { tb.afe.slice(0, cut) } else { [] };
-  tb with { afe = next_afe }
+    cut = loop {
+        initial i = tb.afe.len - 1;
+        initial .hit = -1;
+        while i >= 0 && hit < 0;
+        match tb.afe[i] {
+            #marker -> {
+                hit' = i;
+            },
+            _ -> {
+                i' = i - 1;
+            },
+        };
+    }.hit;
+    next_afe = if cut >= 0 { tb.afe.slice(0, cut) } else { [] };
+    tb with { afe = next_afe }
 }
 
 /// Closes `open_elems` up to and including [target_tag] if in scope, else returns unchanged.
 tb_close_in_body_generic(tb: TreeBuilder, target_tag: Utf8String) -> TreeBuilder {
-  // Scan backwards for target_tag; stop if special element encountered before it.
-  hit = loop {
-    initial i = tb.open_elems.len - 1;
-    initial .pos = -1;
-    initial .stop = false;
-    while i >= 0 && !stop;
-    nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
-    if nd.ns is #html && nd.tag == target_tag {
-      pos' = i;
-      stop' = true;
-    } else if is_special_tag(nd.tag) {
-      stop' = true;
-    } else {
-      i' = i - 1;
-    }
-  }.pos;
-  if hit < 0 { tb } else { tb with { open_elems = tb.open_elems.slice(0, hit) } }
+    // Scan backwards for target_tag; stop if special element encountered before it.
+    hit = loop {
+        initial i = tb.open_elems.len - 1;
+        initial .pos = -1;
+        initial .stop = false;
+        while i >= 0 && !stop;
+        nd = ts_node(tb.arena, get_int(tb.open_elems, i, -1));
+        if nd.ns is #html && nd.tag == target_tag {
+            pos' = i;
+            stop' = true;
+        } else if is_special_tag(nd.tag) {
+            stop' = true;
+        } else {
+            i' = i - 1;
+        }
+    }.pos;
+    if hit < 0 { tb } else { tb with { open_elems = tb.open_elems.slice(0, hit) } }
 }
 
 /// Checks if current open stack element is foreign content (`#svg` or `#mathml`) not at an integration point.
 tb_in_foreign_content(
-  tb: TreeBuilder,
-  tok_name: Utf8String,
-  is_start_tag: bool,
+    tb: TreeBuilder,
+    tok_name: Utf8String,
+    is_start_tag: bool,
 ) -> bool = if tb.open_elems.len == 0 { false } else {
-  cur_n = ts_node(tb.arena, tb_current_id(tb));
-  if cur_n.ns is #html { false } else if is_mathml_text_ip(cur_n.tag, cur_n.ns) {
-    is_start_tag && (tok_name == "mglyph" || tok_name == "malignmark")
-  } else if cur_n.ns is #mathml && cur_n.tag == "annotation-xml" && is_start_tag && tok_name == "svg" {
-    true
-  } else if is_html_ip(cur_n.tag, cur_n.ns) { false } else { true }
+    cur_n = ts_node(tb.arena, tb_current_id(tb));
+    if cur_n.ns is #html { false } else if is_mathml_text_ip(cur_n.tag, cur_n.ns) {
+        is_start_tag && (tok_name == "mglyph" || tok_name == "malignmark")
+    } else if cur_n.ns is #mathml && cur_n.tag == "annotation-xml" && is_start_tag && tok_name == "svg" {
+        true
+    } else if is_html_ip(cur_n.tag, cur_n.ns) { false } else { true }
 };

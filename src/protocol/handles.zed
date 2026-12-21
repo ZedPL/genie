@@ -3,158 +3,163 @@
 
 import src.agent.snapshot.{snapshot_json_esc};
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  f64_to_str,
-  get_int,
-  join_strs,
-  set_int,
-  str_starts_with_ci,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    b_get,
+    b_str,
+    f64_to_str,
+    get_int,
+    join_strs,
+    set_int,
+    str_starts_with_ci,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.dom.arena.{DomArena, dom_get_node};
 
 /// Fail-closed bidirectional mapping between captive DOM node IDs and opaque host integer handles (`>= 1`).
 /// Handle `0` and unmapped/negative/stale handles are always rejected (`#invalidHandle`).
 struct OpaqueHandleTable {
-  nid_to_handle: [int],
-  handle_to_nid: [int],
-  handle_to_gen: [int],
-  next_handle: int[1..],
+    nid_to_handle: [int],
+    handle_to_nid: [int],
+    handle_to_gen: [int],
+    next_handle: int[1..],
 }
 
 /// Allocates an empty [OpaqueHandleTable] (`handle 0` reserved invalid).
 handle_table_new() -> OpaqueHandleTable = OpaqueHandleTable(
-  nid_to_handle: [],
-  handle_to_nid: [-1],
-  handle_to_gen: [0],
-  next_handle: 1,
+    nid_to_handle: [],
+    handle_to_nid: [-1],
+    handle_to_gen: [0],
+    next_handle: 1,
 );
 
 local ensure_len_ints(xs: [int], target_len: int, val: int) -> [int] = if xs.len >= target_len { xs } else {
-  loop {
-    initial .out = xs;
-    while out.len < target_len;
-    out' = out.push(val);
-  }.out
+    loop {
+        initial .out = xs;
+        while out.len < target_len;
+        out' = out.push(val);
+    }.out
 };
 
 /// Looks up existing assigned handle for [nid] (`0` if unmapped).
 handle_lookup_nid(ht: OpaqueHandleTable, nid: int) -> int = if nid < 0 || nid >= ht.nid_to_handle.len {
-  0
+    0
 } else { get_int(ht.nid_to_handle, nid, 0) };
 
 /// Assigns (or returns existing matching) opaque handle (`>= 1`) for captive node [nid]. Returns `0`
 /// unchanged if [nid] is out of bounds in [a].
 handle_assign(ht0: OpaqueHandleTable, a: DomArena, nid: int) -> (OpaqueHandleTable, int) = match dom_get_node(
-  a,
-  nid,
+    a,
+    nid,
 ) {
-  #outOfBounds -> (ht0, 0),
-  nd -> {
-    cur_h = handle_lookup_nid(ht0, nid);
-    if cur_h >= 1
-      && cur_h < ht0.handle_to_gen.len
-      && get_int(ht0.handle_to_gen, cur_h, -1) == nd.gen
-      && get_int(ht0.handle_to_nid, cur_h, -1) == nid { (ht0, cur_h) } else {
-      h = ht0.next_handle;
-      n2h0 = ensure_len_ints(ht0.nid_to_handle, nid + 1, 0);
-      n2h1 = set_int(n2h0, nid, h);
-      h2n0 = ensure_len_ints(ht0.handle_to_nid, h + 1, -1);
-      h2n1 = set_int(h2n0, h, nid);
-      h2g0 = ensure_len_ints(ht0.handle_to_gen, h + 1, 0);
-      h2g1 = set_int(h2g0, h, nd.gen);
-      (
-        OpaqueHandleTable(nid_to_handle: n2h1, handle_to_nid: h2n1, handle_to_gen: h2g1, next_handle: h + 1),
-        h,
-      )
-    }
-  },
+    #outOfBounds -> (ht0, 0),
+    nd -> {
+        cur_h = handle_lookup_nid(ht0, nid);
+        if cur_h >= 1
+            && cur_h < ht0.handle_to_gen.len
+            && get_int(ht0.handle_to_gen, cur_h, -1) == nd.gen
+            && get_int(ht0.handle_to_nid, cur_h, -1) == nid { (ht0, cur_h) } else {
+            h = ht0.next_handle;
+            n2h0 = ensure_len_ints(ht0.nid_to_handle, nid + 1, 0);
+            n2h1 = set_int(n2h0, nid, h);
+            h2n0 = ensure_len_ints(ht0.handle_to_nid, h + 1, -1);
+            h2n1 = set_int(h2n0, h, nid);
+            h2g0 = ensure_len_ints(ht0.handle_to_gen, h + 1, 0);
+            h2g1 = set_int(h2g0, h, nd.gen);
+            (
+                OpaqueHandleTable(
+                    nid_to_handle: n2h1,
+                    handle_to_nid: h2n1,
+                    handle_to_gen: h2g1,
+                    next_handle: h + 1,
+                ),
+                h,
+            )
+        }
+    },
 };
 
 /// Resolves opaque [handle] against [ht] and captive [a]; fails closed on any foreign/stale/invalid handle.
 handle_resolve(ht: OpaqueHandleTable, a: DomArena, handle: int) -> int | #invalidHandle = if handle < 1
-  || handle >= ht.handle_to_nid.len { #invalidHandle } else {
-  nid = get_int(ht.handle_to_nid, handle, -1);
-  exp_gen = get_int(ht.handle_to_gen, handle, -1);
-  if nid < 0 || exp_gen <= 0 { #invalidHandle } else {
-    match dom_get_node(a, nid) {
-      #outOfBounds -> #invalidHandle,
-      nd -> if nd.connected && nd.gen == exp_gen { nid } else { #invalidHandle },
+    || handle >= ht.handle_to_nid.len { #invalidHandle } else {
+    nid = get_int(ht.handle_to_nid, handle, -1);
+    exp_gen = get_int(ht.handle_to_gen, handle, -1);
+    if nid < 0 || exp_gen <= 0 { #invalidHandle } else {
+        match dom_get_node(a, nid) {
+            #outOfBounds -> #invalidHandle,
+            nd -> if nd.connected && nd.gen == exp_gen { nid } else { #invalidHandle },
+        }
     }
-  }
 };
 
 /// Typed outbound DOM/style/state patch operations streamed to the isolated Head View.
 type PatchOp = #poReset
-  | #poCreateElem(handle: int, tag: Utf8String, ns: Utf8String)
-  | #poCreateText(handle: int, text: Utf8String)
-  | #poSetAttr(handle: int, name: Utf8String, value: Utf8String)
-  | #poRemoveAttr(handle: int, name: Utf8String)
-  | #poSetText(handle: int, text: Utf8String)
-  | #poInsertBefore(parent: int, child: int, ref_child: int)
-  | #poRemoveNode(handle: int)
-  | #poSetStyleText(handle: int, css_text: Utf8String)
-  | #poSetValue(handle: int, value: Utf8String)
-  | #poSetChecked(handle: int, checked: bool)
-  | #poSetTitle(title: Utf8String)
-  | #poSetStylesheet(css_text: Utf8String)
-  | #poFocus(handle: int)
-  | #poScrollTo(handle: int, x: f64, y: f64);
+    | #poCreateElem(handle: int, tag: Utf8String, ns: Utf8String)
+    | #poCreateText(handle: int, text: Utf8String)
+    | #poSetAttr(handle: int, name: Utf8String, value: Utf8String)
+    | #poRemoveAttr(handle: int, name: Utf8String)
+    | #poSetText(handle: int, text: Utf8String)
+    | #poInsertBefore(parent: int, child: int, ref_child: int)
+    | #poRemoveNode(handle: int)
+    | #poSetStyleText(handle: int, css_text: Utf8String)
+    | #poSetValue(handle: int, value: Utf8String)
+    | #poSetChecked(handle: int, checked: bool)
+    | #poSetTitle(title: Utf8String)
+    | #poSetStylesheet(css_text: Utf8String)
+    | #poFocus(handle: int)
+    | #poScrollTo(handle: int, x: f64, y: f64);
 
 /// Clamps [x] to `[lo, hi]` and eliminates `NaN` / `-0.0` before crossing the protocol boundary.
 abi_clamp_finite(x: f64, lo: f64, hi: f64) -> f64 = if x != x { lo } else if x < lo { lo } else if x > hi {
-  hi
+    hi
 } else if x == 0.0 { 0.0 } else { x };
 
 /// Validates and clamps reported `(width, height)` container/text metrics safely into `[0, 100000]`.
 abi_sanitize_metric_pair(w: f64, h: f64) -> (f64, f64) = (
-  abi_clamp_finite(w, 0.0, 100000.0),
-  abi_clamp_finite(h, 0.0, 100000.0),
+    abi_clamp_finite(w, 0.0, 100000.0),
+    abi_clamp_finite(h, 0.0, 100000.0),
 );
 
 local strip_ctrl_and_ws_lower(s: Utf8String) -> Utf8String {
-  bs = s.bytes();
-  r = loop i {
-    initial .seg = 0;
-    initial .parts: [Utf8String] = [];
-    while i < bs.len;
-    b = b_get(bs, i);
-    if b <= 32 {
-      parts' = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      seg' = i + 1;
-    } else if b >= 65 && b <= 90 {
-      p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p0.push(from_codepoint(b + 32));
-      seg' = i + 1;
+    bs = s.bytes();
+    r = loop i {
+        initial .seg = 0;
+        initial .parts: [Utf8String] = [];
+        while i < bs.len;
+        b = b_get(bs, i);
+        if b <= 32 {
+            parts' = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            seg' = i + 1;
+        } else if b >= 65 && b <= 90 {
+            p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p0.push(from_codepoint(b + 32));
+            seg' = i + 1;
+        };
     };
-  };
-  tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
-  tail.concat("")
+    tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
+    tail.concat("")
 }
 
 local is_url_attr(lname: Utf8String) -> bool = lname == "href"
-  || lname == "src"
-  || lname == "action"
-  || lname == "formaction"
-  || lname == "xlink:href"
-  || lname == "poster"
-  || lname == "data"
-  || lname == "background";
+    || lname == "src"
+    || lname == "action"
+    || lname == "formaction"
+    || lname == "xlink:href"
+    || lname == "poster"
+    || lname == "data"
+    || lname == "background";
 
 /// Rejects inline event handlers (`on*`), `srcdoc`, and dangerous script URI schemes (`javascript:`,
 /// `vbscript:`, `data:text/html`) before any attribute crosses into host DOM.
 abi_is_safe_attr(name: Utf8String, val: Utf8String) -> bool {
-  ln = str_to_ascii_lower(str_trim_ascii(name));
-  if ln == "" || ln == "srcdoc" || ln == "style" || ln.byte_len > 2 && str_starts_with_ci(ln, "on") {
-    false
-  } else if is_url_attr(ln) {
-    clean = strip_ctrl_and_ws_lower(val);
-    !str_starts_with_ci(clean, "javascript:")
-      && !str_starts_with_ci(clean, "vbscript:")
-      && !str_starts_with_ci(clean, "data:text/html")
-  } else { true }
+    ln = str_to_ascii_lower(str_trim_ascii(name));
+    if ln == "" || ln == "srcdoc" || ln == "style" || ln.byte_len > 2 && str_starts_with_ci(ln, "on") {
+        false
+    } else if is_url_attr(ln) {
+        clean = strip_ctrl_and_ws_lower(val);
+        !str_starts_with_ci(clean, "javascript:")
+            && !str_starts_with_ci(clean, "vbscript:")
+            && !str_starts_with_ci(clean, "data:text/html")
+    } else { true }
 }
 
 local j_s(s: Utf8String) -> Utf8String = "\"" ++ snapshot_json_esc(s) ++ "\"";
@@ -163,78 +168,78 @@ local j_b(b: bool) -> Utf8String = if b { "true" } else { "false" };
 
 /// Serializes a single [PatchOp] to compact JSON.
 patch_to_json(op: PatchOp) -> Utf8String = match op {
-  #poReset -> "{\"op\":\"reset\"}",
-  #poCreateElem(handle: h, tag: t, ns:) -> "{\"op\":\"createElem\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"tag\":"
-    ++ j_s(t)
-    ++ ",\"ns\":"
-    ++ j_s(ns)
-    ++ "}",
-  #poCreateText(handle: h, text: t) -> "{\"op\":\"createText\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"text\":"
-    ++ j_s(t)
-    ++ "}",
-  #poSetAttr(handle: h, name: n, value: v) -> "{\"op\":\"setAttr\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"name\":"
-    ++ j_s(n)
-    ++ ",\"value\":"
-    ++ j_s(v)
-    ++ "}",
-  #poRemoveAttr(handle: h, name: n) -> "{\"op\":\"removeAttr\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"name\":"
-    ++ j_s(n)
-    ++ "}",
-  #poSetText(handle: h, text: t) -> "{\"op\":\"setText\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"text\":"
-    ++ j_s(t)
-    ++ "}",
-  #poInsertBefore(parent: p, child: c, ref_child: r) -> "{\"op\":\"insertBefore\",\"parent\":"
-    ++ int_to_dec(p)
-    ++ ",\"child\":"
-    ++ int_to_dec(c)
-    ++ ",\"ref\":"
-    ++ int_to_dec(r)
-    ++ "}",
-  #poRemoveNode(handle: h) -> "{\"op\":\"removeNode\",\"handle\":" ++ int_to_dec(h) ++ "}",
-  #poSetStyleText(handle: h, css_text: c) -> "{\"op\":\"setStyleText\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"css\":"
-    ++ j_s(c)
-    ++ "}",
-  #poSetValue(handle: h, value: v) -> "{\"op\":\"setValue\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"value\":"
-    ++ j_s(v)
-    ++ "}",
-  #poSetChecked(handle: h, checked: c) -> "{\"op\":\"setChecked\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"checked\":"
-    ++ j_b(c)
-    ++ "}",
-  #poSetTitle(title: t) -> "{\"op\":\"setTitle\",\"title\":" ++ j_s(t) ++ "}",
-  #poSetStylesheet(css_text: c) -> "{\"op\":\"setStylesheet\",\"css\":" ++ j_s(c) ++ "}",
-  #poFocus(handle: h) -> "{\"op\":\"focus\",\"handle\":" ++ int_to_dec(h) ++ "}",
-  #poScrollTo(handle: h, x:, y:) -> "{\"op\":\"scrollTo\",\"handle\":"
-    ++ int_to_dec(h)
-    ++ ",\"x\":"
-    ++ f64_to_str(abi_clamp_finite(x, 0.0, 1000000.0))
-    ++ ",\"y\":"
-    ++ f64_to_str(abi_clamp_finite(y, 0.0, 1000000.0))
-    ++ "}",
+    #poReset -> "{\"op\":\"reset\"}",
+    #poCreateElem(handle: h, tag: t, ns:) -> "{\"op\":\"createElem\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"tag\":"
+        ++ j_s(t)
+        ++ ",\"ns\":"
+        ++ j_s(ns)
+        ++ "}",
+    #poCreateText(handle: h, text: t) -> "{\"op\":\"createText\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"text\":"
+        ++ j_s(t)
+        ++ "}",
+    #poSetAttr(handle: h, name: n, value: v) -> "{\"op\":\"setAttr\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"name\":"
+        ++ j_s(n)
+        ++ ",\"value\":"
+        ++ j_s(v)
+        ++ "}",
+    #poRemoveAttr(handle: h, name: n) -> "{\"op\":\"removeAttr\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"name\":"
+        ++ j_s(n)
+        ++ "}",
+    #poSetText(handle: h, text: t) -> "{\"op\":\"setText\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"text\":"
+        ++ j_s(t)
+        ++ "}",
+    #poInsertBefore(parent: p, child: c, ref_child: r) -> "{\"op\":\"insertBefore\",\"parent\":"
+        ++ int_to_dec(p)
+        ++ ",\"child\":"
+        ++ int_to_dec(c)
+        ++ ",\"ref\":"
+        ++ int_to_dec(r)
+        ++ "}",
+    #poRemoveNode(handle: h) -> "{\"op\":\"removeNode\",\"handle\":" ++ int_to_dec(h) ++ "}",
+    #poSetStyleText(handle: h, css_text: c) -> "{\"op\":\"setStyleText\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"css\":"
+        ++ j_s(c)
+        ++ "}",
+    #poSetValue(handle: h, value: v) -> "{\"op\":\"setValue\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"value\":"
+        ++ j_s(v)
+        ++ "}",
+    #poSetChecked(handle: h, checked: c) -> "{\"op\":\"setChecked\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"checked\":"
+        ++ j_b(c)
+        ++ "}",
+    #poSetTitle(title: t) -> "{\"op\":\"setTitle\",\"title\":" ++ j_s(t) ++ "}",
+    #poSetStylesheet(css_text: c) -> "{\"op\":\"setStylesheet\",\"css\":" ++ j_s(c) ++ "}",
+    #poFocus(handle: h) -> "{\"op\":\"focus\",\"handle\":" ++ int_to_dec(h) ++ "}",
+    #poScrollTo(handle: h, x:, y:) -> "{\"op\":\"scrollTo\",\"handle\":"
+        ++ int_to_dec(h)
+        ++ ",\"x\":"
+        ++ f64_to_str(abi_clamp_finite(x, 0.0, 1000000.0))
+        ++ ",\"y\":"
+        ++ f64_to_str(abi_clamp_finite(y, 0.0, 1000000.0))
+        ++ "}",
 };
 
 /// Serializes a sequence of [PatchOp] values into a JSON array.
 patches_to_json(ops: [PatchOp]) -> Utf8String {
-  parts = loop i {
-    initial .out: [Utf8String] = [];
-    while i < ops.len;
-    op = ops[i];
-    out' = out.push(patch_to_json(op));
-  }.out;
-  "[" ++ join_strs(parts, ",") ++ "]"
+    parts = loop i {
+        initial .out: [Utf8String] = [];
+        while i < ops.len;
+        op = ops[i];
+        out' = out.push(patch_to_json(op));
+    }.out;
+    "[" ++ join_strs(parts, ",") ++ "]"
 }

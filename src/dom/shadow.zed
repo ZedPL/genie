@@ -3,135 +3,139 @@
 
 import src.core.str_ops.{get_int, str_contains};
 import src.dom.arena.{
-  DomArena,
-  DomNode,
-  ShadowMode,
-  dom_alloc_node,
-  dom_children,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_get_node,
-  dom_put_node,
+    DomArena,
+    DomNode,
+    ShadowMode,
+    dom_alloc_node,
+    dom_children,
+    dom_dummy_node,
+    dom_get_attr,
+    dom_get_node,
+    dom_put_node,
 };
 import src.dom.arena_ops.{dom_descendants_preorder};
 
 local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
-  a.nodes[nid]
+    a.nodes[nid]
 } else { dom_dummy_node() };
 
 local attr_or(a: DomArena, nid: int, name: Utf8String) -> Utf8String = dom_get_attr(a, nid, name)
-  else #notFound -> @sentinel "";
+    else #notFound -> @sentinel "";
 
 /// Attaches a `ShadowRoot` (`#open` or `#closed`) to host element [host_id], returning
 /// `(arena, shadow_id) | #alreadyAttached`.
 dom_attach_shadow(a: DomArena, host_id: int, mode: ShadowMode) -> (DomArena, int[0..])
-  | #alreadyAttached
-  | #outOfBounds = match dom_get_node(a, host_id) {
-  #outOfBounds -> #outOfBounds,
-  host -> if !(host.kind is #element) || host.shadow_root >= 0 { #alreadyAttached } else {
-    (a1, sid) = dom_alloc_node(a, #shadowRoot, #html, "#shadow-root", "");
-    sn = node_or_dummy(a1, sid);
-    a2 = dom_put_node(a1, sid, sn with { parent = host_id, shadow_mode = mode, connected = host.connected });
-    hn = node_or_dummy(a2, host_id);
-    a3 = dom_put_node(a2, host_id, hn with { shadow_root = sid });
-    (a3, sid)
-  },
+    | #alreadyAttached
+    | #outOfBounds = match dom_get_node(a, host_id) {
+    #outOfBounds -> #outOfBounds,
+    host -> if !(host.kind is #element) || host.shadow_root >= 0 { #alreadyAttached } else {
+        (a1, sid) = dom_alloc_node(a, #shadowRoot, #html, "#shadow-root", "");
+        sn = node_or_dummy(a1, sid);
+        a2 = dom_put_node(
+            a1,
+            sid,
+            sn with { parent = host_id, shadow_mode = mode, connected = host.connected },
+        );
+        hn = node_or_dummy(a2, host_id);
+        a3 = dom_put_node(a2, host_id, hn with { shadow_root = sid });
+        (a3, sid)
+    },
 };
 
 /// Returns the `ShadowRoot` ID visible to JS (`#none` when absent or `#closed` unless [internal] is true).
 dom_get_shadow_root(a: DomArena, host_id: int, internal: bool) -> int[0..] | #none = match dom_get_node(
-  a,
-  host_id,
+    a,
+    host_id,
 ) {
-  #outOfBounds -> #none,
-  host -> if host.shadow_root < 0 { #none } else {
-    sr = node_or_dummy(a, host.shadow_root);
-    if internal || sr.shadow_mode is #open { max(0, host.shadow_root) } else { #none }
-  },
+    #outOfBounds -> #none,
+    host -> if host.shadow_root < 0 { #none } else {
+        sr = node_or_dummy(a, host.shadow_root);
+        if internal || sr.shadow_mode is #open { max(0, host.shadow_root) } else { #none }
+    },
 };
 
 /// Finds matching `<slot name="...">` inside [shadow_id] for slot name [sname] (`""` = default slot).
 local find_slot_for_name(a: DomArena, shadow_id: int, sname: Utf8String) -> int | #none {
-  descs = dom_descendants_preorder(a, shadow_id, false);
-  st = loop {
-    initial i = 0;
-    initial .hit = -1;
-    while i < descs.len && hit < 0;
-    nid = get_int(descs, i, -1);
-    nd = node_or_dummy(a, nid);
-    if nd.kind is #element && nd.ns is #html && nd.tag == "slot" {
-      nm = attr_or(a, nid, "name");
-      if nm == sname {
-        hit' = nid;
-      } else {
-        i' = i + 1;
-      };
-    } else {
-      i' = i + 1;
-    }
-  };
-  if st.hit >= 0 { st.hit } else { #none }
+    descs = dom_descendants_preorder(a, shadow_id, false);
+    st = loop {
+        initial i = 0;
+        initial .hit = -1;
+        while i < descs.len && hit < 0;
+        nid = get_int(descs, i, -1);
+        nd = node_or_dummy(a, nid);
+        if nd.kind is #element && nd.ns is #html && nd.tag == "slot" {
+            nm = attr_or(a, nid, "name");
+            if nm == sname {
+                hit' = nid;
+            } else {
+                i' = i + 1;
+            };
+        } else {
+            i' = i + 1;
+        }
+    };
+    if st.hit >= 0 { st.hit } else { #none }
 }
 
 /// Distributes light-DOM children of [host_id] to matching `<slot>` nodes inside its `ShadowRoot`.
 dom_distribute_slots(a: DomArena, host_id: int) -> DomArena = match dom_get_node(a, host_id) {
-  #outOfBounds -> a,
-  host -> if host.shadow_root < 0 { a } else {
-    kids = dom_children(a, host_id);
-    loop i {
-      initial .cur = a;
-      while i < kids.len;
-      cid = get_int(kids, i, -1);
-      cn = node_or_dummy(cur, cid);
-      sname = if cn.kind is #element { attr_or(cur, cid, "slot") } else { "" };
-      slot_id = find_slot_for_name(cur, host.shadow_root, sname) else #none -> @sentinel -1;
-      cur' = dom_put_node(cur, cid, cn with { assigned_slot = slot_id });
-    }.cur
-  },
+    #outOfBounds -> a,
+    host -> if host.shadow_root < 0 { a } else {
+        kids = dom_children(a, host_id);
+        loop i {
+            initial .cur = a;
+            while i < kids.len;
+            cid = get_int(kids, i, -1);
+            cn = node_or_dummy(cur, cid);
+            sname = if cn.kind is #element { attr_or(cur, cid, "slot") } else { "" };
+            slot_id = find_slot_for_name(cur, host.shadow_root, sname) else #none -> @sentinel -1;
+            cur' = dom_put_node(cur, cid, cn with { assigned_slot = slot_id });
+        }.cur
+    },
 };
 
 /// Returns assigned light-DOM node IDs for `<slot>` element [slot_id] (or fallback children if empty).
 dom_slot_assigned_nodes(a: DomArena, slot_id: int, flatten: bool) -> [int] = match dom_get_node(a, slot_id) {
-  #outOfBounds -> [],
-  sn -> {
-    // Walk ancestors up to enclosing `#shadowRoot` to locate host element.
-    host_id = loop {
-      initial cur = sn.parent;
-      initial guard = 0;
-      initial .hid = -1;
-      while cur >= 0 && hid < 0 && guard <= a.nodes.len;
-      cn = node_or_dummy(a, cur);
-      if cn.kind is #shadowRoot {
-        hid' = cn.parent;
-      } else {
-        cur' = cn.parent;
-        guard' = guard + 1;
-      }
-    }.hid;
-    assigned = if host_id < 0 { [] } else {
-      kids = dom_children(a, host_id);
-      loop i {
-        initial .out: [int] = [];
-        while i < kids.len;
-        cid = get_int(kids, i, -1);
-        cn = node_or_dummy(a, cid);
-        if cn.assigned_slot == slot_id {
-          out' = out.push(cid);
+    #outOfBounds -> [],
+    sn -> {
+        // Walk ancestors up to enclosing `#shadowRoot` to locate host element.
+        host_id = loop {
+            initial cur = sn.parent;
+            initial guard = 0;
+            initial .hid = -1;
+            while cur >= 0 && hid < 0 && guard <= a.nodes.len;
+            cn = node_or_dummy(a, cur);
+            if cn.kind is #shadowRoot {
+                hid' = cn.parent;
+            } else {
+                cur' = cn.parent;
+                guard' = guard + 1;
+            }
+        }.hid;
+        assigned = if host_id < 0 { [] } else {
+            kids = dom_children(a, host_id);
+            loop i {
+                initial .out: [int] = [];
+                while i < kids.len;
+                cid = get_int(kids, i, -1);
+                cn = node_or_dummy(a, cid);
+                if cn.assigned_slot == slot_id {
+                    out' = out.push(cid);
+                };
+            }.out
         };
-      }.out
-    };
-    if assigned.len > 0 || !flatten { assigned } else { dom_children(a, slot_id) }
-  },
+        if assigned.len > 0 || !flatten { assigned } else { dom_children(a, slot_id) }
+    },
 };
 
 /// Returns flattened-tree child IDs for layout, CSS matching, and accessibility compaction.
 dom_flattened_children(a: DomArena, nid: int) -> [int] = match dom_get_node(a, nid) {
-  #outOfBounds -> [],
-  node -> if node.kind is #element && node.shadow_root >= 0 {
-    dom_children(a, node.shadow_root)
-  } else if node.kind is #element && node.ns is #html && node.tag == "slot" {
-    dom_slot_assigned_nodes(a, nid, true)
-  } else { dom_children(a, nid) },
+    #outOfBounds -> [],
+    node -> if node.kind is #element && node.shadow_root >= 0 {
+        dom_children(a, node.shadow_root)
+    } else if node.kind is #element && node.ns is #html && node.tag == "slot" {
+        dom_slot_assigned_nodes(a, nid, true)
+    } else { dom_children(a, nid) },
 };
 
 // --- Custom Elements v1 Registry & Lifecycle Reactions ---
@@ -141,8 +145,14 @@ struct CustomElementDef { tag_name: Utf8String, observed_attrs: [Utf8String], ct
 
 /// Queued Custom Element lifecycle callback invocation.
 type CeReaction = #connected(node_id: int, tag_name: Utf8String)
-  | #disconnected(node_id: int, tag_name: Utf8String)
-  | #attrChanged(node_id: int, tag_name: Utf8String, attr: Utf8String, old_v: Utf8String, new_v: Utf8String);
+    | #disconnected(node_id: int, tag_name: Utf8String)
+    | #attrChanged(
+        node_id: int,
+        tag_name: Utf8String,
+        attr: Utf8String,
+        old_v: Utf8String,
+        new_v: Utf8String,
+    );
 
 /// Per-document `CustomElementRegistry` and reaction queue.
 struct CustomElementRegistry { defs: Map(Utf8String, CustomElementDef), reactions: [CeReaction] }
@@ -152,64 +162,64 @@ ce_registry_new() -> CustomElementRegistry = CustomElementRegistry(defs: Map(), 
 
 /// Validates Custom Element tag name (lowercase ASCII starting with letter and containing `-`).
 ce_is_valid_name(name: Utf8String) -> bool = name.byte_len >= 3
-  && str_contains(name, "-")
-  && name != "annotation-xml"
-  && name != "color-profile"
-  && name != "font-face";
+    && str_contains(name, "-")
+    && name != "annotation-xml"
+    && name != "color-profile"
+    && name != "font-face";
 
 /// Registers a custom element definition (`customElements.define`), or `#invalidName` / `#duplicateName`.
 ce_define(
-  reg: CustomElementRegistry,
-  name: Utf8String,
-  observed_attrs: [Utf8String],
-  ctor_id: int,
+    reg: CustomElementRegistry,
+    name: Utf8String,
+    observed_attrs: [Utf8String],
+    ctor_id: int,
 ) -> CustomElementRegistry | #invalidName | #duplicateName = if !ce_is_valid_name(name) {
-  #invalidName
+    #invalidName
 } else if reg.defs.contains(name) { #duplicateName } else {
-  def = CustomElementDef(tag_name: name, observed_attrs:, ctor_id:);
-  reg with { defs = reg.defs.set(name, def) }
+    def = CustomElementDef(tag_name: name, observed_attrs:, ctor_id:);
+    reg with { defs = reg.defs.set(name, def) }
 };
 
 /// Enqueues a lifecycle reaction if [tag_name] is defined (and for `#attrChanged`, observed).
 ce_enqueue_connected(
-  reg: CustomElementRegistry,
-  nid: int,
-  tag_name: Utf8String,
+    reg: CustomElementRegistry,
+    nid: int,
+    tag_name: Utf8String,
 ) -> CustomElementRegistry = if reg.defs.contains(tag_name) {
-  reg with { reactions = reg.reactions.push(#connected(node_id: nid, tag_name:)) }
+    reg with { reactions = reg.reactions.push(#connected(node_id: nid, tag_name:)) }
 } else { reg };
 
 /// Enqueues a `disconnectedCallback` reaction if [tag_name] is registered.
 ce_enqueue_disconnected(
-  reg: CustomElementRegistry,
-  nid: int,
-  tag_name: Utf8String,
+    reg: CustomElementRegistry,
+    nid: int,
+    tag_name: Utf8String,
 ) -> CustomElementRegistry = if reg.defs.contains(tag_name) {
-  reg with { reactions = reg.reactions.push(#disconnected(node_id: nid, tag_name:)) }
+    reg with { reactions = reg.reactions.push(#disconnected(node_id: nid, tag_name:)) }
 } else { reg };
 
 /// Enqueues an `attributeChangedCallback` reaction when [attr] is in `observedAttributes`.
 ce_enqueue_attr_changed(
-  reg: CustomElementRegistry,
-  nid: int,
-  tag_name: Utf8String,
-  attr: Utf8String,
-  old_v: Utf8String,
-  new_v: Utf8String,
+    reg: CustomElementRegistry,
+    nid: int,
+    tag_name: Utf8String,
+    attr: Utf8String,
+    old_v: Utf8String,
+    new_v: Utf8String,
 ) -> CustomElementRegistry = match reg.defs.get(tag_name) {
-  #notFound -> reg,
-  def -> {
-    obs = loop i {
-      initial .hit = false;
-      while i < def.observed_attrs.len && !hit;
-      if def.observed_attrs[i] == attr {
-        hit' = true;
-      };
-    }.hit;
-    if obs {
-      reg with {
-        reactions = reg.reactions.push(#attrChanged(node_id: nid, tag_name:, attr:, old_v:, new_v:)),
-      }
-    } else { reg }
-  },
+    #notFound -> reg,
+    def -> {
+        obs = loop i {
+            initial .hit = false;
+            while i < def.observed_attrs.len && !hit;
+            if def.observed_attrs[i] == attr {
+                hit' = true;
+            };
+        }.hit;
+        if obs {
+            reg with {
+                reactions = reg.reactions.push(#attrChanged(node_id: nid, tag_name:, attr:, old_v:, new_v:)),
+            }
+        } else { reg }
+    },
 };

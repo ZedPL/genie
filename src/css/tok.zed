@@ -5,38 +5,38 @@
 //! higher-order callbacks (100% Wasm32 compatible).
 
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  is_ascii_alnum_b,
-  is_ascii_alpha_b,
-  is_ascii_digit_b,
-  is_ascii_ws,
-  str_eq_ascii_ci,
-  str_trim_ascii,
+    b_get,
+    b_str,
+    is_ascii_alnum_b,
+    is_ascii_alpha_b,
+    is_ascii_digit_b,
+    is_ascii_ws,
+    str_eq_ascii_ci,
+    str_trim_ascii,
 };
 
 /// Token produced by CSS Syntax Level 3 lexical analysis.
 type CssToken = #ident(val: Utf8String)
-  | #function(name: Utf8String)
-  | #atKeyword(name: Utf8String)
-  | #hash(val: Utf8String, is_id: bool)
-  | #string(val: Utf8String)
-  | #url(val: Utf8String)
-  | #delim(ch: Utf8String)
-  | #number(val: f64, is_int: bool)
-  | #percentage(val: f64)
-  | #dimension(val: f64, unit: Utf8String)
-  | #ws
-  | #colon
-  | #semicolon
-  | #comma
-  | #lParen
-  | #rParen
-  | #lBracket
-  | #rBracket
-  | #lBrace
-  | #rBrace
-  | #eof;
+    | #function(name: Utf8String)
+    | #atKeyword(name: Utf8String)
+    | #hash(val: Utf8String, is_id: bool)
+    | #string(val: Utf8String)
+    | #url(val: Utf8String)
+    | #delim(ch: Utf8String)
+    | #number(val: f64, is_int: bool)
+    | #percentage(val: f64)
+    | #dimension(val: f64, unit: Utf8String)
+    | #ws
+    | #colon
+    | #semicolon
+    | #comma
+    | #lParen
+    | #rParen
+    | #lBracket
+    | #rBracket
+    | #lBrace
+    | #rBrace
+    | #eof;
 
 /// Returns `true` if byte [b] is a CSS identifier start byte (`[A-Za-z_-]` or non-ASCII `>= 0x80`).
 local is_css_ident_start(b: int[0..=255]) -> bool = is_ascii_alpha_b(b) || b == 95 || b >= 128;
@@ -46,271 +46,271 @@ local is_css_ident_cont(b: int[0..=255]) -> bool = is_ascii_alnum_b(b) || b == 9
 
 /// Checks if position [i] starts a CSS identifier (`-` followed by ident-start/`-`, or ident-start).
 local starts_ident(bs: Bytes, i: int) -> bool {
-  b0 = b_get(bs, i);
-  if is_css_ident_start(b0) { true } else if b0 == 45 {
-    b1 = b_get(bs, i + 1);
-    is_css_ident_start(b1) || b1 == 45 || b1 == 92
-  } else { false }
+    b0 = b_get(bs, i);
+    if is_css_ident_start(b0) { true } else if b0 == 45 {
+        b1 = b_get(bs, i + 1);
+        is_css_ident_start(b1) || b1 == 45 || b1 == 92
+    } else { false }
 }
 
 /// Checks if position [i] starts a CSS number (`digit`, `+/-` followed by digit or `.digit`, or `.digit`).
 local starts_number(bs: Bytes, i: int) -> bool {
-  b0 = b_get(bs, i);
-  b1 = b_get(bs, i + 1);
-  b2 = b_get(bs, i + 2);
-  if is_ascii_digit_b(b0) { true } else if b0 == 46 { is_ascii_digit_b(b1) } else if b0 == 43 || b0 == 45 {
-    is_ascii_digit_b(b1) || b1 == 46 && is_ascii_digit_b(b2)
-  } else { false }
+    b0 = b_get(bs, i);
+    b1 = b_get(bs, i + 1);
+    b2 = b_get(bs, i + 2);
+    if is_ascii_digit_b(b0) { true } else if b0 == 46 { is_ascii_digit_b(b1) } else if b0 == 43 || b0 == 45 {
+        is_ascii_digit_b(b1) || b1 == 46 && is_ascii_digit_b(b2)
+    } else { false }
 }
 
 /// Scans a CSS identifier starting at [pos0], supporting simple `\` escapes.
 local scan_ident(bs: Bytes, pos0: int) -> (Utf8String, int) {
-  st = loop {
-    initial .i = pos0;
-    initial .seg = pos0;
-    initial .parts: [Utf8String] = [];
-    initial done = false;
-    while i < bs.len && !done;
-    b = b_get(bs, i);
-    if is_css_ident_cont(b) {
-      i' = i + 1;
-    } else if b == 92 && i + 1 < bs.len && b_get(bs, i + 1) != 10 {
-      p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p1.push(b_str(bs, i + 1, i + 2));
-      i' = i + 2;
-      seg' = i + 2;
-    } else {
-      done' = true;
+    st = loop {
+        initial .i = pos0;
+        initial .seg = pos0;
+        initial .parts: [Utf8String] = [];
+        initial done = false;
+        while i < bs.len && !done;
+        b = b_get(bs, i);
+        if is_css_ident_cont(b) {
+            i' = i + 1;
+        } else if b == 92 && i + 1 < bs.len && b_get(bs, i + 1) != 10 {
+            p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p1.push(b_str(bs, i + 1, i + 2));
+            i' = i + 2;
+            seg' = i + 2;
+        } else {
+            done' = true;
+        };
     };
-  };
-  out = if st.parts.len == 0 { b_str(bs, pos0, st.i) } else {
-    fin = if st.i > st.seg { st.parts.push(b_str(bs, st.seg, st.i)) } else { st.parts };
-    fin.concat("")
-  };
-  (out, st.i)
+    out = if st.parts.len == 0 { b_str(bs, pos0, st.i) } else {
+        fin = if st.i > st.seg { st.parts.push(b_str(bs, st.seg, st.i)) } else { st.parts };
+        fin.concat("")
+    };
+    (out, st.i)
 }
 
 /// Scans a quoted CSS string starting at quote byte [q] (`"` or `'`).
 local scan_string(bs: Bytes, pos0: int, q: int) -> (Utf8String, int) {
-  st = loop {
-    initial .i = pos0 + 1;
-    initial .seg = pos0 + 1;
-    initial .end_i = pos0 + 1;
-    initial .parts: [Utf8String] = [];
-    initial done = false;
-    while i < bs.len && !done;
-    b = b_get(bs, i);
-    if b == q || b == 10 {
-      end_i' = i;
-      if b == q {
-        i' = i + 1;
-      };
-      done' = true;
-    } else if b == 92 && i + 1 < bs.len {
-      p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-      parts' = p1.push(b_str(bs, i + 1, i + 2));
-      i' = i + 2;
-      seg' = i + 2;
-      end_i' = i + 2;
-    } else {
-      i' = i + 1;
-      end_i' = i + 1;
+    st = loop {
+        initial .i = pos0 + 1;
+        initial .seg = pos0 + 1;
+        initial .end_i = pos0 + 1;
+        initial .parts: [Utf8String] = [];
+        initial done = false;
+        while i < bs.len && !done;
+        b = b_get(bs, i);
+        if b == q || b == 10 {
+            end_i' = i;
+            if b == q {
+                i' = i + 1;
+            };
+            done' = true;
+        } else if b == 92 && i + 1 < bs.len {
+            p1 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
+            parts' = p1.push(b_str(bs, i + 1, i + 2));
+            i' = i + 2;
+            seg' = i + 2;
+            end_i' = i + 2;
+        } else {
+            i' = i + 1;
+            end_i' = i + 1;
+        };
     };
-  };
-  out = if st.parts.len == 0 { b_str(bs, pos0 + 1, st.end_i) } else {
-    fin = if st.end_i > st.seg { st.parts.push(b_str(bs, st.seg, st.end_i)) } else { st.parts };
-    fin.concat("")
-  };
-  (out, st.i)
+    out = if st.parts.len == 0 { b_str(bs, pos0 + 1, st.end_i) } else {
+        fin = if st.end_i > st.seg { st.parts.push(b_str(bs, st.seg, st.end_i)) } else { st.parts };
+        fin.concat("")
+    };
+    (out, st.i)
 }
 
 /// Scans a CSS number (`int` or decimal) returning `(value, is_int, next_pos)`.
 local scan_number(bs: Bytes, pos0: int) -> (f64, bool, int) {
-  neg = b_get(bs, pos0) == 45;
-  start = if b_get(bs, pos0) == 43 || neg { pos0 + 1 } else { pos0 };
-  int_st = loop {
-    initial .i = start;
-    initial .acc = 0.0;
-    while i < bs.len && is_ascii_digit_b(b_get(bs, i));
-    d = b_get(bs, i) - 48;
-    acc' = acc * 10.0 + f64(d);
-    i' = i + 1;
-  };
-  after_int = int_st.i;
-  has_dot = after_int + 1 < bs.len
-    && b_get(bs, after_int) == 46
-    && is_ascii_digit_b(b_get(bs, after_int + 1));
-  (raw_val, end_pos) = if !has_dot { (int_st.acc, after_int) } else {
-    f = loop {
-      initial .i = after_int + 1;
-      initial .acc = int_st.acc;
-      initial scale = 0.1;
-      while i < bs.len && is_ascii_digit_b(b_get(bs, i));
-      d = b_get(bs, i) - 48;
-      acc' = acc + f64(d) * scale;
-      scale' = scale * 0.1;
-      i' = i + 1;
+    neg = b_get(bs, pos0) == 45;
+    start = if b_get(bs, pos0) == 43 || neg { pos0 + 1 } else { pos0 };
+    int_st = loop {
+        initial .i = start;
+        initial .acc = 0.0;
+        while i < bs.len && is_ascii_digit_b(b_get(bs, i));
+        d = b_get(bs, i) - 48;
+        acc' = acc * 10.0 + f64(d);
+        i' = i + 1;
     };
-    (f.acc, f.i)
-  };
-  signed_val = if neg { 0.0 - raw_val } else { raw_val };
-  (signed_val, !has_dot, end_pos)
+    after_int = int_st.i;
+    has_dot = after_int + 1 < bs.len
+        && b_get(bs, after_int) == 46
+        && is_ascii_digit_b(b_get(bs, after_int + 1));
+    (raw_val, end_pos) = if !has_dot { (int_st.acc, after_int) } else {
+        f = loop {
+            initial .i = after_int + 1;
+            initial .acc = int_st.acc;
+            initial scale = 0.1;
+            while i < bs.len && is_ascii_digit_b(b_get(bs, i));
+            d = b_get(bs, i) - 48;
+            acc' = acc + f64(d) * scale;
+            scale' = scale * 0.1;
+            i' = i + 1;
+        };
+        (f.acc, f.i)
+    };
+    signed_val = if neg { 0.0 - raw_val } else { raw_val };
+    (signed_val, !has_dot, end_pos)
 }
 
 /// Consumes `url(...)` token body after `"url("`.
 local scan_url_body(bs: Bytes, pos0: int) -> (Utf8String, int) {
-  i0 = loop {
-    initial .i = pos0;
-    while i < bs.len && is_ascii_ws(b_get(bs, i));
-    i' = i + 1;
-  }.i;
-  q = b_get(bs, i0);
-  if q == 34 || q == 39 {
-    (inner, after_s) = scan_string(bs, i0, q);
-    end_i = loop {
-      initial .k = after_s;
-      initial done = false;
-      while k < bs.len && !done;
-      bk = b_get(bs, k);
-      if bk == 41 {
-        k' = k + 1;
-        done' = true;
-      } else if is_ascii_ws(bk) {
-        k' = k + 1;
-      } else {
-        done' = true;
-      };
-    }.k;
-    (inner, end_i)
-  } else {
-    raw_st = loop {
-      initial .i = i0;
-      initial done = false;
-      while i < bs.len && !done;
-      if b_get(bs, i) == 41 {
-        done' = true;
-      } else {
+    i0 = loop {
+        initial .i = pos0;
+        while i < bs.len && is_ascii_ws(b_get(bs, i));
         i' = i + 1;
-      };
-    };
-    txt = str_trim_ascii(b_str(bs, i0, raw_st.i));
-    end_i = if raw_st.i < bs.len && b_get(bs, raw_st.i) == 41 { raw_st.i + 1 } else { raw_st.i };
-    (txt, end_i)
-  }
+    }.i;
+    q = b_get(bs, i0);
+    if q == 34 || q == 39 {
+        (inner, after_s) = scan_string(bs, i0, q);
+        end_i = loop {
+            initial .k = after_s;
+            initial done = false;
+            while k < bs.len && !done;
+            bk = b_get(bs, k);
+            if bk == 41 {
+                k' = k + 1;
+                done' = true;
+            } else if is_ascii_ws(bk) {
+                k' = k + 1;
+            } else {
+                done' = true;
+            };
+        }.k;
+        (inner, end_i)
+    } else {
+        raw_st = loop {
+            initial .i = i0;
+            initial done = false;
+            while i < bs.len && !done;
+            if b_get(bs, i) == 41 {
+                done' = true;
+            } else {
+                i' = i + 1;
+            };
+        };
+        txt = str_trim_ascii(b_str(bs, i0, raw_st.i));
+        end_i = if raw_st.i < bs.len && b_get(bs, raw_st.i) == 41 { raw_st.i + 1 } else { raw_st.i };
+        (txt, end_i)
+    }
 }
 
 /// Tokenizes CSS text into a `[CssToken]` sequence terminated with `#eof`.
 css_tokenize(src: Utf8String) -> [CssToken] {
-  bs = src.bytes();
-  toks = loop {
-    initial i = 0;
-    initial .out: [CssToken] = [];
-    while i < bs.len;
-    b = b_get(bs, i);
-    if is_ascii_ws(b) {
-      j = loop {
-        initial .k = i + 1;
-        while k < bs.len && is_ascii_ws(b_get(bs, k));
-        k' = k + 1;
-      }.k;
-      out' = out.push(#ws);
-      i' = j;
-    } else if b == 47 && i + 1 < bs.len && b_get(bs, i + 1) == 42 {
-      // Comment `/* ... */`
-      end_c = loop {
-        initial .k = i + 2;
-        initial .done = false;
-        while k + 1 < bs.len && !done;
-        if b_get(bs, k) == 42 && b_get(bs, k + 1) == 47 {
-          k' = k + 2;
-          done' = true;
+    bs = src.bytes();
+    toks = loop {
+        initial i = 0;
+        initial .out: [CssToken] = [];
+        while i < bs.len;
+        b = b_get(bs, i);
+        if is_ascii_ws(b) {
+            j = loop {
+                initial .k = i + 1;
+                while k < bs.len && is_ascii_ws(b_get(bs, k));
+                k' = k + 1;
+            }.k;
+            out' = out.push(#ws);
+            i' = j;
+        } else if b == 47 && i + 1 < bs.len && b_get(bs, i + 1) == 42 {
+            // Comment `/* ... */`
+            end_c = loop {
+                initial .k = i + 2;
+                initial .done = false;
+                while k + 1 < bs.len && !done;
+                if b_get(bs, k) == 42 && b_get(bs, k + 1) == 47 {
+                    k' = k + 2;
+                    done' = true;
+                } else {
+                    k' = k + 1;
+                };
+            };
+            i' = if end_c.done { end_c.k } else { bs.len };
+        } else if b == 34 || b == 39 {
+            (sval, nxt) = scan_string(bs, i, b);
+            out' = out.push(#string(val: sval));
+            i' = nxt;
+        } else if b == 35 {
+            if is_css_ident_cont(b_get(bs, i + 1)) || b_get(bs, i + 1) == 92 {
+                is_id = starts_ident(bs, i + 1);
+                (hv, nxt) = scan_ident(bs, i + 1);
+                out' = out.push(#hash(val: hv, is_id:));
+                i' = nxt;
+            } else {
+                out' = out.push(#delim(ch: "#"));
+                i' = i + 1;
+            };
+        } else if b == 64 {
+            if starts_ident(bs, i + 1) {
+                (av, nxt) = scan_ident(bs, i + 1);
+                out' = out.push(#atKeyword(name: av));
+                i' = nxt;
+            } else {
+                out' = out.push(#delim(ch: "@"));
+                i' = i + 1;
+            };
+        } else if starts_number(bs, i) {
+            (num, is_int, n_end) = scan_number(bs, i);
+            if n_end < bs.len && b_get(bs, n_end) == 37 {
+                out' = out.push(#percentage(val: num));
+                i' = n_end + 1;
+            } else if n_end < bs.len && starts_ident(bs, n_end) {
+                (unit, u_end) = scan_ident(bs, n_end);
+                out' = out.push(#dimension(val: num, unit:));
+                i' = u_end;
+            } else {
+                out' = out.push(#number(val: num, is_int:));
+                i' = n_end;
+            };
+        } else if starts_ident(bs, i) {
+            (id, id_end) = scan_ident(bs, i);
+            if id_end < bs.len && b_get(bs, id_end) == 40 {
+                if str_eq_ascii_ci(id, "url") {
+                    (u_val, u_end) = scan_url_body(bs, id_end + 1);
+                    out' = out.push(#url(val: u_val));
+                    i' = u_end;
+                } else {
+                    out' = out.push(#function(name: id));
+                    i' = id_end + 1;
+                };
+            } else {
+                out' = out.push(#ident(val: id));
+                i' = id_end;
+            };
+        } else if b == 58 {
+            out' = out.push(#colon);
+            i' = i + 1;
+        } else if b == 59 {
+            out' = out.push(#semicolon);
+            i' = i + 1;
+        } else if b == 44 {
+            out' = out.push(#comma);
+            i' = i + 1;
+        } else if b == 40 {
+            out' = out.push(#lParen);
+            i' = i + 1;
+        } else if b == 41 {
+            out' = out.push(#rParen);
+            i' = i + 1;
+        } else if b == 91 {
+            out' = out.push(#lBracket);
+            i' = i + 1;
+        } else if b == 93 {
+            out' = out.push(#rBracket);
+            i' = i + 1;
+        } else if b == 123 {
+            out' = out.push(#lBrace);
+            i' = i + 1;
+        } else if b == 125 {
+            out' = out.push(#rBrace);
+            i' = i + 1;
         } else {
-          k' = k + 1;
+            out' = out.push(#delim(ch: b_str(bs, i, i + 1)));
+            i' = i + 1;
         };
-      };
-      i' = if end_c.done { end_c.k } else { bs.len };
-    } else if b == 34 || b == 39 {
-      (sval, nxt) = scan_string(bs, i, b);
-      out' = out.push(#string(val: sval));
-      i' = nxt;
-    } else if b == 35 {
-      if is_css_ident_cont(b_get(bs, i + 1)) || b_get(bs, i + 1) == 92 {
-        is_id = starts_ident(bs, i + 1);
-        (hv, nxt) = scan_ident(bs, i + 1);
-        out' = out.push(#hash(val: hv, is_id:));
-        i' = nxt;
-      } else {
-        out' = out.push(#delim(ch: "#"));
-        i' = i + 1;
-      };
-    } else if b == 64 {
-      if starts_ident(bs, i + 1) {
-        (av, nxt) = scan_ident(bs, i + 1);
-        out' = out.push(#atKeyword(name: av));
-        i' = nxt;
-      } else {
-        out' = out.push(#delim(ch: "@"));
-        i' = i + 1;
-      };
-    } else if starts_number(bs, i) {
-      (num, is_int, n_end) = scan_number(bs, i);
-      if n_end < bs.len && b_get(bs, n_end) == 37 {
-        out' = out.push(#percentage(val: num));
-        i' = n_end + 1;
-      } else if n_end < bs.len && starts_ident(bs, n_end) {
-        (unit, u_end) = scan_ident(bs, n_end);
-        out' = out.push(#dimension(val: num, unit:));
-        i' = u_end;
-      } else {
-        out' = out.push(#number(val: num, is_int:));
-        i' = n_end;
-      };
-    } else if starts_ident(bs, i) {
-      (id, id_end) = scan_ident(bs, i);
-      if id_end < bs.len && b_get(bs, id_end) == 40 {
-        if str_eq_ascii_ci(id, "url") {
-          (u_val, u_end) = scan_url_body(bs, id_end + 1);
-          out' = out.push(#url(val: u_val));
-          i' = u_end;
-        } else {
-          out' = out.push(#function(name: id));
-          i' = id_end + 1;
-        };
-      } else {
-        out' = out.push(#ident(val: id));
-        i' = id_end;
-      };
-    } else if b == 58 {
-      out' = out.push(#colon);
-      i' = i + 1;
-    } else if b == 59 {
-      out' = out.push(#semicolon);
-      i' = i + 1;
-    } else if b == 44 {
-      out' = out.push(#comma);
-      i' = i + 1;
-    } else if b == 40 {
-      out' = out.push(#lParen);
-      i' = i + 1;
-    } else if b == 41 {
-      out' = out.push(#rParen);
-      i' = i + 1;
-    } else if b == 91 {
-      out' = out.push(#lBracket);
-      i' = i + 1;
-    } else if b == 93 {
-      out' = out.push(#rBracket);
-      i' = i + 1;
-    } else if b == 123 {
-      out' = out.push(#lBrace);
-      i' = i + 1;
-    } else if b == 125 {
-      out' = out.push(#rBrace);
-      i' = i + 1;
-    } else {
-      out' = out.push(#delim(ch: b_str(bs, i, i + 1)));
-      i' = i + 1;
-    };
-  }.out;
-  toks.push(#eof)
+    }.out;
+    toks.push(#eof)
 }

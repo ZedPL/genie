@@ -14,226 +14,226 @@ type OverflowMode = #ovVisible | #ovHidden | #ovClip | #ovScroll | #ovAuto;
 
 /// Bijective CSS `overflow` mode table (`OVERFLOW_MODE_MAP.inv` for reverse parsing).
 OVERFLOW_MODE_MAP = {
-  #ovVisible <-> "visible",
-  #ovHidden <-> "hidden",
-  #ovClip <-> "clip",
-  #ovScroll <-> "scroll",
-  #ovAuto <-> "auto",
+    #ovVisible <-> "visible",
+    #ovHidden <-> "hidden",
+    #ovClip <-> "clip",
+    #ovScroll <-> "scroll",
+    #ovAuto <-> "auto",
 };
 
 /// One paintable box layer participating in CSS 2.1 stacking-context ordering and hit-testing.
 struct StackingLayer {
-  box_id: int[0..],
-  dom_id: int,
-  z_index: int,
-  tree_order: int[0..],
-  is_positioned: bool,
-  creates_context: bool,
-  rect: LayoutRect,
-  color: Utf8String,
-  opacity: f64,
-  scroll_parent_id: int,
+    box_id: int[0..],
+    dom_id: int,
+    z_index: int,
+    tree_order: int[0..],
+    is_positioned: bool,
+    creates_context: bool,
+    rect: LayoutRect,
+    color: Utf8String,
+    opacity: f64,
+    scroll_parent_id: int,
 }
 
 /// Scrollable overflow container geometry and scroll offsets.
 struct ScrollContainer {
-  box_id: int[0..],
-  dom_id: int,
-  clip_rect: LayoutRect,
-  content_w: f64,
-  content_h: f64,
-  scroll_x: f64,
-  scroll_y: f64,
-  mode_x: OverflowMode,
-  mode_y: OverflowMode,
+    box_id: int[0..],
+    dom_id: int,
+    clip_rect: LayoutRect,
+    content_w: f64,
+    content_h: f64,
+    scroll_x: f64,
+    scroll_y: f64,
+    mode_x: OverflowMode,
+    mode_y: OverflowMode,
 }
 
 local dummy_layer() -> StackingLayer = StackingLayer(
-  box_id: 0,
-  dom_id: -1,
-  z_index: 0,
-  tree_order: 0,
-  is_positioned: false,
-  creates_context: false,
-  rect: rect_zero(),
-  color: "transparent",
-  opacity: 1.0,
-  scroll_parent_id: -1,
+    box_id: 0,
+    dom_id: -1,
+    z_index: 0,
+    tree_order: 0,
+    is_positioned: false,
+    creates_context: false,
+    rect: rect_zero(),
+    color: "transparent",
+    opacity: 1.0,
+    scroll_parent_id: -1,
 );
 
 /// Parses CSS `overflow` keyword via `OVERFLOW_MODE_MAP.inv`, defaulting to `#ovVisible`.
 overflow_parse_mode(raw: Utf8String) -> OverflowMode {
-  norm = str_to_ascii_lower(str_trim_ascii(raw));
-  OVERFLOW_MODE_MAP.inv.get(norm) else #notFound -> #ovVisible
+    norm = str_to_ascii_lower(str_trim_ascii(raw));
+    OVERFLOW_MODE_MAP.inv.get(norm) else #notFound -> #ovVisible
 }
 
 /// Returns `true` when [mode] clips overflowing descendants (`hidden`, `clip`, `scroll`, or `auto`).
 overflow_clips(mode: OverflowMode) -> bool = match mode {
-  #ovVisible -> false,
-  #ovHidden -> true,
-  #ovClip -> true,
-  #ovScroll -> true,
-  #ovAuto -> true,
+    #ovVisible -> false,
+    #ovHidden -> true,
+    #ovClip -> true,
+    #ovScroll -> true,
+    #ovAuto -> true,
 };
 
 /// Constructs a [ScrollContainer] from a box's [ComputedStyle], clip rect, content extents, and scroll.
 scroll_container_from_style(
-  box_id: int[0..],
-  dom_id: int,
-  st: ComputedStyle,
-  clip_rect: LayoutRect,
-  content_w: f64,
-  content_h: f64,
-  scroll_x: f64,
-  scroll_y: f64,
+    box_id: int[0..],
+    dom_id: int,
+    st: ComputedStyle,
+    clip_rect: LayoutRect,
+    content_w: f64,
+    content_h: f64,
+    scroll_x: f64,
+    scroll_y: f64,
 ) -> ScrollContainer = ScrollContainer(
-  box_id:,
-  dom_id:,
-  clip_rect:,
-  content_w:,
-  content_h:,
-  scroll_x:,
-  scroll_y:,
-  mode_x: overflow_parse_mode(st.overflow_x),
-  mode_y: overflow_parse_mode(st.overflow_y),
+    box_id:,
+    dom_id:,
+    clip_rect:,
+    content_w:,
+    content_h:,
+    scroll_x:,
+    scroll_y:,
+    mode_x: overflow_parse_mode(st.overflow_x),
+    mode_y: overflow_parse_mode(st.overflow_y),
 );
 
 /// Computes CSS 2.1 stacking bucket: `0` for negative z-index, `1` for normal/auto, `2` for positive z-index.
 local stacking_bucket(l: StackingLayer) -> int = if (l.is_positioned || l.creates_context) && l.z_index < 0 {
-  0
+    0
 } else if (l.is_positioned || l.creates_context) && l.z_index > 0 { 2 } else { 1 };
 
 /// Strict CSS 2.1 paint-order comparator: lower bucket, then lower z-index, then earlier [tree_order].
 stacking_layer_lt(a: StackingLayer, b: StackingLayer) -> bool {
-  ba = stacking_bucket(a);
-  bb = stacking_bucket(b);
-  if ba != bb { ba < bb } else if ba != 1 && a.z_index != b.z_index { a.z_index < b.z_index } else {
-    a.tree_order < b.tree_order
-  }
+    ba = stacking_bucket(a);
+    bb = stacking_bucket(b);
+    if ba != bb { ba < bb } else if ba != 1 && a.z_index != b.z_index { a.z_index < b.z_index } else {
+        a.tree_order < b.tree_order
+    }
 }
 
 /// Merges two sorted runs `src[lo..<mid]` and `src[mid..<hi]` into [out0].
 local merge_layer_runs(
-  src: [StackingLayer],
-  lo: int,
-  mid: int,
-  hi: int,
-  out0: [StackingLayer],
+    src: [StackingLayer],
+    lo: int,
+    mid: int,
+    hi: int,
+    out0: [StackingLayer],
 ) -> [StackingLayer] = loop {
-  initial .i = lo;
-  initial .j = mid;
-  initial .out = out0;
-  while i < mid || j < hi;
-  take_left = if j >= hi { true } else if i >= mid { false } else {
-    la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
-    lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
-    !stacking_layer_lt(lb, la)
-  };
-  if take_left {
-    la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
-    out' = out.push(la);
-    i' = i + 1;
-  } else {
-    lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
-    out' = out.push(lb);
-    j' = j + 1;
-  };
+    initial .i = lo;
+    initial .j = mid;
+    initial .out = out0;
+    while i < mid || j < hi;
+    take_left = if j >= hi { true } else if i >= mid { false } else {
+        la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
+        lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
+        !stacking_layer_lt(lb, la)
+    };
+    if take_left {
+        la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
+        out' = out.push(la);
+        i' = i + 1;
+    } else {
+        lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
+        out' = out.push(lb);
+        j' = j + 1;
+    };
 }.out;
 
 /// Sorts [layers] into exact CSS 2.1 back-to-front paint order in `O(N log N)` via bottom-up merge sort.
 stacking_sort_layers(layers: [StackingLayer]) -> [StackingLayer] {
-  n = layers.len;
-  if n <= 1 { layers } else {
-    loop {
-      initial .cur = layers;
-      initial .width = 1;
-      while width < n;
-      nxt = loop {
-        initial .lo = 0;
-        initial .buf: [StackingLayer] = [];
-        while lo < n;
-        mid = if lo + width < n { lo + width } else { n };
-        hi = if lo + width * 2 < n { lo + width * 2 } else { n };
-        buf' = merge_layer_runs(cur, lo, mid, hi, buf);
-        lo' = lo + width * 2;
-      }.buf;
-      cur' = nxt;
-      width' = width * 2;
-    }.cur
-  }
+    n = layers.len;
+    if n <= 1 { layers } else {
+        loop {
+            initial .cur = layers;
+            initial .width = 1;
+            while width < n;
+            nxt = loop {
+                initial .lo = 0;
+                initial .buf: [StackingLayer] = [];
+                while lo < n;
+                mid = if lo + width < n { lo + width } else { n };
+                hi = if lo + width * 2 < n { lo + width * 2 } else { n };
+                buf' = merge_layer_runs(cur, lo, mid, hi, buf);
+                lo' = lo + width * 2;
+            }.buf;
+            cur' = nxt;
+            width' = width * 2;
+        }.cur
+    }
 }
 
 /// Performs topmost-wins hit-testing over back-to-front [ordered] layers at `(x, y)` (returns `-1` on miss).
 stacking_hit_test(ordered: [StackingLayer], x: f64, y: f64) -> int = loop k {
-  initial .hit = -1;
-  while k < ordered.len && hit < 0;
-  idx = ordered.len - 1 - k;
-  l = if idx >= 0 && idx < ordered.len { ordered[idx] } else { dummy_layer() };
-  if l.opacity > 0.0 && rect_contains_pt(l.rect, x, y) {
-    hit' = l.dom_id;
-  };
+    initial .hit = -1;
+    while k < ordered.len && hit < 0;
+    idx = ordered.len - 1 - k;
+    l = if idx >= 0 && idx < ordered.len { ordered[idx] } else { dummy_layer() };
+    if l.opacity > 0.0 && rect_contains_pt(l.rect, x, y) {
+        hit' = l.dom_id;
+    };
 }.hit;
 
 /// Clamps [sc] scroll offsets cleanly into `[0, max(0, content - clip)]`.
 scroll_clamp_offset(sc: ScrollContainer) -> (f64, f64) {
-  max_x = fmax(0.0, sc.content_w - sc.clip_rect.w);
-  max_y = fmax(0.0, sc.content_h - sc.clip_rect.h);
-  (fclamp(sc.scroll_x, 0.0, max_x), fclamp(sc.scroll_y, 0.0, max_y))
+    max_x = fmax(0.0, sc.content_w - sc.clip_rect.w);
+    max_y = fmax(0.0, sc.content_h - sc.clip_rect.h);
+    (fclamp(sc.scroll_x, 0.0, max_x), fclamp(sc.scroll_y, 0.0, max_y))
 }
 
 /// Translates [child_rect] by `-clamped_scroll` and intersects with `sc.clip_rect` when clipping is active.
 scroll_translate_and_clip(sc: ScrollContainer, child_rect: LayoutRect) -> LayoutRect {
-  (sx, sy) = scroll_clamp_offset(sc);
-  shifted = LayoutRect(x: child_rect.x - sx, y: child_rect.y - sy, w: child_rect.w, h: child_rect.h);
-  if overflow_clips(sc.mode_x) || overflow_clips(sc.mode_y) { rect_intersect(shifted, sc.clip_rect) } else {
-    shifted
-  }
+    (sx, sy) = scroll_clamp_offset(sc);
+    shifted = LayoutRect(x: child_rect.x - sx, y: child_rect.y - sy, w: child_rect.w, h: child_rect.h);
+    if overflow_clips(sc.mode_x) || overflow_clips(sc.mode_y) { rect_intersect(shifted, sc.clip_rect) } else {
+        shifted
+    }
 }
 
 /// Builds a z-ordered, scroll-offset & overflow-clipped [PaintDisplayList] over [layers] and [sc].
 stacking_build_scroll_display_list(
-  layers: [StackingLayer],
-  sc: ScrollContainer,
-  viewport: LayoutRect,
+    layers: [StackingLayer],
+    sc: ScrollContainer,
+    viewport: LayoutRect,
 ) -> PaintDisplayList {
-  ordered = stacking_sort_layers(layers);
-  sc_clips = overflow_clips(sc.mode_x) || overflow_clips(sc.mode_y);
-  sc_clip_vp = rect_intersect(sc.clip_rect, viewport);
-  (sx, sy) = scroll_clamp_offset(sc);
-  res = loop i {
-    initial .cmds: [PaintCmd] = [];
-    initial .culled = 0;
-    initial .pushes = 0;
-    initial .pops = 0;
-    while i < ordered.len;
-    l = ordered[i];
-    in_scroll = l.scroll_parent_id == sc.box_id;
-    shifted = if in_scroll { LayoutRect(x: l.rect.x - sx, y: l.rect.y - sy, w: l.rect.w, h: l.rect.h) } else {
-      l.rect
+    ordered = stacking_sort_layers(layers);
+    sc_clips = overflow_clips(sc.mode_x) || overflow_clips(sc.mode_y);
+    sc_clip_vp = rect_intersect(sc.clip_rect, viewport);
+    (sx, sy) = scroll_clamp_offset(sc);
+    res = loop i {
+        initial .cmds: [PaintCmd] = [];
+        initial .culled = 0;
+        initial .pushes = 0;
+        initial .pops = 0;
+        while i < ordered.len;
+        l = ordered[i];
+        in_scroll = l.scroll_parent_id == sc.box_id;
+        shifted = if in_scroll {
+            LayoutRect(x: l.rect.x - sx, y: l.rect.y - sy, w: l.rect.w, h: l.rect.h)
+        } else { l.rect };
+        eff_clip = if in_scroll && sc_clips { sc_clip_vp } else { viewport };
+        vis = rect_intersect(shifted, eff_clip);
+        if l.opacity <= 0.0 || rect_is_empty(vis) {
+            culled' = culled + 1;
+        } else if in_scroll && sc_clips {
+            c0 = cmds.push(#paintPushClip(box_id: sc.box_id, rect: eff_clip));
+            c1 = c0.push(
+                #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
+            );
+            cmds' = c1.push(#paintPopClip(box_id: sc.box_id));
+            pushes' = pushes + 1;
+            pops' = pops + 1;
+        } else {
+            cmds' = cmds.push(
+                #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
+            );
+        };
     };
-    eff_clip = if in_scroll && sc_clips { sc_clip_vp } else { viewport };
-    vis = rect_intersect(shifted, eff_clip);
-    if l.opacity <= 0.0 || rect_is_empty(vis) {
-      culled' = culled + 1;
-    } else if in_scroll && sc_clips {
-      c0 = cmds.push(#paintPushClip(box_id: sc.box_id, rect: eff_clip));
-      c1 = c0.push(
-        #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
-      );
-      cmds' = c1.push(#paintPopClip(box_id: sc.box_id));
-      pushes' = pushes + 1;
-      pops' = pops + 1;
-    } else {
-      cmds' = cmds.push(
-        #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
-      );
-    };
-  };
-  PaintDisplayList(
-    cmds: res.cmds,
-    viewport:,
-    culled_count: res.culled,
-    push_clips: res.pushes,
-    pop_clips: res.pops,
-  )
+    PaintDisplayList(
+        cmds: res.cmds,
+        viewport:,
+        culled_count: res.culled,
+        push_clips: res.pushes,
+        pop_clips: res.pops,
+    )
 }

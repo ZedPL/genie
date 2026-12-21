@@ -8,11 +8,11 @@ struct JsCompMod { funcs: [JsFuncProto], atoms: JsAtomTable, pending_fns: [(int,
 
 /// Per-function register/bytecode emission context.
 struct JsFnCtx {
-  code: [JsOp],
-  consts: [JsVal],
-  ic_count: int[0..],
-  next_reg: int[0..],
-  loop_stack: [(int, [int], [int])],
+    code: [JsOp],
+    consts: [JsVal],
+    ic_count: int[0..],
+    next_reg: int[0..],
+    loop_stack: [(int, [int], [int])],
 }
 
 /// Wrapper struct avoiding inline type aliases on tuple return.
@@ -29,8 +29,8 @@ alloc_reg(c: JsFnCtx) -> (JsFnCtx, int[0..]) = (c with { next_reg = c.next_reg +
 
 /// Allocates contiguous block of [n] virtual registers starting at returned base register.
 alloc_regs(c: JsFnCtx, n: int[0..]) -> (JsFnCtx, int[0..]) {
-  base = c.next_reg;
-  (c with { next_reg = base + n }, base)
+    base = c.next_reg;
+    (c with { next_reg = base + n }, base)
 }
 
 /// Allocates a monomorphic inline-cache slot ID inside [c].
@@ -38,20 +38,20 @@ alloc_ic(c: JsFnCtx) -> (JsFnCtx, int[0..]) = (c with { ic_count = c.ic_count + 
 
 /// Interns atom string onto [JsCompMod].
 comp_intern(m: JsCompMod, s: Utf8String) -> (JsCompMod, int[0..]) {
-  (a1, id) = js_atom_intern(m.atoms, s);
-  (m with { atoms = a1 }, id)
+    (a1, id) = js_atom_intern(m.atoms, s);
+    (m with { atoms = a1 }, id)
 }
 
 /// Appends constant [JsVal] returning index.
 add_const(c: JsFnCtx, v: JsVal) -> (JsFnCtx, int[0..]) {
-  id = c.consts.len;
-  (c with { consts = c.consts.push(v) }, id)
+    id = c.consts.len;
+    (c with { consts = c.consts.push(v) }, id)
 }
 
 /// Emits one instruction returning its PC index.
 emit_op(c: JsFnCtx, op: JsOp) -> (JsFnCtx, int[0..]) {
-  pc = c.code.len;
-  (c with { code = c.code.push(op) }, pc)
+    pc = c.code.len;
+    (c with { code = c.code.push(op) }, pc)
 }
 
 /// Emits an instruction discarding its PC index cleanly.
@@ -62,260 +62,264 @@ emit_u2(c: JsFnCtx, a: JsOp, b: JsOp) -> JsFnCtx = emit_u(emit_u(c, a), b);
 
 /// Patches jump instruction at [pc] to target [target_pc].
 patch_jump(c: JsFnCtx, pc: int, target_pc: int) -> JsFnCtx = if pc < 0 || pc >= c.code.len { c } else {
-  tpc = if target_pc < 0 { 0 } else { target_pc };
-  op0 = c.code[pc];
-  patched = match op0 {
-    #opJump(target: _) -> #opJump(target: tpc),
-    #opJumpFalse(cond:, target: _) -> #opJumpFalse(cond:, target: tpc),
-    #opJumpTrue(cond:, target: _) -> #opJumpTrue(cond:, target: tpc),
-    #opJumpNullish(cond:, target: _) -> #opJumpNullish(cond:, target: tpc),
-    #opPushTry(catch_pc: _, err_reg:) -> #opPushTry(catch_pc: tpc, err_reg:),
-    _ -> op0,
-  };
-  c1: [JsOp] = c.code.set(pc, patched);
-  c with { code = c1 }
+    tpc = if target_pc < 0 { 0 } else { target_pc };
+    op0 = c.code[pc];
+    patched = match op0 {
+        #opJump(target: _) -> #opJump(target: tpc),
+        #opJumpFalse(cond:, target: _) -> #opJumpFalse(cond:, target: tpc),
+        #opJumpTrue(cond:, target: _) -> #opJumpTrue(cond:, target: tpc),
+        #opJumpNullish(cond:, target: _) -> #opJumpNullish(cond:, target: tpc),
+        #opPushTry(catch_pc: _, err_reg:) -> #opPushTry(catch_pc: tpc, err_reg:),
+        _ -> op0,
+    };
+    c1: [JsOp] = c.code.set(pc, patched);
+    c with { code = c1 }
 };
 
 /// Reserves a new function slot in [m] returning `(next_mod, fn_id)`.
 comp_reserve_fn(m: JsCompMod, name: Utf8String) -> (JsCompMod, int[0..]) {
-  fid = m.funcs.len;
-  (m with { funcs = m.funcs.push(dummy_func_proto() with { id = fid, name = name }) }, fid)
+    fid = m.funcs.len;
+    (m with { funcs = m.funcs.push(dummy_func_proto() with { id = fid, name = name }) }, fid)
 }
 
 /// Stores compiled [fp] into `m.funcs[fp.id]`.
 comp_commit_fn(m: JsCompMod, fp: JsFuncProto) -> JsCompMod = if fp.id < 0 || fp.id >= m.funcs.len { m } else {
-  fs1: [JsFuncProto] = m.funcs.set(fp.id, fp);
-  m with { funcs = fs1 }
+    fs1: [JsFuncProto] = m.funcs.set(fp.id, fp);
+    m with { funcs = fs1 }
 };
 
 /// Maps binary operator spelling to non-short-circuit `JsOp`.
 compile_binop_op(op: Utf8String, dst: int[0..], a: int[0..], b: int[0..]) -> JsOp = if op == "+" {
-  #opAdd(dst:, a:, b:)
+    #opAdd(dst:, a:, b:)
 } else if op == "-" { #opSub(dst:, a:, b:) } else if op == "*" { #opMul(dst:, a:, b:) } else if op == "/" {
-  #opDiv(dst:, a:, b:)
+    #opDiv(dst:, a:, b:)
 } else if op == "%" { #opMod(dst:, a:, b:) } else if op == "**" { #opPow(dst:, a:, b:) } else if op == "&" {
-  #opBitAnd(dst:, a:, b:)
+    #opBitAnd(dst:, a:, b:)
 } else if op == "|" { #opBitOr(dst:, a:, b:) } else if op == "^" { #opBitXor(dst:, a:, b:) } else if op
-  == "<<" { #opShl(dst:, a:, b:) } else if op == ">>" { #opShr(dst:, a:, b:) } else if op == ">>>" {
-  #opUShr(dst:, a:, b:)
+    == "<<" { #opShl(dst:, a:, b:) } else if op == ">>" { #opShr(dst:, a:, b:) } else if op == ">>>" {
+    #opUShr(dst:, a:, b:)
 } else if op == "==" { #opEq(dst:, a:, b:) } else if op == "!=" { #opNEq(dst:, a:, b:) } else if op == "===" {
-  #opStrictEq(dst:, a:, b:)
+    #opStrictEq(dst:, a:, b:)
 } else if op == "!==" { #opStrictNEq(dst:, a:, b:) } else if op == "<" { #opLt(dst:, a:, b:) } else if op
-  == "<=" { #opLE(dst:, a:, b:) } else if op == ">" { #opGt(dst:, a:, b:) } else if op == ">=" {
-  #opGE(dst:, a:, b:)
+    == "<=" { #opLE(dst:, a:, b:) } else if op == ">" { #opGt(dst:, a:, b:) } else if op == ">=" {
+    #opGE(dst:, a:, b:)
 } else if op == "in" { #opIn(dst:, a:, b:) } else { #opInstanceof(dst:, a:, b:) };
 
 /// Emits rest slice binding `arr.slice(start_len)` into [rest_name].
 emit_pat_rest_slice(
-  c0: JsFnCtx,
-  m0: JsCompMod,
-  val_reg: int[0..],
-  start_len: int[0..],
-  rest_name: Utf8String,
-  is_decl: bool,
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    val_reg: int[0..],
+    start_len: int[0..],
+    rest_name: Utf8String,
+    is_decl: bool,
 ) -> (JsFnCtx, JsCompMod) {
-  (ma, slice_a) = comp_intern(m0, "slice");
-  (mb, rest_a) = comp_intern(ma, rest_name);
-  (c1, base) = alloc_regs(c0, 3);
-  (c2, ic) = alloc_ic(c1);
-  c3 = emit_u2(
-    c2,
-    #opGetProp(dst: base, obj: val_reg, atom: slice_a, ic_idx: ic),
-    #opLoadInt(dst: base + 1, v: start_len),
-  );
-  c4 = emit_u2(
-    c3,
-    #opCall(dst: base + 2, fn_reg: base, this_reg: val_reg, arg0: base + 1, argc: 1),
-    #opSetLocal(src: base + 2, atom: rest_a, create: is_decl),
-  );
-  (c4, mb)
+    (ma, slice_a) = comp_intern(m0, "slice");
+    (mb, rest_a) = comp_intern(ma, rest_name);
+    (c1, base) = alloc_regs(c0, 3);
+    (c2, ic) = alloc_ic(c1);
+    c3 = emit_u2(
+        c2,
+        #opGetProp(dst: base, obj: val_reg, atom: slice_a, ic_idx: ic),
+        #opLoadInt(dst: base + 1, v: start_len),
+    );
+    c4 = emit_u2(
+        c3,
+        #opCall(dst: base + 2, fn_reg: base, this_reg: val_reg, arg0: base + 1, argc: 1),
+        #opSetLocal(src: base + 2, atom: rest_a, create: is_decl),
+    );
+    (c4, mb)
 }
 
 /// Emits property read with optional nullish short-circuit guard.
 emit_prop_get_maybe_opt(
-  c0: JsFnCtx,
-  obj_r: int[0..],
-  atom: int[0..],
-  dst: int[0..],
-  optional: bool,
+    c0: JsFnCtx,
+    obj_r: int[0..],
+    atom: int[0..],
+    dst: int[0..],
+    optional: bool,
 ) -> JsFnCtx {
-  (c1, ic) = alloc_ic(c0);
-  if !optional { emit_u(c1, #opGetProp(dst:, obj: obj_r, atom:, ic_idx: ic)) } else {
-    c2 = emit_u(c1, #opLoadUndef(dst:));
-    (c3, jn) = emit_op(c2, #opJumpNullish(cond: obj_r, target: 0));
-    c4 = emit_u(c3, #opGetProp(dst:, obj: obj_r, atom:, ic_idx: ic));
-    patch_jump(c4, jn, c4.code.len)
-  }
+    (c1, ic) = alloc_ic(c0);
+    if !optional { emit_u(c1, #opGetProp(dst:, obj: obj_r, atom:, ic_idx: ic)) } else {
+        c2 = emit_u(c1, #opLoadUndef(dst:));
+        (c3, jn) = emit_op(c2, #opJumpNullish(cond: obj_r, target: 0));
+        c4 = emit_u(c3, #opGetProp(dst:, obj: obj_r, atom:, ic_idx: ic));
+        patch_jump(c4, jn, c4.code.len)
+    }
 }
 
 /// Emits bracket element read with optional nullish short-circuit guard.
 emit_elem_get_maybe_opt(
-  c0: JsFnCtx,
-  obj_r: int[0..],
-  key_r: int[0..],
-  dst: int[0..],
-  optional: bool,
+    c0: JsFnCtx,
+    obj_r: int[0..],
+    key_r: int[0..],
+    dst: int[0..],
+    optional: bool,
 ) -> JsFnCtx = if !optional { emit_u(c0, #opGetElem(dst:, obj: obj_r, key: key_r)) } else {
-  c1 = emit_u(c0, #opLoadUndef(dst:));
-  (c2, jn) = emit_op(c1, #opJumpNullish(cond: obj_r, target: 0));
-  c3 = emit_u(c2, #opGetElem(dst:, obj: obj_r, key: key_r));
-  patch_jump(c3, jn, c3.code.len)
+    c1 = emit_u(c0, #opLoadUndef(dst:));
+    (c2, jn) = emit_op(c1, #opJumpNullish(cond: obj_r, target: 0));
+    c3 = emit_u(c2, #opGetElem(dst:, obj: obj_r, key: key_r));
+    patch_jump(c3, jn, c3.code.len)
 };
 
 /// Wraps a single register into a 1-element array and spreads into [dst_arr].
 emit_spread_single(c0: JsFnCtx, dst_arr: int[0..], val_reg: int[0..]) -> JsFnCtx {
-  (c1, a1) = alloc_reg(c0);
-  emit_u2(c1, #opNewArr(dst: a1, reg0: val_reg, count: 1), #opSpreadPush(arr_reg: dst_arr, src_iter: a1))
+    (c1, a1) = alloc_reg(c0);
+    emit_u2(c1, #opNewArr(dst: a1, reg0: val_reg, count: 1), #opSpreadPush(arr_reg: dst_arr, src_iter: a1))
 }
 
 /// Emits `fn.apply(this_r, sp_arr)` or `new fn(...sp_arr)`.
 emit_spread_apply(
-  c0: JsFnCtx,
-  m0: JsCompMod,
-  fn_r: int[0..],
-  this_r: int[0..],
-  sp_arr: int[0..],
-  is_new: bool,
-  dst: int[0..],
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    fn_r: int[0..],
+    this_r: int[0..],
+    sp_arr: int[0..],
+    is_new: bool,
+    dst: int[0..],
 ) -> (JsFnCtx, JsCompMod) {
-  (ma, ap_atom) = comp_intern(m0, "apply");
-  (ca, ap_fn) = alloc_reg(c0);
-  (cb, arg0) = alloc_regs(ca, 2);
-  (cc, ic) = alloc_ic(cb);
-  cd = emit_u2(
-    cc,
-    #opGetProp(dst: ap_fn, obj: fn_r, atom: ap_atom, ic_idx: ic),
-    #opMov(dst: arg0, src: this_r),
-  );
-  ce = emit_u2(
-    cd,
-    #opMov(dst: arg0 + 1, src: sp_arr),
-    if is_new { #opNew(dst:, ctor_reg: fn_r, arg0: sp_arr, argc: 1) } else {
-      #opCall(dst:, fn_reg: ap_fn, this_reg: fn_r, arg0:, argc: 2)
-    },
-  );
-  (ce, ma)
+    (ma, ap_atom) = comp_intern(m0, "apply");
+    (ca, ap_fn) = alloc_reg(c0);
+    (cb, arg0) = alloc_regs(ca, 2);
+    (cc, ic) = alloc_ic(cb);
+    cd = emit_u2(
+        cc,
+        #opGetProp(dst: ap_fn, obj: fn_r, atom: ap_atom, ic_idx: ic),
+        #opMov(dst: arg0, src: this_r),
+    );
+    ce = emit_u2(
+        cd,
+        #opMov(dst: arg0 + 1, src: sp_arr),
+        if is_new { #opNew(dst:, ctor_reg: fn_r, arg0: sp_arr, argc: 1) } else {
+            #opCall(dst:, fn_reg: ap_fn, this_reg: fn_r, arg0:, argc: 2)
+        },
+    );
+    (ce, ma)
 }
 
 /// Emits `delete obj.prop` using a constant string property key.
 emit_delete_prop_const(c0: JsFnCtx, obj_r: int[0..], prop: Utf8String, dst: int[0..]) -> JsFnCtx {
-  (c1, kr) = alloc_reg(c0);
-  (c2, ki) = add_const(c1, #jsStr(v: prop));
-  emit_u2(c2, #opLoadConst(dst: kr, idx: ki), #opDeleteProp(dst:, obj: obj_r, key_reg: kr))
+    (c1, kr) = alloc_reg(c0);
+    (c2, ki) = add_const(c1, #jsStr(v: prop));
+    emit_u2(c2, #opLoadConst(dst: kr, idx: ki), #opDeleteProp(dst:, obj: obj_r, key_reg: kr))
 }
 
 /// Emits non-delete unary opcode cleanly.
 emit_unary_non_delete(c0: JsFnCtx, op: Utf8String, ar: int[0..], dst: int[0..]) -> JsFnCtx = if op == "+" {
-  (c1, zr) = alloc_reg(c0);
-  emit_u2(c1, #opLoadInt(dst: zr, v: 0), #opSub(dst:, a: ar, b: zr))
+    (c1, zr) = alloc_reg(c0);
+    emit_u2(c1, #opLoadInt(dst: zr, v: 0), #opSub(dst:, a: ar, b: zr))
 } else {
-  uop = if op == "-" { #opNeg(dst:, src: ar) } else if op == "!" { #opNot(dst:, src: ar) } else if op == "~" {
-    #opBitNot(dst:, src: ar)
-  } else { #opTypeof(dst:, src: ar) };
-  emit_u(c0, uop)
+    uop = if op == "-" { #opNeg(dst:, src: ar) } else if op == "!" { #opNot(dst:, src: ar) } else if op
+        == "~" { #opBitNot(dst:, src: ar) } else { #opTypeof(dst:, src: ar) };
+    emit_u(c0, uop)
 };
 
 emit_load_const_dst(c0: JsFnCtx, v: JsVal, dst: int[0..]) -> JsFnCtx {
-  (c1, cid) = add_const(c0, v);
-  emit_u(c1, #opLoadConst(dst:, idx: cid))
+    (c1, cid) = add_const(c0, v);
+    emit_u(c1, #opLoadConst(dst:, idx: cid))
 }
 
 emit_load_local_name(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, dst: int[0..]) -> (JsFnCtx, JsCompMod) {
-  (m1, aid) = comp_intern(m0, name);
-  (emit_u(c0, #opGetLocal(dst:, atom: aid)), m1)
+    (m1, aid) = comp_intern(m0, name);
+    (emit_u(c0, #opGetLocal(dst:, atom: aid)), m1)
 }
 
 emit_reserve_fn_pending(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, expr_id: int, dst: int[0..]) -> (
-  JsFnCtx,
-  JsCompMod,
+    JsFnCtx,
+    JsCompMod,
 ) {
-  (m1, fid) = comp_reserve_fn(m0, name);
-  (emit_u(c0, #opNewFn(dst:, fn_id: fid)), m1 with { pending_fns = m1.pending_fns.push((fid, expr_id)) })
+    (m1, fid) = comp_reserve_fn(m0, name);
+    (emit_u(c0, #opNewFn(dst:, fn_id: fid)), m1 with { pending_fns = m1.pending_fns.push((fid, expr_id)) })
 }
 
 emit_pat_obj_field(c0: JsFnCtx, m0: JsCompMod, obj_r: int[0..], kname: Utf8String) -> (
-  JsFnCtx,
-  JsCompMod,
-  int[0..],
+    JsFnCtx,
+    JsCompMod,
+    int[0..],
 ) {
-  (m1, aid) = comp_intern(m0, kname);
-  (c1, vr) = alloc_reg(c0);
-  (emit_prop_get_maybe_opt(c1, obj_r, aid, vr, false), m1, vr)
+    (m1, aid) = comp_intern(m0, kname);
+    (c1, vr) = alloc_reg(c0);
+    (emit_prop_get_maybe_opt(c1, obj_r, aid, vr, false), m1, vr)
 }
 
 emit_pat_arr_slot(c0: JsFnCtx, val_reg: int[0..], idx: int[0..]) -> (JsFnCtx, int[0..]) {
-  (c1, kr) = alloc_reg(c0);
-  (c2, vr) = alloc_reg(c1);
-  (emit_u2(c2, #opLoadInt(dst: kr, v: idx), #opGetElem(dst: vr, obj: val_reg, key: kr)), vr)
+    (c1, kr) = alloc_reg(c0);
+    (c2, vr) = alloc_reg(c1);
+    (emit_u2(c2, #opLoadInt(dst: kr, v: idx), #opGetElem(dst: vr, obj: val_reg, key: kr)), vr)
 }
 
 emit_update_step(c0: JsFnCtx, op: Utf8String, prefix: bool, old_r: int[0..], new_r: int[0..]) -> (
-  JsFnCtx,
-  int[0..],
+    JsFnCtx,
+    int[0..],
 ) {
-  (c1, one_r) = alloc_reg(c0);
-  bin = if op == "++" { #opAdd(dst: new_r, a: old_r, b: one_r) } else {
-    #opSub(dst: new_r, a: old_r, b: one_r)
-  };
-  (emit_u2(c1, #opLoadInt(dst: one_r, v: 1), bin), if prefix { new_r } else { old_r })
+    (c1, one_r) = alloc_reg(c0);
+    bin = if op == "++" { #opAdd(dst: new_r, a: old_r, b: one_r) } else {
+        #opSub(dst: new_r, a: old_r, b: one_r)
+    };
+    (emit_u2(c1, #opLoadInt(dst: one_r, v: 1), bin), if prefix { new_r } else { old_r })
 }
 
 emit_pat_nullish_check(c0: JsFnCtx, val_reg: int[0..]) -> (JsFnCtx, int[0..], int[0..]) {
-  (c1, tmp) = alloc_reg(c0);
-  (c2, undef_r) = alloc_reg(c1);
-  (c3, eq_r) = alloc_reg(c2);
-  c4 = emit_u(
-    emit_u2(c3, #opMov(dst: tmp, src: val_reg), #opLoadUndef(dst: undef_r)),
-    #opStrictEq(dst: eq_r, a: tmp, b: undef_r),
-  );
-  (c5, jf) = emit_op(c4, #opJumpFalse(cond: eq_r, target: 0));
-  (c5, tmp, jf)
+    (c1, tmp) = alloc_reg(c0);
+    (c2, undef_r) = alloc_reg(c1);
+    (c3, eq_r) = alloc_reg(c2);
+    c4 = emit_u(
+        emit_u2(c3, #opMov(dst: tmp, src: val_reg), #opLoadUndef(dst: undef_r)),
+        #opStrictEq(dst: eq_r, a: tmp, b: undef_r),
+    );
+    (c5, jf) = emit_op(c4, #opJumpFalse(cond: eq_r, target: 0));
+    (c5, tmp, jf)
 }
 
 emit_class_proto_init(c0: JsFnCtx, m0: JsCompMod, ctor_reg: int[0..]) -> (
-  JsFnCtx,
-  JsCompMod,
-  int[0..],
-  int[0..],
+    JsFnCtx,
+    JsCompMod,
+    int[0..],
+    int[0..],
 ) {
-  (m1, proto_atom) = comp_intern(m0, "prototype");
-  (c1, proto_r) = alloc_reg(c0);
-  (c2, ic) = alloc_ic(c1);
-  (emit_u(c2, #opGetProp(dst: proto_r, obj: ctor_reg, atom: proto_atom, ic_idx: ic)), m1, proto_r, proto_atom)
+    (m1, proto_atom) = comp_intern(m0, "prototype");
+    (c1, proto_r) = alloc_reg(c0);
+    (c2, ic) = alloc_ic(c1);
+    (
+        emit_u(c2, #opGetProp(dst: proto_r, obj: ctor_reg, atom: proto_atom, ic_idx: ic)),
+        m1,
+        proto_r,
+        proto_atom,
+    )
 }
 
 emit_class_inherit_proto(c0: JsFnCtx, super_r: int[0..], proto_r: int[0..], proto_atom: int[0..]) -> JsFnCtx {
-  (c1, sp_r) = alloc_reg(c0);
-  (c2, ic2) = alloc_ic(c1);
-  emit_u2(
-    c2,
-    #opGetProp(dst: sp_r, obj: super_r, atom: proto_atom, ic_idx: ic2),
-    #opSetProto(obj: proto_r, proto_reg: sp_r),
-  )
+    (c1, sp_r) = alloc_reg(c0);
+    (c2, ic2) = alloc_ic(c1);
+    emit_u2(
+        c2,
+        #opGetProp(dst: sp_r, obj: super_r, atom: proto_atom, ic_idx: ic2),
+        #opSetProto(obj: proto_r, proto_reg: sp_r),
+    )
 }
 
 emit_set_prop_name(c0: JsFnCtx, m0: JsCompMod, obj_r: int[0..], name: Utf8String, val_r: int[0..]) -> (
-  JsFnCtx,
-  JsCompMod,
+    JsFnCtx,
+    JsCompMod,
 ) {
-  (m1, aid) = comp_intern(m0, name);
-  (emit_u(c0, #opSetProp(obj: obj_r, atom: aid, val: val_r)), m1)
+    (m1, aid) = comp_intern(m0, name);
+    (emit_u(c0, #opSetProp(obj: obj_r, atom: aid, val: val_r)), m1)
 }
 
 emit_tpl_suffix(c0: JsFnCtx, dst: int[0..], qs: Utf8String) -> JsFnCtx = if qs == "" { c0 } else {
-  (c1, qr) = alloc_reg(c0);
-  emit_u(emit_load_const_dst(c1, #jsStr(v: qs), qr), #opAdd(dst:, a: dst, b: qr))
+    (c1, qr) = alloc_reg(c0);
+    emit_u(emit_load_const_dst(c1, #jsStr(v: qs), qr), #opAdd(dst:, a: dst, b: qr))
 };
 
 emit_pat_ident(c0: JsFnCtx, m0: JsCompMod, val_reg: int[0..], name: Utf8String, is_decl: bool) -> (
-  JsFnCtx,
-  JsModPair,
+    JsFnCtx,
+    JsModPair,
 ) {
-  (m1, aid) = comp_intern(m0, name);
-  (emit_u(c0, #opSetLocal(src: val_reg, atom: aid, create: is_decl)), JsModPair(m: m1))
+    (m1, aid) = comp_intern(m0, name);
+    (emit_u(c0, #opSetLocal(src: val_reg, atom: aid, create: is_decl)), JsModPair(m: m1))
 }
 
 emit_yield_undef(c0: JsFnCtx, m0: JsCompMod) -> (JsFnCtx, JsCompMod, int[0..]) {
-  (ca, r0) = alloc_reg(c0);
-  (emit_u(ca, #opLoadUndef(dst: r0)), m0, r0)
+    (ca, r0) = alloc_reg(c0);
+    (emit_u(ca, #opLoadUndef(dst: r0)), m0, r0)
 }

@@ -2,13 +2,13 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  parse_dec_int,
-  safe_fnv60_bytes,
-  str_contains,
-  str_to_ascii_lower,
-  str_trim_ascii,
+    b_get,
+    b_str,
+    parse_dec_int,
+    safe_fnv60_bytes,
+    str_contains,
+    str_to_ascii_lower,
+    str_trim_ascii,
 };
 import src.css.tok.{CssToken};
 
@@ -23,21 +23,21 @@ type Combinator = #descendant | #child | #nextSibling | #subseqSibling;
 
 /// Simple selector component (nested functional pseudos index into `SelPool.lists`).
 type SimpleSel = #universal
-  | #type(tag: Utf8String)
-  | #id(name: Utf8String)
-  | #class(name: Utf8String)
-  | #attr(name: Utf8String, op: AttrOp, val: Utf8String, ci: bool)
-  | #pseudo(name: Utf8String, nth_a: int, nth_b: int, sub_list: int);
+    | #type(tag: Utf8String)
+    | #id(name: Utf8String)
+    | #class(name: Utf8String)
+    | #attr(name: Utf8String, op: AttrOp, val: Utf8String, ci: bool)
+    | #pseudo(name: Utf8String, nth_a: int, nth_b: int, sub_list: int);
 
 /// Compound selector matching a single element (all simples must match).
 struct CompoundSel { simples: [SimpleSel], tag_key: Utf8String, id_key: Utf8String, class_keys: [Utf8String] }
 
 /// Complex selector: chain of `compounds` joined by `combinators` (`combinators.len == compounds.len - 1`).
 struct ComplexSel {
-  compounds: [CompoundSel],
-  combinators: [Combinator],
-  spec: Specificity,
-  ancestor_hashes: [int],
+    compounds: [CompoundSel],
+    combinators: [Combinator],
+    spec: Specificity,
+    ancestor_hashes: [int],
 }
 
 /// Flat arena storing parsed selector lists (`list_id -> [complex_id]`).
@@ -51,14 +51,14 @@ spec_zero() -> Specificity = Specificity(a: 0, b: 0, c: 0);
 
 /// Adds two [Specificity] values.
 spec_add(x: Specificity, y: Specificity) -> Specificity = Specificity(
-  a: x.a + y.a,
-  b: x.b + y.b,
-  c: x.c + y.c,
+    a: x.a + y.a,
+    b: x.b + y.b,
+    c: x.c + y.c,
 );
 
 /// Compares specificities (`> 0` if `x > y`, `0` if equal, `< 0` if `x < y`).
 spec_cmp(x: Specificity, y: Specificity) -> int = if x.a != y.a { x.a - y.a } else if x.b != y.b {
-  x.b - y.b
+    x.b - y.b
 } else { x.c - y.c };
 
 /// Returns the maximum of two specificities.
@@ -66,110 +66,110 @@ spec_max(x: Specificity, y: Specificity) -> Specificity = if spec_cmp(x, y) >= 0
 
 /// Computes a 64-bit domain-tagged FNV-1a hash key for Stylo's ancestor Bloom filter (`0=tag, 1=id, 2=cls`).
 bloom_key_hash(kind: int, raw: Utf8String) -> int {
-  pfx = if kind == 0 { "T:" } else if kind == 1 { "I:" } else { "C:" };
-  safe_fnv60_bytes((pfx ++ str_to_ascii_lower(raw)).bytes())
+    pfx = if kind == 0 { "T:" } else if kind == 1 { "I:" } else { "C:" };
+    safe_fnv60_bytes((pfx ++ str_to_ascii_lower(raw)).bytes())
 }
 
 /// Parses an `An+B` microsyntax string (`odd`, `even`, integers, `n`, `2n+1`, `-n+3`).
 css_parse_nth(raw: Utf8String) -> (int, int) {
-  s0 = str_to_ascii_lower(str_trim_ascii(raw));
-  of_parts = s0.split(" of ");
-  of_idx = str_trim_ascii(if of_parts.len > 0 { of_parts[0] } else { s0 });
-  of_bs = of_idx.bytes();
-  s = loop i {
-    initial .acc: [Utf8String] = [];
-    while i < of_bs.len;
-    b = b_get(of_bs, i);
-    if b != 32 && b != 9 {
-      acc' = acc.push(b_str(of_bs, i, i + 1));
-    };
-  }.acc.concat("");
-  if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
-    bval = parse_dec_int(s) else #invalidInt -> @sentinel 0;
-    (0, bval)
-  } else {
-    parts = s.split("n");
-    a_str = if parts.len > 0 { parts[0] } else { "" };
-    b_str_part = if parts.len > 1 { parts[1] } else { "" };
-    aval = if a_str == "" || a_str == "+" { 1 } else if a_str == "-" { -1 } else {
-      parse_dec_int(a_str) else #invalidInt -> @sentinel 1
-    };
-    bval = if b_str_part == "" { 0 } else { parse_dec_int(b_str_part) else #invalidInt -> @sentinel 0 };
-    (aval, bval)
-  }
+    s0 = str_to_ascii_lower(str_trim_ascii(raw));
+    of_parts = s0.split(" of ");
+    of_idx = str_trim_ascii(if of_parts.len > 0 { of_parts[0] } else { s0 });
+    of_bs = of_idx.bytes();
+    s = loop i {
+        initial .acc: [Utf8String] = [];
+        while i < of_bs.len;
+        b = b_get(of_bs, i);
+        if b != 32 && b != 9 {
+            acc' = acc.push(b_str(of_bs, i, i + 1));
+        };
+    }.acc.concat("");
+    if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
+        bval = parse_dec_int(s) else #invalidInt -> @sentinel 0;
+        (0, bval)
+    } else {
+        parts = s.split("n");
+        a_str = if parts.len > 0 { parts[0] } else { "" };
+        b_str_part = if parts.len > 1 { parts[1] } else { "" };
+        aval = if a_str == "" || a_str == "+" { 1 } else if a_str == "-" { -1 } else {
+            parse_dec_int(a_str) else #invalidInt -> @sentinel 1
+        };
+        bval = if b_str_part == "" { 0 } else { parse_dec_int(b_str_part) else #invalidInt -> @sentinel 0 };
+        (aval, bval)
+    }
 }
 
 /// Checks if 1-based child index [idx_1based] matches `An+B`.
 css_nth_matches(a: int, b: int, idx_1based: int) -> bool = if a == 0 { idx_1based == b } else if a > 0 {
-  diff = idx_1based - b;
-  diff >= 0 && mod_or(diff, a, 1) == 0
+    diff = idx_1based - b;
+    diff >= 0 && mod_or(diff, a, 1) == 0
 } else {
-  diff = idx_1based - b;
-  diff <= 0 && mod_or(diff, a, 1) == 0
+    diff = idx_1based - b;
+    diff <= 0 && mod_or(diff, a, 1) == 0
 };
 
 /// Collects balanced tokens inside `( ... )` (`close_kind=0`) or `[ ... ]` (`1`) or `{ ... }` (`2`).
 css_collect_balanced(toks: [CssToken], i0: int, close_kind: int) -> ([CssToken], int) {
-  st = loop {
-    initial .i = i0;
-    initial depth = 0;
-    initial .out: [CssToken] = [];
-    initial done = false;
-    while i < toks.len && !done;
-    tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
-    match tk {
-      #eof -> {
-        done' = true;
-      },
-      #lParen -> {
-        depth' = depth + 1;
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #function(name: _) -> {
-        depth' = depth + 1;
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #lBracket -> {
-        depth' = depth + 1;
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #lBrace -> {
-        depth' = depth + 1;
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #rParen -> if close_kind == 0 && depth == 0 {
-        i' = i + 1;
-        done' = true;
-      } else {
-        depth' = max(0, depth - 1);
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #rBracket -> if close_kind == 1 && depth == 0 {
-        i' = i + 1;
-        done' = true;
-      } else {
-        depth' = max(0, depth - 1);
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      #rBrace -> if close_kind == 2 && depth == 0 {
-        i' = i + 1;
-        done' = true;
-      } else {
-        depth' = max(0, depth - 1);
-        out' = out.push(tk);
-        i' = i + 1;
-      },
-      _ -> {
-        out' = out.push(tk);
-        i' = i + 1;
-      },
+    st = loop {
+        initial .i = i0;
+        initial depth = 0;
+        initial .out: [CssToken] = [];
+        initial done = false;
+        while i < toks.len && !done;
+        tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
+        match tk {
+            #eof -> {
+                done' = true;
+            },
+            #lParen -> {
+                depth' = depth + 1;
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #function(name: _) -> {
+                depth' = depth + 1;
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #lBracket -> {
+                depth' = depth + 1;
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #lBrace -> {
+                depth' = depth + 1;
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #rParen -> if close_kind == 0 && depth == 0 {
+                i' = i + 1;
+                done' = true;
+            } else {
+                depth' = max(0, depth - 1);
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #rBracket -> if close_kind == 1 && depth == 0 {
+                i' = i + 1;
+                done' = true;
+            } else {
+                depth' = max(0, depth - 1);
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            #rBrace -> if close_kind == 2 && depth == 0 {
+                i' = i + 1;
+                done' = true;
+            } else {
+                depth' = max(0, depth - 1);
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+            _ -> {
+                out' = out.push(tk);
+                i' = i + 1;
+            },
+        };
     };
-  };
-  (st.out, st.i)
+    (st.out, st.i)
 }

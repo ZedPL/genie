@@ -9,320 +9,321 @@ import src.layout.geom.{LayoutRect, fclamp, fmax, fmin, rect_zero};
 
 /// Flex item descriptor computed prior to line resolution.
 struct FlexItem {
-  box_id: int[0..],
-  order: int,
-  dom_index: int,
-  flex_base: f64,
-  hypo_main: f64,
-  hypo_cross: f64,
-  min_main: f64,
-  max_main: f64,
-  grow: f64,
-  shrink: f64,
-  align_self: Utf8String,
-  target_main: f64,
-  frozen: bool,
+    box_id: int[0..],
+    order: int,
+    dom_index: int,
+    flex_base: f64,
+    hypo_main: f64,
+    hypo_cross: f64,
+    min_main: f64,
+    max_main: f64,
+    grow: f64,
+    shrink: f64,
+    align_self: Utf8String,
+    target_main: f64,
+    frozen: bool,
 }
 
 /// Output placement of each flex child box `(box_id, target_content_or_border_rect)`.
 struct FlexLayoutResult { placements: [(int, LayoutRect)], intrinsic_w: f64, intrinsic_h: f64 }
 
 local dummy_flex_item() -> FlexItem = FlexItem(
-  box_id: 0,
-  order: 0,
-  dom_index: 0,
-  flex_base: 0.0,
-  hypo_main: 0.0,
-  hypo_cross: 0.0,
-  min_main: 0.0,
-  max_main: 100000000.0,
-  grow: 0.0,
-  shrink: 1.0,
-  align_self: "auto",
-  target_main: 0.0,
-  frozen: false,
+    box_id: 0,
+    order: 0,
+    dom_index: 0,
+    flex_base: 0.0,
+    hypo_main: 0.0,
+    hypo_cross: 0.0,
+    min_main: 0.0,
+    max_main: 100000000.0,
+    grow: 0.0,
+    shrink: 1.0,
+    align_self: "auto",
+    target_main: 0.0,
+    frozen: false,
 );
 
 local flex_item_before(a: FlexItem, b: FlexItem) -> bool = a.order < b.order
-  || a.order == b.order && a.dom_index <= b.dom_index;
+    || a.order == b.order && a.dom_index <= b.dom_index;
 
 /// Sorts flex items stably by CSS `order`, then document index (`O(N log N)`).
 local sort_flex_items(xs: [FlexItem]) -> [FlexItem] {
-  n = xs.len;
-  already_sorted = loop i {
-    initial .ok = true;
-    while i + 1 < n && ok;
-    a = xs[i];
-    b = xs[i + 1];
-    if !flex_item_before(a, b) {
-      ok' = false;
-    };
-  }.ok;
-  if already_sorted || n <= 1 { xs } else {
-    loop {
-      initial width = 1;
-      initial .arr = xs;
-      while width < n;
-      arr' = loop {
-        initial lo = 0;
-        initial .next: [FlexItem] = [];
-        while lo < n;
-        mid = min(lo + width, n);
-        hi = min(lo + width * 2, n);
-        next' = loop {
-          initial l = lo;
-          initial r = mid;
-          initial .acc = next;
-          while l < mid || r < hi;
-          if l < mid && r < hi {
-            a = if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() };
-            b = if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() };
-            if flex_item_before(a, b) {
-              acc' = acc.push(a);
-              l' = l + 1;
-            } else {
-              acc' = acc.push(b);
-              r' = r + 1;
-            };
-          } else if l < mid {
-            acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() });
-            l' = l + 1;
-          } else {
-            acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() });
-            r' = r + 1;
-          };
-        }.acc;
-        lo' = hi;
-      }.next;
-      width' = width * 2;
-    }.arr
-  }
+    n = xs.len;
+    already_sorted = loop i {
+        initial .ok = true;
+        while i + 1 < n && ok;
+        a = xs[i];
+        b = xs[i + 1];
+        if !flex_item_before(a, b) {
+            ok' = false;
+        };
+    }.ok;
+    if already_sorted || n <= 1 { xs } else {
+        loop {
+            initial width = 1;
+            initial .arr = xs;
+            while width < n;
+            arr' = loop {
+                initial lo = 0;
+                initial .next: [FlexItem] = [];
+                while lo < n;
+                mid = min(lo + width, n);
+                hi = min(lo + width * 2, n);
+                next' = loop {
+                    initial l = lo;
+                    initial r = mid;
+                    initial .acc = next;
+                    while l < mid || r < hi;
+                    if l < mid && r < hi {
+                        a = if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() };
+                        b = if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() };
+                        if flex_item_before(a, b) {
+                            acc' = acc.push(a);
+                            l' = l + 1;
+                        } else {
+                            acc' = acc.push(b);
+                            r' = r + 1;
+                        };
+                    } else if l < mid {
+                        acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() });
+                        l' = l + 1;
+                    } else {
+                        acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() });
+                        r' = r + 1;
+                    };
+                }.acc;
+                lo' = hi;
+            }.next;
+            width' = width * 2;
+        }.arr
+    }
 }
 
 /// Runs CSS Flexbox §9.7 frozen-violation loop on one flex line returning updated items.
 local resolve_flex_line(line: [FlexItem], avail_main: f64, gap_main: f64) -> [FlexItem] {
-  gaps = if line.len > 1 { f64(line.len - 1) * gap_main } else { 0.0 };
-  target_sum = avail_main - gaps;
-  init_used = loop i {
-    initial .s = 0.0;
-    while i < line.len;
-    s' = s + line[i].hypo_main;
-  }.s;
-  growing = init_used < target_sum;
-  // Iterative freeze loop bounded by item count.
-  init_items = loop i {
-    initial .out: [FlexItem] = [];
-    while i < line.len;
-    it = line[i];
-    inflex = growing && it.grow <= 0.0
-      || !growing && it.shrink <= 0.0
-      || growing && it.flex_base > it.hypo_main
-      || !growing && it.flex_base < it.hypo_main;
-    out' = out.push(
-      it with { target_main = if inflex { it.hypo_main } else { it.flex_base }, frozen = inflex },
-    );
-  }.out;
-  loop iter {
-    initial .cur = init_items;
-    initial done = false;
-    while iter <= line.len + 1 && !done;
-    stats = loop i {
-      initial .free_rem = target_sum;
-      initial .sum_grow = 0.0;
-      initial .sum_scaled_shrink = 0.0;
-      initial .unfrozen = 0;
-      while i < cur.len;
-      it = cur[i];
-      if it.frozen {
-        free_rem' = free_rem - it.target_main;
-      } else {
-        free_rem' = free_rem - it.flex_base;
-        sum_grow' = sum_grow + it.grow;
-        sum_scaled_shrink' = sum_scaled_shrink + it.shrink * it.flex_base;
-        unfrozen' = unfrozen + 1;
-      };
-    };
-    if stats.unfrozen == 0 {
-      done' = true;
-    } else {
-      tot_viol = loop i {
-        initial .v_acc = 0.0;
-        initial .next: [FlexItem] = [];
-        while i < cur.len;
-        it = cur[i];
-        if it.frozen {
-          next' = next.push(it);
-        } else {
-          cand = if growing {
-            if stats.sum_grow <= 0.0 || stats.free_rem <= 0.0 { it.flex_base } else {
-              it.flex_base + stats.free_rem * (it.grow / stats.sum_grow)
-            }
-          } else if stats.sum_scaled_shrink <= 0.0 || stats.free_rem >= 0.0 { it.flex_base } else {
-            ratio = it.shrink * it.flex_base / stats.sum_scaled_shrink;
-            fmax(0.0, it.flex_base + stats.free_rem * ratio)
-          };
-          clamped = fclamp(cand, it.min_main, it.max_main);
-          v_acc' = v_acc + (clamped - cand);
-          next' = next.push(it with { target_main = clamped });
+    gaps = if line.len > 1 { f64(line.len - 1) * gap_main } else { 0.0 };
+    target_sum = avail_main - gaps;
+    init_used = loop i {
+        initial .s = 0.0;
+        while i < line.len;
+        s' = s + line[i].hypo_main;
+    }.s;
+    growing = init_used < target_sum;
+    // Iterative freeze loop bounded by item count.
+    init_items = loop i {
+        initial .out: [FlexItem] = [];
+        while i < line.len;
+        it = line[i];
+        inflex = growing && it.grow <= 0.0
+            || !growing && it.shrink <= 0.0
+            || growing && it.flex_base > it.hypo_main
+            || !growing && it.flex_base < it.hypo_main;
+        out' = out.push(
+            it with { target_main = if inflex { it.hypo_main } else { it.flex_base }, frozen = inflex },
+        );
+    }.out;
+    loop iter {
+        initial .cur = init_items;
+        initial done = false;
+        while iter <= line.len + 1 && !done;
+        stats = loop i {
+            initial .free_rem = target_sum;
+            initial .sum_grow = 0.0;
+            initial .sum_scaled_shrink = 0.0;
+            initial .unfrozen = 0;
+            while i < cur.len;
+            it = cur[i];
+            if it.frozen {
+                free_rem' = free_rem - it.target_main;
+            } else {
+                free_rem' = free_rem - it.flex_base;
+                sum_grow' = sum_grow + it.grow;
+                sum_scaled_shrink' = sum_scaled_shrink + it.shrink * it.flex_base;
+                unfrozen' = unfrozen + 1;
+            };
         };
-      };
-      if tot_viol.v_acc > -0.001 && tot_viol.v_acc < 0.001 {
-        cur' = tot_viol.next;
-        done' = true;
-      } else {
-        freeze_gt = tot_viol.v_acc > 0.0;
-        cur' = loop i {
-          initial .out: [FlexItem] = [];
-          while i < tot_viol.next.len;
-          it = tot_viol.next[i];
-          if !it.frozen
-            && (freeze_gt && it.target_main > it.flex_base || !freeze_gt && it.target_main < it.flex_base) {
-            out' = out.push(it with { frozen = true });
-          } else {
-            out' = out.push(it);
-          };
-        }.out;
-      };
-    };
-  }.cur
+        if stats.unfrozen == 0 {
+            done' = true;
+        } else {
+            tot_viol = loop i {
+                initial .v_acc = 0.0;
+                initial .next: [FlexItem] = [];
+                while i < cur.len;
+                it = cur[i];
+                if it.frozen {
+                    next' = next.push(it);
+                } else {
+                    cand = if growing {
+                        if stats.sum_grow <= 0.0 || stats.free_rem <= 0.0 { it.flex_base } else {
+                            it.flex_base + stats.free_rem * (it.grow / stats.sum_grow)
+                        }
+                    } else if stats.sum_scaled_shrink <= 0.0 || stats.free_rem >= 0.0 { it.flex_base } else {
+                        ratio = it.shrink * it.flex_base / stats.sum_scaled_shrink;
+                        fmax(0.0, it.flex_base + stats.free_rem * ratio)
+                    };
+                    clamped = fclamp(cand, it.min_main, it.max_main);
+                    v_acc' = v_acc + (clamped - cand);
+                    next' = next.push(it with { target_main = clamped });
+                };
+            };
+            if tot_viol.v_acc > -0.001 && tot_viol.v_acc < 0.001 {
+                cur' = tot_viol.next;
+                done' = true;
+            } else {
+                freeze_gt = tot_viol.v_acc > 0.0;
+                cur' = loop i {
+                    initial .out: [FlexItem] = [];
+                    while i < tot_viol.next.len;
+                    it = tot_viol.next[i];
+                    if !it.frozen
+                        && (freeze_gt && it.target_main > it.flex_base
+                            || !freeze_gt && it.target_main < it.flex_base) {
+                        out' = out.push(it with { frozen = true });
+                    } else {
+                        out' = out.push(it);
+                    };
+                }.out;
+            };
+        };
+    }.cur
 }
 
 /// Computes `justify-content` starting offset and inter-item extra spacing along main axis.
 local justify_offsets(mode: Utf8String, free_space: f64, count: int) -> (f64, f64) {
-  fs = fmax(0.0, free_space);
-  if count <= 0 || fs <= 0.001 { (0.0, 0.0) } else if mode == "flex-end" || mode == "end" {
-    (fs, 0.0)
-  } else if mode == "center" { (fs * 0.5, 0.0) } else if mode == "space-between" {
-    if count > 1 { (0.0, fs / f64(count - 1)) } else { (0.0, 0.0) }
-  } else if mode == "space-around" {
-    step = fs / f64(count);
-    (step * 0.5, step)
-  } else if mode == "space-evenly" {
-    step = fs / f64(count + 1);
-    (step, step)
-  } else { (0.0, 0.0) }
+    fs = fmax(0.0, free_space);
+    if count <= 0 || fs <= 0.001 { (0.0, 0.0) } else if mode == "flex-end" || mode == "end" {
+        (fs, 0.0)
+    } else if mode == "center" { (fs * 0.5, 0.0) } else if mode == "space-between" {
+        if count > 1 { (0.0, fs / f64(count - 1)) } else { (0.0, 0.0) }
+    } else if mode == "space-around" {
+        step = fs / f64(count);
+        (step * 0.5, step)
+    } else if mode == "space-evenly" {
+        step = fs / f64(count + 1);
+        (step, step)
+    } else { (0.0, 0.0) }
 }
 
 /// Solves full CSS Flexbox placement for container [box] given pre-measured child sizes
 /// `(box_id, hypo_w, hypo_h)`.
 flex_solve_container(
-  tree: LayoutBoxTree,
-  box: LayoutBox,
-  child_sizes: [(int, f64, f64)],
-  avail_w: f64,
-  avail_h: f64,
+    tree: LayoutBoxTree,
+    box: LayoutBox,
+    child_sizes: [(int, f64, f64)],
+    avail_w: f64,
+    avail_h: f64,
 ) -> FlexLayoutResult {
-  st = box.style;
-  is_col = st.flex_direction == "column" || st.flex_direction == "column-reverse";
-  is_rev = st.flex_direction == "row-reverse" || st.flex_direction == "column-reverse";
-  wraps = st.flex_wrap == "wrap" || st.flex_wrap == "wrap-reverse";
-  main_gap = if is_col { st.gap_row } else { st.gap_col };
-  cross_gap = if is_col { st.gap_col } else { st.gap_row };
-  avail_main = if is_col { avail_h } else { avail_w };
-  raw_items = loop i {
-    initial .out: [FlexItem] = [];
-    while i < child_sizes.len;
-    (cid, cw, ch) = child_sizes[i];
-    cb = if cid >= 0 && cid < tree.boxes.len { tree.boxes[cid] } else { dummy_layout_box() };
-    cst = cb.style;
-    spec_main = if is_col { cst.height } else { cst.width };
-    base_raw = match cst.flex_basis {
-      #auto -> match spec_main {
-        #auto -> if is_col { ch } else { cw },
-        _ -> css_len_to_px(spec_main, avail_main, if is_col { ch } else { cw }),
-      },
-      _ -> css_len_to_px(cst.flex_basis, avail_main, if is_col { ch } else { cw }),
+    st = box.style;
+    is_col = st.flex_direction == "column" || st.flex_direction == "column-reverse";
+    is_rev = st.flex_direction == "row-reverse" || st.flex_direction == "column-reverse";
+    wraps = st.flex_wrap == "wrap" || st.flex_wrap == "wrap-reverse";
+    main_gap = if is_col { st.gap_row } else { st.gap_col };
+    cross_gap = if is_col { st.gap_col } else { st.gap_row };
+    avail_main = if is_col { avail_h } else { avail_w };
+    raw_items = loop i {
+        initial .out: [FlexItem] = [];
+        while i < child_sizes.len;
+        (cid, cw, ch) = child_sizes[i];
+        cb = if cid >= 0 && cid < tree.boxes.len { tree.boxes[cid] } else { dummy_layout_box() };
+        cst = cb.style;
+        spec_main = if is_col { cst.height } else { cst.width };
+        base_raw = match cst.flex_basis {
+            #auto -> match spec_main {
+                #auto -> if is_col { ch } else { cw },
+                _ -> css_len_to_px(spec_main, avail_main, if is_col { ch } else { cw }),
+            },
+            _ -> css_len_to_px(cst.flex_basis, avail_main, if is_col { ch } else { cw }),
+        };
+        min_l = if is_col { cst.min_height } else { cst.min_width };
+        max_l = if is_col { cst.max_height } else { cst.max_width };
+        min_m = match min_l { #auto -> 0.0, #none -> 0.0, _ -> css_len_to_px(min_l, avail_main, 0.0) };
+        max_m = match max_l {
+            #none -> 100000000.0,
+            #auto -> 100000000.0,
+            _ -> css_len_to_px(max_l, avail_main, 100000000.0),
+        };
+        hypo_m = fclamp(base_raw, min_m, max_m);
+        hypo_c = if is_col { cw } else { ch };
+        out' = out.push(
+            FlexItem(
+                box_id: cb.id,
+                order: cst.order,
+                dom_index: i,
+                flex_base: base_raw,
+                hypo_main: hypo_m,
+                hypo_cross: hypo_c,
+                min_main: min_m,
+                max_main: max_m,
+                grow: cst.flex_grow,
+                shrink: cst.flex_shrink,
+                align_self: cst.align_self,
+                target_main: hypo_m,
+                frozen: false,
+            ),
+        );
+    }.out;
+    items = sort_flex_items(raw_items);
+    // Partition items into flex lines (single line if `nowrap`, wrapped otherwise).
+    lines = loop i {
+        initial .cur: [FlexItem] = [];
+        initial .used = 0.0;
+        initial .all: [[FlexItem]] = [];
+        while i < items.len;
+        it = items[i];
+        add_w = it.hypo_main + if cur.len > 0 { main_gap } else { 0.0 };
+        if wraps && cur.len > 0 && used + add_w > avail_main {
+            all' = all.push(cur);
+            cur' = [it];
+            used' = it.hypo_main;
+        } else {
+            cur' = cur.push(it);
+            used' = used + add_w;
+        };
     };
-    min_l = if is_col { cst.min_height } else { cst.min_width };
-    max_l = if is_col { cst.max_height } else { cst.max_width };
-    min_m = match min_l { #auto -> 0.0, #none -> 0.0, _ -> css_len_to_px(min_l, avail_main, 0.0) };
-    max_m = match max_l {
-      #none -> 100000000.0,
-      #auto -> 100000000.0,
-      _ -> css_len_to_px(max_l, avail_main, 100000000.0),
+    all_lines = if lines.cur.len > 0 { lines.all.push(lines.cur) } else { lines.all };
+    // Resolve flex sizes + position items line by line.
+    placed = loop li {
+        initial .cross_pos = 0.0;
+        initial .max_main_used = 0.0;
+        initial .out: [(int, LayoutRect)] = [];
+        while li < all_lines.len;
+        raw_line = all_lines[li];
+        res_line = resolve_flex_line(raw_line, avail_main, main_gap);
+        line_stats = loop k {
+            initial .sm = 0.0;
+            initial .mc = 0.0;
+            while k < res_line.len;
+            it = res_line[k];
+            sm' = sm + it.target_main + if k > 0 { main_gap } else { 0.0 };
+            mc' = fmax(mc, it.hypo_cross);
+        };
+        line_cross = if !wraps && !is_col && avail_h > 0.0 && !(st.height is #auto) {
+            fmax(avail_h, line_stats.mc)
+        } else { line_stats.mc };
+        (start_m, extra_gap) = justify_offsets(st.justify_content, avail_main - line_stats.sm, res_line.len);
+        out' = loop k {
+            initial .acc = out;
+            initial .m_cur = if is_rev { avail_main - start_m } else { start_m };
+            while k < res_line.len;
+            it = res_line[k];
+            align = if it.align_self == "auto" { st.align_items } else { it.align_self };
+            item_c = if align == "stretch" { line_cross } else { it.hypo_cross };
+            c_off = if align == "center" { (line_cross - item_c) * 0.5 } else if align == "flex-end"
+                || align == "end" { line_cross - item_c } else { 0.0 };
+            item_m = if is_rev { m_cur - it.target_main } else { m_cur };
+            r = if is_col { LayoutRect(x: cross_pos + c_off, y: item_m, w: item_c, h: it.target_main) } else {
+                LayoutRect(x: item_m, y: cross_pos + c_off, w: it.target_main, h: item_c)
+            };
+            acc' = acc.push((it.box_id, r));
+            step = it.target_main + main_gap + extra_gap;
+            m_cur' = if is_rev { m_cur - step } else { m_cur + step };
+        }.acc;
+        max_main_used' = fmax(max_main_used, line_stats.sm);
+        cross_pos' = cross_pos + line_cross + if li + 1 < all_lines.len { cross_gap } else { 0.0 };
     };
-    hypo_m = fclamp(base_raw, min_m, max_m);
-    hypo_c = if is_col { cw } else { ch };
-    out' = out.push(
-      FlexItem(
-        box_id: cb.id,
-        order: cst.order,
-        dom_index: i,
-        flex_base: base_raw,
-        hypo_main: hypo_m,
-        hypo_cross: hypo_c,
-        min_main: min_m,
-        max_main: max_m,
-        grow: cst.flex_grow,
-        shrink: cst.flex_shrink,
-        align_self: cst.align_self,
-        target_main: hypo_m,
-        frozen: false,
-      ),
-    );
-  }.out;
-  items = sort_flex_items(raw_items);
-  // Partition items into flex lines (single line if `nowrap`, wrapped otherwise).
-  lines = loop i {
-    initial .cur: [FlexItem] = [];
-    initial .used = 0.0;
-    initial .all: [[FlexItem]] = [];
-    while i < items.len;
-    it = items[i];
-    add_w = it.hypo_main + if cur.len > 0 { main_gap } else { 0.0 };
-    if wraps && cur.len > 0 && used + add_w > avail_main {
-      all' = all.push(cur);
-      cur' = [it];
-      used' = it.hypo_main;
-    } else {
-      cur' = cur.push(it);
-      used' = used + add_w;
-    };
-  };
-  all_lines = if lines.cur.len > 0 { lines.all.push(lines.cur) } else { lines.all };
-  // Resolve flex sizes + position items line by line.
-  placed = loop li {
-    initial .cross_pos = 0.0;
-    initial .max_main_used = 0.0;
-    initial .out: [(int, LayoutRect)] = [];
-    while li < all_lines.len;
-    raw_line = all_lines[li];
-    res_line = resolve_flex_line(raw_line, avail_main, main_gap);
-    line_stats = loop k {
-      initial .sm = 0.0;
-      initial .mc = 0.0;
-      while k < res_line.len;
-      it = res_line[k];
-      sm' = sm + it.target_main + if k > 0 { main_gap } else { 0.0 };
-      mc' = fmax(mc, it.hypo_cross);
-    };
-    line_cross = if !wraps && !is_col && avail_h > 0.0 && !(st.height is #auto) {
-      fmax(avail_h, line_stats.mc)
-    } else { line_stats.mc };
-    (start_m, extra_gap) = justify_offsets(st.justify_content, avail_main - line_stats.sm, res_line.len);
-    out' = loop k {
-      initial .acc = out;
-      initial .m_cur = if is_rev { avail_main - start_m } else { start_m };
-      while k < res_line.len;
-      it = res_line[k];
-      align = if it.align_self == "auto" { st.align_items } else { it.align_self };
-      item_c = if align == "stretch" { line_cross } else { it.hypo_cross };
-      c_off = if align == "center" { (line_cross - item_c) * 0.5 } else if align == "flex-end"
-        || align == "end" { line_cross - item_c } else { 0.0 };
-      item_m = if is_rev { m_cur - it.target_main } else { m_cur };
-      r = if is_col { LayoutRect(x: cross_pos + c_off, y: item_m, w: item_c, h: it.target_main) } else {
-        LayoutRect(x: item_m, y: cross_pos + c_off, w: it.target_main, h: item_c)
-      };
-      acc' = acc.push((it.box_id, r));
-      step = it.target_main + main_gap + extra_gap;
-      m_cur' = if is_rev { m_cur - step } else { m_cur + step };
-    }.acc;
-    max_main_used' = fmax(max_main_used, line_stats.sm);
-    cross_pos' = cross_pos + line_cross + if li + 1 < all_lines.len { cross_gap } else { 0.0 };
-  };
-  FlexLayoutResult(
-    placements: placed.out,
-    intrinsic_w: if is_col { placed.cross_pos } else { fmax(avail_w, placed.max_main_used) },
-    intrinsic_h: if is_col { fmax(placed.max_main_used, 0.0) } else { placed.cross_pos },
-  )
+    FlexLayoutResult(
+        placements: placed.out,
+        intrinsic_w: if is_col { placed.cross_pos } else { fmax(avail_w, placed.max_main_used) },
+        intrinsic_h: if is_col { fmax(placed.max_main_used, 0.0) } else { placed.cross_pos },
+    )
 }

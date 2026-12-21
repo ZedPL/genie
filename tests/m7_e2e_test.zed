@@ -8,86 +8,86 @@ import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 import src.protocol.handles.{handle_lookup_nid};
 
 prop_m7_full_captive_dashboard_e2e() -> bool {
-  s0 = engine_session_new("https://dash.genie.test/", 1000.0, 77);
-  (s1, r_init) = bridge_handle_json(
-    s0,
-    "{\"op\":\"init\",\"url\":\"https://dash.genie.test/login\",\"width\":1200,\"height\":800}",
-  );
-  html = "<!DOCTYPE html><html><head><title>Genie Portal</title>"
-    ++ "<style>"
-    ++ "@layer base { :root { --brand: #123456; } .row { display: flex; } }"
-    ++ ".hidden { display: none; }"
-    ++ "</style></head><body>"
-    ++ "<main class='row'>"
-    ++ "<label for='em'>Email</label><input id='em' type='email' />"
-    ++ "<select id='tier'><option value='free'>Free</option><option value='pro'>Pro</option></select>"
-    ++ "<input id='tos' type='checkbox' />"
-    ++ "<button id='sub' onclick='evilHostCall()'>Sign In</button>"
-    ++ "<a id='bad' href='javascript:alert(1)'>Help</a>"
-    ++ "<div id='status'>signed_out</div>"
-    ++ "<div id='secret' class='hidden'>skip</div>"
-    ++ "</main>"
-    ++ "<script>"
-    ++ "document.cookie = 'csrf=tok42; Path=/';"
-    ++ "localStorage.setItem('plan', 'pro');"
-    ++ "document.getElementById('sub').addEventListener('click', () => {"
-    ++ "  fetch('https://dash.genie.test/api/session', { method: 'POST', body: d"
-    ++ "ocument.getElementById('em').value })"
-    ++ "    .then((resp) => resp.json())"
-    ++ "    .then((d) => {"
-    ++ "      document.getElementById('status').firstChild.nodeValue = 'ok:' + d"
-    ++ ".user + ':' + document.getElementById('tier').value + ':' + document.get"
-    ++ "ElementById('tos').checked;"
-    ++ "    });"
-    ++ "});"
-    ++ "</script></body></html>";
-  (s2, r_load) = bridge_handle_json(s1, "{\"op\":\"loadHtml\",\"html\":" ++ "\"" ++ html ++ "\"}");
-  (s2b, r_snap_c) = bridge_handle_json(s2, "{\"op\":\"agentCmd\",\"cmd\":\"snapshot -c\"}");
-  (s3, r_snap1) = bridge_handle_json(s2b, "{\"op\":\"agentCmd\",\"cmd\":\"snapshot -i -c\"}");
-  (s4, r_fill) = bridge_handle_json(s3, "{\"op\":\"agentCmd\",\"cmd\":\"fill @e1 u@genie.test\"}");
-  (s5, r_sel) = bridge_handle_json(s4, "{\"op\":\"agentCmd\",\"cmd\":\"select @e2 Pro\"}");
-  (s6, r_chk) = bridge_handle_json(s5, "{\"op\":\"agentCmd\",\"cmd\":\"check @e5\"}");
-  (s7, r_clk) = bridge_handle_json(s6, "{\"op\":\"agentCmd\",\"cmd\":\"click @e6\"}");
-  (s8, r_net) = bridge_handle_json(
-    s7,
-    "{\"op\":\"networkReply\",\"reqId\":1,\"status\":200,\"statusText\":\"OK"
-      ++ "\",\"url\":\"https://dash.genie.test/api/session\",\"body\":\"{\\\"user"
-      ++ "\\\":\\\"ada\\\"}\",\"headers\":[[\"content-type\",\"application/json\"]"
-      ++ "]}",
-  );
-  (s9, r_ck) = bridge_handle_json(s8, "{\"op\":\"agentCmd\",\"cmd\":\"cookies\"}");
-  (s10, r_st) = bridge_handle_json(s9, "{\"op\":\"agentCmd\",\"cmd\":\"storage local\"}");
-  nid_btn = dom_get_element_by_id(s10.agent.win.arena, 0, "sub") else #notFound -> @sentinel -1;
-  h_btn = handle_lookup_nid(s10.handles, nid_btn);
-  (s11, r_met) = bridge_handle_json(
-    s10,
-    "{\"op\":\"queryMetrics\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"prop\":\"color\"}",
-  );
-  (s12, r_anti) = bridge_handle_json(
-    s11,
-    "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top "
-      ++ "=== window.self && window.frameElement === null\"}",
-  );
-  _ = s12;
-  str_contains(r_init, "\"width\":1200")
-    && str_contains(r_load, "\"title\":\"Genie Portal\"")
-    && !str_contains(r_load, "\"onclick\"")
-    && !str_contains(r_load, "javascript:alert")
-    && str_contains(r_snap_c, "main")
-    && !str_contains(r_snap_c, "skip")
-    && str_contains(r_snap1, "@e1")
-    && str_contains(r_snap1, "@e6")
-    && !str_contains(r_snap1, "skip")
-    && str_contains(r_fill, "\"op\":\"setValue\"")
-    && str_contains(r_sel, "\"ok\":true")
-    && str_contains(r_chk, "\"op\":\"setChecked\"")
-    && str_contains(r_clk, "\"url\":\"https://dash.genie.test/api/session\"")
-    && str_contains(r_net, "\"op\":\"setText\"")
-    && str_contains(r_net, "ok:ada:pro:true")
-    && str_contains(r_ck, "csrf=tok42")
-    && str_contains(r_st, "plan")
-    && str_contains(r_met, "\"rect\":")
-    && str_contains(r_anti, "\"output\":\"true\"")
+    s0 = engine_session_new("https://dash.genie.test/", 1000.0, 77);
+    (s1, r_init) = bridge_handle_json(
+        s0,
+        "{\"op\":\"init\",\"url\":\"https://dash.genie.test/login\",\"width\":1200,\"height\":800}",
+    );
+    html = "<!DOCTYPE html><html><head><title>Genie Portal</title>"
+        ++ "<style>"
+        ++ "@layer base { :root { --brand: #123456; } .row { display: flex; } }"
+        ++ ".hidden { display: none; }"
+        ++ "</style></head><body>"
+        ++ "<main class='row'>"
+        ++ "<label for='em'>Email</label><input id='em' type='email' />"
+        ++ "<select id='tier'><option value='free'>Free</option><option value='pro'>Pro</option></select>"
+        ++ "<input id='tos' type='checkbox' />"
+        ++ "<button id='sub' onclick='evilHostCall()'>Sign In</button>"
+        ++ "<a id='bad' href='javascript:alert(1)'>Help</a>"
+        ++ "<div id='status'>signed_out</div>"
+        ++ "<div id='secret' class='hidden'>skip</div>"
+        ++ "</main>"
+        ++ "<script>"
+        ++ "document.cookie = 'csrf=tok42; Path=/';"
+        ++ "localStorage.setItem('plan', 'pro');"
+        ++ "document.getElementById('sub').addEventListener('click', () => {"
+        ++ "  fetch('https://dash.genie.test/api/session', { method: 'POST', body: d"
+        ++ "ocument.getElementById('em').value })"
+        ++ "    .then((resp) => resp.json())"
+        ++ "    .then((d) => {"
+        ++ "      document.getElementById('status').firstChild.nodeValue = 'ok:' + d"
+        ++ ".user + ':' + document.getElementById('tier').value + ':' + document.get"
+        ++ "ElementById('tos').checked;"
+        ++ "    });"
+        ++ "});"
+        ++ "</script></body></html>";
+    (s2, r_load) = bridge_handle_json(s1, "{\"op\":\"loadHtml\",\"html\":" ++ "\"" ++ html ++ "\"}");
+    (s2b, r_snap_c) = bridge_handle_json(s2, "{\"op\":\"agentCmd\",\"cmd\":\"snapshot -c\"}");
+    (s3, r_snap1) = bridge_handle_json(s2b, "{\"op\":\"agentCmd\",\"cmd\":\"snapshot -i -c\"}");
+    (s4, r_fill) = bridge_handle_json(s3, "{\"op\":\"agentCmd\",\"cmd\":\"fill @e1 u@genie.test\"}");
+    (s5, r_sel) = bridge_handle_json(s4, "{\"op\":\"agentCmd\",\"cmd\":\"select @e2 Pro\"}");
+    (s6, r_chk) = bridge_handle_json(s5, "{\"op\":\"agentCmd\",\"cmd\":\"check @e5\"}");
+    (s7, r_clk) = bridge_handle_json(s6, "{\"op\":\"agentCmd\",\"cmd\":\"click @e6\"}");
+    (s8, r_net) = bridge_handle_json(
+        s7,
+        "{\"op\":\"networkReply\",\"reqId\":1,\"status\":200,\"statusText\":\"OK"
+            ++ "\",\"url\":\"https://dash.genie.test/api/session\",\"body\":\"{\\\"user"
+            ++ "\\\":\\\"ada\\\"}\",\"headers\":[[\"content-type\",\"application/json\"]"
+            ++ "]}",
+    );
+    (s9, r_ck) = bridge_handle_json(s8, "{\"op\":\"agentCmd\",\"cmd\":\"cookies\"}");
+    (s10, r_st) = bridge_handle_json(s9, "{\"op\":\"agentCmd\",\"cmd\":\"storage local\"}");
+    nid_btn = dom_get_element_by_id(s10.agent.win.arena, 0, "sub") else #notFound -> @sentinel -1;
+    h_btn = handle_lookup_nid(s10.handles, nid_btn);
+    (s11, r_met) = bridge_handle_json(
+        s10,
+        "{\"op\":\"queryMetrics\",\"handle\":" ++ int_to_dec(h_btn) ++ ",\"prop\":\"color\"}",
+    );
+    (s12, r_anti) = bridge_handle_json(
+        s11,
+        "{\"op\":\"eval\",\"code\":\"navigator.webdriver === false && window.top "
+            ++ "=== window.self && window.frameElement === null\"}",
+    );
+    _ = s12;
+    str_contains(r_init, "\"width\":1200")
+        && str_contains(r_load, "\"title\":\"Genie Portal\"")
+        && !str_contains(r_load, "\"onclick\"")
+        && !str_contains(r_load, "javascript:alert")
+        && str_contains(r_snap_c, "main")
+        && !str_contains(r_snap_c, "skip")
+        && str_contains(r_snap1, "@e1")
+        && str_contains(r_snap1, "@e6")
+        && !str_contains(r_snap1, "skip")
+        && str_contains(r_fill, "\"op\":\"setValue\"")
+        && str_contains(r_sel, "\"ok\":true")
+        && str_contains(r_chk, "\"op\":\"setChecked\"")
+        && str_contains(r_clk, "\"url\":\"https://dash.genie.test/api/session\"")
+        && str_contains(r_net, "\"op\":\"setText\"")
+        && str_contains(r_net, "ok:ada:pro:true")
+        && str_contains(r_ck, "csrf=tok42")
+        && str_contains(r_st, "plan")
+        && str_contains(r_met, "\"rect\":")
+        && str_contains(r_anti, "\"output\":\"true\"")
 }
 
 main() -> int = if prop_m7_full_captive_dashboard_e2e() { 0 } else { 1 };

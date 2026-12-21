@@ -7,160 +7,160 @@ import src.dom.html5_parse.{dom_parse_html};
 import src.js.dom_script_host.{ScriptOp, js_dom_script_run};
 import src.protocol.typed_hooks.{ProtoActionReq, proto_cmd_wire, proto_handle_typed_action, proto_parse_cmd};
 import src.webapi.event_dispatch.{
-  DispatchRecord,
-  EventTag,
-  ListenerAction,
-  PureEventListener,
-  event_name_to_tag,
-  event_tag_to_name,
-  evt_dispatch_pure,
+    DispatchRecord,
+    EventTag,
+    ListenerAction,
+    PureEventListener,
+    event_name_to_tag,
+    event_tag_to_name,
+    evt_dispatch_pure,
 };
 
 local mk_ls(
-  id: int[1..],
-  target_nid: int,
-  tag: EventTag,
-  capture: bool,
-  once: bool,
-  passive: bool,
-  action: ListenerAction,
-  label: Utf8String,
+    id: int[1..],
+    target_nid: int,
+    tag: EventTag,
+    capture: bool,
+    once: bool,
+    passive: bool,
+    action: ListenerAction,
+    label: Utf8String,
 ) -> PureEventListener = PureEventListener(
-  id:,
-  target_nid:,
-  tag:,
-  capture:,
-  once:,
-  passive:,
-  action:,
-  label:,
+    id:,
+    target_nid:,
+    tag:,
+    capture:,
+    once:,
+    passive:,
+    action:,
+    label:,
 );
 
 local mk_req(
-  wire_cmd: Utf8String,
-  target_id: int,
-  arg1: Utf8String,
-  arg2: Utf8String,
-  fuel: int[0..],
+    wire_cmd: Utf8String,
+    target_id: int,
+    arg1: Utf8String,
+    arg2: Utf8String,
+    fuel: int[0..],
 ) -> ProtoActionReq = ProtoActionReq(wire_cmd:, target_id:, arg1:, arg2:, fuel:);
 
 local join_trace_labels(tr: [DispatchRecord]) -> Utf8String {
-  ps = loop i {
-    initial .out: [Utf8String] = [];
-    while i < tr.len;
-    rec = tr[i];
-    out' = out.push(rec.label);
-  }.out;
-  ps.concat(">")
+    ps = loop i {
+        initial .out: [Utf8String] = [];
+        while i < tr.len;
+        rec = tr[i];
+        out' = out.push(rec.label);
+    }.out;
+    ps.concat(">")
 }
 
 /// Verifies exact Capture -> Target -> Bubble ordering and `EVENT_NAME_MAP` / `.inv` BiMap round-trip.
 prop_event_capture_target_bubble_order() -> bool {
-  html = "<!DOCTYPE html><body><div id=outer><div id=mid><button id=leaf>Go</button></div></div></body>";
-  doc = dom_parse_html(html);
-  outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
-  mid = dom_get_element_by_id(doc, doc.document_id, "mid") else #notFound -> @sentinel -1;
-  leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
-  ls: [PureEventListener] = [
-    mk_ls(1, outer, #evtClick, true, false, false, #actNone, "cap:outer"),
-    mk_ls(2, mid, #evtClick, true, false, false, #actNone, "cap:mid"),
-    mk_ls(3, leaf, #evtClick, false, false, false, #actNone, "tgt:leaf"),
-    mk_ls(4, mid, #evtClick, false, false, false, #actNone, "bub:mid"),
-    mk_ls(5, outer, #evtClick, false, false, false, #actNone, "bub:outer"),
-  ];
-  out = evt_dispatch_pure(doc, ls, leaf, #evtClick, true, true);
-  bimap_ok = event_tag_to_name(#evtClick) == "click"
-    && match event_name_to_tag("CLICK") { #evtClick -> true, _ -> false }
-    && match event_name_to_tag("bogus") { #unknownEvent -> true, _ -> false };
-  bimap_ok && join_trace_labels(out.trace) == "cap:outer>cap:mid>tgt:leaf>bub:mid>bub:outer"
+    html = "<!DOCTYPE html><body><div id=outer><div id=mid><button id=leaf>Go</button></div></div></body>";
+    doc = dom_parse_html(html);
+    outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
+    mid = dom_get_element_by_id(doc, doc.document_id, "mid") else #notFound -> @sentinel -1;
+    leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
+    ls: [PureEventListener] = [
+        mk_ls(1, outer, #evtClick, true, false, false, #actNone, "cap:outer"),
+        mk_ls(2, mid, #evtClick, true, false, false, #actNone, "cap:mid"),
+        mk_ls(3, leaf, #evtClick, false, false, false, #actNone, "tgt:leaf"),
+        mk_ls(4, mid, #evtClick, false, false, false, #actNone, "bub:mid"),
+        mk_ls(5, outer, #evtClick, false, false, false, #actNone, "bub:outer"),
+    ];
+    out = evt_dispatch_pure(doc, ls, leaf, #evtClick, true, true);
+    bimap_ok = event_tag_to_name(#evtClick) == "click"
+        && match event_name_to_tag("CLICK") { #evtClick -> true, _ -> false }
+        && match event_name_to_tag("bogus") { #unknownEvent -> true, _ -> false };
+    bimap_ok && join_trace_labels(out.trace) == "cap:outer>cap:mid>tgt:leaf>bub:mid>bub:outer"
 }
 
 /// Verifies `stopPropagation`, `stopImmediatePropagation`, `preventDefault` (passive/cancelable), and `once`.
 prop_event_stop_propagation_and_prevent_default() -> bool {
-  doc = dom_parse_html("<!DOCTYPE html><body><div id=outer><button id=leaf>Go</button></div></body>");
-  outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
-  leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
-  ls1: [PureEventListener] = [
-    mk_ls(1, leaf, #evtClick, false, true, false, #actStopAndPrevent, "l1"),
-    mk_ls(2, leaf, #evtClick, false, false, false, #actNone, "l2"),
-    mk_ls(3, outer, #evtClick, false, false, false, #actNone, "outer"),
-  ];
-  o1 = evt_dispatch_pure(doc, ls1, leaf, #evtClick, true, true);
-  ls2: [PureEventListener] = [
-    mk_ls(1, leaf, #evtClick, false, false, true, #actPreventDefault, "p1"),
-    mk_ls(2, leaf, #evtClick, false, false, false, #actStopImm, "imm"),
-    mk_ls(3, leaf, #evtClick, false, false, false, #actNone, "skipped"),
-  ];
-  o2 = evt_dispatch_pure(doc, ls2, leaf, #evtClick, true, true);
-  join_trace_labels(o1.trace) == "l1>l2"
-    && o1.default_prevented
-    && o1.prop_stopped
-    && o1.removed_once_ids.len == 1
-    && join_trace_labels(o2.trace) == "p1>imm"
-    && !o2.default_prevented
-    && o2.imm_stopped
+    doc = dom_parse_html("<!DOCTYPE html><body><div id=outer><button id=leaf>Go</button></div></body>");
+    outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
+    leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
+    ls1: [PureEventListener] = [
+        mk_ls(1, leaf, #evtClick, false, true, false, #actStopAndPrevent, "l1"),
+        mk_ls(2, leaf, #evtClick, false, false, false, #actNone, "l2"),
+        mk_ls(3, outer, #evtClick, false, false, false, #actNone, "outer"),
+    ];
+    o1 = evt_dispatch_pure(doc, ls1, leaf, #evtClick, true, true);
+    ls2: [PureEventListener] = [
+        mk_ls(1, leaf, #evtClick, false, false, true, #actPreventDefault, "p1"),
+        mk_ls(2, leaf, #evtClick, false, false, false, #actStopImm, "imm"),
+        mk_ls(3, leaf, #evtClick, false, false, false, #actNone, "skipped"),
+    ];
+    o2 = evt_dispatch_pure(doc, ls2, leaf, #evtClick, true, true);
+    join_trace_labels(o1.trace) == "l1>l2"
+        && o1.default_prevented
+        && o1.prop_stopped
+        && o1.removed_once_ids.len == 1
+        && join_trace_labels(o2.trace) == "p1>imm"
+        && !o2.default_prevented
+        && o2.imm_stopped
 }
 
 /// Verifies bounded-fuel JS DOM bridge mutations, synthetic events, and `#outOfFuel` termination.
 prop_js_dom_bridge_and_bounded_fuel() -> bool {
-  doc = dom_parse_html("<!DOCTYPE html><body><div id=box class=old>before</div></body>");
-  box = dom_get_element_by_id(doc, doc.document_id, "box") else #notFound -> @sentinel -1;
-  ls: [PureEventListener] = [mk_ls(1, box, #evtCustom, false, false, false, #actPreventDefault, "c1")];
-  ops: [ScriptOp] = [
-    #opSetAttr(nid: box, name: "data-ok", val: "yes"),
-    #opGetAttr(nid: box, name: "data-ok", dst: "saved"),
-    #opRemoveClass(nid: box, cls: "old"),
-    #opAddClass(nid: box, cls: "active"),
-    #opSetText(nid: box, text: "after"),
-    #opFireEvent(nid: box, tag: #evtCustom, bubbles: true, cancelable: true),
-  ];
-  st = js_dom_script_run(doc, ls, ops, 32);
-  inf_ops: [ScriptOp] = [#opSetVar(name: "x", val: 1), #opBranchGt(var_name: "x", bound: 0, target_pc: 1)];
-  st_inf = js_dom_script_run(doc, ls, inf_ops, 10);
-  st.halted is #ok
-    && (dom_get_attr(st.arena, box, "data-ok") else #notFound -> @sentinel "") == "yes"
-    && (st.str_vars.get("saved") else #notFound -> @sentinel "") == "yes"
-    && dom_class_contains(st.arena, box, "active")
-    && !dom_class_contains(st.arena, box, "old")
-    && dom_text_content(st.arena, box) == "after"
-    && st.traces.len == 1
-    && st_inf.halted is #outOfFuel
-    && st_inf.steps_used == 10
+    doc = dom_parse_html("<!DOCTYPE html><body><div id=box class=old>before</div></body>");
+    box = dom_get_element_by_id(doc, doc.document_id, "box") else #notFound -> @sentinel -1;
+    ls: [PureEventListener] = [mk_ls(1, box, #evtCustom, false, false, false, #actPreventDefault, "c1")];
+    ops: [ScriptOp] = [
+        #opSetAttr(nid: box, name: "data-ok", val: "yes"),
+        #opGetAttr(nid: box, name: "data-ok", dst: "saved"),
+        #opRemoveClass(nid: box, cls: "old"),
+        #opAddClass(nid: box, cls: "active"),
+        #opSetText(nid: box, text: "after"),
+        #opFireEvent(nid: box, tag: #evtCustom, bubbles: true, cancelable: true),
+    ];
+    st = js_dom_script_run(doc, ls, ops, 32);
+    inf_ops: [ScriptOp] = [#opSetVar(name: "x", val: 1), #opBranchGt(var_name: "x", bound: 0, target_pc: 1)];
+    st_inf = js_dom_script_run(doc, ls, inf_ops, 10);
+    st.halted is #ok
+        && (dom_get_attr(st.arena, box, "data-ok") else #notFound -> @sentinel "") == "yes"
+        && (st.str_vars.get("saved") else #notFound -> @sentinel "") == "yes"
+        && dom_class_contains(st.arena, box, "active")
+        && !dom_class_contains(st.arena, box, "old")
+        && dom_text_content(st.arena, box) == "after"
+        && st.traces.len == 1
+        && st_inf.halted is #outOfFuel
+        && st_inf.steps_used == 10
 }
 
 /// Verifies `PROTO_CMD_MAP` forward/reverse `.inv` routing, DOM round-trips, and fail-closed atoms.
 prop_protocol_bimap_inv_and_failure_atoms() -> bool {
-  doc = dom_parse_html("<!DOCTYPE html><body><div id=t data-v=42>init</div></body>");
-  tid = dom_get_element_by_id(doc, doc.document_id, "t") else #notFound -> @sentinel -1;
-  ls: [PureEventListener] = [mk_ls(1, tid, #evtClick, false, false, false, #actPreventDefault, "h")];
-  bm_ok = proto_cmd_wire(#cmdClick) == "click"
-    && match proto_parse_cmd("  CLICK ") { #cmdClick -> true, _ -> false }
-    && match proto_parse_cmd("nope") { #unknownCmd -> true, _ -> false };
-  (_, r_attr) = proto_handle_typed_action(doc, ls, mk_req("query_attr", tid, "data-v", "", 16));
-  (doc1, r_txt) = proto_handle_typed_action(doc, ls, mk_req("set_text", tid, "updated", "", 16));
-  (_, r_dsp) = proto_handle_typed_action(doc1, ls, mk_req("dispatch", tid, "click", "", 16));
-  (_, r_bad_cmd) = proto_handle_typed_action(doc1, ls, mk_req("invalid", tid, "", "", 16));
-  (_, r_bad_evt) = proto_handle_typed_action(doc1, ls, mk_req("dispatch", tid, "nope", "", 16));
-  (_, r_oof) = proto_handle_typed_action(doc1, ls, mk_req("eval_fuel", tid, "k", "v", 2));
-  bm_ok
-    && r_attr.ok
-    && r_attr.payload == "42"
-    && r_txt.ok
-    && dom_text_content(doc1, tid) == "updated"
-    && r_dsp.ok
-    && r_dsp.payload == "click:1:prevented"
-    && !r_bad_cmd.ok
-    && r_bad_cmd.err_code is #unknownCmd
-    && !r_bad_evt.ok
-    && r_bad_evt.err_code is #unknownEvent
-    && !r_oof.ok
-    && r_oof.err_code is #outOfFuel
+    doc = dom_parse_html("<!DOCTYPE html><body><div id=t data-v=42>init</div></body>");
+    tid = dom_get_element_by_id(doc, doc.document_id, "t") else #notFound -> @sentinel -1;
+    ls: [PureEventListener] = [mk_ls(1, tid, #evtClick, false, false, false, #actPreventDefault, "h")];
+    bm_ok = proto_cmd_wire(#cmdClick) == "click"
+        && match proto_parse_cmd("  CLICK ") { #cmdClick -> true, _ -> false }
+        && match proto_parse_cmd("nope") { #unknownCmd -> true, _ -> false };
+    (_, r_attr) = proto_handle_typed_action(doc, ls, mk_req("query_attr", tid, "data-v", "", 16));
+    (doc1, r_txt) = proto_handle_typed_action(doc, ls, mk_req("set_text", tid, "updated", "", 16));
+    (_, r_dsp) = proto_handle_typed_action(doc1, ls, mk_req("dispatch", tid, "click", "", 16));
+    (_, r_bad_cmd) = proto_handle_typed_action(doc1, ls, mk_req("invalid", tid, "", "", 16));
+    (_, r_bad_evt) = proto_handle_typed_action(doc1, ls, mk_req("dispatch", tid, "nope", "", 16));
+    (_, r_oof) = proto_handle_typed_action(doc1, ls, mk_req("eval_fuel", tid, "k", "v", 2));
+    bm_ok
+        && r_attr.ok
+        && r_attr.payload == "42"
+        && r_txt.ok
+        && dom_text_content(doc1, tid) == "updated"
+        && r_dsp.ok
+        && r_dsp.payload == "click:1:prevented"
+        && !r_bad_cmd.ok
+        && r_bad_cmd.err_code is #unknownCmd
+        && !r_bad_evt.ok
+        && r_bad_evt.err_code is #unknownEvent
+        && !r_oof.ok
+        && r_oof.err_code is #outOfFuel
 }
 
 main() -> int {
-  ok = prop_event_capture_target_bubble_order()
-    && prop_event_stop_propagation_and_prevent_default()
-    && prop_js_dom_bridge_and_bounded_fuel()
-    && prop_protocol_bimap_inv_and_failure_atoms();
-  if ok { 0 } else { 1 }
+    ok = prop_event_capture_target_bubble_order()
+        && prop_event_stop_propagation_and_prevent_default()
+        && prop_js_dom_bridge_and_bounded_fuel()
+        && prop_protocol_bimap_inv_and_failure_atoms();
+    if ok { 0 } else { 1 }
 }

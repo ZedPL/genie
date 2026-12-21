@@ -6,45 +6,45 @@
 //! signed-safe 60-bit deterministic checksums.
 
 import src.a11y.aria_roles.{
-  AriaRole,
-  AriaState,
-  aria_extract_state,
-  aria_resolve_role,
-  aria_role_name,
-  aria_state_default,
-  aria_tristate_str,
+    AriaRole,
+    AriaState,
+    aria_extract_state,
+    aria_resolve_role,
+    aria_role_name,
+    aria_state_default,
+    aria_tristate_str,
 };
 import src.core.str_ops.{
-  b_get,
-  collapse_ascii_ws,
-  join_strs,
-  split_ascii_ws,
-  str_eq_ascii_ci,
-  str_to_ascii_lower,
+    b_get,
+    collapse_ascii_ws,
+    join_strs,
+    split_ascii_ws,
+    str_eq_ascii_ci,
+    str_to_ascii_lower,
 };
 import src.dom.arena.{
-  DomNode,
-  DomArena,
-  dom_children,
-  dom_dummy_node,
-  dom_get_attr,
-  dom_get_node,
-  dom_has_attr,
+    DomNode,
+    DomArena,
+    dom_children,
+    dom_dummy_node,
+    dom_get_attr,
+    dom_get_node,
+    dom_has_attr,
 };
 import src.dom.arena_ops.{dom_get_element_by_id, dom_text_content};
 import src.layout.geom.{LayoutRect, rect_zero};
 
 /// One node in the synthesized WAI-ARIA accessibility tree.
 struct AxNode {
-  ax_id: int[0..],
-  dom_id: int,
-  parent_ax_id: int,
-  child_ax_ids: [int],
-  role: AriaRole,
-  name: Utf8String,
-  description: Utf8String,
-  state: AriaState,
-  bounds: LayoutRect,
+    ax_id: int[0..],
+    dom_id: int,
+    parent_ax_id: int,
+    child_ax_ids: [int],
+    role: AriaRole,
+    name: Utf8String,
+    description: Utf8String,
+    state: AriaState,
+    bounds: LayoutRect,
 }
 
 /// Complete deterministic WAI-ARIA accessibility tree with `dom_to_ax` index and focus order.
@@ -52,260 +52,262 @@ struct AxTree { nodes: [AxNode], dom_to_ax: Map(int, int), root_id: int, focusab
 
 /// Sentinel empty accessibility node for bounds-safe fallbacks.
 ax_dummy_node() -> AxNode = AxNode(
-  ax_id: 0,
-  dom_id: -1,
-  parent_ax_id: -1,
-  child_ax_ids: [],
-  role: #ariaGeneric,
-  name: "",
-  description: "",
-  state: aria_state_default(),
-  bounds: rect_zero(),
+    ax_id: 0,
+    dom_id: -1,
+    parent_ax_id: -1,
+    child_ax_ids: [],
+    role: #ariaGeneric,
+    name: "",
+    description: "",
+    state: aria_state_default(),
+    bounds: rect_zero(),
 );
 
 local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
-  arena,
-  nid,
-  k,
+    arena,
+    nid,
+    k,
 )
-  else #notFound -> @sentinel def;
+    else #notFound -> @sentinel def;
 
 local node_or_dummy(arena: DomArena, nid: int) -> DomNode = dom_get_node(arena, nid)
-  else #outOfBounds -> @sentinel dom_dummy_node();
+    else #outOfBounds -> @sentinel dom_dummy_node();
 
 /// Returns `true` if DOM node [nid] should prune its entire subtree from the accessibility tree.
 local is_pruned_dom_node(arena: DomArena, nid: int) -> bool {
-  nd = node_or_dummy(arena, nid);
-  if nd.kind is #comment || nd.kind is #docType { true } else if nd.kind is #element {
-    tag = str_to_ascii_lower(nd.tag);
-    tag == "script"
-      || tag == "style"
-      || tag == "head"
-      || tag == "meta"
-      || tag == "link"
-      || tag == "title"
-      || dom_has_attr(arena, nid, "hidden")
-      || str_eq_ascii_ci(attr_or(arena, nid, "aria-hidden", ""), "true")
-  } else { false }
+    nd = node_or_dummy(arena, nid);
+    if nd.kind is #comment || nd.kind is #docType { true } else if nd.kind is #element {
+        tag = str_to_ascii_lower(nd.tag);
+        tag == "script"
+            || tag == "style"
+            || tag == "head"
+            || tag == "meta"
+            || tag == "link"
+            || tag == "title"
+            || dom_has_attr(arena, nid, "hidden")
+            || str_eq_ascii_ci(attr_or(arena, nid, "aria-hidden", ""), "true")
+    } else { false }
 }
 
 /// Resolves space-separated IDREF list [idrefs] (used by `aria-labelledby` and `aria-describedby`).
 local resolve_idrefs_text(arena: DomArena, idrefs: Utf8String) -> Utf8String {
-  ids = split_ascii_ws(idrefs);
-  parts = loop i {
-    initial .out: [Utf8String] = [];
-    while i < ids.len;
-    ref_id = ids[i];
-    out' = match dom_get_element_by_id(arena, arena.document_id, ref_id) {
-      #notFound -> out,
-      target -> {
-        t = collapse_ascii_ws(dom_text_content(arena, target));
-        if t == "" { out } else { out.push(t) }
-      },
-    };
-  }.out;
-  collapse_ascii_ws(join_strs(parts, " "))
+    ids = split_ascii_ws(idrefs);
+    parts = loop i {
+        initial .out: [Utf8String] = [];
+        while i < ids.len;
+        ref_id = ids[i];
+        out' = match dom_get_element_by_id(arena, arena.document_id, ref_id) {
+            #notFound -> out,
+            target -> {
+                t = collapse_ascii_ws(dom_text_content(arena, target));
+                if t == "" { out } else { out.push(t) }
+            },
+        };
+    }.out;
+    collapse_ascii_ws(join_strs(parts, " "))
 }
 
 /// Finds the first direct `<title>` child text of an inline `<svg>` element.
 local svg_child_title(arena: DomArena, nid: int) -> Utf8String {
-  kids = dom_children(arena, nid);
-  loop i {
-    initial .found = "";
-    while i < kids.len && found == "";
-    kid = kids[i];
-    knd = node_or_dummy(arena, kid);
-    found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
-      collapse_ascii_ws(dom_text_content(arena, kid))
-    } else { found };
-  }.found
+    kids = dom_children(arena, nid);
+    loop i {
+        initial .found = "";
+        while i < kids.len && found == "";
+        kid = kids[i];
+        knd = node_or_dummy(arena, kid);
+        found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
+            collapse_ascii_ws(dom_text_content(arena, kid))
+        } else { found };
+    }.found
 }
 
 /// Computes W3C AccName 1.2 accessible name for DOM node [nid] and resolved [role].
 ax_compute_name(arena: DomArena, nid: int, role: AriaRole) -> Utf8String {
-  nd = node_or_dummy(arena, nid);
-  if nd.kind is #text { collapse_ascii_ws(nd.text) } else if !(nd.kind is #element) { "" } else {
-    lby = attr_or(arena, nid, "aria-labelledby", "");
-    from_lby = if lby != "" { resolve_idrefs_text(arena, lby) } else { "" };
-    if from_lby != "" { from_lby } else {
-      al = collapse_ascii_ws(attr_or(arena, nid, "aria-label", ""));
-      if al != "" { al } else {
-        tag = str_to_ascii_lower(nd.tag);
-        svg_t = if tag == "svg" { svg_child_title(arena, nid) } else { "" };
-        if svg_t != "" { svg_t } else {
-          alt = collapse_ascii_ws(attr_or(arena, nid, "alt", ""));
-          if alt != "" { alt } else {
-            ph = collapse_ascii_ws(attr_or(arena, nid, "placeholder", ""));
-            if ph != "" { ph } else {
-              ti = collapse_ascii_ws(attr_or(arena, nid, "title", ""));
-              if ti != "" { ti } else if role is #ariaButton
-                || role is #ariaLink
-                || role is #ariaHeading
-                || role is #ariaTab
-                || role is #ariaListItem
-                || role is #ariaAlert
-                || role is #ariaCell { collapse_ascii_ws(dom_text_content(arena, nid)) } else { "" }
+    nd = node_or_dummy(arena, nid);
+    if nd.kind is #text { collapse_ascii_ws(nd.text) } else if !(nd.kind is #element) { "" } else {
+        lby = attr_or(arena, nid, "aria-labelledby", "");
+        from_lby = if lby != "" { resolve_idrefs_text(arena, lby) } else { "" };
+        if from_lby != "" { from_lby } else {
+            al = collapse_ascii_ws(attr_or(arena, nid, "aria-label", ""));
+            if al != "" { al } else {
+                tag = str_to_ascii_lower(nd.tag);
+                svg_t = if tag == "svg" { svg_child_title(arena, nid) } else { "" };
+                if svg_t != "" { svg_t } else {
+                    alt = collapse_ascii_ws(attr_or(arena, nid, "alt", ""));
+                    if alt != "" { alt } else {
+                        ph = collapse_ascii_ws(attr_or(arena, nid, "placeholder", ""));
+                        if ph != "" { ph } else {
+                            ti = collapse_ascii_ws(attr_or(arena, nid, "title", ""));
+                            if ti != "" { ti } else if role is #ariaButton
+                                || role is #ariaLink
+                                || role is #ariaHeading
+                                || role is #ariaTab
+                                || role is #ariaListItem
+                                || role is #ariaAlert
+                                || role is #ariaCell {
+                                collapse_ascii_ws(dom_text_content(arena, nid))
+                            } else { "" }
+                        }
+                    }
+                }
             }
-          }
         }
-      }
     }
-  }
 }
 
 /// Computes `aria-describedby` accessible description for DOM node [nid].
 ax_compute_description(arena: DomArena, nid: int) -> Utf8String {
-  dby = attr_or(arena, nid, "aria-describedby", "");
-  if dby == "" { "" } else { resolve_idrefs_text(arena, dby) }
+    dby = attr_or(arena, nid, "aria-describedby", "");
+    if dby == "" { "" } else { resolve_idrefs_text(arena, dby) }
 }
 
 /// Returns `true` when an element with [role] and [name] should emit an [AxNode].
 local should_emit_node(role: AriaRole, name: Utf8String, st: AriaState) -> bool = match role {
-  #ariaPresentation -> false,
-  #ariaGeneric -> name != "" || st.focusable || st.disabled || st.invalid || !(st.live is #liveOff),
-  #ariaStaticText -> name != "",
-  _ -> true,
+    #ariaPresentation -> false,
+    #ariaGeneric -> name != "" || st.focusable || st.disabled || st.invalid || !(st.live is #liveOff),
+    #ariaStaticText -> name != "",
+    _ -> true,
 };
 
 /// Appends [child_ax_id] to parent [parent_ax_id] inside [nodes] in place (`RC == 1`).
 local link_parent_child(nodes: [AxNode], parent_ax_id: int, child_ax_id: int) -> [AxNode] = if parent_ax_id
-  < 0
-  || parent_ax_id >= nodes.len { nodes } else {
-  p = nodes[parent_ax_id];
-  updated = p with { child_ax_ids = p.child_ax_ids.push(child_ax_id) };
-  nodes.set(parent_ax_id, updated)
+    < 0
+    || parent_ax_id >= nodes.len { nodes } else {
+    p = nodes[parent_ax_id];
+    updated = p with { child_ax_ids = p.child_ax_ids.push(child_ax_id) };
+    nodes.set(parent_ax_id, updated)
 };
 
 /// Builds a deterministic WAI-ARIA [AxTree] from [arena] and optional [bounds_by_dom] map.
 ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
-  walk = loop step {
-    initial .dom_stack: [int] = [arena.document_id];
-    initial .par_stack: [int] = [-1];
-    initial .nodes: [AxNode] = [];
-    initial .dom_to_ax: Map(int, int) = {};
-    initial .focusable: [int] = [];
-    while dom_stack.len > 0;
-    top_i = dom_stack.len - 1;
-    nid = dom_stack[top_i];
-    par_ax = if top_i >= 0 && top_i < par_stack.len { par_stack[top_i] } else { -1 };
-    pop_dom = loop j {
-      initial .o: [int] = [];
-      while j < top_i;
-      v = dom_stack[j];
-      o' = o.push(v);
-    }.o;
-    pop_par = loop j {
-      initial .o: [int] = [];
-      while j < top_i;
-      v = if j < par_stack.len { par_stack[j] } else { -1 };
-      o' = o.push(v);
-    }.o;
-    if is_pruned_dom_node(arena, nid) {
-      dom_stack' = pop_dom;
-      par_stack' = pop_par;
-    } else {
-      role = aria_resolve_role(arena, nid);
-      st = aria_extract_state(arena, nid, role);
-      name = ax_compute_name(arena, nid, role);
-      do_emit = should_emit_node(role, name, st);
-      (nodes1, d2a1, foc1, next_par) = if do_emit {
-        ax_id = nodes.len;
-        desc_txt = ax_compute_description(arena, nid);
-        b = bounds_by_dom.get(nid) else #notFound -> @sentinel rect_zero();
-        node = AxNode(
-          ax_id:,
-          dom_id: nid,
-          parent_ax_id: par_ax,
-          child_ax_ids: [],
-          role:,
-          name:,
-          description: desc_txt,
-          state: st,
-          bounds: b,
-        );
-        n_push = nodes.push(node);
-        n_linked = link_parent_child(n_push, par_ax, ax_id);
-        f_next = if st.focusable { focusable.push(ax_id) } else { focusable };
-        (n_linked, dom_to_ax.set(nid, ax_id), f_next, ax_id)
-      } else { (nodes, dom_to_ax, focusable, par_ax) };
-      // For leaf inline <svg>, stop descending into pure vector primitives once <svg> is emitted
-      nd = node_or_dummy(arena, nid);
-      is_svg_leaf = nd.kind is #element && str_to_ascii_lower(nd.tag) == "svg";
-      kids: [int] = if is_svg_leaf { [] } else { dom_children(arena, nid) };
-      pushed = loop k {
-        initial .ds = pop_dom;
-        initial .ps = pop_par;
-        while k < kids.len;
-        rev_i = kids.len - 1 - k;
-        kid = if rev_i >= 0 && rev_i < kids.len { kids[rev_i] } else { -1 };
-        ds' = ds.push(kid);
-        ps' = ps.push(next_par);
-      };
-      dom_stack' = pushed.ds;
-      par_stack' = pushed.ps;
-      nodes' = nodes1;
-      dom_to_ax' = d2a1;
-      focusable' = foc1;
-    }
-  };
-  root_id = if walk.nodes.len > 0 { 0 } else { -1 };
-  AxTree(nodes: walk.nodes, dom_to_ax: walk.dom_to_ax, root_id:, focusable_ids: walk.focusable)
+    walk = loop step {
+        initial .dom_stack: [int] = [arena.document_id];
+        initial .par_stack: [int] = [-1];
+        initial .nodes: [AxNode] = [];
+        initial .dom_to_ax: Map(int, int) = {};
+        initial .focusable: [int] = [];
+        while dom_stack.len > 0;
+        top_i = dom_stack.len - 1;
+        nid = dom_stack[top_i];
+        par_ax = if top_i >= 0 && top_i < par_stack.len { par_stack[top_i] } else { -1 };
+        pop_dom = loop j {
+            initial .o: [int] = [];
+            while j < top_i;
+            v = dom_stack[j];
+            o' = o.push(v);
+        }.o;
+        pop_par = loop j {
+            initial .o: [int] = [];
+            while j < top_i;
+            v = if j < par_stack.len { par_stack[j] } else { -1 };
+            o' = o.push(v);
+        }.o;
+        if is_pruned_dom_node(arena, nid) {
+            dom_stack' = pop_dom;
+            par_stack' = pop_par;
+        } else {
+            role = aria_resolve_role(arena, nid);
+            st = aria_extract_state(arena, nid, role);
+            name = ax_compute_name(arena, nid, role);
+            do_emit = should_emit_node(role, name, st);
+            (nodes1, d2a1, foc1, next_par) = if do_emit {
+                ax_id = nodes.len;
+                desc_txt = ax_compute_description(arena, nid);
+                b = bounds_by_dom.get(nid) else #notFound -> @sentinel rect_zero();
+                node = AxNode(
+                    ax_id:,
+                    dom_id: nid,
+                    parent_ax_id: par_ax,
+                    child_ax_ids: [],
+                    role:,
+                    name:,
+                    description: desc_txt,
+                    state: st,
+                    bounds: b,
+                );
+                n_push = nodes.push(node);
+                n_linked = link_parent_child(n_push, par_ax, ax_id);
+                f_next = if st.focusable { focusable.push(ax_id) } else { focusable };
+                (n_linked, dom_to_ax.set(nid, ax_id), f_next, ax_id)
+            } else { (nodes, dom_to_ax, focusable, par_ax) };
+            // For leaf inline <svg>, stop descending into pure vector primitives once <svg> is emitted
+            nd = node_or_dummy(arena, nid);
+            is_svg_leaf = nd.kind is #element && str_to_ascii_lower(nd.tag) == "svg";
+            kids: [int] = if is_svg_leaf { [] } else { dom_children(arena, nid) };
+            pushed = loop k {
+                initial .ds = pop_dom;
+                initial .ps = pop_par;
+                while k < kids.len;
+                rev_i = kids.len - 1 - k;
+                kid = if rev_i >= 0 && rev_i < kids.len { kids[rev_i] } else { -1 };
+                ds' = ds.push(kid);
+                ps' = ps.push(next_par);
+            };
+            dom_stack' = pushed.ds;
+            par_stack' = pushed.ps;
+            nodes' = nodes1;
+            dom_to_ax' = d2a1;
+            focusable' = foc1;
+        }
+    };
+    root_id = if walk.nodes.len > 0 { 0 } else { -1 };
+    AxTree(nodes: walk.nodes, dom_to_ax: walk.dom_to_ax, root_id:, focusable_ids: walk.focusable)
 }
 
 /// Queries all `ax_id`s in [tree] matching [role] in deterministic preorder.
 ax_query_by_role(tree: AxTree, role: AriaRole) -> [int] {
-  target = aria_role_name(role);
-  loop i {
-    initial .out: [int] = [];
-    while i < tree.nodes.len;
-    nd = tree.nodes[i];
-    out' = if aria_role_name(nd.role) == target { out.push(nd.ax_id) } else { out };
-  }.out
+    target = aria_role_name(role);
+    loop i {
+        initial .out: [int] = [];
+        while i < tree.nodes.len;
+        nd = tree.nodes[i];
+        out' = if aria_role_name(nd.role) == target { out.push(nd.ax_id) } else { out };
+    }.out
 }
 
 /// Queries all `ax_id`s in [tree] whose accessible name equals [name].
 ax_query_by_name(tree: AxTree, name: Utf8String) -> [int] = loop i {
-  initial .out: [int] = [];
-  while i < tree.nodes.len;
-  nd = tree.nodes[i];
-  out' = if nd.name == name { out.push(nd.ax_id) } else { out };
+    initial .out: [int] = [];
+    while i < tree.nodes.len;
+    nd = tree.nodes[i];
+    out' = if nd.name == name { out.push(nd.ax_id) } else { out };
 }.out;
 
 /// Serializes [tree] into a deterministic multi-line text snapshot (O(n) via `[Utf8String]` + `join_strs`).
 ax_serialize_snapshot(tree: AxTree) -> Utf8String {
-  lines = loop i {
-    initial .out: [Utf8String] = [];
-    while i < tree.nodes.len;
-    nd = tree.nodes[i];
-    flags0: [Utf8String] = [];
-    flags1 = if nd.state.disabled { flags0.push("disabled") } else { flags0 };
-    flags2 = if nd.state.focusable { flags1.push("focusable") } else { flags1 };
-    flags3 = if nd.state.required { flags2.push("required") } else { flags2 };
-    flags4 = if nd.state.invalid { flags3.push("invalid") } else { flags3 };
-    ck = aria_tristate_str(nd.state.checked);
-    flags5 = if ck != "" { flags4.push("checked=" ++ ck) } else { flags4 };
-    ex = aria_tristate_str(nd.state.expanded);
-    flags6 = if ex != "" { flags5.push("expanded=" ++ ex) } else { flags5 };
-    pr = aria_tristate_str(nd.state.pressed);
-    flags7 = if pr != "" { flags6.push("pressed=" ++ pr) } else { flags6 };
-    flag_s = if flags7.len > 0 { " [" ++ join_strs(flags7, ",") ++ "]" } else { "" };
-    desc_s = if nd.description != "" { " desc=" ++ nd.description } else { "" };
-    line = aria_role_name(nd.role) ++ " \"" ++ nd.name ++ "\"" ++ flag_s ++ desc_s;
-    out' = out.push(line);
-  }.out;
-  join_strs(lines, "\n")
+    lines = loop i {
+        initial .out: [Utf8String] = [];
+        while i < tree.nodes.len;
+        nd = tree.nodes[i];
+        flags0: [Utf8String] = [];
+        flags1 = if nd.state.disabled { flags0.push("disabled") } else { flags0 };
+        flags2 = if nd.state.focusable { flags1.push("focusable") } else { flags1 };
+        flags3 = if nd.state.required { flags2.push("required") } else { flags2 };
+        flags4 = if nd.state.invalid { flags3.push("invalid") } else { flags3 };
+        ck = aria_tristate_str(nd.state.checked);
+        flags5 = if ck != "" { flags4.push("checked=" ++ ck) } else { flags4 };
+        ex = aria_tristate_str(nd.state.expanded);
+        flags6 = if ex != "" { flags5.push("expanded=" ++ ex) } else { flags5 };
+        pr = aria_tristate_str(nd.state.pressed);
+        flags7 = if pr != "" { flags6.push("pressed=" ++ pr) } else { flags6 };
+        flag_s = if flags7.len > 0 { " [" ++ join_strs(flags7, ",") ++ "]" } else { "" };
+        desc_s = if nd.description != "" { " desc=" ++ nd.description } else { "" };
+        line = aria_role_name(nd.role) ++ " \"" ++ nd.name ++ "\"" ++ flag_s ++ desc_s;
+        out' = out.push(line);
+    }.out;
+    join_strs(lines, "\n")
 }
 
 /// Computes a deterministic signed-safe 60-bit FNV-1a checksum over [tree]'s serialized snapshot.
 ax_tree_checksum(tree: AxTree) -> int {
-  bs = ax_serialize_snapshot(tree).bytes();
-  st = loop i {
-    initial .h1 = 16909253;
-    initial .h2 = 18751813;
-    while i < bs.len;
-    b = b_get(bs, i);
-    h1' = bitAnd(bitXor(h1, b) * 16777619, 1073741823);
-    h2' = bitAnd(bitXor(h2, b + 29) * 16777619, 1073741823);
-  };
-  bitOr(shl(st.h1, 30), st.h2)
+    bs = ax_serialize_snapshot(tree).bytes();
+    st = loop i {
+        initial .h1 = 16909253;
+        initial .h2 = 18751813;
+        while i < bs.len;
+        b = b_get(bs, i);
+        h1' = bitAnd(bitXor(h1, b) * 16777619, 1073741823);
+        h2' = bitAnd(bitXor(h2, b + 29) * 16777619, 1073741823);
+    };
+    bitOr(shl(st.h1, 30), st.h2)
 }

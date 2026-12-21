@@ -3,266 +3,268 @@
 
 import src.css.values.{computed_style_initial};
 import src.layout.flex_grid_m7.{
-  ALIGN_MAP,
-  FLEX_DIR_MAP,
-  FlexItemSpec,
-  GridItemSpec,
-  GridTrackSpec,
-  JUSTIFY_MAP,
-  flex_layout_m7,
-  flex_parse_align,
-  flex_parse_dir,
-  flex_parse_justify,
-  grid_layout_m7,
+    ALIGN_MAP,
+    FLEX_DIR_MAP,
+    FlexItemSpec,
+    GridItemSpec,
+    GridTrackSpec,
+    JUSTIFY_MAP,
+    flex_layout_m7,
+    flex_parse_align,
+    flex_parse_dir,
+    flex_parse_justify,
+    grid_layout_m7,
 };
 import src.layout.geom.{LayoutRect, dummy_fragment};
 import src.layout.paint.{paint_hit_test};
 import src.layout.stacking_scroll.{
-  OVERFLOW_MODE_MAP,
-  StackingLayer,
-  overflow_clips,
-  overflow_parse_mode,
-  scroll_clamp_offset,
-  scroll_container_from_style,
-  scroll_translate_and_clip,
-  stacking_build_scroll_display_list,
-  stacking_hit_test,
-  stacking_sort_layers,
+    OVERFLOW_MODE_MAP,
+    StackingLayer,
+    overflow_clips,
+    overflow_parse_mode,
+    scroll_clamp_offset,
+    scroll_container_from_style,
+    scroll_translate_and_clip,
+    stacking_build_scroll_display_list,
+    stacking_hit_test,
+    stacking_sort_layers,
 };
 
 local approx(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
 
 local mk_fi(dom_id: int, basis: f64, cross_size: f64, grow: f64, shrink: f64) -> FlexItemSpec = FlexItemSpec(
-  dom_id:,
-  basis:,
-  cross_size:,
-  grow:,
-  shrink:,
-  min_main: 0.0,
-  max_main: 10000.0,
+    dom_id:,
+    basis:,
+    cross_size:,
+    grow:,
+    shrink:,
+    min_main: 0.0,
+    max_main: 10000.0,
 );
 
 local mk_layer(
-  box_id: int[0..],
-  dom_id: int,
-  z_index: int,
-  tree_order: int[0..],
-  is_positioned: bool,
-  rect: LayoutRect,
-  scroll_parent_id: int,
+    box_id: int[0..],
+    dom_id: int,
+    z_index: int,
+    tree_order: int[0..],
+    is_positioned: bool,
+    rect: LayoutRect,
+    scroll_parent_id: int,
 ) -> StackingLayer = StackingLayer(
-  box_id:,
-  dom_id:,
-  z_index:,
-  tree_order:,
-  is_positioned:,
-  creates_context: is_positioned && z_index != 0,
-  rect:,
-  color: "#369",
-  opacity: 1.0,
-  scroll_parent_id:,
+    box_id:,
+    dom_id:,
+    z_index:,
+    tree_order:,
+    is_positioned:,
+    creates_context: is_positioned && z_index != 0,
+    rect:,
+    color: "#369",
+    opacity: 1.0,
+    scroll_parent_id:,
 );
 
 /// (a) Verifies Flexbox row/column wrap, grow/shrink, `space-between`/`center` alignment, and gaps.
 prop_m7_flex_wrap_grow_shrink_align_gap() -> bool {
-  bimap_ok = FLEX_DIR_MAP[#flexCol] == "column"
-    && flex_parse_dir("COLUMN") is #flexCol
-    && JUSTIFY_MAP[#jcSpaceBetween] == "space-between"
-    && flex_parse_justify("space-between") is #jcSpaceBetween
-    && ALIGN_MAP[#aiCenter] == "center"
-    && flex_parse_align("center") is #aiCenter;
-  // Grow 1:2 across 310px with 10px col gap -> 300px usable -> 100px + 200px
-  st_grow = computed_style_initial() with {
-    flex_direction = "row",
-    justify_content = "flex-start",
-    align_items = "center",
-    gap_col = 10.0,
-  };
-  r_grow = flex_layout_m7(
-    st_grow,
-    0.0,
-    0.0,
-    310.0,
-    100.0,
-    [mk_fi(1, 50.0, 20.0, 1.0, 0.0), mk_fi(2, 100.0, 60.0, 2.0, 0.0)],
-  );
-  g0 = if r_grow.frags.len > 0 { r_grow.frags[0] } else { dummy_fragment() };
-  g1 = if r_grow.frags.len > 1 { r_grow.frags[1] } else { dummy_fragment() };
-  grow_ok = approx(g0.border_box.w, 100.0)
-    && approx(g0.border_box.y, 20.0)
-    && approx(g1.border_box.x, 110.0)
-    && approx(g1.border_box.w, 200.0);
-  // Shrink: two 100px items in 140px (0 gap) -> 70px each
-  st_sh = computed_style_initial() with { flex_direction = "row", flex_wrap = "nowrap" };
-  r_sh = flex_layout_m7(
-    st_sh,
-    0.0,
-    0.0,
-    140.0,
-    50.0,
-    [mk_fi(10, 100.0, 40.0, 0.0, 1.0), mk_fi(11, 100.0, 40.0, 0.0, 1.0)],
-  );
-  s0 = if r_sh.frags.len > 0 { r_sh.frags[0] } else { dummy_fragment() };
-  s1 = if r_sh.frags.len > 1 { r_sh.frags[1] } else { dummy_fragment() };
-  shrink_ok = approx(s0.border_box.w, 70.0) && approx(s1.border_box.x, 70.0) && approx(s1.border_box.w, 70.0);
-  // Wrap + space-between + row/col gaps: three 80px items in 200px -> line 1 (2 items) + line 2 (1 item)
-  st_wrap = computed_style_initial() with {
-    flex_direction = "row",
-    flex_wrap = "wrap",
-    justify_content = "space-between",
-    align_items = "flex-start",
-    gap_row = 12.0,
-    gap_col = 10.0,
-  };
-  r_wrap = flex_layout_m7(
-    st_wrap,
-    0.0,
-    0.0,
-    200.0,
-    200.0,
-    [mk_fi(1, 80.0, 30.0, 0.0, 0.0), mk_fi(2, 80.0, 30.0, 0.0, 0.0), mk_fi(3, 80.0, 25.0, 0.0, 0.0)],
-  );
-  w1 = if r_wrap.frags.len > 1 { r_wrap.frags[1] } else { dummy_fragment() };
-  w2 = if r_wrap.frags.len > 2 { r_wrap.frags[2] } else { dummy_fragment() };
-  wrap_ok = r_wrap.line_count == 2
-    && approx(w1.border_box.x, 120.0)
-    && approx(w2.border_box.x, 0.0)
-    && approx(w2.border_box.y, 42.0);
-  // Column direction with center alignment
-  st_col = computed_style_initial() with {
-    flex_direction = "column",
-    justify_content = "center",
-    align_items = "center",
-    gap_row = 10.0,
-  };
-  r_col = flex_layout_m7(
-    st_col,
-    0.0,
-    0.0,
-    100.0,
-    110.0,
-    [mk_fi(20, 30.0, 40.0, 0.0, 0.0), mk_fi(21, 30.0, 60.0, 0.0, 0.0)],
-  );
-  c0 = if r_col.frags.len > 0 { r_col.frags[0] } else { dummy_fragment() };
-  c1 = if r_col.frags.len > 1 { r_col.frags[1] } else { dummy_fragment() };
-  col_ok = approx(c0.border_box.y, 20.0) && approx(c0.border_box.x, 10.0) && approx(c1.border_box.y, 60.0);
-  bimap_ok && grow_ok && shrink_ok && wrap_ok && col_ok
+    bimap_ok = FLEX_DIR_MAP[#flexCol] == "column"
+        && flex_parse_dir("COLUMN") is #flexCol
+        && JUSTIFY_MAP[#jcSpaceBetween] == "space-between"
+        && flex_parse_justify("space-between") is #jcSpaceBetween
+        && ALIGN_MAP[#aiCenter] == "center"
+        && flex_parse_align("center") is #aiCenter;
+    // Grow 1:2 across 310px with 10px col gap -> 300px usable -> 100px + 200px
+    st_grow = computed_style_initial() with {
+        flex_direction = "row",
+        justify_content = "flex-start",
+        align_items = "center",
+        gap_col = 10.0,
+    };
+    r_grow = flex_layout_m7(
+        st_grow,
+        0.0,
+        0.0,
+        310.0,
+        100.0,
+        [mk_fi(1, 50.0, 20.0, 1.0, 0.0), mk_fi(2, 100.0, 60.0, 2.0, 0.0)],
+    );
+    g0 = if r_grow.frags.len > 0 { r_grow.frags[0] } else { dummy_fragment() };
+    g1 = if r_grow.frags.len > 1 { r_grow.frags[1] } else { dummy_fragment() };
+    grow_ok = approx(g0.border_box.w, 100.0)
+        && approx(g0.border_box.y, 20.0)
+        && approx(g1.border_box.x, 110.0)
+        && approx(g1.border_box.w, 200.0);
+    // Shrink: two 100px items in 140px (0 gap) -> 70px each
+    st_sh = computed_style_initial() with { flex_direction = "row", flex_wrap = "nowrap" };
+    r_sh = flex_layout_m7(
+        st_sh,
+        0.0,
+        0.0,
+        140.0,
+        50.0,
+        [mk_fi(10, 100.0, 40.0, 0.0, 1.0), mk_fi(11, 100.0, 40.0, 0.0, 1.0)],
+    );
+    s0 = if r_sh.frags.len > 0 { r_sh.frags[0] } else { dummy_fragment() };
+    s1 = if r_sh.frags.len > 1 { r_sh.frags[1] } else { dummy_fragment() };
+    shrink_ok = approx(s0.border_box.w, 70.0)
+        && approx(s1.border_box.x, 70.0)
+        && approx(s1.border_box.w, 70.0);
+    // Wrap + space-between + row/col gaps: three 80px items in 200px -> line 1 (2 items) + line 2 (1 item)
+    st_wrap = computed_style_initial() with {
+        flex_direction = "row",
+        flex_wrap = "wrap",
+        justify_content = "space-between",
+        align_items = "flex-start",
+        gap_row = 12.0,
+        gap_col = 10.0,
+    };
+    r_wrap = flex_layout_m7(
+        st_wrap,
+        0.0,
+        0.0,
+        200.0,
+        200.0,
+        [mk_fi(1, 80.0, 30.0, 0.0, 0.0), mk_fi(2, 80.0, 30.0, 0.0, 0.0), mk_fi(3, 80.0, 25.0, 0.0, 0.0)],
+    );
+    w1 = if r_wrap.frags.len > 1 { r_wrap.frags[1] } else { dummy_fragment() };
+    w2 = if r_wrap.frags.len > 2 { r_wrap.frags[2] } else { dummy_fragment() };
+    wrap_ok = r_wrap.line_count == 2
+        && approx(w1.border_box.x, 120.0)
+        && approx(w2.border_box.x, 0.0)
+        && approx(w2.border_box.y, 42.0);
+    // Column direction with center alignment
+    st_col = computed_style_initial() with {
+        flex_direction = "column",
+        justify_content = "center",
+        align_items = "center",
+        gap_row = 10.0,
+    };
+    r_col = flex_layout_m7(
+        st_col,
+        0.0,
+        0.0,
+        100.0,
+        110.0,
+        [mk_fi(20, 30.0, 40.0, 0.0, 0.0), mk_fi(21, 30.0, 60.0, 0.0, 0.0)],
+    );
+    c0 = if r_col.frags.len > 0 { r_col.frags[0] } else { dummy_fragment() };
+    c1 = if r_col.frags.len > 1 { r_col.frags[1] } else { dummy_fragment() };
+    col_ok = approx(c0.border_box.y, 20.0) && approx(c0.border_box.x, 10.0) && approx(c1.border_box.y, 60.0);
+    bimap_ok && grow_ok && shrink_ok && wrap_ok && col_ok
 }
 
 /// (b) Verifies 2D CSS Grid `px`/`fr`/`auto` track sizing, gaps, and multi-column/multi-row spans.
 prop_m7_grid_fr_px_auto_spans() -> bool {
-  st = computed_style_initial() with { gap_col = 10.0, gap_row = 8.0 };
-  // 3 cols: 100px, 1fr, 2fr in 420px with 2*10=20px gaps -> rem=300 -> 100px, 100px, 200px
-  cols: [GridTrackSpec] = [#gtPx(v: 100.0), #gtFr(v: 1.0), #gtFr(v: 2.0)];
-  // 2 rows: auto (max intrinsic=40), 1fr in 148px with 8px gap -> 40px, 100px
-  rows: [GridTrackSpec] = [#gtAuto, #gtFr(v: 1.0)];
-  items: [GridItemSpec] = [
-    GridItemSpec(
-      dom_id: 1,
-      col_start: 0,
-      col_span: 1,
-      row_start: 0,
-      row_span: 1,
-      intrinsic_w: 60.0,
-      intrinsic_h: 40.0,
-    ),
-    GridItemSpec(
-      dom_id: 2,
-      col_start: 1,
-      col_span: 2,
-      row_start: 0,
-      row_span: 1,
-      intrinsic_w: 80.0,
-      intrinsic_h: 30.0,
-    ),
-    GridItemSpec(
-      dom_id: 3,
-      col_start: 0,
-      col_span: 2,
-      row_start: 1,
-      row_span: 1,
-      intrinsic_w: 50.0,
-      intrinsic_h: 50.0,
-    ),
-  ];
-  res = grid_layout_m7(st, 10.0, 20.0, 420.0, 148.0, cols, rows, items);
-  f0 = if res.frags.len > 0 { res.frags[0] } else { dummy_fragment() };
-  f1 = if res.frags.len > 1 { res.frags[1] } else { dummy_fragment() };
-  f2 = if res.frags.len > 2 { res.frags[2] } else { dummy_fragment() };
-  approx(f0.border_box.x, 10.0)
-    && approx(f0.border_box.w, 100.0)
-    && approx(f0.border_box.h, 40.0)
-    // col 1..3 spans 100 + 10 (gap) + 200 = 310px at x = 10 + 110 = 120
-    && approx(f1.border_box.x, 120.0)
-    && approx(f1.border_box.w, 310.0)
-    // row 1 starts at y = 20 + 40 + 8 = 68, h = 100; col 0..2 spans 100 + 10 + 100 = 210px
-    && approx(f2.border_box.y, 68.0)
-    && approx(f2.border_box.w, 210.0)
-    && approx(f2.border_box.h, 100.0)
+    st = computed_style_initial() with { gap_col = 10.0, gap_row = 8.0 };
+    // 3 cols: 100px, 1fr, 2fr in 420px with 2*10=20px gaps -> rem=300 -> 100px, 100px, 200px
+    cols: [GridTrackSpec] = [#gtPx(v: 100.0), #gtFr(v: 1.0), #gtFr(v: 2.0)];
+    // 2 rows: auto (max intrinsic=40), 1fr in 148px with 8px gap -> 40px, 100px
+    rows: [GridTrackSpec] = [#gtAuto, #gtFr(v: 1.0)];
+    items: [GridItemSpec] = [
+        GridItemSpec(
+            dom_id: 1,
+            col_start: 0,
+            col_span: 1,
+            row_start: 0,
+            row_span: 1,
+            intrinsic_w: 60.0,
+            intrinsic_h: 40.0,
+        ),
+        GridItemSpec(
+            dom_id: 2,
+            col_start: 1,
+            col_span: 2,
+            row_start: 0,
+            row_span: 1,
+            intrinsic_w: 80.0,
+            intrinsic_h: 30.0,
+        ),
+        GridItemSpec(
+            dom_id: 3,
+            col_start: 0,
+            col_span: 2,
+            row_start: 1,
+            row_span: 1,
+            intrinsic_w: 50.0,
+            intrinsic_h: 50.0,
+        ),
+    ];
+    res = grid_layout_m7(st, 10.0, 20.0, 420.0, 148.0, cols, rows, items);
+    f0 = if res.frags.len > 0 { res.frags[0] } else { dummy_fragment() };
+    f1 = if res.frags.len > 1 { res.frags[1] } else { dummy_fragment() };
+    f2 = if res.frags.len > 2 { res.frags[2] } else { dummy_fragment() };
+    approx(f0.border_box.x, 10.0)
+        && approx(f0.border_box.w, 100.0)
+        && approx(f0.border_box.h, 40.0)
+        // col 1..3 spans 100 + 10 (gap) + 200 = 310px at x = 10 + 110 = 120
+        && approx(f1.border_box.x, 120.0)
+        && approx(f1.border_box.w, 310.0)
+        // row 1 starts at y = 20 + 40 + 8 = 68, h = 100; col 0..2 spans 100 + 10 + 100 = 210px
+        && approx(f2.border_box.y, 68.0)
+        && approx(f2.border_box.w, 210.0)
+        && approx(f2.border_box.h, 100.0)
 }
 
 /// (c) Verifies CSS 2.1 `z-index` stacking order for paint & topmost-wins hit-testing.
 prop_m7_zindex_stacking_paint_and_hit_test() -> bool {
-  ov = LayoutRect(x: 20.0, y: 20.0, w: 100.0, h: 100.0);
-  // Deliberately unsorted input: z=10 (tree 0), z=-5 (tree 1), normal z=0 (tree 2), z=10 (tree 3)
-  layers: [StackingLayer] = [
-    mk_layer(0, 100, 10, 0, true, ov, -1),
-    mk_layer(1, 200, -5, 1, true, ov, -1),
-    mk_layer(2, 300, 0, 2, false, ov, -1),
-    mk_layer(3, 400, 10, 3, true, LayoutRect(x: 40.0, y: 40.0, w: 60.0, h: 60.0), -1),
-  ];
-  ordered = stacking_sort_layers(layers);
-  l0 = if ordered.len > 0 { ordered[0] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
-  l1 = if ordered.len > 1 { ordered[1] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
-  l2 = if ordered.len > 2 { ordered[2] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
-  l3 = if ordered.len > 3 { ordered[3] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
-  // Expected back-to-front paint order: dom 200 (z=-5), 300 (normal), 100 (z=10,t=0), 400 (z=10,t=3)
-  order_ok = l0.dom_id == 200 && l1.dom_id == 300 && l2.dom_id == 100 && l3.dom_id == 400;
-  // Hit at (50, 50) hits topmost dom 400; hit at (25, 25) hits dom 100 (z=10 beats normal & z=-5)
-  hit_ok = stacking_hit_test(ordered, 50.0, 50.0) == 400
-    && stacking_hit_test(ordered, 25.0, 25.0) == 100
-    && stacking_hit_test(ordered, 5.0, 5.0) == -1;
-  order_ok && hit_ok
+    ov = LayoutRect(x: 20.0, y: 20.0, w: 100.0, h: 100.0);
+    // Deliberately unsorted input: z=10 (tree 0), z=-5 (tree 1), normal z=0 (tree 2), z=10 (tree 3)
+    layers: [StackingLayer] = [
+        mk_layer(0, 100, 10, 0, true, ov, -1),
+        mk_layer(1, 200, -5, 1, true, ov, -1),
+        mk_layer(2, 300, 0, 2, false, ov, -1),
+        mk_layer(3, 400, 10, 3, true, LayoutRect(x: 40.0, y: 40.0, w: 60.0, h: 60.0), -1),
+    ];
+    ordered = stacking_sort_layers(layers);
+    l0 = if ordered.len > 0 { ordered[0] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+    l1 = if ordered.len > 1 { ordered[1] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+    l2 = if ordered.len > 2 { ordered[2] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+    l3 = if ordered.len > 3 { ordered[3] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+    // Expected back-to-front paint order: dom 200 (z=-5), 300 (normal), 100 (z=10,t=0), 400 (z=10,t=3)
+    order_ok = l0.dom_id == 200 && l1.dom_id == 300 && l2.dom_id == 100 && l3.dom_id == 400;
+    // Hit at (50, 50) hits topmost dom 400; hit at (25, 25) hits dom 100 (z=10 beats normal & z=-5)
+    hit_ok = stacking_hit_test(ordered, 50.0, 50.0) == 400
+        && stacking_hit_test(ordered, 25.0, 25.0) == 100
+        && stacking_hit_test(ordered, 5.0, 5.0) == -1;
+    order_ok && hit_ok
 }
 
 /// (d) Verifies overflow scroll-clipping with scroll offsets, culling, balanced clips & hit-testing.
 prop_m7_overflow_scroll_clip_and_hit_test() -> bool {
-  ov_ok = OVERFLOW_MODE_MAP[#ovScroll] == "scroll"
-    && overflow_parse_mode("SCROLL") is #ovScroll
-    && overflow_clips(#ovScroll)
-    && !overflow_clips(#ovVisible);
-  st = computed_style_initial() with { overflow_x = "hidden", overflow_y = "scroll" };
-  clip_box = LayoutRect(x: 0.0, y: 0.0, w: 200.0, h: 100.0);
-  // Content height 400px, scrolled down by 150px (clamped to [0, 300])
-  sc = scroll_container_from_style(50, 50, st, clip_box, 200.0, 400.0, 0.0, 150.0);
-  (_, sy) = scroll_clamp_offset(sc);
-  // Child A at y=[0..60]: scrolled to [-150..-90] -> fully clipped/culled! Child B at y=[180..240]: scrolled
-  // to [30..90] -> fully visible inside [0..100] and wins hit-test! Child C at y=[220..300]: scrolled to
-  // [70..150] -> clamped to [70..100] (h=30)!
-  layers: [StackingLayer] = [
-    mk_layer(1, 10, 0, 0, false, LayoutRect(x: 10.0, y: 0.0, w: 100.0, h: 60.0), 50),
-    mk_layer(2, 20, 0, 1, false, LayoutRect(x: 10.0, y: 180.0, w: 100.0, h: 60.0), 50),
-    mk_layer(3, 30, 5, 2, true, LayoutRect(x: 10.0, y: 220.0, w: 100.0, h: 80.0), 50),
-  ];
-  vp = LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0);
-  dl = stacking_build_scroll_display_list(layers, sc, vp);
-  c_clipped = scroll_translate_and_clip(sc, LayoutRect(x: 10.0, y: 220.0, w: 100.0, h: 80.0));
-  ov_ok
-    && approx(sy, 150.0)
-    && dl.culled_count == 1
-    && dl.push_clips == dl.pop_clips
-    && dl.push_clips == 2
-    && approx(c_clipped.y, 70.0)
-    && approx(c_clipped.h, 30.0)
-    && paint_hit_test(dl, 20.0, 50.0) == 20
-    && paint_hit_test(dl, 20.0, 80.0) == 30
-    && paint_hit_test(dl, 20.0, 120.0) == -1
+    ov_ok = OVERFLOW_MODE_MAP[#ovScroll] == "scroll"
+        && overflow_parse_mode("SCROLL") is #ovScroll
+        && overflow_clips(#ovScroll)
+        && !overflow_clips(#ovVisible);
+    st = computed_style_initial() with { overflow_x = "hidden", overflow_y = "scroll" };
+    clip_box = LayoutRect(x: 0.0, y: 0.0, w: 200.0, h: 100.0);
+    // Content height 400px, scrolled down by 150px (clamped to [0, 300])
+    sc = scroll_container_from_style(50, 50, st, clip_box, 200.0, 400.0, 0.0, 150.0);
+    (_, sy) = scroll_clamp_offset(sc);
+    // Child A at y=[0..60]: scrolled to [-150..-90] -> fully clipped/culled! Child B at y=[180..240]:
+    // scrolled to [30..90] -> fully visible inside [0..100] and wins hit-test! Child C at y=[220..300]:
+    // scrolled to [70..150] -> clamped to [70..100] (h=30)!
+    layers: [StackingLayer] = [
+        mk_layer(1, 10, 0, 0, false, LayoutRect(x: 10.0, y: 0.0, w: 100.0, h: 60.0), 50),
+        mk_layer(2, 20, 0, 1, false, LayoutRect(x: 10.0, y: 180.0, w: 100.0, h: 60.0), 50),
+        mk_layer(3, 30, 5, 2, true, LayoutRect(x: 10.0, y: 220.0, w: 100.0, h: 80.0), 50),
+    ];
+    vp = LayoutRect(x: 0.0, y: 0.0, w: 800.0, h: 600.0);
+    dl = stacking_build_scroll_display_list(layers, sc, vp);
+    c_clipped = scroll_translate_and_clip(sc, LayoutRect(x: 10.0, y: 220.0, w: 100.0, h: 80.0));
+    ov_ok
+        && approx(sy, 150.0)
+        && dl.culled_count == 1
+        && dl.push_clips == dl.pop_clips
+        && dl.push_clips == 2
+        && approx(c_clipped.y, 70.0)
+        && approx(c_clipped.h, 30.0)
+        && paint_hit_test(dl, 20.0, 50.0) == 20
+        && paint_hit_test(dl, 20.0, 80.0) == 30
+        && paint_hit_test(dl, 20.0, 120.0) == -1
 }
 
 main() -> int {
-  ok = prop_m7_flex_wrap_grow_shrink_align_gap()
-    && prop_m7_grid_fr_px_auto_spans()
-    && prop_m7_zindex_stacking_paint_and_hit_test()
-    && prop_m7_overflow_scroll_clip_and_hit_test();
-  if ok { 0 } else { 1 }
+    ok = prop_m7_flex_wrap_grow_shrink_align_gap()
+        && prop_m7_grid_fr_px_auto_spans()
+        && prop_m7_zindex_stacking_paint_and_hit_test()
+        && prop_m7_overflow_scroll_clip_and_hit_test();
+    if ok { 0 } else { 1 }
 }

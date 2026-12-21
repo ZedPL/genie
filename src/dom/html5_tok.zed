@@ -6,20 +6,20 @@
 //! and HTML numeric/named character references (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#123;`, `&#x1F600;`).
 
 import src.core.str_ops.{
-  b_get,
-  b_str,
-  is_ascii_alnum_b,
-  is_ascii_alpha_b,
-  is_ascii_digit_b,
-  is_ascii_hex_b,
-  is_ascii_ws,
-  join_strs,
-  parse_dec_int,
-  parse_hex_int,
-  str_eq_ascii_ci,
-  str_slice_bytes,
-  str_starts_with_ci,
-  str_to_ascii_lower,
+    b_get,
+    b_str,
+    is_ascii_alnum_b,
+    is_ascii_alpha_b,
+    is_ascii_digit_b,
+    is_ascii_hex_b,
+    is_ascii_ws,
+    join_strs,
+    parse_dec_int,
+    parse_hex_int,
+    str_eq_ascii_ci,
+    str_slice_bytes,
+    str_starts_with_ci,
+    str_to_ascii_lower,
 };
 import src.dom.arena.{DomAttr};
 
@@ -28,380 +28,382 @@ type TokMode = #data | #rcdata | #rawtext | #scriptData;
 
 /// Emitted WHATWG HTML5 token.
 type HtmlToken = #doctype(name: Utf8String, public_id: Utf8String, system_id: Utf8String, force_quirks: bool)
-  | #startTag(name: Utf8String, self_closing: bool, attrs: [DomAttr])
-  | #endTag(name: Utf8String)
-  | #comment(data: Utf8String)
-  | #chars(text: Utf8String)
-  | #eof;
+    | #startTag(name: Utf8String, self_closing: bool, attrs: [DomAttr])
+    | #endTag(name: Utf8String)
+    | #comment(data: Utf8String)
+    | #chars(text: Utf8String)
+    | #eof;
 
 /// Converts a decoded HTML character reference scalar [cp] into a safe UTF-8 string (WHATWG §13.2.5.73).
 local safe_char_ref_str(cp: int) -> Utf8String = if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF {
-  "\u{FFFD}"
+    "\u{FFFD}"
 } else { from_codepoint(cp) };
 
 /// Resolves a named HTML character reference `&name;` (core Pareto table; returns `""` if unknown).
 local lookup_named_entity(name: Utf8String) -> Utf8String = if name == "amp" { "&" } else if name == "lt" {
-  "<"
+    "<"
 } else if name == "gt" { ">" } else if name == "quot" { "\"" } else if name == "apos" { "'" } else if name
-  == "nbsp" { "\u{00A0}" } else if name == "copy" { "\u{00A9}" } else if name == "reg" {
-  "\u{00AE}"
+    == "nbsp" { "\u{00A0}" } else if name == "copy" { "\u{00A9}" } else if name == "reg" {
+    "\u{00AE}"
 } else if name == "mdash" { "\u{2014}" } else if name == "ndash" { "\u{2013}" } else if name == "hellip" {
-  "\u{2026}"
+    "\u{2026}"
 } else if name == "laquo" { "\u{00AB}" } else if name == "raquo" { "\u{00BB}" } else if name == "times" {
-  "\u{00D7}"
+    "\u{00D7}"
 } else if name == "divide" { "\u{00F7}" } else if name == "plusmn" { "\u{00B1}" } else if name == "euro" {
-  "\u{20AC}"
+    "\u{20AC}"
 } else if name == "trade" { "\u{2122}" } else if name == "bull" { "\u{2022}" } else if name == "middot" {
-  "\u{00B7}"
+    "\u{00B7}"
 } else { "" };
 
 /// Decodes character references (`&amp;`, `&#123;`, `&#x1F600;`) inside text or attribute values.
 html_decode_entities(raw: Utf8String) -> Utf8String {
-  bs = raw.bytes();
-  n = bs.len;
-  parts = loop {
-    initial i = 0;
-    initial .start = 0;
-    initial .out: [Utf8String] = [];
-    while i < n;
-    if b_get(bs, i) != 38 {
-      i' = i + 1;
-    } else {
-      // Scan up to `;` (bounded lookahead 16 bytes for named/numeric entities).
-      semi = loop {
-        initial j = i + 1;
-        initial .hit = -1;
-        while j < n && j <= i + 16 && hit < 0;
-        b = b_get(bs, j);
-        if b == 59 {
-          hit' = j;
-        } else if is_ascii_alnum_b(b) || b == 35 {
-          j' = j + 1;
+    bs = raw.bytes();
+    n = bs.len;
+    parts = loop {
+        initial i = 0;
+        initial .start = 0;
+        initial .out: [Utf8String] = [];
+        while i < n;
+        if b_get(bs, i) != 38 {
+            i' = i + 1;
         } else {
-          j' = i + 17;
+            // Scan up to `;` (bounded lookahead 16 bytes for named/numeric entities).
+            semi = loop {
+                initial j = i + 1;
+                initial .hit = -1;
+                while j < n && j <= i + 16 && hit < 0;
+                b = b_get(bs, j);
+                if b == 59 {
+                    hit' = j;
+                } else if is_ascii_alnum_b(b) || b == 35 {
+                    j' = j + 1;
+                } else {
+                    j' = i + 17;
+                }
+            }.hit;
+            if semi > i + 1 {
+                body = b_str(bs, i + 1, semi);
+                decoded = if str_starts_with_ci(body, "#x") {
+                    match parse_hex_int(str_slice_bytes(body, 2, body.byte_len)) {
+                        #invalidInt -> "",
+                        cp -> safe_char_ref_str(cp),
+                    }
+                } else if b_get(body.bytes(), 0) == 35 {
+                    match parse_dec_int(str_slice_bytes(body, 1, body.byte_len)) {
+                        #invalidInt -> "",
+                        cp -> safe_char_ref_str(cp),
+                    }
+                } else { lookup_named_entity(body) };
+                if decoded != "" {
+                    out' = out.push(b_str(bs, start, i)).push(decoded);
+                    i' = semi + 1;
+                    start' = semi + 1;
+                } else {
+                    i' = i + 1;
+                };
+            } else {
+                i' = i + 1;
+            };
         }
-      }.hit;
-      if semi > i + 1 {
-        body = b_str(bs, i + 1, semi);
-        decoded = if str_starts_with_ci(body, "#x") {
-          match parse_hex_int(str_slice_bytes(body, 2, body.byte_len)) {
-            #invalidInt -> "",
-            cp -> safe_char_ref_str(cp),
-          }
-        } else if b_get(body.bytes(), 0) == 35 {
-          match parse_dec_int(str_slice_bytes(body, 1, body.byte_len)) {
-            #invalidInt -> "",
-            cp -> safe_char_ref_str(cp),
-          }
-        } else { lookup_named_entity(body) };
-        if decoded != "" {
-          out' = out.push(b_str(bs, start, i)).push(decoded);
-          i' = semi + 1;
-          start' = semi + 1;
-        } else {
-          i' = i + 1;
-        };
-      } else {
-        i' = i + 1;
-      };
-    }
-  };
-  final_out = if parts.start < n { parts.out.push(b_str(bs, parts.start, n)) } else { parts.out };
-  join_strs(final_out, "")
+    };
+    final_out = if parts.start < n { parts.out.push(b_str(bs, parts.start, n)) } else { parts.out };
+    join_strs(final_out, "")
 }
 
 /// Scans ASCII whitespace starting at [pos] in [bs].
 local skip_ws(bs: Bytes, pos: int) -> int = loop {
-  initial .p = pos;
-  while p < bs.len && is_ascii_ws(b_get(bs, p));
-  p' = p + 1;
+    initial .p = pos;
+    while p < bs.len && is_ascii_ws(b_get(bs, p));
+    p' = p + 1;
 }.p;
 
 /// Scans tag/attribute name until whitespace, `/`, `>`, or `=`.
 local scan_tag_or_attr_name(bs: Bytes, pos: int, stop_on_eq: bool) -> int = loop {
-  initial .p = pos;
-  while p < bs.len;
-  b = b_get(bs, p);
-  stop = is_ascii_ws(b) || b == 47 || b == 62 || stop_on_eq && b == 61;
-  if stop {
-    break;
-  };
-  p' = p + 1;
+    initial .p = pos;
+    while p < bs.len;
+    b = b_get(bs, p);
+    stop = is_ascii_ws(b) || b == 47 || b == 62 || stop_on_eq && b == 61;
+    if stop {
+        break;
+    };
+    p' = p + 1;
 }.p;
 
 /// Parses attributes starting at [pos0] until `>` or `/>` or EOF.
 local parse_tag_attrs(bs: Bytes, pos0: int) -> ([DomAttr], bool, int) {
-  n = bs.len;
-  st = loop {
-    initial .p = pos0;
-    initial .attrs: [DomAttr] = [];
-    initial .self_close = false;
-    initial .done = false;
-    while p < n && !done;
-    p1 = skip_ws(bs, p);
-    if p1 >= n {
-      done' = true;
-      p' = p1;
-    } else {
-      b = b_get(bs, p1);
-      if b == 62 {
-        done' = true;
-        p' = p1 + 1;
-      } else if b == 47 {
-        if p1 + 1 < n && b_get(bs, p1 + 1) == 62 {
-          self_close' = true;
-          done' = true;
-          p' = p1 + 2;
+    n = bs.len;
+    st = loop {
+        initial .p = pos0;
+        initial .attrs: [DomAttr] = [];
+        initial .self_close = false;
+        initial .done = false;
+        while p < n && !done;
+        p1 = skip_ws(bs, p);
+        if p1 >= n {
+            done' = true;
+            p' = p1;
         } else {
-          p' = p1 + 1;
-        };
-      } else {
-        name_end = scan_tag_or_attr_name(bs, p1, true);
-        raw_name = str_to_ascii_lower(b_str(bs, p1, name_end));
-        p2 = skip_ws(bs, name_end);
-        (val_str, p3) = if p2 < n && b_get(bs, p2) == 61 {
-          p_val = skip_ws(bs, p2 + 1);
-          if p_val >= n { ("", p_val) } else {
-            qb = b_get(bs, p_val);
-            if qb == 34 || qb == 39 {
-              end_q = loop {
-                initial .k = p_val + 1;
-                while k < n && b_get(bs, k) != qb;
-                k' = k + 1;
-              }.k;
-              raw_v = b_str(bs, p_val + 1, end_q);
-              (html_decode_entities(raw_v), min(n, end_q + 1))
+            b = b_get(bs, p1);
+            if b == 62 {
+                done' = true;
+                p' = p1 + 1;
+            } else if b == 47 {
+                if p1 + 1 < n && b_get(bs, p1 + 1) == 62 {
+                    self_close' = true;
+                    done' = true;
+                    p' = p1 + 2;
+                } else {
+                    p' = p1 + 1;
+                };
             } else {
-              end_u = loop {
-                initial .k = p_val;
-                while k < n && !is_ascii_ws(b_get(bs, k)) && b_get(bs, k) != 62;
-                k' = k + 1;
-              }.k;
-              raw_v = b_str(bs, p_val, end_u);
-              (html_decode_entities(raw_v), end_u)
-            }
-          }
-        } else { ("", p2) };
-        if raw_name != "" {
-          // Deduplicate duplicate attribute names keeping first occurrence (WHATWG §13.2.5.33).
-          seen = loop k {
-            initial .dup = false;
-            while k < attrs.len && !dup;
-            if attrs[k].name == raw_name {
-              dup' = true;
+                name_end = scan_tag_or_attr_name(bs, p1, true);
+                raw_name = str_to_ascii_lower(b_str(bs, p1, name_end));
+                p2 = skip_ws(bs, name_end);
+                (val_str, p3) = if p2 < n && b_get(bs, p2) == 61 {
+                    p_val = skip_ws(bs, p2 + 1);
+                    if p_val >= n { ("", p_val) } else {
+                        qb = b_get(bs, p_val);
+                        if qb == 34 || qb == 39 {
+                            end_q = loop {
+                                initial .k = p_val + 1;
+                                while k < n && b_get(bs, k) != qb;
+                                k' = k + 1;
+                            }.k;
+                            raw_v = b_str(bs, p_val + 1, end_q);
+                            (html_decode_entities(raw_v), min(n, end_q + 1))
+                        } else {
+                            end_u = loop {
+                                initial .k = p_val;
+                                while k < n && !is_ascii_ws(b_get(bs, k)) && b_get(bs, k) != 62;
+                                k' = k + 1;
+                            }.k;
+                            raw_v = b_str(bs, p_val, end_u);
+                            (html_decode_entities(raw_v), end_u)
+                        }
+                    }
+                } else { ("", p2) };
+                if raw_name != "" {
+                    // Deduplicate duplicate attribute names keeping first occurrence (WHATWG §13.2.5.33).
+                    seen = loop k {
+                        initial .dup = false;
+                        while k < attrs.len && !dup;
+                        if attrs[k].name == raw_name {
+                            dup' = true;
+                        };
+                    }.dup;
+                    if !seen {
+                        attrs' = attrs.push(DomAttr(ns: #html, name: raw_name, value: val_str));
+                    };
+                };
+                p' = max(p1 + 1, p3);
             };
-          }.dup;
-          if !seen {
-            attrs' = attrs.push(DomAttr(ns: #html, name: raw_name, value: val_str));
-          };
         };
-        p' = max(p1 + 1, p3);
-      };
     };
-  };
-  (st.attrs, st.self_close, st.p)
+    (st.attrs, st.self_close, st.p)
 }
 
 /// Parses `<!DOCTYPE ...>` starting immediately after `<!DOCTYPE` (case-insensitive).
 local parse_doctype_tok(bs: Bytes, pos0: int) -> (HtmlToken, int) {
-  n = bs.len;
-  gt = loop {
-    initial .k = pos0;
-    while k < n && b_get(bs, k) != 62;
-    k' = k + 1;
-  }.k;
-  inner = str_to_ascii_lower(b_str(bs, pos0, gt));
-  p1 = skip_ws(bs, pos0);
-  name_end = loop {
-    initial .k = p1;
-    while k < gt && !is_ascii_ws(b_get(bs, k));
-    k' = k + 1;
-  }.k;
-  dname = str_to_ascii_lower(b_str(bs, p1, name_end));
-  pub_id = if str_eq_ascii_ci(inner, "html") { "" } else {
-    if str_starts_with_ci(inner, "html public ") {
-      // Extract quoted public ID when present.
-      q1 = loop {
-        initial .k = name_end;
-        while k < gt && !(b_get(bs, k) == 34 || b_get(bs, k) == 39);
+    n = bs.len;
+    gt = loop {
+        initial .k = pos0;
+        while k < n && b_get(bs, k) != 62;
         k' = k + 1;
-      }.k;
-      if q1 < gt {
-        qc = b_get(bs, q1);
-        q2 = loop {
-          initial .k = q1 + 1;
-          while k < gt && b_get(bs, k) != qc;
-          k' = k + 1;
-        }.k;
-        b_str(bs, q1 + 1, q2)
-      } else { "" }
-    } else { "" }
-  };
-  tok = #doctype(name: dname, public_id: pub_id, system_id: "", force_quirks: dname != "html");
-  (tok, min(n, gt + 1))
+    }.k;
+    inner = str_to_ascii_lower(b_str(bs, pos0, gt));
+    p1 = skip_ws(bs, pos0);
+    name_end = loop {
+        initial .k = p1;
+        while k < gt && !is_ascii_ws(b_get(bs, k));
+        k' = k + 1;
+    }.k;
+    dname = str_to_ascii_lower(b_str(bs, p1, name_end));
+    pub_id = if str_eq_ascii_ci(inner, "html") { "" } else {
+        if str_starts_with_ci(inner, "html public ") {
+            // Extract quoted public ID when present.
+            q1 = loop {
+                initial .k = name_end;
+                while k < gt && !(b_get(bs, k) == 34 || b_get(bs, k) == 39);
+                k' = k + 1;
+            }.k;
+            if q1 < gt {
+                qc = b_get(bs, q1);
+                q2 = loop {
+                    initial .k = q1 + 1;
+                    while k < gt && b_get(bs, k) != qc;
+                    k' = k + 1;
+                }.k;
+                b_str(bs, q1 + 1, q2)
+            } else { "" }
+        } else { "" }
+    };
+    tok = #doctype(name: dname, public_id: pub_id, system_id: "", force_quirks: dname != "html");
+    (tok, min(n, gt + 1))
 }
 
 /// Parses HTML comment `<!-- ... -->` (handling `--!>` and abrupt `<!-->`).
 local parse_comment_tok(bs: Bytes, pos0: int) -> (HtmlToken, int) {
-  n = bs.len;
-  // pos0 points right after `<!--`.
-  if pos0 < n && b_get(bs, pos0) == 62 { (#comment(data: ""), pos0 + 1) } else if pos0 + 1 < n
-    && b_get(bs, pos0) == 45
-    && b_get(bs, pos0 + 1) == 62 { (#comment(data: ""), pos0 + 2) } else {
-    st = loop {
-      initial p = pos0;
-      initial .end_pos = n;
-      initial .after = n;
-      initial .closed = false;
-      while p < n && !closed;
-      if b_get(bs, p) == 45 && p + 2 < n && b_get(bs, p + 1) == 45 && b_get(bs, p + 2) == 62 {
-        end_pos' = p;
-        after' = p + 3;
-        closed' = true;
-      } else if b_get(bs, p) == 45
-        && p + 3 < n
-        && b_get(bs, p + 1) == 45
-        && b_get(bs, p + 2) == 33
-        && b_get(bs, p + 3) == 62 {
-        end_pos' = p;
-        after' = p + 4;
-        closed' = true;
-      } else {
-        p' = p + 1;
-      }
-    };
-    (#comment(data: b_str(bs, pos0, st.end_pos)), st.after)
-  }
+    n = bs.len;
+    // pos0 points right after `<!--`.
+    if pos0 < n && b_get(bs, pos0) == 62 { (#comment(data: ""), pos0 + 1) } else if pos0 + 1 < n
+        && b_get(bs, pos0) == 45
+        && b_get(bs, pos0 + 1) == 62 { (#comment(data: ""), pos0 + 2) } else {
+        st = loop {
+            initial p = pos0;
+            initial .end_pos = n;
+            initial .after = n;
+            initial .closed = false;
+            while p < n && !closed;
+            if b_get(bs, p) == 45 && p + 2 < n && b_get(bs, p + 1) == 45 && b_get(bs, p + 2) == 62 {
+                end_pos' = p;
+                after' = p + 3;
+                closed' = true;
+            } else if b_get(bs, p) == 45
+                && p + 3 < n
+                && b_get(bs, p + 1) == 45
+                && b_get(bs, p + 2) == 33
+                && b_get(bs, p + 3) == 62 {
+                end_pos' = p;
+                after' = p + 4;
+                closed' = true;
+            } else {
+                p' = p + 1;
+            }
+        };
+        (#comment(data: b_str(bs, pos0, st.end_pos)), st.after)
+    }
 }
 
 /// Returns `true` when [tag] switches HTML5 tokenizer into `#rcdata`, `#rawtext`, or `#scriptData`.
 local raw_mode_for_tag(tag: Utf8String) -> TokMode = if tag == "title" || tag == "textarea" {
-  #rcdata
+    #rcdata
 } else if tag == "script" { #scriptData } else if tag == "style"
-  || tag == "xmp"
-  || tag == "iframe"
-  || tag == "noembed"
-  || tag == "noframes"
-  || tag == "noscript" { #rawtext } else { #data };
+    || tag == "xmp"
+    || tag == "iframe"
+    || tag == "noembed"
+    || tag == "noframes"
+    || tag == "noscript" { #rawtext } else { #data };
 
 /// Scans RCDATA/RAWTEXT/ScriptData body until matching `</tag>` end tag.
 local scan_raw_text_body(bs: Bytes, pos0: int, target_tag: Utf8String, is_rcdata: bool) -> (Utf8String, int) {
-  n = bs.len;
-  tlen = target_tag.byte_len;
-  st = loop {
-    initial p = pos0;
-    initial .hit = n;
-    initial .found = false;
-    while p < n && !found;
-    if b_get(bs, p) == 60 && p + 2 + tlen <= n && b_get(bs, p + 1) == 47 {
-      cand = b_str(bs, p + 2, p + 2 + tlen);
-      after = p + 2 + tlen;
-      nc = b_get(bs, after);
-      ok_next = after >= n || is_ascii_ws(nc) || nc == 47 || nc == 62;
-      if str_eq_ascii_ci(cand, target_tag) && ok_next {
-        hit' = p;
-        found' = true;
-      } else {
-        p' = p + 1;
-      };
-    } else {
-      p' = p + 1;
-    }
-  };
-  raw = b_str(bs, pos0, st.hit);
-  text = if is_rcdata { html_decode_entities(raw) } else { raw };
-  (text, st.hit)
+    n = bs.len;
+    tlen = target_tag.byte_len;
+    st = loop {
+        initial p = pos0;
+        initial .hit = n;
+        initial .found = false;
+        while p < n && !found;
+        if b_get(bs, p) == 60 && p + 2 + tlen <= n && b_get(bs, p + 1) == 47 {
+            cand = b_str(bs, p + 2, p + 2 + tlen);
+            after = p + 2 + tlen;
+            nc = b_get(bs, after);
+            ok_next = after >= n || is_ascii_ws(nc) || nc == 47 || nc == 62;
+            if str_eq_ascii_ci(cand, target_tag) && ok_next {
+                hit' = p;
+                found' = true;
+            } else {
+                p' = p + 1;
+            };
+        } else {
+            p' = p + 1;
+        }
+    };
+    raw = b_str(bs, pos0, st.hit);
+    text = if is_rcdata { html_decode_entities(raw) } else { raw };
+    (text, st.hit)
 }
 
 /// Tokenizes complete HTML input [html] into WHATWG [HtmlToken] stream ending with `#eof`.
 html5_tokenize(html: Utf8String) -> [HtmlToken] {
-  bs = html.bytes();
-  n = bs.len;
-  toks = loop {
-    initial p = 0;
-    initial .out: [HtmlToken] = [];
-    while p < n;
-    lt = loop {
-      initial .k = p;
-      while k < n && b_get(bs, k) != 60;
-      k' = k + 1;
-    }.k;
-    out_with_text = if lt > p { out.push(#chars(text: html_decode_entities(b_str(bs, p, lt)))) } else { out };
-    if lt >= n {
-      out' = out_with_text;
-      p' = n;
-    } else if lt + 1 >= n {
-      out' = out_with_text.push(#chars(text: "<"));
-      p' = n;
-    } else {
-      b1 = b_get(bs, lt + 1);
-      if b1 == 33 {
-        // `<!...`: comment, doctype, or bogus comment.
-        if lt + 3 < n && b_get(bs, lt + 2) == 45 && b_get(bs, lt + 3) == 45 {
-          (ctok, np) = parse_comment_tok(bs, lt + 4);
-          out' = out_with_text.push(ctok);
-          p' = np;
-        } else if lt + 9 <= n && str_eq_ascii_ci(b_str(bs, lt + 2, lt + 9), "doctype") {
-          (dtok, np) = parse_doctype_tok(bs, lt + 9);
-          out' = out_with_text.push(dtok);
-          p' = np;
-        } else {
-          gt = loop {
-            initial .k = lt + 2;
-            while k < n && b_get(bs, k) != 62;
+    bs = html.bytes();
+    n = bs.len;
+    toks = loop {
+        initial p = 0;
+        initial .out: [HtmlToken] = [];
+        while p < n;
+        lt = loop {
+            initial .k = p;
+            while k < n && b_get(bs, k) != 60;
             k' = k + 1;
-          }.k;
-          out' = out_with_text.push(#comment(data: b_str(bs, lt + 2, gt)));
-          p' = min(n, gt + 1);
-        };
-      } else if b1 == 47 {
-        // `</tag>` end tag or bogus comment `</?`.
-        if lt + 2 < n && is_ascii_alpha_b(b_get(bs, lt + 2)) {
-          name_end = scan_tag_or_attr_name(bs, lt + 2, false);
-          tname = str_to_ascii_lower(b_str(bs, lt + 2, name_end));
-          gt = loop {
-            initial .k = name_end;
-            while k < n && b_get(bs, k) != 62;
-            k' = k + 1;
-          }.k;
-          out' = out_with_text.push(#endTag(name: tname));
-          p' = min(n, gt + 1);
-        } else {
-          gt = loop {
-            initial .k = lt + 2;
-            while k < n && b_get(bs, k) != 62;
-            k' = k + 1;
-          }.k;
-          out' = out_with_text.push(#comment(data: b_str(bs, lt + 2, gt)));
-          p' = min(n, gt + 1);
-        };
-      } else if is_ascii_alpha_b(b1) {
-        name_end = scan_tag_or_attr_name(bs, lt + 1, false);
-        tname = str_to_ascii_lower(b_str(bs, lt + 1, name_end));
-        (attrs, sc, np) = parse_tag_attrs(bs, name_end);
-        o1 = out_with_text.push(#startTag(name: tname, self_closing: sc, attrs:));
-        rm = if sc { #data } else { raw_mode_for_tag(tname) };
-        if !(rm is #data) {
-          (rtxt, end_body) = scan_raw_text_body(bs, np, tname, rm is #rcdata);
-          out' = if rtxt != "" { o1.push(#chars(text: rtxt)) } else { o1 };
-          p' = end_body;
-        } else {
-          out' = o1;
-          p' = np;
-        };
-      } else if b1 == 63 {
-        gt = loop {
-          initial .k = lt + 2;
-          while k < n && b_get(bs, k) != 62;
-          k' = k + 1;
         }.k;
-        out' = out_with_text.push(#comment(data: b_str(bs, lt + 1, gt)));
-        p' = min(n, gt + 1);
-      } else {
-        out' = out_with_text.push(#chars(text: "<"));
-        p' = lt + 1;
-      };
-    };
-  }.out;
-  toks.push(#eof)
+        out_with_text = if lt > p { out.push(#chars(text: html_decode_entities(b_str(bs, p, lt)))) } else {
+            out
+        };
+        if lt >= n {
+            out' = out_with_text;
+            p' = n;
+        } else if lt + 1 >= n {
+            out' = out_with_text.push(#chars(text: "<"));
+            p' = n;
+        } else {
+            b1 = b_get(bs, lt + 1);
+            if b1 == 33 {
+                // `<!...`: comment, doctype, or bogus comment.
+                if lt + 3 < n && b_get(bs, lt + 2) == 45 && b_get(bs, lt + 3) == 45 {
+                    (ctok, np) = parse_comment_tok(bs, lt + 4);
+                    out' = out_with_text.push(ctok);
+                    p' = np;
+                } else if lt + 9 <= n && str_eq_ascii_ci(b_str(bs, lt + 2, lt + 9), "doctype") {
+                    (dtok, np) = parse_doctype_tok(bs, lt + 9);
+                    out' = out_with_text.push(dtok);
+                    p' = np;
+                } else {
+                    gt = loop {
+                        initial .k = lt + 2;
+                        while k < n && b_get(bs, k) != 62;
+                        k' = k + 1;
+                    }.k;
+                    out' = out_with_text.push(#comment(data: b_str(bs, lt + 2, gt)));
+                    p' = min(n, gt + 1);
+                };
+            } else if b1 == 47 {
+                // `</tag>` end tag or bogus comment `</?`.
+                if lt + 2 < n && is_ascii_alpha_b(b_get(bs, lt + 2)) {
+                    name_end = scan_tag_or_attr_name(bs, lt + 2, false);
+                    tname = str_to_ascii_lower(b_str(bs, lt + 2, name_end));
+                    gt = loop {
+                        initial .k = name_end;
+                        while k < n && b_get(bs, k) != 62;
+                        k' = k + 1;
+                    }.k;
+                    out' = out_with_text.push(#endTag(name: tname));
+                    p' = min(n, gt + 1);
+                } else {
+                    gt = loop {
+                        initial .k = lt + 2;
+                        while k < n && b_get(bs, k) != 62;
+                        k' = k + 1;
+                    }.k;
+                    out' = out_with_text.push(#comment(data: b_str(bs, lt + 2, gt)));
+                    p' = min(n, gt + 1);
+                };
+            } else if is_ascii_alpha_b(b1) {
+                name_end = scan_tag_or_attr_name(bs, lt + 1, false);
+                tname = str_to_ascii_lower(b_str(bs, lt + 1, name_end));
+                (attrs, sc, np) = parse_tag_attrs(bs, name_end);
+                o1 = out_with_text.push(#startTag(name: tname, self_closing: sc, attrs:));
+                rm = if sc { #data } else { raw_mode_for_tag(tname) };
+                if !(rm is #data) {
+                    (rtxt, end_body) = scan_raw_text_body(bs, np, tname, rm is #rcdata);
+                    out' = if rtxt != "" { o1.push(#chars(text: rtxt)) } else { o1 };
+                    p' = end_body;
+                } else {
+                    out' = o1;
+                    p' = np;
+                };
+            } else if b1 == 63 {
+                gt = loop {
+                    initial .k = lt + 2;
+                    while k < n && b_get(bs, k) != 62;
+                    k' = k + 1;
+                }.k;
+                out' = out_with_text.push(#comment(data: b_str(bs, lt + 1, gt)));
+                p' = min(n, gt + 1);
+            } else {
+                out' = out_with_text.push(#chars(text: "<"));
+                p' = lt + 1;
+            };
+        };
+    }.out;
+    toks.push(#eof)
 }

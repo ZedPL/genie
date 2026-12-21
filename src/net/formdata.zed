@@ -8,21 +8,21 @@ struct AbortSignal { id: int[1..], aborted: bool, reason: Utf8String, timeout_ms
 
 /// Constructs an active non-aborted [AbortSignal].
 abort_signal_new(id: int[1..]) -> AbortSignal = AbortSignal(
-  id:,
-  aborted: false,
-  reason: "",
-  timeout_ms: -1.0,
+    id:,
+    aborted: false,
+    reason: "",
+    timeout_ms: -1.0,
 );
 
 /// Returns an aborted [AbortSignal] (`AbortError` default reason).
 abort_signal_abort(sig: AbortSignal, reason: Utf8String) -> AbortSignal {
-  r = if reason == "" { "AbortError: The operation was aborted." } else { reason };
-  if sig.aborted { sig } else { sig with { aborted = true, reason = r } }
+    r = if reason == "" { "AbortError: The operation was aborted." } else { reason };
+    if sig.aborted { sig } else { sig with { aborted = true, reason = r } }
 }
 
 /// Entry stored inside `FormData`.
 type FormPart = #fpText(name: Utf8String, value: Utf8String)
-  | #fpBlob(name: Utf8String, filename: Utf8String, mime: Utf8String, body: Utf8String);
+    | #fpBlob(name: Utf8String, filename: Utf8String, mime: Utf8String, body: Utf8String);
 
 /// `FormData` container supporting text and Blob/File parts.
 struct FormDataStore { parts: [FormPart] }
@@ -32,13 +32,13 @@ local empty_parts() -> [FormPart] = [];
 local empty_strs_fd() -> [Utf8String] = [];
 
 local part_name(p: FormPart) -> Utf8String = match p {
-  #fpText(name:, value: _) -> name,
-  #fpBlob(name:, filename: _, mime: _, body: _) -> name,
+    #fpText(name:, value: _) -> name,
+    #fpBlob(name:, filename: _, mime: _, body: _) -> name,
 };
 
 local part_val_str(p: FormPart) -> Utf8String = match p {
-  #fpText(name: _, value:) -> value,
-  #fpBlob(name: _, filename: _, mime: _, body:) -> body,
+    #fpText(name: _, value:) -> value,
+    #fpBlob(name: _, filename: _, mime: _, body:) -> body,
 };
 
 /// Creates an empty [FormDataStore].
@@ -46,112 +46,112 @@ formdata_new() -> FormDataStore = FormDataStore(parts: []);
 
 /// Appends a text field to [fd].
 formdata_append_text(fd: FormDataStore, name: Utf8String, value: Utf8String) -> FormDataStore {
-  fd with { parts = fd.parts.push(#fpText(name:, value:)) }
+    fd with { parts = fd.parts.push(#fpText(name:, value:)) }
 }
 
 /// Appends a named Blob/File field to [fd].
 formdata_append_blob(
-  fd: FormDataStore,
-  name: Utf8String,
-  filename: Utf8String,
-  mime: Utf8String,
-  body: Utf8String,
+    fd: FormDataStore,
+    name: Utf8String,
+    filename: Utf8String,
+    mime: Utf8String,
+    body: Utf8String,
 ) -> FormDataStore {
-  fd with { parts = fd.parts.push(#fpBlob(name:, filename:, mime:, body:)) }
+    fd with { parts = fd.parts.push(#fpBlob(name:, filename:, mime:, body:)) }
 }
 
 /// Sets [name] replacing all earlier entries with the same name.
 formdata_set_text(fd: FormDataStore, name: Utf8String, value: Utf8String) -> FormDataStore {
-  kept = loop i {
-    initial .out = empty_parts();
-    while i < fd.parts.len;
-    p = fd.parts[i];
-    if part_name(p) != name {
-      out' = out.push(p);
-    };
-  }.out;
-  FormDataStore(parts: kept.push(#fpText(name:, value:)))
+    kept = loop i {
+        initial .out = empty_parts();
+        while i < fd.parts.len;
+        p = fd.parts[i];
+        if part_name(p) != name {
+            out' = out.push(p);
+        };
+    }.out;
+    FormDataStore(parts: kept.push(#fpText(name:, value:)))
 }
 
 /// Deletes all fields named [name].
 formdata_delete(fd: FormDataStore, name: Utf8String) -> FormDataStore {
-  kept = loop i {
-    initial .out = empty_parts();
-    while i < fd.parts.len;
-    p = fd.parts[i];
-    if part_name(p) != name {
-      out' = out.push(p);
-    };
-  }.out;
-  FormDataStore(parts: kept)
+    kept = loop i {
+        initial .out = empty_parts();
+        while i < fd.parts.len;
+        p = fd.parts[i];
+        if part_name(p) != name {
+            out' = out.push(p);
+        };
+    }.out;
+    FormDataStore(parts: kept)
 }
 
 /// Returns the first value matching [name] or `#notFound`.
 formdata_get(fd: FormDataStore, name: Utf8String) -> Utf8String | #notFound = loop i {
-  initial .found: Utf8String | #notFound = #notFound;
-  while i < fd.parts.len && found is #notFound;
-  p = fd.parts[i];
-  if part_name(p) == name {
-    found' = part_val_str(p);
-  };
+    initial .found: Utf8String | #notFound = #notFound;
+    while i < fd.parts.len && found is #notFound;
+    p = fd.parts[i];
+    if part_name(p) == name {
+        found' = part_val_str(p);
+    };
 }.found;
 
 /// Returns all values matching [name] in insertion order (`FormData.prototype.getAll`).
 formdata_get_all(fd: FormDataStore, name: Utf8String) -> [Utf8String] = loop i {
-  initial .out = empty_strs_fd();
-  while i < fd.parts.len;
-  p = fd.parts[i];
-  if part_name(p) == name {
-    out' = out.push(part_val_str(p));
-  };
+    initial .out = empty_strs_fd();
+    while i < fd.parts.len;
+    p = fd.parts[i];
+    if part_name(p) == name {
+        out' = out.push(part_val_str(p));
+    };
 }.out;
 
 /// Returns `true` if [fd] contains any entry named [name].
 formdata_has(fd: FormDataStore, name: Utf8String) -> bool = match formdata_get(fd, name) {
-  #notFound -> false,
-  _ -> true,
+    #notFound -> false,
+    _ -> true,
 };
 
 /// Serializes text parts in [fd] as `application/x-www-form-urlencoded`.
 formdata_serialize_urlencoded(fd: FormDataStore) -> Utf8String {
-  items = loop i {
-    initial .out = empty_strs_fd();
-    while i < fd.parts.len;
-    p = fd.parts[i];
-    k = pct_encode(part_name(p), true);
-    v = pct_encode(part_val_str(p), true);
-    out' = out.push(k ++ "=" ++ v);
-  }.out;
-  join_strs(items, "&")
+    items = loop i {
+        initial .out = empty_strs_fd();
+        while i < fd.parts.len;
+        p = fd.parts[i];
+        k = pct_encode(part_name(p), true);
+        v = pct_encode(part_val_str(p), true);
+        out' = out.push(k ++ "=" ++ v);
+    }.out;
+    join_strs(items, "&")
 }
 
 /// Serializes [fd] into a `multipart/form-data` payload with [boundary].
 formdata_serialize_multipart(fd: FormDataStore, boundary: Utf8String) -> Utf8String {
-  parts = loop i {
-    initial .ps: [Utf8String] = [];
-    while i < fd.parts.len;
-    p = fd.parts[i];
-    chunk = match p {
-      #fpText(name:, value:) -> "--"
-        ++ boundary
-        ++ "\r\nContent-Disposition: form-data; name=\""
-        ++ name
-        ++ "\"\r\n\r\n"
-        ++ value
-        ++ "\r\n",
-      #fpBlob(name:, filename:, mime:, body:) -> "--"
-        ++ boundary
-        ++ "\r\nContent-Disposition: form-data; name=\""
-        ++ name
-        ++ "\"; filename=\""
-        ++ filename
-        ++ "\"\r\nContent-Type: "
-        ++ mime
-        ++ "\r\n\r\n"
-        ++ body
-        ++ "\r\n",
-    };
-    ps' = ps.push(chunk);
-  }.ps;
-  parts.push("--" ++ boundary ++ "--\r\n").concat("")
+    parts = loop i {
+        initial .ps: [Utf8String] = [];
+        while i < fd.parts.len;
+        p = fd.parts[i];
+        chunk = match p {
+            #fpText(name:, value:) -> "--"
+                ++ boundary
+                ++ "\r\nContent-Disposition: form-data; name=\""
+                ++ name
+                ++ "\"\r\n\r\n"
+                ++ value
+                ++ "\r\n",
+            #fpBlob(name:, filename:, mime:, body:) -> "--"
+                ++ boundary
+                ++ "\r\nContent-Disposition: form-data; name=\""
+                ++ name
+                ++ "\"; filename=\""
+                ++ filename
+                ++ "\"\r\nContent-Type: "
+                ++ mime
+                ++ "\r\n\r\n"
+                ++ body
+                ++ "\r\n",
+        };
+        ps' = ps.push(chunk);
+    }.ps;
+    parts.push("--" ++ boundary ++ "--\r\n").concat("")
 }
