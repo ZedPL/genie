@@ -271,7 +271,7 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
         while i < order.len;
         nid = get_int(order, i, -1);
         nd = node_or_dummy(a, nid);
-        par_hid = hid.get(nd.parent) else #notFound -> @sentinel false;
+        par_hid = hid.contains(nd.parent);
         self_hid = par_hid || a11y_is_hidden(a, sm, nid);
         if self_hid {
             hid' = hid.set(nid, true);
