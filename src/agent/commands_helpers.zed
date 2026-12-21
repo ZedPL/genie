@@ -1,0 +1,122 @@
+//! Internal DOM-targeting, argument-unwrapping, and diagnostic formatting helpers for `src.agent.commands`
+//! (`PortCaps = []`).
+//!
+//! Keeps CSS/ref target resolution, element hit-testing geometry, quoted `eval` argument unwrapping, and
+//! console/network log formatters modular and acyclic outside `src.agent.commands`.
+
+import src.agent.refs.{RefRegistry, refs_normalize_key, refs_resolve};
+import src.core.str_ops.{join_strs, parse_dec_int, str_eq_ascii_ci, str_starts_with, str_trim_ascii};
+import src.css.bloom.{bloom_new};
+import src.css.selector_match.{sel_list_matches};
+import src.css.selectors.{sel_parse_tokens};
+import src.css.selectors_ir.{sel_pool_new};
+import src.css.tok.{css_tokenize};
+import src.dom.arena.{DomArena, DomNode, dom_dummy_node, dom_get_attr, dom_get_node, dom_has_attr};
+import src.dom.arena_ops.{dom_descendants_preorder};
+import src.layout.engine.{cssom_get_bounding_client_rect};
+import src.webapi.window_state.{BrowserWindow, win_ensure_layout};
+
+/// Returns attribute [k] on DOM node [nid] in [arena], or [def] when absent.
+agent_attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
+    arena,
+    nid,
+    k,
+)
+    else #notFound -> @sentinel def;
+
+/// Returns DOM node [nid] in [arena], or a dummy sentinel node when out of bounds.
+agent_node_or_dummy(arena: DomArena, nid: int) -> DomNode = dom_get_node(arena, nid)
+    else #outOfBounds -> @sentinel dom_dummy_node();
+
+/// Returns `true` if element [nid] in [w] is disabled via `disabled` or `aria-disabled="true"`.
+agent_target_is_disabled(w: BrowserWindow, nid: int) -> bool = dom_has_attr(w.arena, nid, "disabled")
+    || str_eq_ascii_ci(agent_attr_or(w.arena, nid, "aria-disabled", ""), "true");
+
+/// Ensures layout is fresh on [w] and returns `(updated_win, center_x, center_y)` for element [nid].
+agent_elem_center(w: BrowserWindow, nid: int) -> (BrowserWindow, f64, f64) {
+    w1 = win_ensure_layout(w);
+    r = cssom_get_bounding_client_rect(w1.layout, nid);
+    (w1, r.x + r.w / 2.0, r.y + r.h / 2.0)
+}
+
+/// Finds the first DOM element matching CSS selector [sel_text] in document preorder, or `-1`.
+agent_find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
+    toks = css_tokenize(sel_text);
+    (sp, lid) = sel_parse_tokens(sel_pool_new(), toks);
+    descs = dom_descendants_preorder(w.arena, w.arena.document_id, false);
+    bl = bloom_new();
+    loop i {
+        initial .found = -1;
+        while i < descs.len && found < 0;
+        nid = descs[i];
+        nd = agent_node_or_dummy(w.arena, nid);
+        if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
+            found' = nid;
+        };
+    }.found
+}
+
+/// Resolves an `@eN` ref or CSS selector [target] against [refs] and [win] into a live DOM node ID.
+agent_resolve_target(refs: RefRegistry, win: BrowserWindow, target: Utf8String) -> int
+    | #err(msg: Utf8String) {
+    t = str_trim_ascii(target);
+    if t == "" { #err(msg: "TargetMissing: empty selector or ref") } else if str_starts_with(t, "@")
+        || str_starts_with(t, "e")
+            && (parse_dec_int(t.slice(1, t.byte_len)) else #invalidInt -> @sentinel -1) >= 1 {
+        match refs_resolve(refs, win.arena, t) {
+            #staleRef -> #err(
+                msg: "StaleRef: " ++ refs_normalize_key(t) ++ " is no longer connected to live DOM",
+            ),
+            #unknownRef -> #err(msg: "UnknownRef: " ++ refs_normalize_key(t) ++ " was never issued"),
+            ent -> ent.dom_id,
+        }
+    } else {
+        nid = agent_find_dom_by_selector(win, t);
+        if nid < 0 { #err(msg: "ElementNotFound: selector `" ++ t ++ "` matched no element") } else { nid }
+    }
+}
+
+/// Extracts the JS source snippet following `eval` in [cmd_line], unwrapping outer matching quotes if safe.
+agent_unwrap_eval_js(cmd_line: Utf8String) -> Utf8String {
+    rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.byte_len, 4), cmd_line.byte_len));
+    if rest_js.byte_len < 2 { rest_js } else {
+        q0 = rest_js.slice(0, 1);
+        q1 = rest_js.slice(rest_js.byte_len - 1, rest_js.byte_len);
+        if (q0 == "\"" || q0 == "'") && q0 == q1 {
+            inner = rest_js.slice(1, rest_js.byte_len - 1);
+            // Keep original text if the same quote appears unescaped inside the payload.
+            has_unwrapped_q = loop i {
+                initial .found = false;
+                initial .esc = false;
+                while i < inner.byte_len && !found;
+                ch = inner.slice(i, i + 1);
+                esc' = !esc && ch == "\\";
+                found' = !esc && ch == q0;
+            }.found;
+            if has_unwrapped_q { rest_js } else { inner }
+        } else { rest_js }
+    }
+}
+
+/// Formats all buffered console entries on [w] as newline-delimited `[level] text` lines.
+agent_format_console(w: BrowserWindow) -> Utf8String {
+    cs = loop i {
+        initial .out: [Utf8String] = [];
+        while i < w.console.entries.len;
+        e = w.console.entries[i];
+        out' = out.push("[" ++ e.level ++ "] " ++ e.text);
+    }.out;
+    join_strs(cs, "\n")
+}
+
+/// Formats all buffered network log entries on [w] as newline-delimited `METHOD URL -> STATUS` lines.
+agent_format_network(w: BrowserWindow) -> Utf8String {
+    ns = loop i {
+        initial .out: [Utf8String] = [];
+        while i < w.net.logs.len;
+        lg = w.net.logs[i];
+        st_s = if lg.blocked_reason != "" { "BLOCKED:" ++ lg.blocked_reason } else { int_to_dec(lg.status) };
+        out' = out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
+    }.out;
+    join_strs(ns, "\n")
+}

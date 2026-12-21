@@ -1,0 +1,267 @@
+//! Non-recursive statement compilation helpers for Genie's JS bytecode compiler (`PortCaps = []`).
+//!
+//! Houses loop-frame jump patching, function declaration hoisting, ES module `import`/`export` lowering, and
+//! leaf statement emitters (`var`/`let`/`const`, `return`, `throw`, `class`) extracted from
+//! `src/js/compiler_stmt.zed`.
+
+import src.core.str_ops.{get_int};
+import src.js.ast.{JsAstArena, JsImportSpec, JsMethodDef, JsVarDeclarator, ast_get_stmt};
+import src.js.compiler_ctx.{
+    JsCompMod,
+    JsFnCtx,
+    JsModPair,
+    alloc_ic,
+    alloc_reg,
+    comp_intern,
+    comp_reserve_fn,
+    emit_op,
+    emit_u,
+    patch_jump,
+};
+import src.js.compiler_expr.{compile_class_expr, compile_expr, compile_pat_assign};
+
+/// Returns an empty `[int]` vector for initializing loop break/continue patch lists.
+local empty_ints_c() -> [int] = [];
+
+/// Pushes a loop break/continue tracking frame onto `c.loop_stack`.
+push_loop(c: JsFnCtx) -> JsFnCtx = c with {
+    loop_stack = c.loop_stack.push((c.code.len, empty_ints_c(), empty_ints_c())),
+};
+
+/// Pops the top loop frame and patches all queued `break` and `continue` jump PCs.
+pop_loop(c: JsFnCtx, break_pc: int[0..], cont_pc: int[0..]) -> JsFnCtx {
+    ls = c.loop_stack;
+    top_i = ls.len - 1;
+    if top_i >= 0 && top_i < ls.len {
+        (_, brks, conts) = ls[top_i];
+        rest = ls.slice(0, top_i);
+        c1 = loop i {
+            initial .cur = c with { loop_stack = rest };
+            while i < brks.len;
+            cur' = patch_jump(cur, get_int(brks, i, -1), break_pc);
+        }.cur;
+        loop i {
+            initial .cur = c1;
+            while i < conts.len;
+            cur' = patch_jump(cur, get_int(conts, i, -1), cont_pc);
+        }.cur
+    } else { c }
+}
+
+/// Emits a `break` or `continue` jump inside the innermost active loop/switch frame.
+emit_loop_jump(c0: JsFnCtx, is_break: bool) -> JsFnCtx {
+    (c1, jpc) = emit_op(c0, #opJump(target: 0));
+    ls = c1.loop_stack;
+    idx = ls.len - 1;
+    if idx >= 0 && idx < ls.len {
+        (s_pc, brks, conts) = ls[idx];
+        nf = if is_break { (s_pc, brks.push(jpc), conts) } else { (s_pc, brks, conts.push(jpc)) };
+        // Bounds proven by `idx >= 0 && idx < ls.len` above; `ls.set` is total.
+        c1 with { loop_stack = ls.set(idx, nf) }
+    } else { c1 }
+}
+
+/// Reserves a pending function ID for a hoisted `#stFnDecl` at statement index [sid] and binds [name].
+local hoist_one_fn_decl(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, sid: int) -> (JsFnCtx, JsCompMod) {
+    (m1, fid) = comp_reserve_fn(m0, name);
+    // Negative encoding `0 - sid - 2` distinguishes statement-based function declarations from `#exFn`.
+    m2 = m1 with { pending_fns = m1.pending_fns.push((fid, 0 - sid - 2)) };
+    (m3, aid) = comp_intern(m2, name);
+    (c1, fr) = alloc_reg(c0);
+    c2 = emit_u(emit_u(c1, #opNewFn(dst: fr, fn_id: fid)), #opSetLocal(src: fr, atom: aid, create: true));
+    (c2, m3)
+}
+
+/// Hoists `function` declarations (including `export function`) in [stmts] prior to sequential execution.
+hoist_fn_decls(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmts: [int]) -> (JsFnCtx, JsModPair) {
+    st = loop i {
+        initial .c = c0;
+        initial .m = m0;
+        while i < stmts.len;
+        sid = get_int(stmts, i, -1);
+        (ca, ma) = match ast_get_stmt(ast, sid) {
+            #stFnDecl(
+                name:,
+                params: _,
+                rest_param: _,
+                body_stmts: _,
+                is_async: _,
+                is_gen: _,
+            ) -> hoist_one_fn_decl(c, m, name, sid),
+            #stExport(is_default: _, stmt_id: sub_sid, expr_id: _, names: _) -> if sub_sid >= 0 {
+                match ast_get_stmt(ast, sub_sid) {
+                    #stFnDecl(
+                        name:,
+                        params: _,
+                        rest_param: _,
+                        body_stmts: _,
+                        is_async: _,
+                        is_gen: _,
+                    ) -> hoist_one_fn_decl(c, m, name, sub_sid),
+                    _ -> (c, m),
+                }
+            } else { (c, m) },
+            _ -> (c, m),
+        };
+        c' = ca;
+        m' = ma;
+    };
+    (st.c, JsModPair(m: st.m))
+}
+
+/// Compiles a `var`/`let`/`const` declarator list [decls] into sequential pattern bindings.
+compile_var_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, decls: [JsVarDeclarator]) -> (
+    JsFnCtx,
+    JsModPair,
+) {
+    st = loop i {
+        initial .c = c0;
+        initial .m = m0;
+        while i < decls.len;
+        d = decls[i];
+        (ca, vr) = alloc_reg(c);
+        (cb, ma) = if d.init_expr >= 0 { compile_expr(ca, m, ast, d.init_expr, vr) } else {
+            (emit_u(ca, #opLoadUndef(dst: vr)), m)
+        };
+        (cc, mp) = compile_pat_assign(cb, ma, ast, d.pat, vr, true);
+        c' = cc;
+        m' = mp.m;
+    };
+    (st.c, JsModPair(m: st.m))
+}
+
+/// Compiles `return [arg]`, defaulting to `undefined` when [arg] is negative.
+compile_return_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, arg: int) -> (JsFnCtx, JsModPair) {
+    (c1, rr) = alloc_reg(c0);
+    (c2, m1) = if arg >= 0 { compile_expr(c1, m0, ast, arg, rr) } else {
+        (emit_u(c1, #opLoadUndef(dst: rr)), m0)
+    };
+    (emit_u(c2, #opRet(src: rr)), JsModPair(m: m1))
+}
+
+/// Compiles `throw arg` into `#opThrow`.
+compile_throw_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, arg: int[0..]) -> (JsFnCtx, JsModPair) {
+    (c1, er) = alloc_reg(c0);
+    (c2, m1) = compile_expr(c1, m0, ast, arg, er);
+    (emit_u(c2, #opThrow(src: er)), JsModPair(m: m1))
+}
+
+/// Compiles `class name [extends super_expr] { ... }` and binds it as a local declaration.
+compile_class_decl_stmt(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    ast: JsAstArena,
+    name: Utf8String,
+    super_expr: int,
+    ctor_fn: int,
+    methods: [JsMethodDef],
+) -> (JsFnCtx, JsModPair) {
+    (c1, cr) = alloc_reg(c0);
+    (c2, m1) = compile_class_expr(c1, m0, ast, name, super_expr, ctor_fn, methods, cr);
+    (m2, aid) = comp_intern(m1, name);
+    (emit_u(c2, #opSetLocal(src: cr, atom: aid, create: true)), JsModPair(m: m2))
+}
+
+/// Extracts top-level declared binding names from an exported statement [inner_sid].
+local collect_export_names(ast: JsAstArena, inner_sid: int[0..]) -> [Utf8String] {
+    empty_n: [Utf8String] = [];
+    match ast_get_stmt(ast, inner_sid) {
+        #stFnDecl(name:, params: _, rest_param: _, body_stmts: _, is_async: _, is_gen: _) -> empty_n.push(
+            name,
+        ),
+        #stClassDecl(name:, super_expr: _, ctor_fn: _, methods: _) -> empty_n.push(name),
+        #stVar(kind: _, decls:) -> loop k {
+            initial .out: [Utf8String] = empty_n;
+            while k < decls.len;
+            out' = match decls[k].pat { #patIdent(name:) -> out.push(name), _ -> out };
+        }.out,
+        _ -> empty_n,
+    }
+}
+
+/// Publishes exported declaration bindings from [inner_sid] into global export slots.
+emit_export_decl_bindings(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    ast: JsAstArena,
+    inner_sid: int[0..],
+    is_default: bool,
+) -> (JsFnCtx, JsModPair) {
+    export_names = collect_export_names(ast, inner_sid);
+    st = loop k {
+        initial .cc = c0;
+        initial .mm = m0;
+        while k < export_names.len;
+        nm = export_names[k];
+        if nm != "" {
+            (ma, la) = comp_intern(mm, nm);
+            (mb, ga) = comp_intern(ma, if is_default { "__default_export" } else { nm });
+            (ca, tr) = alloc_reg(cc);
+            cc' = emit_u(emit_u(ca, #opGetLocal(dst: tr, atom: la)), #opSetGlobal(src: tr, atom: ga));
+            mm' = mb;
+        };
+    };
+    (st.cc, JsModPair(m: st.mm))
+}
+
+/// Compiles `export default expr` (or unnamed expression export) into global export storage.
+compile_export_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int[0..], is_default: bool) -> (
+    JsFnCtx,
+    JsModPair,
+) {
+    (c1, vr) = alloc_reg(c0);
+    (c2, m1) = compile_expr(c1, m0, ast, expr_id, vr);
+    (m2, def_a) = comp_intern(m1, if is_default { "__default_export" } else { "__export" });
+    (emit_u(c2, #opSetGlobal(src: vr, atom: def_a)), JsModPair(m: m2))
+}
+
+/// Compiles ES module `import` specifiers [specs] from module path [source] via `__modules`.
+compile_import(c0: JsFnCtx, m0: JsCompMod, specs: [JsImportSpec], source: Utf8String) -> (
+    JsFnCtx,
+    JsModPair,
+) {
+    (m1, mods_a) = comp_intern(m0, "__modules");
+    (m2, src_a) = comp_intern(m1, source);
+    (m3, def_a) = comp_intern(m2, "default");
+    (c1, mods_r) = alloc_reg(c0);
+    (c2, mod_r) = alloc_reg(c1);
+    (c3, ic1) = alloc_ic(c2);
+    (c4, ic2) = alloc_ic(c3);
+    c5 = emit_u(
+        emit_u(c4, #opGetGlobal(dst: mods_r, atom: mods_a)),
+        #opGetProp(dst: mod_r, obj: mods_r, atom: src_a, ic_idx: ic1),
+    );
+    st = loop i {
+        initial .c = c5;
+        initial .m = m3;
+        while i < specs.len;
+        match specs[i] {
+            #impDefault(local_name:) -> {
+                (ma, la) = comp_intern(m, local_name);
+                (ca, vr) = alloc_reg(c);
+                c' = emit_u(
+                    emit_u(ca, #opGetProp(dst: vr, obj: mod_r, atom: def_a, ic_idx: ic2)),
+                    #opSetLocal(src: vr, atom: la, create: true),
+                );
+                m' = ma;
+            },
+            #impNamed(imported:, local_name:) -> {
+                (ma, ia) = comp_intern(m, imported);
+                (mb, la) = comp_intern(ma, local_name);
+                (ca, vr) = alloc_reg(c);
+                (cb, icn) = alloc_ic(ca);
+                c' = emit_u(
+                    emit_u(cb, #opGetProp(dst: vr, obj: mod_r, atom: ia, ic_idx: icn)),
+                    #opSetLocal(src: vr, atom: la, create: true),
+                );
+                m' = mb;
+            },
+            #impNamespace(local_name:) -> {
+                (ma, la) = comp_intern(m, local_name);
+                c' = emit_u(c, #opSetLocal(src: mod_r, atom: la, create: true));
+                m' = ma;
+            },
+        };
+    };
+    (st.c, JsModPair(m: st.m))
+}

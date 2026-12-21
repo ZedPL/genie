@@ -1,0 +1,118 @@
+//! Leaf HTML5 tag classifiers, comment-insertion, template-mode, and inline start-tag helpers shared by
+//! `src.dom.html5_tree` (`PortCaps = []`).
+//!
+//! Keeps non-recursive tag sets and inline/void/formatting/SVG/MathML element insertion out of the main
+//! insertion-mode state machine so `src.dom.html5_tree` stays strictly below 500 LOC.
+
+import src.dom.arena.{DomArena, DomAttr, DomNamespace, DomNode, dom_create_comment, dom_dummy_node};
+import src.dom.html5_afe.{tb_reconstruct_afe};
+import src.dom.html5_foreign.{is_formatting_tag};
+import src.dom.html5_tree_state.{
+    InsertionMode,
+    TreeBuilder,
+    tb_close_implied,
+    tb_current_id,
+    tb_has_in_scope,
+    tb_insert_element,
+    tb_insert_node,
+    tb_pop_one,
+    tb_pop_until_html,
+    tb_push_afe,
+};
+import src.dom.serialize.{dom_is_void_tag};
+
+/// Returns `true` for HTML tags that are reprocessed using `#inHead` rules (`base`, `link`, `meta`, etc.).
+ht_is_head_pass_tag(name: Utf8String) -> bool = name == "base"
+    || name == "basefont"
+    || name == "bgsound"
+    || name == "link"
+    || name == "meta"
+    || name == "noframes"
+    || name == "script"
+    || name == "style"
+    || name == "template"
+    || name == "title";
+
+/// Returns `true` for HTML block-level start tags that implicitly close an open `<p>` in button scope.
+ht_is_block_p_closing_tag(name: Utf8String) -> bool = name == "address"
+    || name == "article"
+    || name == "aside"
+    || name == "blockquote"
+    || name == "center"
+    || name == "details"
+    || name == "dialog"
+    || name == "dir"
+    || name == "div"
+    || name == "dl"
+    || name == "fieldset"
+    || name == "figcaption"
+    || name == "figure"
+    || name == "footer"
+    || name == "header"
+    || name == "hgroup"
+    || name == "main"
+    || name == "menu"
+    || name == "nav"
+    || name == "ol"
+    || name == "p"
+    || name == "search"
+    || name == "section"
+    || name == "summary"
+    || name == "ul";
+
+/// Safely reads DOM node [nid] from [a], returning a dummy node when out of bounds.
+ht_node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
+    dom_dummy_node()
+};
+
+/// Creates a comment node carrying [data] and inserts it at the current insertion point of [tb].
+ht_insert_comment(tb: TreeBuilder, data: Utf8String) -> TreeBuilder {
+    (a1, cid) = dom_create_comment(tb.arena, data);
+    tb_insert_node(tb with { arena = a1 }, cid)
+}
+
+/// Replaces the top template insertion mode on [tb] with [next_mode].
+ht_set_template_mode(tb: TreeBuilder, next_mode: InsertionMode) -> TreeBuilder {
+    tmods = if tb.template_modes.len > 0 {
+        tb.template_modes.slice(0, tb.template_modes.len - 1).push(next_mode)
+    } else { [next_mode] };
+    tb with { mode = next_mode, template_modes = tmods }
+}
+
+/// Handles inline, void, formatting, foreign-root (`svg`/`math`), and form-control start tags in `#inBody`.
+ht_step_in_body_start_inline(
+    tb: TreeBuilder,
+    name: Utf8String,
+    self_closing: bool,
+    attrs: [DomAttr],
+) -> TreeBuilder = if dom_is_void_tag(name) {
+    (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, false);
+    t2 with { frameset_ok = false }
+} else if is_formatting_tag(name) {
+    (t2, eid) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, true);
+    tb_push_afe(t2, eid, name, attrs)
+} else if name == "svg" || name == "math" {
+    ns: DomNamespace = if name == "svg" { #svg } else { #mathml };
+    (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), ns, name, attrs, !self_closing);
+    t2
+} else if name == "select" {
+    (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, "select", attrs, true);
+    t2 with { mode = #inSelect, frameset_ok = false }
+} else if name == "option" || name == "optgroup" {
+    cn = ht_node_or_dummy(tb.arena, tb_current_id(tb));
+    t1 = if cn.ns is #html && cn.tag == "option" { tb_pop_one(tb) } else { tb };
+    (t3, _) = tb_insert_element(tb_reconstruct_afe(t1), #html, name, attrs, true);
+    t3
+} else if name == "textarea" {
+    (t1, _) = tb_insert_element(tb, #html, "textarea", attrs, true);
+    t1 with { frameset_ok = false }
+} else if name == "button" {
+    t1 = if tb_has_in_scope(tb, "button", 0) { tb_pop_until_html(tb_close_implied(tb, ""), "button") } else {
+        tb
+    };
+    (t3, _) = tb_insert_element(tb_reconstruct_afe(t1), #html, "button", attrs, true);
+    t3 with { frameset_ok = false }
+} else {
+    (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, name, attrs, true);
+    t2
+};

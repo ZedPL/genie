@@ -1,0 +1,298 @@
+//! Pure geometry and fragment placement helpers for Genie's layout flow engine (`PortCaps = []`).
+//!
+//! Houses box-metric resolution, subtree translation, float/block placement arithmetic, IFC piece
+//! positioning, and final `BoxFragment` construction extracted from `src/layout/layout_flow.zed` so both
+//! modules stay compact and acyclic.
+
+import src.core.str_ops.{concat_ints, get_int};
+import src.css.calc_media.{css_len_to_px};
+import src.layout.box_tree.{LayoutBox, LayoutBoxTree, dummy_layout_box};
+import src.layout.geom.{
+    BoxFragment,
+    EdgeSizes,
+    LayoutRect,
+    dummy_fragment,
+    edges_horiz,
+    edges_vert,
+    fmax,
+    fmin,
+    frag_translate,
+    resolve_block_horiz_margins,
+    resolve_border,
+    resolve_content_height,
+    resolve_content_width,
+    resolve_padding,
+    style_creates_stacking_context,
+};
+import src.layout.ifc.{FloatBox, float_band_at, float_clear_y};
+import src.layout.text_metrics.{TextMetricsProvider, text_measure_run};
+
+/// Pre-layout resolved box metrics passed into child layout and fragment finalization.
+struct BoxMetrics {
+    /// Resolved CSS padding edges.
+    pad: EdgeSizes,
+    /// Resolved CSS border widths.
+    bdr: EdgeSizes,
+    /// Resolved top margin in pixels.
+    mt: f64,
+    /// Resolved bottom margin in pixels.
+    mb: f64,
+    /// Combined horizontal padding + border width.
+    h_extra: f64,
+    /// Combined vertical padding + border height.
+    v_extra: f64,
+    /// `true` when auto width should shrink-to-fit intrinsic child width.
+    is_shrink: bool,
+    /// Initial content-box width constraint in pixels.
+    cw: f64,
+    /// Initial specified content-box height constraint in pixels.
+    spec_ch: f64,
+}
+
+/// Safely indexes [bs] at [i], falling back to `dummy_layout_box()` when out of bounds.
+lf_box(bs: [LayoutBox], i: int) -> LayoutBox = if i >= 0 && i < bs.len { bs[i] } else { dummy_layout_box() };
+
+/// Safely indexes [fs] at [i], falling back to `dummy_fragment()` when out of bounds.
+lf_frag(fs: [BoxFragment], i: int) -> BoxFragment = if i >= 0 && i < fs.len { fs[i] } else {
+    dummy_fragment()
+};
+
+/// Returns an empty `[LayoutRect]` vector.
+empty_rects() -> [LayoutRect] = [];
+
+/// Sets fragment slot [box_id] cleanly in [frags] when in bounds.
+put_frag_impl(frags: [BoxFragment], box_id: int, f: BoxFragment) -> [BoxFragment] = if box_id < 0
+    || box_id >= frags.len { frags } else { frags.set(box_id, f) };
+
+/// Checks if child box [bx] should be laid out out-of-flow (`position: absolute | fixed`).
+box_is_out_of_flow_impl(bx: LayoutBox) -> bool = bx.style.position == "absolute"
+    || bx.style.position == "fixed";
+
+/// Shifts [root_box_id] and its entire layout subtree by `(dx, dy)` iteratively.
+shift_box_subtree_impl(
+    tree: LayoutBoxTree,
+    frags0: [BoxFragment],
+    root_box_id: int,
+    dx: f64,
+    dy: f64,
+) -> [BoxFragment] = if dx == 0.0 && dy == 0.0 { frags0 } else {
+    loop {
+        initial stack: [int] = [root_box_id];
+        initial .frags = frags0;
+        initial guard = 0;
+        while stack.len > 0 && guard <= tree.boxes.len * 2;
+        (rest_s, bid) = stack.pop();
+        if bid >= 0 && bid < frags.len && bid < tree.boxes.len {
+            f0 = frags[bid];
+            frags' = put_frag_impl(frags, bid, frag_translate(f0, dx, dy));
+            bx = tree.boxes[bid];
+            stack' = concat_ints(rest_s, bx.children);
+        } else {
+            stack' = rest_s;
+        };
+        guard' = guard + 1;
+    }.frags
+};
+
+/// Translates placed child [cid] to [target_r] and stretches border/content height if [target_r] is taller.
+finish_placed_child(
+    tree: LayoutBoxTree,
+    c1: [BoxFragment],
+    cid: int[0..],
+    target_r: LayoutRect,
+) -> [BoxFragment] {
+    f1 = lf_frag(c1, cid);
+    c2 = shift_box_subtree_impl(tree, c1, cid, target_r.x - f1.border_box.x, target_r.y - f1.border_box.y);
+    f2 = lf_frag(c2, cid);
+    h_final = fmax(f2.border_box.h, target_r.h);
+    if h_final != f2.border_box.h {
+        extra_h = edges_vert(f2.padding) + edges_vert(f2.border);
+        put_frag_impl(
+            c2,
+            cid,
+            f2 with {
+                border_box = f2.border_box with { w = fmax(f2.border_box.w, target_r.w), h = h_final },
+                content_box = f2.content_box with {
+                    w = fmax(f2.content_box.w, target_r.w - edges_horiz(f2.padding) - edges_horiz(f2.border)),
+                    h = fmax(0.0, h_final - extra_h),
+                },
+            },
+        )
+    } else { c2 }
+}
+
+/// Applies IFC line-layout rectangles [piece_rects] to `#inlineBlock`, `#textRun`, and `#inlineBox`
+/// fragments.
+place_ifc_pieces(
+    tree: LayoutBoxTree,
+    f1: [BoxFragment],
+    piece_rects: [(int, LayoutRect)],
+) -> [BoxFragment] = loop i {
+    initial .cur = f1;
+    while i < piece_rects.len;
+    (pid, r) = piece_rects[i];
+    if pid >= 0 && pid < cur.len {
+        pb = lf_box(tree.boxes, pid);
+        if pb.kind is #inlineBlock {
+            pf = cur[pid];
+            cur' = shift_box_subtree_impl(
+                tree,
+                cur,
+                pid,
+                r.x + pf.margin.left - pf.border_box.x,
+                r.y + pf.margin.top - pf.border_box.y,
+            );
+        } else {
+            pf = cur[pid];
+            cur' = put_frag_impl(
+                cur,
+                pid,
+                pf with { border_box = r, content_box = r, line_rects = pf.line_rects.push(r) },
+            );
+        };
+    };
+}.cur;
+
+/// Positions a laid-out floated child [cid] into [floats] and shifts its subtree into place.
+place_bfc_float(
+    tree: LayoutBoxTree,
+    cf1: [BoxFragment],
+    cid: int,
+    is_r: bool,
+    fy: f64,
+    avail_w: f64,
+    floats: [FloatBox],
+    max_w: f64,
+) -> ([BoxFragment], [FloatBox], f64) {
+    f0 = lf_frag(cf1, cid);
+    fw_tot = f0.margin.left + f0.border_box.w + f0.margin.right;
+    fh_tot = f0.margin.top + f0.border_box.h + f0.margin.bottom;
+    (_, bw) = float_band_at(floats, fy, fh_tot, avail_w);
+    // Drop below obstructing floats if line doesn't fit cleanly.
+    fy_fin = if bw < fw_tot && floats.len > 0 { float_clear_y(floats, fy, "both") } else { fy };
+    (bx2, bw2) = float_band_at(floats, fy_fin, fh_tot, avail_w);
+    fx = if is_r { bx2 + bw2 - f0.margin.right - f0.border_box.w } else { bx2 + f0.margin.left };
+    fy_box = fy_fin + f0.margin.top;
+    cf2 = shift_box_subtree_impl(tree, cf1, cid, fx - f0.border_box.x, fy_box - f0.border_box.y);
+    frect = LayoutRect(x: fx - f0.margin.left, y: fy_fin, w: fw_tot, h: fh_tot);
+    (cf2, floats.push(FloatBox(is_right: is_r, rect: frect)), fmax(max_w, fw_tot))
+}
+
+/// Positions a laid-out normal-flow block child [cid] at `(band_x, y_after_m)` and returns updated cursor.
+place_bfc_block(
+    tree: LayoutBoxTree,
+    cf1: [BoxFragment],
+    cid: int,
+    band_x: f64,
+    y_after_m: f64,
+    mb: f64,
+    max_w: f64,
+) -> ([BoxFragment], f64, f64) {
+    f0 = lf_frag(cf1, cid);
+    bx = band_x + f0.margin.left;
+    cf2 = shift_box_subtree_impl(tree, cf1, cid, bx - f0.border_box.x, y_after_m - f0.border_box.y);
+    (cf2, y_after_m + f0.border_box.h + mb, fmax(max_w, f0.margin.left + f0.border_box.w + f0.margin.right))
+}
+
+/// Resolves padding, border, vertical margins, shrink-to-fit flag, and initial content box for [bx].
+compute_box_metrics(
+    bx: LayoutBox,
+    cb_w: f64,
+    cb_h: f64,
+    force_w: f64,
+    force_h: f64,
+    tm: TextMetricsProvider,
+) -> BoxMetrics {
+    st = bx.style;
+    pad = resolve_padding(st);
+    bdr = resolve_border(st);
+    mt = css_len_to_px(st.margin_top, cb_w, 0.0);
+    mb = css_len_to_px(st.margin_bottom, cb_w, 0.0);
+    h_extra = edges_horiz(pad) + edges_horiz(bdr);
+    v_extra = edges_vert(pad) + edges_vert(bdr);
+    // Shrink-to-fit fallback applies to auto-width floats, inline-blocks, and positioned boxes.
+    is_shrink = (force_w == -2.0
+        || bx.kind is #inlineBlock
+        || st.float_mode != "none"
+        || st.position == "absolute"
+        || st.position == "fixed")
+        && st.width is #auto
+        && force_w < 0.0;
+    auto_cw = fmax(
+        0.0,
+        cb_w - h_extra - css_len_to_px(st.margin_left, cb_w, 0.0) - css_len_to_px(st.margin_right, cb_w, 0.0),
+    );
+    cw = if force_w >= 0.0 { fmax(0.0, force_w - h_extra) } else if bx.kind is #textRun {
+        text_measure_run(tm, st, bx.text).width
+    } else { resolve_content_width(st, cb_w, pad, bdr, auto_cw) };
+    spec_ch = if force_h >= 0.0 { fmax(0.0, force_h - v_extra) } else {
+        resolve_content_height(st, cb_h, pad, bdr, 0.0)
+    };
+    BoxMetrics(pad:, bdr:, mt:, mb:, h_extra:, v_extra:, is_shrink:, cw:, spec_ch:)
+}
+
+/// Computes final dimensions, shifts in-flow children by padding+border origin, and writes [box_id]'s
+/// fragment.
+finalize_box_fragment(
+    tree: LayoutBoxTree,
+    bx: LayoutBox,
+    box_id: int[0..],
+    cb_w: f64,
+    cb_h: f64,
+    force_h: f64,
+    m: BoxMetrics,
+    f_after: [BoxFragment],
+    intr_w: f64,
+    intr_h: f64,
+    lines: [LayoutRect],
+) -> [BoxFragment] {
+    st = bx.style;
+    final_cw = if m.is_shrink && (bx.kind is #block || bx.kind is #tableCell) {
+        fmax(0.0, fmin(m.cw, intr_w))
+    } else if m.is_shrink
+        && (bx.kind is #inlineBlock || bx.kind is #flex || bx.kind is #grid || bx.kind is #table) {
+        intr_w
+    } else { m.cw };
+    final_ch = if force_h >= 0.0 { fmax(0.0, force_h - m.v_extra) } else {
+        resolve_content_height(st, cb_h, m.pad, m.bdr, intr_h)
+    };
+    bw = final_cw + m.h_extra;
+    bh = final_ch + m.v_extra;
+    (ml, mr) = resolve_block_horiz_margins(st, cb_w, bw);
+    margins = EdgeSizes(top: m.mt, right: mr, bottom: m.mb, left: ml);
+    ox = m.bdr.left + m.pad.left;
+    oy = m.bdr.top + m.pad.top;
+    f_shifted = if !(bx.kind is #table) {
+        loop ci {
+            initial .cur = f_after;
+            while ci < bx.children.len;
+            cid = get_int(bx.children, ci, -1);
+            cb = lf_box(tree.boxes, cid);
+            if !box_is_out_of_flow_impl(cb) {
+                cur' = shift_box_subtree_impl(tree, cur, cid, ox, oy);
+            };
+        }.cur
+    } else { f_after };
+    shifted_lines = loop li {
+        initial .out: [LayoutRect] = [];
+        while li < lines.len;
+        lr = lines[li];
+        out' = out.push(lr with { x = lr.x + ox, y = lr.y + oy });
+    }.out;
+    frag = BoxFragment(
+        box_id: bx.id,
+        dom_id: bx.dom_id,
+        border_box: LayoutRect(x: 0.0, y: 0.0, w: bw, h: bh),
+        content_box: LayoutRect(x: ox, y: oy, w: final_cw, h: final_ch),
+        margin: margins,
+        padding: m.pad,
+        border: m.bdr,
+        baseline: oy + final_ch,
+        z_index: st.z_index,
+        creates_stacking: style_creates_stacking_context(st, box_id == tree.root_box),
+        scroll_w: fmax(bw, intr_w + m.h_extra),
+        scroll_h: fmax(bh, intr_h + m.v_extra),
+        line_rects: shifted_lines,
+    );
+    put_frag_impl(f_shifted, box_id, frag)
+}

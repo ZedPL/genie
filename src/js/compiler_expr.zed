@@ -1,41 +1,53 @@
 //! Genie JS AST -> Register Bytecode Compiler (Expressions, Patterns, Closures, Classes) (`PortCaps = []`).
+//!
+//! Lowers JavaScript expression AST nodes, destructuring patterns, calls/constructors, template literals, and
+//! class expressions into flat register bytecode. Non-recursive leaf emitters live in
+//! `src/js/compiler_expr_leaf.zed`.
 
-import src.core.str_ops.{f64_to_int_trunc, get_int};
-import src.js.ast.{JsAstArena, JsMethodDef, JsPat, JsPropDef, ast_exprs_have_spread, ast_get_expr};
+import src.core.str_ops.{get_int};
+import src.js.ast.{JsAstArena, JsExpr, JsMethodDef, JsPat, JsPropDef, ast_exprs_have_spread, ast_get_expr};
 import src.js.compiler_ctx.{
     JsCompMod,
     JsFnCtx,
     JsModPair,
     alloc_reg,
     alloc_regs,
-    comp_intern,
     compile_binop_op,
-    emit_class_inherit_proto,
     emit_class_proto_init,
     emit_delete_prop_const,
     emit_elem_get_maybe_opt,
-    emit_load_const_dst,
-    emit_load_local_name,
     emit_op,
     emit_pat_arr_slot,
     emit_pat_ident,
     emit_pat_nullish_check,
     emit_pat_obj_field,
-    emit_pat_rest_slice,
-    emit_prop_get_maybe_opt,
     emit_reserve_fn_pending,
     emit_set_prop_name,
     emit_spread_apply,
     emit_spread_single,
-    emit_tpl_suffix,
     emit_u,
-    emit_u2,
     emit_unary_non_delete,
     emit_update_step,
     emit_yield_undef,
     patch_jump,
 };
+import src.js.compiler_expr_leaf.{
+    compile_expr_leaf,
+    compound_assign_base_op,
+    emit_call_or_new_op,
+    emit_class_super_bind,
+    emit_member_prop_get,
+    emit_opt_call_guard,
+    emit_pat_rest_if_any,
+    emit_store_ident,
+    emit_super_callee,
+    emit_tpl_head,
+    emit_tpl_step,
+    is_member_or_index,
+    logic_short_circuit_op,
+};
 
+/// Allocates one temporary register and compiles expression [eid] into it.
 local compile_one_reg(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eid: int) -> (
     JsFnCtx,
     JsCompMod,
@@ -46,6 +58,7 @@ local compile_one_reg(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eid: int) -> 
     (c2, m1, r)
 }
 
+/// Allocates two temporary registers and compiles [e0] and [e1] left-to-right.
 local compile_pair_regs(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, e0: int, e1: int) -> (
     JsFnCtx,
     JsCompMod,
@@ -92,16 +105,12 @@ compile_pat_assign(
             initial .c = c0;
             initial .m = m0;
             while i < elems.len;
-            sub_p = elems[i];
             (ca, vr) = emit_pat_arr_slot(c, val_reg, i);
-            (cd, mp) = compile_pat_assign(ca, m, ast, sub_p, vr, is_decl);
+            (cd, mp) = compile_pat_assign(ca, m, ast, elems[i], vr, is_decl);
             c' = cd;
             m' = mp.m;
         };
-        if rest_name == "" { (st.c, JsModPair(m: st.m)) } else {
-            (c3, mb) = emit_pat_rest_slice(st.c, st.m, val_reg, elems.len, rest_name, is_decl);
-            (c3, JsModPair(m: mb))
-        }
+        emit_pat_rest_if_any(st.c, st.m, val_reg, elems.len, rest_name, is_decl)
     },
 };
 
@@ -110,10 +119,7 @@ local store_lhs_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, lhs_expr: int[
     JsFnCtx,
     JsCompMod,
 ) = match ast_get_expr(ast, lhs_expr) {
-    #exIdent(name:) -> {
-        (m1, aid) = comp_intern(m0, name);
-        (emit_u(c0, #opSetLocal(src: val_reg, atom: aid, create: false)), m1)
-    },
+    #exIdent(name:) -> emit_store_ident(c0, m0, name, val_reg),
     #exMember(obj:, prop:, optional: _) -> {
         (c2, m1, or) = compile_one_reg(c0, m0, ast, obj);
         emit_set_prop_name(c2, m1, or, prop, val_reg)
@@ -125,6 +131,7 @@ local store_lhs_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, lhs_expr: int[
     _ -> (c0, m0),
 };
 
+/// Compiles each expression in [eids] into contiguous registers starting at [base].
 local compile_seq_regs(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [int], base: int[0..]) -> (
     JsFnCtx,
     JsCompMod,
@@ -140,6 +147,7 @@ local compile_seq_regs(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [int],
     (st.c, st.m)
 }
 
+/// Builds a fresh array in [dst_arr] by pushing scalar elements and expanding `#exSpread` nodes.
 local compile_spread_into(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [int], dst_arr: int[0..]) -> (
     JsFnCtx,
     JsCompMod,
@@ -165,7 +173,7 @@ local compile_spread_into(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [in
     (st.c, st.m)
 }
 
-/// Compiles array literal `[...]` including spread elements.
+/// Compiles array literal `[...]` including spread elements into [dst].
 local compile_array_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, elems: [int], dst: int[0..]) -> (
     JsFnCtx,
     JsCompMod,
@@ -180,13 +188,11 @@ local compile_object_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, props: [J
     JsFnCtx,
     JsCompMod,
 ) {
-    c1 = emit_u(c0, #opNewObj(dst:));
     st = loop i {
-        initial .c = c1;
+        initial .c = emit_u(c0, #opNewObj(dst:));
         initial .m = m0;
         while i < props.len;
-        pr = props[i];
-        match pr {
+        match props[i] {
             #propKv(key:, val:) -> {
                 (cb, ma, vr) = compile_one_reg(c, m, ast, val);
                 (cc, mb) = emit_set_prop_name(cb, ma, dst, key, vr);
@@ -225,30 +231,30 @@ local compile_call_or_new(
         match ast_get_expr(ast, callee) {
             #exMember(obj:, prop:, optional: opt_m) -> {
                 (ca, ma) = compile_expr(c2, m0, ast, obj, this_r);
-                (mb, aid) = comp_intern(ma, prop);
-                (emit_prop_get_maybe_opt(ca, this_r, aid, fn_r, opt_m), mb)
+                emit_member_prop_get(ca, ma, this_r, prop, fn_r, opt_m)
             },
             #exIndex(obj:, key:, optional: opt_i) -> {
                 (cc, mb, or, kr) = compile_pair_regs(c2, m0, ast, obj, key);
-                cd = emit_u(cc, #opMov(dst: this_r, src: or));
-                (emit_elem_get_maybe_opt(cd, this_r, kr, fn_r, opt_i), mb)
+                (
+                    emit_elem_get_maybe_opt(
+                        emit_u(cc, #opMov(dst: this_r, src: or)),
+                        this_r,
+                        kr,
+                        fn_r,
+                        opt_i,
+                    ),
+                    mb,
+                )
             },
-            #exSuper -> {
-                (c3, m1a) = emit_load_local_name(c2, m0, "this", this_r);
-                emit_load_local_name(c3, m1a, "super", fn_r)
-            },
+            #exSuper -> emit_super_callee(c2, m0, this_r, fn_r),
             _ -> compile_expr(emit_u(c2, #opLoadUndef(dst: this_r)), m0, ast, callee, fn_r),
         }
     } else { compile_expr(emit_u(c2, #opLoadUndef(dst: this_r)), m0, ast, callee, fn_r) };
-    c3a = if optional { emit_u(c3, #opLoadUndef(dst:)) } else { c3 };
-    (c3b, j_opt) = if optional { emit_op(c3a, #opJumpNullish(cond: fn_r, target: 0)) } else { (c3a, -1) };
+    (c3b, j_opt) = emit_opt_call_guard(c3, optional, fn_r, dst);
     (c_fin, m_fin) = if !ast_exprs_have_spread(ast, args) {
         (c4, arg0) = alloc_regs(c3b, args.len);
         (c5, m2) = compile_seq_regs(c4, m1, ast, args, arg0);
-        op = if is_new { #opNew(dst:, ctor_reg: fn_r, arg0:, argc: args.len) } else {
-            #opCall(dst:, fn_reg: fn_r, this_reg: this_r, arg0:, argc: args.len)
-        };
-        (emit_u(c5, op), m2)
+        (emit_call_or_new_op(c5, is_new, dst, fn_r, this_r, arg0, args.len), m2)
     } else {
         (c4, sp_arr) = alloc_reg(c3b);
         (c5, m2) = compile_spread_into(c4, m1, ast, args, sp_arr);
@@ -257,7 +263,7 @@ local compile_call_or_new(
     (if j_opt >= 0 { patch_jump(c_fin, j_opt, c_fin.code.len) } else { c_fin }, m_fin)
 }
 
-/// Compiles `class [name] [extends super] { ctor, methods... }`.
+/// Compiles `class [name] [extends super] { ctor, methods... }` into register [dst].
 compile_class_expr(
     c0: JsFnCtx,
     m0: JsCompMod,
@@ -274,7 +280,7 @@ compile_class_expr(
     (c4, m2, proto_r, proto_atom) = emit_class_proto_init(c1, m1, dst);
     (c5, m3) = if super_expr >= 0 {
         (cb, ma, sr) = compile_one_reg(c4, m2, ast, super_expr);
-        emit_set_prop_name(emit_class_inherit_proto(cb, sr, proto_r, proto_atom), ma, dst, "__super_ctor", sr)
+        emit_class_super_bind(cb, ma, sr, proto_r, proto_atom, dst)
     } else { (c4, m2) };
     st = loop i {
         initial .c = c5;
@@ -289,122 +295,127 @@ compile_class_expr(
     (st.c, st.m)
 }
 
+/// Compiles unary, update, binary, assignment, conditional, and template expression nodes into [dst].
+local compile_op_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr: JsExpr, dst: int[0..]) -> (
+    JsFnCtx,
+    JsCompMod,
+) = match expr {
+    #exUnary(op:, arg:) -> compile_unary_expr(c0, m0, ast, op, arg, dst),
+    #exUpdate(op:, prefix:, arg:) -> {
+        (c1, old_r) = alloc_reg(c0);
+        (c2, new_r) = alloc_reg(c1);
+        (c3, m1) = compile_expr(c2, m0, ast, arg, old_r);
+        (c4, res_r) = emit_update_step(c3, op, prefix, old_r, new_r);
+        (c5, m2) = store_lhs_expr(c4, m1, ast, arg, new_r);
+        (emit_u(c5, #opMov(dst:, src: res_r)), m2)
+    },
+    #exBinary(op:, left:, right:) -> compile_binary_expr(c0, m0, ast, op, left, right, dst),
+    #exAssign(op:, lhs_pat:, lhs_expr:, rhs:) -> if op == "=" {
+        (c1, m1) = compile_expr(c0, m0, ast, rhs, dst);
+        if lhs_expr >= 0 && is_member_or_index(ast, lhs_expr) {
+            store_lhs_expr(c1, m1, ast, lhs_expr, dst)
+        } else {
+            (c2, mp) = compile_pat_assign(c1, m1, ast, lhs_pat, dst, false);
+            (c2, mp.m)
+        }
+    } else {
+        (c4, m2, lv, rv) = compile_pair_regs(c0, m0, ast, lhs_expr, rhs);
+        c5 = emit_u(c4, compile_binop_op(compound_assign_base_op(op), dst, lv, rv));
+        if lhs_expr >= 0 { store_lhs_expr(c5, m2, ast, lhs_expr, dst) } else {
+            (c6, mp) = compile_pat_assign(c5, m2, ast, lhs_pat, dst, false);
+            (c6, mp.m)
+        }
+    },
+    #exCond(cond_expr:, cons:, alt:) -> {
+        (c2, m1, cr) = compile_one_reg(c0, m0, ast, cond_expr);
+        (c3, jf) = emit_op(c2, #opJumpFalse(cond: cr, target: 0));
+        (c4, m2) = compile_expr(c3, m1, ast, cons, dst);
+        (c5, jend) = emit_op(c4, #opJump(target: 0));
+        (c7, m3) = compile_expr(patch_jump(c5, jf, c5.code.len), m2, ast, alt, dst);
+        (patch_jump(c7, jend, c7.code.len), m3)
+    },
+    #exTemplate(quasis:, exprs:) -> {
+        st = loop i {
+            initial .c = emit_tpl_head(c0, quasis, dst);
+            initial .m = m0;
+            while i < exprs.len;
+            (cb, ma, er) = compile_one_reg(c, m, ast, get_int(exprs, i, -1));
+            c' = emit_tpl_step(cb, dst, er, quasis, i);
+            m' = ma;
+        };
+        (st.c, st.m)
+    },
+    _ -> (c0, m0),
+};
+
 /// Compiles any expression AST node [expr_id] into destination register [dst].
 compile_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int, dst: int[0..]) -> (
     JsFnCtx,
     JsCompMod,
 ) = if expr_id < 0 { (emit_u(c0, #opLoadUndef(dst:)), m0) } else {
-    match ast_get_expr(ast, expr_id) {
-        #exUndef -> (emit_u(c0, #opLoadUndef(dst:)), m0),
-        #exNull -> (emit_u(c0, #opLoadNull(dst:)), m0),
-        #exBool(v:) -> (emit_u(c0, #opLoadBool(dst:, v:)), m0),
-        #exNum(v:, is_int:) -> if is_int && v >= -2147483648.0 && v <= 2147483647.0 {
-            (emit_u(c0, #opLoadInt(dst:, v: f64_to_int_trunc(v))), m0)
-        } else { (emit_load_const_dst(c0, #jsNum(v:), dst), m0) },
-        #exBigInt(dec:) -> (emit_load_const_dst(c0, #jsBigInt(dec:), dst), m0),
-        #exStr(v:) -> (emit_load_const_dst(c0, #jsStr(v:), dst), m0),
-        #exRegex(pat:, flags:) -> (emit_u(c0, #opNewRegExp(dst:, pat:, flags:)), m0),
-        #exThis -> emit_load_local_name(c0, m0, "this", dst),
-        #exSuper -> emit_load_local_name(c0, m0, "super", dst),
-        #exIdent(name:) -> if name == "undefined" { (emit_u(c0, #opLoadUndef(dst:)), m0) } else {
-            emit_load_local_name(c0, m0, name, dst)
-        },
-        #exArray(elems:) -> compile_array_expr(c0, m0, ast, elems, dst),
-        #exSpread(arg:) -> compile_expr(c0, m0, ast, arg, dst),
-        #exObject(props:) -> compile_object_expr(c0, m0, ast, props, dst),
-        #exMember(obj:, prop:, optional:) -> {
-            (c2, m1, or) = compile_one_reg(c0, m0, ast, obj);
-            (m2, aid) = comp_intern(m1, prop);
-            (emit_prop_get_maybe_opt(c2, or, aid, dst, optional), m2)
-        },
-        #exIndex(obj:, key:, optional:) -> {
-            (c4, m2, or, kr) = compile_pair_regs(c0, m0, ast, obj, key);
-            (emit_elem_get_maybe_opt(c4, or, kr, dst, optional), m2)
-        },
-        #exUnary(op:, arg:) -> compile_unary_expr(c0, m0, ast, op, arg, dst),
-        #exUpdate(op:, prefix:, arg:) -> {
-            (c1, old_r) = alloc_reg(c0);
-            (c2, new_r) = alloc_reg(c1);
-            (c3, m1) = compile_expr(c2, m0, ast, arg, old_r);
-            (c4, res_r) = emit_update_step(c3, op, prefix, old_r, new_r);
-            (c5, m2) = store_lhs_expr(c4, m1, ast, arg, new_r);
-            (emit_u(c5, #opMov(dst:, src: res_r)), m2)
-        },
-        #exBinary(op:, left:, right:) -> compile_binary_expr(c0, m0, ast, op, left, right, dst),
-        #exAssign(op:, lhs_pat:, lhs_expr:, rhs:) -> compile_assign(
-            c0,
-            m0,
-            ast,
-            op,
-            lhs_pat,
-            lhs_expr,
-            rhs,
-            dst,
-        ),
-        #exCond(cond_expr:, cons:, alt:) -> {
-            (c2, m1, cr) = compile_one_reg(c0, m0, ast, cond_expr);
-            (c3, jf) = emit_op(c2, #opJumpFalse(cond: cr, target: 0));
-            (c4, m2) = compile_expr(c3, m1, ast, cons, dst);
-            (c5, jend) = emit_op(c4, #opJump(target: 0));
-            (c7, m3) = compile_expr(patch_jump(c5, jf, c5.code.len), m2, ast, alt, dst);
-            (patch_jump(c7, jend, c7.code.len), m3)
-        },
-        #exCall(callee:, args:, optional:) -> compile_call_or_new(
-            c0,
-            m0,
-            ast,
-            callee,
-            args,
-            false,
-            optional,
-            dst,
-        ),
-        #exNew(callee:, args:) -> compile_call_or_new(c0, m0, ast, callee, args, true, false, dst),
-        #exFn(
-            name:,
-            params: _,
-            rest_param: _,
-            body_stmts: _,
-            expr_body: _,
-            is_async: _,
-            is_gen: _,
-            is_arrow: _,
-        ) -> emit_reserve_fn_pending(c0, m0, name, expr_id, dst),
-        #exAwait(arg:) -> {
-            (c2, m1, ar) = compile_one_reg(c0, m0, ast, arg);
-            (emit_u(c2, #opAwait(dst:, src: ar)), m1)
-        },
-        #exYield(arg:) -> {
-            (c2, m1, yr) = if arg >= 0 { compile_one_reg(c0, m0, ast, arg) } else {
-                emit_yield_undef(c0, m0)
-            };
-            (emit_u(c2, #opYield(dst:, src: yr)), m1)
-        },
-        #exTemplate(quasis:, exprs:) -> compile_template(c0, m0, ast, quasis, exprs, dst),
-        #exClass(name:, super_expr:, ctor_fn:, methods:) -> compile_class_expr(
-            c0,
-            m0,
-            ast,
-            name,
-            super_expr,
-            ctor_fn,
-            methods,
-            dst,
-        ),
-        #exSeq(exprs:) -> {
-            st = loop i {
-                initial .c = c0;
-                initial .m = m0;
-                while i < exprs.len;
-                (ca, ma) = compile_expr(c, m, ast, get_int(exprs, i, -1), dst);
-                c' = ca;
-                m' = ma;
-            };
-            (st.c, st.m)
-        },
+    expr = ast_get_expr(ast, expr_id);
+    leaf = compile_expr_leaf(c0, m0, expr_id, expr, dst);
+    if leaf.handled { (leaf.ctx, leaf.mod_ctx) } else {
+        match expr {
+            #exArray(elems:) -> compile_array_expr(c0, m0, ast, elems, dst),
+            #exSpread(arg:) -> compile_expr(c0, m0, ast, arg, dst),
+            #exObject(props:) -> compile_object_expr(c0, m0, ast, props, dst),
+            #exMember(obj:, prop:, optional:) -> {
+                (c2, m1, or) = compile_one_reg(c0, m0, ast, obj);
+                emit_member_prop_get(c2, m1, or, prop, dst, optional)
+            },
+            #exIndex(obj:, key:, optional:) -> {
+                (c4, m2, or, kr) = compile_pair_regs(c0, m0, ast, obj, key);
+                (emit_elem_get_maybe_opt(c4, or, kr, dst, optional), m2)
+            },
+            #exCall(callee:, args:, optional:) -> compile_call_or_new(
+                c0,
+                m0,
+                ast,
+                callee,
+                args,
+                false,
+                optional,
+                dst,
+            ),
+            #exNew(callee:, args:) -> compile_call_or_new(c0, m0, ast, callee, args, true, false, dst),
+            #exAwait(arg:) -> {
+                (c2, m1, ar) = compile_one_reg(c0, m0, ast, arg);
+                (emit_u(c2, #opAwait(dst:, src: ar)), m1)
+            },
+            #exYield(arg:) -> {
+                (c2, m1, yr) = if arg >= 0 { compile_one_reg(c0, m0, ast, arg) } else {
+                    emit_yield_undef(c0, m0)
+                };
+                (emit_u(c2, #opYield(dst:, src: yr)), m1)
+            },
+            #exClass(name:, super_expr:, ctor_fn:, methods:) -> compile_class_expr(
+                c0,
+                m0,
+                ast,
+                name,
+                super_expr,
+                ctor_fn,
+                methods,
+                dst,
+            ),
+            #exSeq(exprs:) -> {
+                st = loop i {
+                    initial .c = c0;
+                    initial .m = m0;
+                    while i < exprs.len;
+                    (ca, ma) = compile_expr(c, m, ast, get_int(exprs, i, -1), dst);
+                    c' = ca;
+                    m' = ma;
+                };
+                (st.c, st.m)
+            },
+            _ -> compile_op_expr(c0, m0, ast, expr, dst),
+        }
     }
 };
 
+/// Compiles unary operators (`void`, `delete`, `!`, `~`, `+`, `-`, `typeof`) into [dst].
 local compile_unary_expr(
     c0: JsFnCtx,
     m0: JsCompMod,
@@ -433,6 +444,7 @@ local compile_unary_expr(
     (emit_unary_non_delete(c2, op, ar, dst), m1)
 };
 
+/// Compiles short-circuit logical (`&&`, `||`, `??`) and eager binary operators into [dst].
 local compile_binary_expr(
     c0: JsFnCtx,
     m0: JsCompMod,
@@ -443,8 +455,7 @@ local compile_binary_expr(
     dst: int[0..],
 ) -> (JsFnCtx, JsCompMod) = if op == "&&" || op == "||" {
     (c1, m1) = compile_expr(c0, m0, ast, left, dst);
-    op_j = if op == "&&" { #opJumpFalse(cond: dst, target: 0) } else { #opJumpTrue(cond: dst, target: 0) };
-    (c2, jp) = emit_op(c1, op_j);
+    (c2, jp) = emit_op(c1, logic_short_circuit_op(op, dst));
     (c3, m2) = compile_expr(c2, m1, ast, right, dst);
     (patch_jump(c3, jp, c3.code.len), m2)
 } else if op == "??" {
@@ -457,55 +468,3 @@ local compile_binary_expr(
     (c4, m2, lr, rr) = compile_pair_regs(c0, m0, ast, left, right);
     (emit_u(c4, compile_binop_op(op, dst, lr, rr)), m2)
 };
-
-local compile_assign(
-    c0: JsFnCtx,
-    m0: JsCompMod,
-    ast: JsAstArena,
-    op: Utf8String,
-    lhs_pat: JsPat,
-    lhs_expr: int,
-    rhs: int[0..],
-    dst: int[0..],
-) -> (JsFnCtx, JsCompMod) = if op == "=" {
-    (c1, m1) = compile_expr(c0, m0, ast, rhs, dst);
-    if lhs_expr >= 0
-        && (ast_get_expr(ast, lhs_expr) is #exMember || ast_get_expr(ast, lhs_expr) is #exIndex) {
-        store_lhs_expr(c1, m1, ast, lhs_expr, dst)
-    } else {
-        (c2, mp) = compile_pat_assign(c1, m1, ast, lhs_pat, dst, false);
-        (c2, mp.m)
-    }
-} else {
-    base_op = op.slice(0, max(1, op.byte_len - 1));
-    (c4, m2, lv, rv) = compile_pair_regs(c0, m0, ast, lhs_expr, rhs);
-    c5 = emit_u(c4, compile_binop_op(base_op, dst, lv, rv));
-    if lhs_expr >= 0 { store_lhs_expr(c5, m2, ast, lhs_expr, dst) } else {
-        (c6, mp) = compile_pat_assign(c5, m2, ast, lhs_pat, dst, false);
-        (c6, mp.m)
-    }
-};
-
-local compile_template(
-    c0: JsFnCtx,
-    m0: JsCompMod,
-    ast: JsAstArena,
-    quasis: [Utf8String],
-    exprs: [int],
-    dst: int[0..],
-) -> (JsFnCtx, JsCompMod) {
-    st = loop i {
-        initial .c = emit_load_const_dst(c0, #jsStr(v: if quasis.len > 0 { quasis[0] } else { "" }), dst);
-        initial .m = m0;
-        while i < exprs.len;
-        (cb, ma, er) = compile_one_reg(c, m, ast, get_int(exprs, i, -1));
-        qi = i + 1;
-        c' = emit_tpl_suffix(
-            emit_u(cb, #opAdd(dst:, a: dst, b: er)),
-            dst,
-            if qi < quasis.len { quasis[qi] } else { "" },
-        );
-        m' = ma;
-    };
-    (st.c, st.m)
-}

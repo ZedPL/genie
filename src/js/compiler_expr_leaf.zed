@@ -1,0 +1,201 @@
+//! Leaf expression and non-recursive bytecode emitters for Genie's JS compiler (`PortCaps = []`).
+//!
+//! Isolates non-recursive expression lowering (literals, `this`/`super`/identifiers, pending function
+//! reservations, optional-call guards, and compound-assignment helpers) from `src/js/compiler_expr.zed` to
+//! keep both modules compact and acyclic.
+
+import src.core.str_ops.{f64_to_int_trunc};
+import src.js.ast.{JsAstArena, JsExpr, ast_get_expr};
+import src.js.bytecode.{JsOp};
+import src.js.compiler_ctx.{
+    JsCompMod,
+    JsFnCtx,
+    JsModPair,
+    comp_intern,
+    emit_class_inherit_proto,
+    emit_load_const_dst,
+    emit_load_local_name,
+    emit_op,
+    emit_pat_rest_slice,
+    emit_prop_get_maybe_opt,
+    emit_reserve_fn_pending,
+    emit_set_prop_name,
+    emit_tpl_suffix,
+    emit_u,
+};
+
+/// Result of attempting to lower an expression as a non-recursive leaf node.
+struct LeafEmitResult {
+    /// `true` when the expression was handled as a leaf node.
+    handled: bool,
+    /// Updated function compilation context.
+    ctx: JsFnCtx,
+    /// Updated module compilation context.
+    mod_ctx: JsCompMod,
+}
+
+/// Lowers leaf expressions (`undefined`, `null`, booleans, numbers, BigInts, strings, regexes, `this`,
+/// `super`, identifiers, and function expressions) into register [dst].
+///
+/// Returns `handled: false` for compound expressions that require recursive lowering.
+compile_expr_leaf(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    expr_id: int[0..],
+    expr: JsExpr,
+    dst: int[0..],
+) -> LeafEmitResult = match expr {
+    #exUndef -> LeafEmitResult(handled: true, ctx: emit_u(c0, #opLoadUndef(dst:)), mod_ctx: m0),
+    #exNull -> LeafEmitResult(handled: true, ctx: emit_u(c0, #opLoadNull(dst:)), mod_ctx: m0),
+    #exBool(v:) -> LeafEmitResult(handled: true, ctx: emit_u(c0, #opLoadBool(dst:, v:)), mod_ctx: m0),
+    #exNum(v:, is_int:) -> if is_int && v >= -2147483648.0 && v <= 2147483647.0 {
+        // Fit 32-bit signed integers into immediate `#opLoadInt` instead of the constant pool.
+        LeafEmitResult(handled: true, ctx: emit_u(c0, #opLoadInt(dst:, v: f64_to_int_trunc(v))), mod_ctx: m0)
+    } else { LeafEmitResult(handled: true, ctx: emit_load_const_dst(c0, #jsNum(v:), dst), mod_ctx: m0) },
+    #exBigInt(dec:) -> LeafEmitResult(
+        handled: true,
+        ctx: emit_load_const_dst(c0, #jsBigInt(dec:), dst),
+        mod_ctx: m0,
+    ),
+    #exStr(v:) -> LeafEmitResult(handled: true, ctx: emit_load_const_dst(c0, #jsStr(v:), dst), mod_ctx: m0),
+    #exRegex(pat:, flags:) -> LeafEmitResult(
+        handled: true,
+        ctx: emit_u(c0, #opNewRegExp(dst:, pat:, flags:)),
+        mod_ctx: m0,
+    ),
+    #exThis -> {
+        (c1, m1) = emit_load_local_name(c0, m0, "this", dst);
+        LeafEmitResult(handled: true, ctx: c1, mod_ctx: m1)
+    },
+    #exSuper -> {
+        (c1, m1) = emit_load_local_name(c0, m0, "super", dst);
+        LeafEmitResult(handled: true, ctx: c1, mod_ctx: m1)
+    },
+    #exIdent(name:) -> if name == "undefined" {
+        LeafEmitResult(handled: true, ctx: emit_u(c0, #opLoadUndef(dst:)), mod_ctx: m0)
+    } else {
+        (c1, m1) = emit_load_local_name(c0, m0, name, dst);
+        LeafEmitResult(handled: true, ctx: c1, mod_ctx: m1)
+    },
+    #exFn(
+        name:,
+        params: _,
+        rest_param: _,
+        body_stmts: _,
+        expr_body: _,
+        is_async: _,
+        is_gen: _,
+        is_arrow: _,
+    ) -> {
+        (c1, m1) = emit_reserve_fn_pending(c0, m0, name, expr_id, dst);
+        LeafEmitResult(handled: true, ctx: c1, mod_ctx: m1)
+    },
+    _ -> LeafEmitResult(handled: false, ctx: c0, mod_ctx: m0),
+};
+
+/// Interns property [prop] and emits a regular or optional property load from [obj_r] into [dst].
+emit_member_prop_get(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    obj_r: int[0..],
+    prop: Utf8String,
+    dst: int[0..],
+    optional: bool,
+) -> (JsFnCtx, JsCompMod) {
+    (m1, aid) = comp_intern(m0, prop);
+    (emit_prop_get_maybe_opt(c0, obj_r, aid, dst, optional), m1)
+}
+
+/// Loads `this` into [this_r] and `super` into [fn_r] for a `super(...)` call.
+emit_super_callee(c0: JsFnCtx, m0: JsCompMod, this_r: int[0..], fn_r: int[0..]) -> (JsFnCtx, JsCompMod) {
+    (c1, m1) = emit_load_local_name(c0, m0, "this", this_r);
+    emit_load_local_name(c1, m1, "super", fn_r)
+}
+
+/// Emits optional-chaining nullish short-circuit before a call when [optional] is true.
+emit_opt_call_guard(c0: JsFnCtx, optional: bool, fn_r: int[0..], dst: int[0..]) -> (
+    JsFnCtx,
+    int,
+) = if optional { emit_op(emit_u(c0, #opLoadUndef(dst:)), #opJumpNullish(cond: fn_r, target: 0)) } else {
+    (c0, -1)
+};
+
+/// Emits either `#opNew` or `#opCall` for a non-spread call site into [dst].
+emit_call_or_new_op(
+    c0: JsFnCtx,
+    is_new: bool,
+    dst: int[0..],
+    fn_r: int[0..],
+    this_r: int[0..],
+    arg0: int[0..],
+    argc: int[0..],
+) -> JsFnCtx {
+    op = if is_new { #opNew(dst:, ctor_reg: fn_r, arg0:, argc:) } else {
+        #opCall(dst:, fn_reg: fn_r, this_reg: this_r, arg0:, argc:)
+    };
+    emit_u(c0, op)
+}
+
+/// Emits array destructuring rest-slice binding when [rest_name] is non-empty.
+emit_pat_rest_if_any(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    val_reg: int[0..],
+    n_elems: int[0..],
+    rest_name: Utf8String,
+    is_decl: bool,
+) -> (JsFnCtx, JsModPair) = if rest_name == "" { (c0, JsModPair(m: m0)) } else {
+    (c1, m1) = emit_pat_rest_slice(c0, m0, val_reg, n_elems, rest_name, is_decl);
+    (c1, JsModPair(m: m1))
+};
+
+/// Stores register [val_reg] into existing local identifier [name].
+emit_store_ident(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, val_reg: int[0..]) -> (JsFnCtx, JsCompMod) {
+    (m1, aid) = comp_intern(m0, name);
+    (emit_u(c0, #opSetLocal(src: val_reg, atom: aid, create: false)), m1)
+}
+
+/// Wires prototype inheritance and `__super_ctor` on class constructor [dst].
+emit_class_super_bind(
+    c0: JsFnCtx,
+    m0: JsCompMod,
+    sr: int[0..],
+    proto_r: int[0..],
+    proto_atom: int[0..],
+    dst: int[0..],
+) -> (JsFnCtx, JsCompMod) = emit_set_prop_name(
+    emit_class_inherit_proto(c0, sr, proto_r, proto_atom),
+    m0,
+    dst,
+    "__super_ctor",
+    sr,
+);
+
+/// Returns `true` when [lhs_expr] is a valid member or index expression in [ast].
+is_member_or_index(ast: JsAstArena, lhs_expr: int) -> bool = lhs_expr >= 0
+    && (ast_get_expr(ast, lhs_expr) is #exMember || ast_get_expr(ast, lhs_expr) is #exIndex);
+
+/// Returns the short-circuit jump opcode for `&&` or `||` on condition register [dst].
+logic_short_circuit_op(op: Utf8String, dst: int[0..]) -> JsOp = if op == "&&" {
+    #opJumpFalse(cond: dst, target: 0)
+} else { #opJumpTrue(cond: dst, target: 0) };
+
+/// Strips the trailing `=` from a compound assignment operator (e.g. `"+="` -> `"+"`).
+compound_assign_base_op(op: Utf8String) -> Utf8String = op.slice(0, max(1, op.byte_len - 1));
+
+/// Loads the leading quasi string of a template literal into [dst].
+emit_tpl_head(c0: JsFnCtx, quasis: [Utf8String], dst: int[0..]) -> JsFnCtx = emit_load_const_dst(
+    c0,
+    #jsStr(v: if quasis.len > 0 { quasis[0] } else { "" }),
+    dst,
+);
+
+/// Appends evaluated expression register [er] and the following quasi suffix to [dst].
+emit_tpl_step(c0: JsFnCtx, dst: int[0..], er: int[0..], quasis: [Utf8String], idx: int[0..]) -> JsFnCtx {
+    qi = idx + 1;
+    emit_tpl_suffix(
+        emit_u(c0, #opAdd(dst:, a: dst, b: er)),
+        dst,
+        if qi < quasis.len { quasis[qi] } else { "" },
+    )
+}
