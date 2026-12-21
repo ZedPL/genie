@@ -15,8 +15,8 @@ local aes_sbox() -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < 256;
-    hi = ascii_hex_val(b_get(bs, i * 2)) else #invalidHex -> 0;
-    lo = ascii_hex_val(b_get(bs, i * 2 + 1)) else #invalidHex -> 0;
+    hi = match ascii_hex_val(b_get(bs, i * 2)) { #invalidHex -> 0, v -> v };
+    lo = match ascii_hex_val(b_get(bs, i * 2 + 1)) { #invalidHex -> 0, v -> v };
     out' = out.push(bitOr(shl(hi, 4), lo));
   }.out
 }
@@ -29,7 +29,10 @@ local rcon_byte(round_i: int) -> int {
   } else if round_i == 9 { 27 } else if round_i == 10 { 54 } else { 0 }
 }
 
-local sbox_at(sb: [int], idx: int) -> int = bitAnd(sb[bitAnd(idx, 255)] else #outOfBounds -> 0, 255);
+local sbox_at(sb: [int], idx: int) -> int {
+  k = bitAnd(idx, 255);
+  bitAnd(if k >= 0 && k < sb.len { sb[k] } else { 0 }, 255)
+}
 
 local b_at(xs: [int], idx: int) -> int = if idx >= 0 && idx < xs.len { bitAnd(xs[idx], 255) } else { 0 };
 
@@ -153,7 +156,7 @@ local gf_shr1_r(v: [int]) -> [int] {
   }.out;
   if lsb != 0 {
     b0 = bitXor(b_at(shifted, 0), 225);
-    shifted.set(0, b0) else #outOfBounds -> zero_block16()
+    if shifted.len > 0 { shifted.set(0, b0) } else { zero_block16() }
   } else { shifted }
 }
 

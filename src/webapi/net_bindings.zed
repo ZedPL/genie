@@ -69,8 +69,8 @@ local settled_np(w: BrowserWindow, state: int, val: JsVal) -> WinJsRes {
 
 /// Dispatches Fetch, Request, Response, XHR, WebSocket, EventSource & URL/Headers/FormData bindings.
 dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a0 = if args.len > 0 { args[0] } else { #jsUndef };
+  a1 = if args.len > 1 { args[1] } else { #jsUndef };
   if tag == "web.net.ctor.URL"
     || tag == "web.net.urlToString"
     || tag == "web.proxy.url.get"
@@ -173,7 +173,7 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
         (_, hv) = js_get_prop_str(w0.vm.heap, oid, "headers");
         (_, sv) = js_get_prop_str(w0.vm.heap, oid, "signal");
         sid = win_read_obj_id(w0, sv);
-        ab = sid >= 0 && (w0.signals[sid] else #outOfBounds -> abort_signal_new(1)).aborted;
+        ab = sid >= 0 && sid < w0.signals.len && w0.signals[sid].aborted;
         (
           if mv is #jsUndef { "GET" } else { js_to_str(mv) },
           if bv is #jsUndef || bv is #jsNull { "" } else { js_to_str(bv) },
@@ -216,16 +216,16 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     }
   } else if tag == "web.net.respText" {
     rid = win_read_obj_id(w0, this_v);
-    r = w0.responses_list[rid] else #outOfBounds -> empty_resp_n();
+    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
     settled_np(w0, 1, #jsStr(v: r.body))
   } else if tag == "web.net.respJson" {
     rid = win_read_obj_id(w0, this_v);
-    r = w0.responses_list[rid] else #outOfBounds -> empty_resp_n();
+    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
     (h1, jv) = js_json_parse(w0.vm.heap, r.body);
     settled_np(w0 with { vm = w0.vm with { heap = h1 } }, 1, jv)
   } else if tag == "web.net.respBuf" {
     rid = win_read_obj_id(w0, this_v);
-    r = w0.responses_list[rid] else #outOfBounds -> empty_resp_n();
+    r = if rid >= 0 && rid < w0.responses_list.len { w0.responses_list[rid] } else { empty_resp_n() };
     (h1, ab_id) = js_alloc_obj(
       w0.vm.heap,
       #okArrayBuf(bytes: bytes_to_list(r.body.bytes())),
@@ -314,10 +314,14 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     )
   } else if tag == "web.net.xhrOpen" {
     xid = win_read_obj_id(w0, this_v);
-    (_, _, _, _, _, wc, r0) = w0.xhr_list[xid] else #outOfBounds -> empty_xhr_rec();
+    (_, _, _, _, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+      empty_xhr_rec()
+    };
     hid = w0.headers_list.len;
     w1 = w0 with { headers_list = w0.headers_list.push(headers_new(#hgRequest)) };
-    xl1 = w1.xhr_list.set(xid, (1, js_to_str(a0), js_to_str(a1), hid, -1, wc, r0)) else #outOfBounds -> [];
+    xl1 = if xid >= 0 && xid < w1.xhr_list.len {
+      w1.xhr_list.set(xid, (1, js_to_str(a0), js_to_str(a1), hid, -1, wc, r0))
+    } else { w1.xhr_list };
     h1 = match this_v {
       #jsObj(id: oid) -> js_set_prop_str(w1.vm.heap, oid, "readyState", #jsInt(v: 1)),
       _ -> w1.vm.heap,
@@ -325,7 +329,9 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     wres(w1 with { xhr_list = xl1, vm = w1.vm with { heap = h1 } }, #jsUndef)
   } else if tag == "web.net.xhrHdr" {
     xid = win_read_obj_id(w0, this_v);
-    (_, _, _, hid, _, _, _) = w0.xhr_list[xid] else #outOfBounds -> empty_xhr_rec();
+    (_, _, _, hid, _, _, _) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+      empty_xhr_rec()
+    };
     if hid >= 0 && hid < w0.headers_list.len {
       hr1 = headers_append(w0.headers_list[hid], js_to_str(a0), js_to_str(a1));
       hl1 = w0.headers_list.set(hid, hr1);
@@ -333,10 +339,10 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     } else { wres(w0, #jsUndef) }
   } else if tag == "web.net.xhrSend" {
     xid = win_read_obj_id(w0, this_v);
-    (_, m, u_s, hid, _, wc, r0) = w0.xhr_list[xid] else #outOfBounds -> empty_xhr_rec();
-    hr = if hid >= 0 { w0.headers_list[hid] else #outOfBounds -> headers_new(#hgRequest) } else {
-      headers_new(#hgRequest)
+    (_, m, u_s, hid, _, wc, r0) = if xid >= 0 && xid < w0.xhr_list.len { w0.xhr_list[xid] } else {
+      empty_xhr_rec()
     };
+    hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else { headers_new(#hgRequest) };
     req = FetchRequest(
       id: 1,
       method: m,
@@ -351,7 +357,9 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     (nb1, _, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
     r_fin = match out { #blocked(msg:) -> r0 with { network_error = msg }, #pending -> r0, fr -> fr };
     st_fin = if out is #pending { 1 } else { 4 };
-    xl1 = w0.xhr_list.set(xid, (st_fin, m, u_s, hid, -1, wc, r_fin)) else #outOfBounds -> [];
+    xl1 = if xid >= 0 && xid < w0.xhr_list.len {
+      w0.xhr_list.set(xid, (st_fin, m, u_s, hid, -1, wc, r_fin))
+    } else { w0.xhr_list };
     h1 = match this_v {
       #jsObj(id: oid) -> install_props_table(
         w0.vm.heap,

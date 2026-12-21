@@ -69,13 +69,14 @@ local push_call_frame(vm: VmState, fn_idx: int, closure_id: int, args: [JsVal]) 
   if fn_idx < 0 || fn_idx >= vm.prog.funcs.len {
     return vm_fail(vm, #invalidTarget);
   };
-  proto = vm.prog.funcs[fn_idx]
-    else #outOfBounds -> JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []);
+  proto = if fn_idx >= 0 && fn_idx < vm.prog.funcs.len { vm.prog.funcs[fn_idx] } else {
+    JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: [])
+  };
   base = vm.locals.len;
   locs1 = loop i {
     initial ls = vm.locals;
     while i < proto.n_locals;
-    v = args[i] else #outOfBounds -> js_undef();
+    v = val_at(args, i);
     ls' = ls.push(v);
     ls'
   };
@@ -93,39 +94,38 @@ local push_call_frame(vm: VmState, fn_idx: int, closure_id: int, args: [JsVal]) 
   )
 }
 
+local val_at(xs: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < xs.len { xs[idx] } else { js_undef() };
+
 /// Trims [xs] down to [new_len] elements while preserving `RC=1` uniqueness.
 local trim_vals(xs: [JsVal], new_len: int) -> [JsVal] {
   target = if new_len > 0 { new_len } else { 0 };
   loop {
     initial .cur = xs;
-    if cur.len <= target {
-      break;
-    };
-    (nxt, _) = cur.pop() else #empty -> ([], js_undef());
+    while cur.len > target && cur.len > 0;
+    (nxt, _) = cur.pop();
     cur' = nxt;
   }.cur
 }
 
 /// Replaces the top call frame's program counter with [new_pc].
 local set_top_pc(vm: VmState, new_pc: int) -> VmState {
-  n = vm.frames.len;
-  if n == 0 {
-    return vm;
-  };
-  top = vm.frames[n - 1] else #outOfBounds -> CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1);
-  fr1 = CallFrame(fn_idx: top.fn_idx, pc: new_pc, base_local: top.base_local, closure_id: top.closure_id);
-  frs1 = vm.frames.set(n - 1, fr1) else #outOfBounds -> [];
-  VmState(
-    prog: vm.prog,
-    heap: vm.heap,
-    bridge: vm.bridge,
-    budget: vm.budget,
-    stack: vm.stack,
-    locals: vm.locals,
-    globals: vm.globals,
-    frames: frs1,
-    status: vm.status,
-  )
+  if vm.frames.len > 0 {
+    last_i = vm.frames.len - 1;
+    top = vm.frames[last_i];
+    fr1 = CallFrame(fn_idx: top.fn_idx, pc: new_pc, base_local: top.base_local, closure_id: top.closure_id);
+    frs1 = vm.frames.set(last_i, fr1);
+    VmState(
+      prog: vm.prog,
+      heap: vm.heap,
+      bridge: vm.bridge,
+      budget: vm.budget,
+      stack: vm.stack,
+      locals: vm.locals,
+      globals: vm.globals,
+      frames: frs1,
+      status: vm.status,
+    )
+  } else { vm }
 }
 
 /// Executes `#opMakeClosure`: pops [inst.a] `(name_str, val)` pairs or captures local slot [inst.b] under
@@ -139,7 +139,7 @@ local exec_make_closure(vm: VmState, inst: JsInstr, base_local: int) -> VmState 
     // If inst.s != "", capture local slot inst.b into closure env under key inst.s.
     env: [JsProp] = if inst.s != "" {
       slot = base_local + inst.b;
-      v = vm.locals[slot] else #outOfBounds -> js_undef();
+      v = val_at(vm.locals, slot);
       [JsProp(key: inst.s, val: v)]
     } else { [] };
     (h1, cid) = heap_alloc_closure(vm.heap, inst.a, env);
@@ -178,7 +178,7 @@ local exec_call(vm: VmState, argc: int) -> VmState {
   args = loop i {
     initial out: [JsVal] = [];
     while i < popped.rev.len;
-    v = popped.rev[popped.rev.len - 1 - i] else #outOfBounds -> js_undef();
+    v = val_at(popped.rev, popped.rev.len - 1 - i);
     out' = out.push(v);
     out'
   };
@@ -191,34 +191,22 @@ local exec_call(vm: VmState, argc: int) -> VmState {
 /// Executes `#opRet`: pops return value, pops active frame, restores locals, and pushes result.
 local exec_ret(vm: VmState) -> (VmState, JsVal, bool) {
   (vm1, ret_val) = if vm.stack.len > 0 { vm_pop(vm) } else { (vm, js_undef()) };
-  if vm1.frames.len == 0 {
-    return (vm1, ret_val, true);
-  };
-  (frs1, popped_fr) = vm1.frames.pop()
-    else #empty -> ([], CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1));
-  locs1 = trim_vals(vm1.locals, popped_fr.base_local);
-  vm2 = VmState(
-    prog: vm1.prog,
-    heap: vm1.heap,
-    bridge: vm1.bridge,
-    budget: vm1.budget,
-    stack: vm1.stack,
-    locals: locs1,
-    globals: vm1.globals,
-    frames: frs1,
-    status: vm1.status,
-  );
-  if frs1.len == 0 { (vm2, ret_val, true) } else { (vm_push(vm2, ret_val), js_undef(), false) }
+  if vm1.frames.len > 0 {
+    (frs1, popped_fr) = vm1.frames.pop();
+    locs1 = trim_vals(vm1.locals, popped_fr.base_local);
+    vm2 = vm1 with { locals = locs1, frames = frs1 };
+    if frs1.len == 0 { (vm2, ret_val, true) } else { (vm_push(vm2, ret_val), js_undef(), false) }
+  } else { (vm1, ret_val, true) }
 }
 
 /// Executes a single local/global/upvalue/stack/jump instruction.
 local exec_core_op(vm: VmState, inst: JsInstr, proto: JsFuncProto, fr: CallFrame) -> VmState = match inst.op {
   #opConst -> {
-    v = proto.consts[inst.a] else #outOfBounds -> js_undef();
+    v = val_at(proto.consts, inst.a);
     vm_push(vm, v)
   },
   #opLoadLocal -> {
-    v = vm.locals[fr.base_local + inst.a] else #outOfBounds -> js_undef();
+    v = val_at(vm.locals, fr.base_local + inst.a);
     vm_push(vm, v)
   },
   #opStoreLocal -> {
@@ -268,9 +256,8 @@ local exec_core_op(vm: VmState, inst: JsInstr, proto: JsFuncProto, fr: CallFrame
     (vm1, _) = vm_pop(vm);
     vm1
   },
-  #opDup -> if vm.stack.len == 0 { vm_fail(vm, #stackOverflow) } else {
-    top = vm.stack[vm.stack.len - 1] else #outOfBounds -> js_undef();
-    vm_push(vm, top)
+  #opDup -> if vm.stack.len > 0 { vm_push(vm, vm.stack[vm.stack.len - 1]) } else {
+    vm_fail(vm, #stackOverflow)
   },
   #opJmp -> set_top_pc(vm, inst.a),
   #opJmpIfFalse -> {
@@ -331,10 +318,12 @@ local run_loop(vm: VmState) -> (VmState, JsVal) {
       out' = js_undef();
       done' = true;
     } else {
-      fr = cur1.frames[cur1.frames.len - 1]
-        else #outOfBounds -> CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1);
-      empty_p: JsFuncProto = JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []);
-      proto = cur1.prog.funcs[fr.fn_idx] else #outOfBounds -> empty_p;
+      fr = if cur1.frames.len > 0 { cur1.frames[cur1.frames.len - 1] } else {
+        CallFrame(fn_idx: -1, pc: 0, base_local: 0, closure_id: -1)
+      };
+      proto: JsFuncProto = if fr.fn_idx >= 0 && fr.fn_idx < cur1.prog.funcs.len {
+        cur1.prog.funcs[fr.fn_idx]
+      } else { JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []) };
       if fr.pc < 0 || fr.pc >= proto.code.len {
         (c2, rv, fin) = exec_ret(cur1);
         cur' = c2;

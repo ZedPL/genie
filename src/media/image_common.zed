@@ -39,7 +39,7 @@ check_image_bounds(w: int, h: int, limits: DecodeLimits) -> #ok | MediaError = i
 } else { #ok };
 
 /// Read byte at `idx` masked to `0..=255` (returns `0` if out of bounds).
-b_at(data: [int], idx: int) -> int = bitAnd(data[idx] else #outOfBounds -> 0, 255);
+b_at(data: [int], idx: int) -> int = bitAnd(if idx >= 0 && idx < data.len { data[idx] } else { 0 }, 255);
 
 /// Allocate an integer array of length `n` filled with `val`.
 fill_ints(n: int, val: int) -> [int] = loop {
@@ -113,7 +113,7 @@ crc32_slice_with_table(tbl: [int], data: [int], start: int, len: int) -> int {
     initial .crc = m;
     while i < end;
     idx = bitAnd(bitXor(crc, b_at(data, i)), 255);
-    t = tbl[idx] else #outOfBounds -> 0;
+    t = if idx >= 0 && idx < tbl.len { tbl[idx] } else { 0 };
     crc' = bitAnd(bitXor(shr(crc, 8), t), m);
     i' = i + 1;
   }.crc;

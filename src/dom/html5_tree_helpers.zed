@@ -2,7 +2,7 @@
 //! (`PortCaps = []`).
 
 import src.core.str_ops.{get_int, str_trim_ascii};
-import src.dom.arena.{DomAttr, dom_create_comment, dom_dummy_node, dom_get_node, dom_put_node};
+import src.dom.arena.{DomArena, DomAttr, DomNode, dom_create_comment, dom_dummy_node, dom_put_node};
 import src.dom.arena_ops.{dom_append_child};
 import src.dom.html5_foreign.{is_foreign_breakout_tag};
 import src.dom.html5_tok.{HtmlToken};
@@ -20,6 +20,10 @@ import src.dom.html5_tree_state.{
   tb_pop_until_html,
   tb_stack_has_html,
 };
+
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
+  a.nodes[nid]
+} else { dom_dummy_node() };
 
 /// Returns `true` when [txt] consists solely of HTML ASCII whitespace.
 is_all_html_ws(txt: Utf8String) -> bool = str_trim_ascii(txt) == "";
@@ -45,7 +49,7 @@ reset_insertion_mode(tb: TreeBuilder) -> TreeBuilder {
     initial .done = false;
     while i >= 0 && !done;
     nid = get_int(tb.open_elems, i, -1);
-    nd = dom_get_node(tb.arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(tb.arena, nid);
     last = i == 0;
     if nd.tag == "select" {
       m' = #inSelect;
@@ -66,7 +70,7 @@ reset_insertion_mode(tb: TreeBuilder) -> TreeBuilder {
       m' = #inTable;
       done' = true;
     } else if nd.tag == "template" {
-      m' = tb.template_modes[tb.template_modes.len - 1] else #outOfBounds -> #inTemplate;
+      m' = if tb.template_modes.len > 0 { tb.template_modes[tb.template_modes.len - 1] } else { #inTemplate };
       done' = true;
     } else if nd.tag == "head" && !last {
       m' = #inHead;
@@ -98,7 +102,7 @@ insert_comment_on(tb: TreeBuilder, target_id: int, data: Utf8String) -> TreeBuil
 tb_merge_html_attrs(tb: TreeBuilder, attrs: [DomAttr]) -> TreeBuilder {
   root_html = get_int(tb.open_elems, 0, -1);
   if root_html < 0 || tb_stack_has_html(tb, "template") { tb } else {
-    hn = dom_get_node(tb.arena, root_html) else #outOfBounds -> dom_dummy_node();
+    hn = node_or_dummy(tb.arena, root_html);
     merged = loop i {
       initial .cur = hn.attrs;
       while i < attrs.len;
@@ -124,7 +128,7 @@ tb_pop_until_table_ctx(tb: TreeBuilder) -> TreeBuilder {
     initial .stack = tb.open_elems;
     initial .done = false;
     while stack.len > 0 && !done;
-    nd = dom_get_node(tb.arena, get_int(stack, stack.len - 1, -1)) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(tb.arena, get_int(stack, stack.len - 1, -1));
     if nd.ns is #html && (nd.tag == "table" || nd.tag == "template" || nd.tag == "html") {
       done' = true;
     } else {
@@ -147,20 +151,20 @@ tb_pop_until_cell(tb: TreeBuilder) -> TreeBuilder = if tb_has_in_scope(tb, "td",
 step_in_select(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder = match tok {
   #chars(text:) -> tb_insert_text(tb, text),
   #startTag(name:, self_closing: _, attrs:) -> if name == "option" {
-    cn = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(tb.arena, tb_current_id(tb));
     t1 = if cn.tag == "option" { tb_pop_one(tb) } else { tb };
     (t2, _) = tb_insert_element(t1, #html, "option", attrs, true);
     t2
   } else if name == "optgroup" {
-    cn = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(tb.arena, tb_current_id(tb));
     t1 = if cn.tag == "option" { tb_pop_one(tb) } else { tb };
-    cn2 = dom_get_node(t1.arena, tb_current_id(t1)) else #outOfBounds -> dom_dummy_node();
+    cn2 = node_or_dummy(t1.arena, tb_current_id(t1));
     t2 = if cn2.tag == "optgroup" { tb_pop_one(t1) } else { t1 };
     (t3, _) = tb_insert_element(t2, #html, "optgroup", attrs, true);
     t3
   } else if name == "select" { reset_insertion_mode(tb_pop_until_html(tb, "select")) } else { tb },
   #endTag(name:) -> if name == "option" || name == "optgroup" {
-    cn = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(tb.arena, tb_current_id(tb));
     if cn.tag == name { tb_pop_one(tb) } else { tb }
   } else if name == "select" { reset_insertion_mode(tb_pop_until_html(tb, "select")) } else { tb },
   _ -> tb,
@@ -178,7 +182,7 @@ step_foreign_token(tb: TreeBuilder, tok: HtmlToken) -> (TreeBuilder, bool) = mat
       initial .t = tb;
       initial .done = false;
       while t.open_elems.len > 0 && !done;
-      cur_n = dom_get_node(t.arena, tb_current_id(t)) else #outOfBounds -> dom_dummy_node();
+      cur_n = node_or_dummy(t.arena, tb_current_id(t));
       if cur_n.ns is #html {
         done' = true;
       } else {
@@ -187,19 +191,19 @@ step_foreign_token(tb: TreeBuilder, tok: HtmlToken) -> (TreeBuilder, bool) = mat
     }.t;
     (popped, true)
   } else {
-    cur_n = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+    cur_n = node_or_dummy(tb.arena, tb_current_id(tb));
     (t1, _) = tb_insert_element(tb, cur_n.ns, name, attrs, !self_closing);
     (t1, false)
   },
   #endTag(name:) -> {
-    cur_n = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+    cur_n = node_or_dummy(tb.arena, tb_current_id(tb));
     if !(cur_n.ns is #html) && cur_n.tag == name { (tb_pop_one(tb), false) } else {
       hit = loop {
         initial i = tb.open_elems.len - 1;
         initial .pos = -1;
         initial .stop = false;
         while i >= 0 && !stop;
-        nd = dom_get_node(tb.arena, get_int(tb.open_elems, i, -1)) else #outOfBounds -> dom_dummy_node();
+        nd = node_or_dummy(tb.arena, get_int(tb.open_elems, i, -1));
         if nd.ns is #html {
           stop' = true;
         } else if nd.tag == name {

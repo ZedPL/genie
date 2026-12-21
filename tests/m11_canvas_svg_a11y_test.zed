@@ -59,8 +59,8 @@ import src.svg.bridge.{svg_extract_scene, svg_rasterize_dom, svg_render_to_canva
 
 /// (a) Verifies Canvas 2D color parsing, Porter-Duff alpha, transforms, clip, and `RC == 1` reuse.
 prop_m11_canvas2d_rect_alpha_transform_clip() -> bool {
-  c_hex = rgba_parse("#1478dc") else #invalidColor -> rgba_black();
-  c_short = rgba_parse("#f0a") else #invalidColor -> rgba_black();
+  c_hex = match rgba_parse("#1478dc") { #invalidColor -> rgba_black(), c -> c };
+  c_short = match rgba_parse("#f0a") { #invalidColor -> rgba_black(), c -> c };
   c_bad = match rgba_parse("not-a-color") { #invalidColor -> true, _ -> false };
   pack_ok = rgba_eq(rgba_unpack(rgba_pack(c_hex)), c_hex)
     && c_short.r == 255
@@ -169,7 +169,7 @@ prop_m11_svg_dom_bridge_and_pixel_parity() -> bool {
     ++ "</svg></body></html>";
   arena = dom_parse_html(html);
   svgs = dom_get_elements_by_tag(arena, arena.document_id, "svg");
-  svg_id = svgs[0] else #outOfBounds -> -1;
+  svg_id = if svgs.len > 0 { svgs[0] } else { -1 };
   scene = svg_extract_scene(arena, svg_id);
   bg = rgba_white();
   c_a = svg_rasterize_dom(arena, svg_id, 128, 128, bg);
@@ -219,22 +219,43 @@ prop_m11_a11y_roles_accname_states_and_pruning() -> bool {
   t1 = ax_build_tree(arena, empty_bounds);
   t2 = ax_build_tree(arena, empty_bounds);
   btns = ax_query_by_role(t1, #ariaButton);
-  b0 = t1.nodes[btns[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
-  b1 = t1.nodes[btns[1] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
-  b2 = t1.nodes[btns[2] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  b0 = {
+    idx = if btns.len > 0 { btns[0] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
+  b1 = {
+    idx = if btns.len > 1 { btns[1] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
+  b2 = {
+    idx = if btns.len > 2 { btns[2] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
   cbs = ax_query_by_role(t1, #ariaCheckbox);
-  cb0 = t1.nodes[cbs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  cb0 = {
+    idx = if cbs.len > 0 { cbs[0] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
   svgs = ax_query_by_role(t1, #ariaGraphicsDoc);
-  svg0 = t1.nodes[svgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  svg0 = {
+    idx = if svgs.len > 0 { svgs[0] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
   imgs = ax_query_by_role(t1, #ariaImg);
-  img0 = t1.nodes[imgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  img0 = {
+    idx = if imgs.len > 0 { imgs[0] } else { 0 };
+    if idx >= 0 && idx < t1.nodes.len { t1.nodes[idx] } else { ax_dummy_node() }
+  };
   secret_hits = ax_query_by_name(t1, "Secret");
   pres_hits = ax_query_by_role(t1, #ariaPresentation);
   xml_svg = "<svg width=\"32\" height=\"32\"><title>XML Chart</title>"
     ++ "<rect x=\"0\" y=\"0\" width=\"8\" height=\"8\"/></svg>";
   t_xml = ax_build_tree(dom_parse_xml(xml_svg), empty_bounds);
   x_svgs = ax_query_by_role(t_xml, #ariaGraphicsDoc);
-  x_svg0 = t_xml.nodes[x_svgs[0] else #outOfBounds -> 0] else #outOfBounds -> ax_dummy_node();
+  x_svg0 = {
+    idx = if x_svgs.len > 0 { x_svgs[0] } else { 0 };
+    if idx >= 0 && idx < t_xml.nodes.len { t_xml.nodes[idx] } else { ax_dummy_node() }
+  };
   snap1 = ax_serialize_snapshot(t1);
   snap2 = ax_serialize_snapshot(t2);
   role_rt
@@ -319,14 +340,10 @@ prop_m11_scaling_1x_to_8x_canvas_svg_a11y() -> bool {
   // 2. Inline SVG bridge: 16 vs 128 elements (exact 8x ratio)
   a_svg1 = dom_parse_html(make_svg_html(16));
   a_svg8 = dom_parse_html(make_svg_html(128));
-  s1 = svg_extract_scene(
-    a_svg1,
-    dom_get_elements_by_tag(a_svg1, a_svg1.document_id, "svg")[0] else #outOfBounds -> -1,
-  );
-  s8 = svg_extract_scene(
-    a_svg8,
-    dom_get_elements_by_tag(a_svg8, a_svg8.document_id, "svg")[0] else #outOfBounds -> -1,
-  );
+  svgs1 = dom_get_elements_by_tag(a_svg1, a_svg1.document_id, "svg");
+  s1 = svg_extract_scene(a_svg1, if svgs1.len > 0 { svgs1[0] } else { -1 });
+  svgs8 = dom_get_elements_by_tag(a_svg8, a_svg8.document_id, "svg");
+  s8 = svg_extract_scene(a_svg8, if svgs8.len > 0 { svgs8[0] } else { -1 });
   r8_a = svg_render_to_canvas(s8, c2d_new(128, 128, bg));
   r8_b = svg_render_to_canvas(s8, c2d_new(128, 128, bg));
   svg_ok = s1.element_count == 16

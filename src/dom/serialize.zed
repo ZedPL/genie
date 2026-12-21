@@ -11,9 +11,13 @@ import src.dom.arena.{
   DomNode,
   dom_children,
   dom_dummy_node,
-  dom_get_node,
+  DomNode,
   dom_valid_id,
 };
+
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
+  a.nodes[nid]
+} else { dom_dummy_node() };
 
 local same_ns(a: DomNamespace, b: DomNamespace) -> bool = match a {
   #html -> b is #html,
@@ -93,7 +97,7 @@ local serialize_dom_iter(
   include_root: bool,
   xml_mode: bool,
 ) -> Utf8String = if !dom_valid_id(a, root_id) { "" } else {
-  root_n = dom_get_node(a, root_id) else #outOfBounds -> dom_dummy_node();
+  root_n = node_or_dummy(a, root_id);
   init_stack: [(bool, int, DomNamespace)] = if include_root { [(false, root_id, #html)] } else {
     push_children_rev([], dom_children(a, root_id), root_n.ns)
   };
@@ -104,7 +108,7 @@ local serialize_dom_iter(
     while stack.len > 0 && guard <= a.nodes.len * 4;
     (rest_s, frame) = stack.pop();
     (is_close, nid, parent_ns) = frame;
-    n = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    n = node_or_dummy(a, nid);
     if is_close {
       out' = out.push("</" ++ n.tag ++ ">");
       stack' = rest_s;

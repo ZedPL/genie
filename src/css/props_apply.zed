@@ -8,15 +8,19 @@ import src.css.values.{ComputedStyle, CssEnv, CssLen, css_parse_int_or, css_reso
 
 local max_f(a: f64, b: f64) -> f64 = if a >= b { a } else { b };
 
-local css_is_unitless(raw: Utf8String) -> bool = match css_tokenize(raw)[0] else #outOfBounds -> #eof {
-  #number(val: _, is_int: _) -> true,
-  _ -> false,
-};
+local str_at(xs: [Utf8String], i: int, def: Utf8String) -> Utf8String = if i >= 0 && i < xs.len {
+  xs[i]
+} else { def };
+
+local css_is_unitless(raw: Utf8String) -> bool {
+  ts = css_tokenize(raw);
+  if ts.len > 0 { match ts[0] { #number(val: _, is_int: _) -> true, _ -> false } } else { false }
+}
 
 /// Expands 1..4 value CSS box shorthand into `(top, right, bottom, left)` lengths.
 local parse_four_lens(raw: Utf8String, env: CssEnv, em_px: f64) -> (CssLen, CssLen, CssLen, CssLen) {
   ps = split_ascii_ws(str_trim_ascii(raw));
-  l0 = css_parse_len(ps[0] else #outOfBounds -> "0px", env, em_px);
+  l0 = css_parse_len(str_at(ps, 0, "0px"), env, em_px);
   if ps.len == 1 { (l0, l0, l0, l0) } else if ps.len == 2 {
     l1 = css_parse_len(ps[1], env, em_px);
     (l0, l1, l0, l1)
@@ -25,9 +29,9 @@ local parse_four_lens(raw: Utf8String, env: CssEnv, em_px: f64) -> (CssLen, CssL
     l2 = css_parse_len(ps[2], env, em_px);
     (l0, l1, l2, l1)
   } else {
-    l1 = css_parse_len(ps[1] else #outOfBounds -> "0px", env, em_px);
-    l2 = css_parse_len(ps[2] else #outOfBounds -> "0px", env, em_px);
-    l3 = css_parse_len(ps[3] else #outOfBounds -> "0px", env, em_px);
+    l1 = css_parse_len(str_at(ps, 1, "0px"), env, em_px);
+    l2 = css_parse_len(str_at(ps, 2, "0px"), env, em_px);
+    l3 = css_parse_len(str_at(ps, 3, "0px"), env, em_px);
     (l0, l1, l2, l3)
   }
 }
@@ -75,7 +79,7 @@ css_apply_property(st: ComputedStyle, prop: Utf8String, raw_v: Utf8String, env: 
   } else if prop == "padding-left" {
     st with { padding_left = css_len_to_px(css_parse_len(v, env, em), 0.0, 0.0) }
   } else if prop == "border" || prop == "border-width" {
-    bw_len = css_parse_len(split_ascii_ws(v)[0] else #outOfBounds -> "0px", env, em);
+    bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
     bw = css_len_to_px(bw_len, 0.0, 1.0);
     st with { border_top = bw, border_right = bw, border_bottom = bw, border_left = bw }
   } else if prop == "top" { st with { top = css_parse_len(v, env, em) } } else if prop == "right" {
@@ -117,13 +121,13 @@ local apply_flex_grid_typo_prop(
       fg = match css_parse_len(ps[0], env, em) { #px(v: x) -> x, _ -> 1.0 };
       st with { flex_grow = max_f(0.0, fg), flex_shrink = 1.0, flex_basis = #px(v: 0.0) }
     } else {
-      fg = match css_parse_len(ps[0] else #outOfBounds -> "0", env, em) { #px(v: x) -> x, _ -> 0.0 };
+      fg = match css_parse_len(str_at(ps, 0, "0"), env, em) { #px(v: x) -> x, _ -> 0.0 };
       fb = if ps.len >= 3 { css_parse_len(ps[2], env, em) } else { #px(v: 0.0) };
       st with { flex_grow = max_f(0.0, fg), flex_basis = fb }
     }
   } else if prop == "order" { st with { order = css_parse_int_or(v, 0) } } else if prop == "gap" {
     ps = split_ascii_ws(v);
-    r_px = css_len_to_px(css_parse_len(ps[0] else #outOfBounds -> "0px", env, em), 0.0, 0.0);
+    r_px = css_len_to_px(css_parse_len(str_at(ps, 0, "0px"), env, em), 0.0, 0.0);
     c_px = if ps.len >= 2 { css_len_to_px(css_parse_len(ps[1], env, em), 0.0, 0.0) } else { r_px };
     st with { gap_row = r_px, gap_col = c_px }
   } else if prop == "row-gap" {
@@ -168,8 +172,6 @@ local lerp_px_len(a: CssLen, b: CssLen, frac: f64) -> CssLen = match a {
 
 local empty_css_decls() -> [CssDecl] = [];
 
-local empty_stops() -> [KeyframeStop] = [];
-
 local apply_stop_decls(base: ComputedStyle, decls: [CssDecl], env: CssEnv) -> ComputedStyle = loop i {
   initial .cur = base;
   while i < decls.len;
@@ -194,8 +196,8 @@ css_sample_keyframes(
       hit' = i;
     };
   }.hit;
-  if kf_idx < 0 { base } else {
-    kf = sheet.keyframes[kf_idx] else #outOfBounds -> CssKeyframes(name: "", stops: empty_stops());
+  if kf_idx < 0 || kf_idx >= sheet.keyframes.len { base } else {
+    kf = sheet.keyframes[kf_idx];
     if kf.stops.len == 0 { base } else {
       dummy_stop = KeyframeStop(offset: 0.0, decls: empty_css_decls());
       br = loop i {
@@ -214,8 +216,8 @@ css_sample_keyframes(
           hi_off' = st.offset;
         };
       };
-      lo_st = kf.stops[br.lo_i] else #outOfBounds -> dummy_stop;
-      hi_st = kf.stops[br.hi_i] else #outOfBounds -> lo_st;
+      lo_st = if br.lo_i >= 0 && br.lo_i < kf.stops.len { kf.stops[br.lo_i] } else { dummy_stop };
+      hi_st = if br.hi_i >= 0 && br.hi_i < kf.stops.len { kf.stops[br.hi_i] } else { lo_st };
       s_lo = apply_stop_decls(base, lo_st.decls, env);
       s_hi = apply_stop_decls(base, hi_st.decls, env);
       denom = hi_st.offset - lo_st.offset;

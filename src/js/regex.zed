@@ -66,10 +66,8 @@ local rx_run(
   cstarts: [int],
   caps: [(int, int)],
   depth: int,
-) -> (bool, int, [(int, int)]) = if depth > 192 { (false, pos, caps) } else if work.len == 0 {
-  (true, pos, caps)
-} else {
-  top = work[0] else #outOfBounds -> #wNode(nid: -1);
+) -> (bool, int, [(int, int)]) = if depth > 192 { (false, pos, caps) } else if work.len > 0 {
+  top = work[0];
   rest = work.slice(1, work.len);
   n = bs.len;
   match top {
@@ -164,7 +162,7 @@ local rx_run(
       }
     },
   }
-};
+} else { (true, pos, caps) };
 
 /// Searches [input] starting at [start_pos] for [pat]/[flags]; returns `(matched, start, end, captures)`.
 js_regex_exec(pat: Utf8String, flags: Utf8String, input: Utf8String, start_pos: int[0..]) -> (

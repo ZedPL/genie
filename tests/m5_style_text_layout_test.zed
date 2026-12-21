@@ -38,9 +38,9 @@ prop_css_indexed_cascade_parity() -> bool {
   env = css_env_default();
   sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
   (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
-  hero = dom_get_element_by_id(doc, doc.document_id, "hero") else #notFound -> -1;
+  hero = match dom_get_element_by_id(doc, doc.document_id, "hero") { #notFound -> -1, id -> id };
   cards = dom_get_elements_by_class(doc, doc.document_id, "card");
-  c1 = cards[1] else #outOfBounds -> -1;
+  c1 = if cards.len > 1 { cards[1] } else { -1 };
   idx = css_build_selector_index(sh);
   hero >= 0
     && c1 >= 0
@@ -67,9 +67,9 @@ prop_css_style_sharing_hits() -> bool {
   env = css_env_default();
   (sm_idx, stats) = restyle_document_indexed(doc, sh, env, ui_state_empty());
   sm_naive = restyle_document(doc, sh, env, ui_state_empty(), 1);
-  uid = dom_get_element_by_id(doc, doc.document_id, "unique") else #notFound -> -1;
+  uid = match dom_get_element_by_id(doc, doc.document_id, "unique") { #notFound -> -1, id -> id };
   rows = dom_get_elements_by_class(doc, doc.document_id, "row");
-  r5 = rows[5] else #outOfBounds -> -1;
+  r5 = if rows.len > 5 { rows[5] } else { -1 };
   stats.shared_hits >= 10
     && cssom_get_computed_style(sm_idx, uid, "color") == "#900"
     && cssom_get_computed_style(sm_idx, r5, "color") == cssom_get_computed_style(sm_naive, r5, "color")
@@ -85,7 +85,7 @@ prop_text_wrap_modes_baselines_and_hit_test() -> bool {
     stylesheet_new(),
   );
   sm = restyle_document(doc, sh, css_env_default(), ui_state_empty(), 1);
-  pid = dom_get_element_by_id(doc, doc.document_id, "p") else #notFound -> -1;
+  pid = match dom_get_element_by_id(doc, doc.document_id, "p") { #notFound -> -1, id -> id };
   st_norm = style_map_get(sm, pid);
   st_nowrap = st_norm with { white_space = "nowrap" };
   st_pre = st_norm with { white_space = "pre" };
@@ -129,8 +129,8 @@ prop_incremental_dirty_layout_parity() -> bool {
   tm = text_metrics_builtin();
   sm0 = restyle_document(doc0, sh, env, ui_state_empty(), 1);
   (_, lt0) = layout_document(doc0, sm0, tm, env, 1);
-  bid = dom_get_element_by_id(doc0, doc0.document_id, "b") else #notFound -> -1;
-  aid = dom_get_element_by_id(doc0, doc0.document_id, "a") else #notFound -> -1;
+  bid = match dom_get_element_by_id(doc0, doc0.document_id, "b") { #notFound -> -1, id -> id };
+  aid = match dom_get_element_by_id(doc0, doc0.document_id, "a") { #notFound -> -1, id -> id };
   // Mutate only `#b`'s class (same fixed 120x40 box), mark `#b` dirty, keep `#a` clean.
   doc1 = dom_set_attr(doc0, bid, "class", "alt");
   df0 = dirty_flags_new(doc1.nodes.len);
@@ -171,7 +171,7 @@ prop_linear_scaling_smoke() -> bool {
     stylesheet_new(),
   );
   (sm, _) = restyle_document_indexed(doc, sh, css_env_default(), ui_state_empty());
-  wid = dom_get_element_by_id(doc, doc.document_id, "w") else #notFound -> -1;
+  wid = match dom_get_element_by_id(doc, doc.document_id, "w") { #notFound -> -1, id -> id };
   para = shape_and_wrap_text(text_metrics_builtin(), style_map_get(sm, wid), words, 160.0, 0.0, 0.0);
   para.lines.len >= 4 && para.total_height > 60.0
 }

@@ -287,7 +287,8 @@ local add_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
     loop i {
       initial .ord: [Utf8String] = [];
       while i < st.rev.len;
-      ord' = ord.push(st.rev[st.rev.len - 1 - i] else #outOfBounds -> "");
+      ri = st.rev.len - 1 - i;
+      ord' = ord.push(if ri >= 0 && ri < st.rev.len { st.rev[ri] } else { "" });
     }.ord.concat("")
   }
 }
@@ -299,8 +300,8 @@ js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
   na = sa.slice(0, min(1, sa.byte_len)) == "-";
   nb = sb.slice(0, min(1, sb.byte_len)) == "-";
   if !na && !nb { add_u_dec(sa, sb) } else {
-    ia = parse_dec_int(sa) else #invalidInt -> 0;
-    ib = parse_dec_int(sb) else #invalidInt -> 0;
+    ia = match parse_dec_int(sa) { #invalidInt -> 0, v -> v };
+    ib = match parse_dec_int(sb) { #invalidInt -> 0, v -> v };
     int_to_dec(ia + ib)
   }
 }

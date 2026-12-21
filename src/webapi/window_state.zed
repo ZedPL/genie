@@ -227,7 +227,7 @@ wres(w: BrowserWindow, val: JsVal) -> WinJsRes = WinJsRes(w:, val:);
 /// Reads `__web_id` integer handle stored on JS object or Proxy target [v].
 win_read_obj_id(w: BrowserWindow, v: JsVal) -> int = match v {
   #jsObj(id: oid) -> {
-    ob = w.vm.heap.objs[oid] else #outOfBounds -> dummy_js_obj();
+    ob = if oid >= 0 && oid < w.vm.heap.objs.len { w.vm.heap.objs[oid] } else { dummy_js_obj() };
     match ob.kind {
       #okProxy(target:, handler: _) -> win_read_obj_id(w, target),
       _ -> {

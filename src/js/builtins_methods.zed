@@ -32,11 +32,17 @@ import src.js.heap.{
 import src.js.builtins_coll.{js_call_collection_method, js_call_ta_byte, js_sort_vals_lex};
 import src.js.regex.{js_regex_exec};
 
-local arg_m(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_m(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else { #jsUndef };
 
 local empty_vals_m() -> [JsVal] = [];
 
-local empty_objs_m() -> [JsObj] = [];
+local obj_at_m(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
+  dummy_js_obj()
+};
+
+local set_obj_m(objs: [JsObj], id: int, ob: JsObj) -> [JsObj] = if id >= 0 && id < objs.len {
+  objs.set(id, ob)
+} else { objs };
 
 /// Resolves intrinsic instance property or method (`length`, `size`, `[idx]`, `.slice`, `.push`, etc.).
 js_lookup_intrinsic_prop(h: JsHeap, recv: JsVal, prop: Utf8String) -> (JsVal, bool) = match recv {
@@ -76,7 +82,7 @@ js_lookup_intrinsic_prop(h: JsHeap, recv: JsVal, prop: Utf8String) -> (JsVal, bo
     (#jsNativeFn(tag: "bool." ++ prop, name: prop), true)
   } else { (#jsUndef, false) },
   #jsObj(id:) -> {
-    ob = h.objs[id] else #outOfBounds -> dummy_js_obj();
+    ob = obj_at_m(h.objs, id);
     match ob.kind {
       #okArray -> if prop == "length" { (#jsInt(v: ob.dense.len), true) } else if prop == "push"
         || prop == "pop"
@@ -244,7 +250,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
   rep = js_to_str(arg_m(args, 1));
   match pat_v {
     #jsObj(id: rid) -> {
-      rob = h.objs[rid] else #outOfBounds -> dummy_js_obj();
+      rob = obj_at_m(h.objs, rid);
       match rob.kind {
         #okRegExp(pat:, flags:, last_idx: _) -> {
           (ok, st, en, _) = js_regex_exec(pat, flags, s, 0);
@@ -268,7 +274,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
 } else if op == "match" {
   re_obj = arg_m(args, 0);
   (pat, flg) = match re_obj {
-    #jsObj(id: rid) -> match (h.objs[rid] else #outOfBounds -> dummy_js_obj()).kind {
+    #jsObj(id: rid) -> match obj_at_m(h.objs, rid).kind {
       #okRegExp(pat: p, flags: f, last_idx: _) -> (p, f),
       _ -> (js_to_str(re_obj), ""),
     },
@@ -287,28 +293,29 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
 } else { (h, #jsUndef) };
 
 local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -> (JsHeap, JsVal) {
-  ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+  ob = obj_at_m(h.objs, oid);
   if op == "push" {
     nd = js_concat_vals(ob.dense, args);
-    os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
+    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
     (h with { objs = os1 }, #jsInt(v: nd.len))
   } else if op == "pop" {
-    if ob.dense.len == 0 { (h, #jsUndef) } else {
-      top = ob.dense[ob.dense.len - 1] else #outOfBounds -> #jsUndef;
-      nd = ob.dense.slice(0, ob.dense.len - 1);
-      os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
+    if ob.dense.len > 0 {
+      last_i = ob.dense.len - 1;
+      top = ob.dense[last_i];
+      nd = ob.dense.slice(0, last_i);
+      os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
       (h with { objs = os1 }, top)
-    }
+    } else { (h, #jsUndef) }
   } else if op == "shift" {
-    if ob.dense.len == 0 { (h, #jsUndef) } else {
-      first = ob.dense[0] else #outOfBounds -> #jsUndef;
+    if ob.dense.len > 0 {
+      first = ob.dense[0];
       nd = ob.dense.slice(1, ob.dense.len);
-      os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
+      os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
       (h with { objs = os1 }, first)
-    }
+    } else { (h, #jsUndef) }
   } else if op == "unshift" {
     nd = js_concat_vals(args, ob.dense);
-    os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
+    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
     (h with { objs = os1 }, #jsInt(v: nd.len))
   } else if op == "slice" {
     a0 = slice_norm(js_to_i32(arg_m(args, 0)), ob.dense.len);
@@ -326,7 +333,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     rem = ob.dense.slice(st, st + dc);
     ins = if args.len > 2 { args.slice(2, args.len) } else { empty_vals_m() };
     nd = js_concat_vals(js_concat_vals(ob.dense.slice(0, st), ins), ob.dense.slice(st + dc, ob.dense.len));
-    os1: [JsObj] = h.objs.set(oid, ob with { dense = nd }) else #outOfBounds -> empty_objs_m();
+    os1 = set_obj_m(h.objs, oid, ob with { dense = nd });
     (h1, rid) = js_alloc_array(h with { objs = os1 }, rem);
     (h1, #jsObj(id: rid))
   } else if op == "join" || op == "toString" {
@@ -348,7 +355,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       el = arg_m(args, i);
       acc' = match el {
         #jsObj(id: sid) -> {
-          sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+          sob = obj_at_m(h.objs, sid);
           if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
         },
         _ -> acc.push(el),
@@ -372,9 +379,10 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     rev = loop i {
       initial .out = empty_vals_m();
       while i < ob.dense.len;
-      out' = out.push(ob.dense[ob.dense.len - 1 - i] else #outOfBounds -> #jsUndef);
+      ri = ob.dense.len - 1 - i;
+      out' = out.push(if ri >= 0 && ri < ob.dense.len { ob.dense[ri] } else { #jsUndef });
     }.out;
-    os1: [JsObj] = h.objs.set(oid, ob with { dense = rev }) else #outOfBounds -> empty_objs_m();
+    os1 = set_obj_m(h.objs, oid, ob with { dense = rev });
     (h with { objs = os1 }, #jsObj(id: oid))
   } else if op == "at" {
     idx = js_to_i32(arg_m(args, 0));
@@ -387,7 +395,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
       el = ob.dense[i];
       acc' = match el {
         #jsObj(id: sid) -> {
-          sob = h.objs[sid] else #outOfBounds -> dummy_js_obj();
+          sob = obj_at_m(h.objs, sid);
           if sob.kind is #okArray { js_concat_vals(acc, sob.dense) } else { acc.push(el) }
         },
         _ -> acc.push(el),
@@ -397,7 +405,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
     (h1, #jsObj(id: aid))
   } else if op == "sort" {
     sorted = js_sort_vals_lex(ob.dense);
-    os1: [JsObj] = h.objs.set(oid, ob with { dense = sorted }) else #outOfBounds -> empty_objs_m();
+    os1 = set_obj_m(h.objs, oid, ob with { dense = sorted });
     (h with { objs = os1 }, #jsObj(id: oid))
   } else { (h, #jsUndef) }
 }
@@ -433,7 +441,7 @@ js_call_instance_method(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]
   }
 } else if tag == "re.test" || tag == "re.exec" {
   oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+  ob = obj_at_m(h.objs, oid);
   match ob.kind {
     #okRegExp(pat:, flags:, last_idx:) -> {
       inp = js_to_str(arg_m(args, 0));
@@ -454,7 +462,7 @@ js_call_instance_method(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]
   (h, #jsStr(v: js_to_str(this_v)))
 } else if tag == "err.toString" {
   oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  match (h.objs[oid] else #outOfBounds -> dummy_js_obj()).kind {
+  match obj_at_m(h.objs, oid).kind {
     #okError(err_name:, err_msg:) -> (h, #jsStr(v: err_name ++ ": " ++ err_msg)),
     _ -> (h, #jsStr(v: "Error")),
   }
@@ -468,7 +476,7 @@ js_call_instance_method(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]
     h,
     #jsStr(
       v: match this_v {
-        #jsObj(id:) -> match (h.objs[id] else #outOfBounds -> dummy_js_obj()).kind {
+        #jsObj(id:) -> match obj_at_m(h.objs, id).kind {
           #okArray -> "[object Array]",
           #okFunction(fn_id: _, env_id: _, bound_this: _, bound_args: _) -> "[object Function]",
           _ -> "[object Object]",

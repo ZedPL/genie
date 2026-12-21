@@ -43,7 +43,9 @@ local empty_sps() -> [SearchParam] = [];
 local empty_sp_pairs() -> [(Utf8String, Utf8String)] = [];
 
 local sp_list_get(w: BrowserWindow, spid: int) -> [SearchParam] {
-  item = w.search_params_list[spid] else #outOfBounds -> ("", empty_sp_pairs(), -1);
+  item = if spid >= 0 && spid < w.search_params_list.len { w.search_params_list[spid] } else {
+    ("", empty_sp_pairs(), -1)
+  };
   (raw, pairs, _) = item;
   if pairs.len == 0 && raw != "" { search_params_parse(raw) } else {
     loop i {
@@ -100,16 +102,10 @@ seed_headers_from_js(h: JsHeap, base: HttpHeaders, v: JsVal) -> HttpHeaders = ma
   #jsObj(id: oid) -> {
     (_, hk) = js_get_prop_str(h, oid, "__web_kind");
     if js_to_str(hk) == "headers" { base } else {
-      ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
-      sh = h.shapes[ob.shape_id]
-        else #outOfBounds -> JsShape(
-          id: 0,
-          parent: -1,
-          prop_atom: -1,
-          slot_count: 0,
-          prop_map: Map(),
-          transitions: [],
-        );
+      ob = if oid >= 0 && oid < h.objs.len { h.objs[oid] } else { dummy_js_obj() };
+      sh: JsShape = if ob.shape_id >= 0 && ob.shape_id < h.shapes.len { h.shapes[ob.shape_id] } else {
+        JsShape(id: 0, parent: -1, prop_atom: -1, slot_count: 0, prop_map: Map(), transitions: [])
+      };
       ks = sh.prop_map.keys();
       loop i {
         initial .out = base;
@@ -133,8 +129,8 @@ local wrap_signal_obj(w: BrowserWindow, sig: AbortSignal) -> (BrowserWindow, JsV
 
 /// Dispatches `URL`, `URLSearchParams`, `Headers`, `FormData`, & `AbortController`/`AbortSignal` traps.
 dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
+  a0 = if args.len > 0 { args[0] } else { #jsUndef };
+  a1 = if args.len > 1 { args[1] } else { #jsUndef };
   if tag == "web.net.ctor.URL" {
     base_opt: Url | #none = if args.len > 1 && !(a1 is #jsUndef) {
       match url_parse_abs(js_to_str(a1)) { #badUrl -> #none, bu -> bu }
@@ -176,12 +172,12 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     }
   } else if tag == "web.net.urlToString" {
     uid = win_read_obj_id(w0, this_v);
-    u = w0.url_list[uid] else #outOfBounds -> w0.url;
+    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
     wres(w0, #jsStr(v: url_href(u)))
   } else if tag == "web.proxy.url.get" {
     uid = win_read_obj_id(w0, a0);
     p = js_to_str(a1);
-    u = w0.url_list[uid] else #outOfBounds -> w0.url;
+    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
     if p == "href" { wres(w0, #jsStr(v: url_href(u))) } else if p == "origin" {
       wres(w0, #jsStr(v: origin_to_str(url_origin(u))))
     } else if p == "protocol" { wres(w0, #jsStr(v: u.scheme ++ ":")) } else if p == "host" {
@@ -197,12 +193,12 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
   } else if tag == "web.proxy.url.set" {
     uid = win_read_obj_id(w0, a0);
     p = js_to_str(a1);
-    sv = js_to_str(args[2] else #outOfBounds -> #jsUndef);
-    u = w0.url_list[uid] else #outOfBounds -> w0.url;
+    sv = js_to_str(if args.len > 2 { args[2] } else { #jsUndef });
+    u = if uid >= 0 && uid < w0.url_list.len { w0.url_list[uid] } else { w0.url };
     u1 = if p == "pathname" { u with { pathname = sv } } else if p == "hash" {
       u with { hash = sv }
     } else if p == "search" { u with { search = sv } } else { u };
-    ul1 = w0.url_list.set(uid, u1) else #outOfBounds -> [];
+    ul1 = if uid >= 0 && uid < w0.url_list.len { w0.url_list.set(uid, u1) } else { w0.url_list };
     wres(w0 with { url_list = ul1 }, #jsBool(v: true))
   } else if tag == "web.net.ctor.URLSearchParams" {
     spid = w0.search_params_list.len;
@@ -287,7 +283,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     wres(w1, hv)
   } else if tag.slice(0, min(11, tag.byte_len)) == "web.net.hdr" {
     hid = win_read_obj_id(w0, this_v);
-    hr = w0.headers_list[hid] else #outOfBounds -> headers_new(#hgNone);
+    hr = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list[hid] } else { headers_new(#hgNone) };
     k = js_to_str(a0);
     v = js_to_str(a1);
     if tag == "web.net.hdrGet" {
@@ -296,7 +292,9 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
       hr1 = if tag == "web.net.hdrAppend" { headers_append(hr, k, v) } else if tag == "web.net.hdrSet" {
         headers_set(hr, k, v)
       } else { headers_delete(hr, k) };
-      hl1 = w0.headers_list.set(hid, hr1) else #outOfBounds -> [];
+      hl1 = if hid >= 0 && hid < w0.headers_list.len { w0.headers_list.set(hid, hr1) } else {
+        w0.headers_list
+      };
       wres(w0 with { headers_list = hl1 }, #jsUndef)
     }
   } else if tag == "web.net.ctor.FormData" {
@@ -318,7 +316,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     wres(w1 with { vm = w1.vm with { heap = h1 } }, #jsObj(id: oid))
   } else if tag.slice(0, min(10, tag.byte_len)) == "web.net.fd" {
     fid = win_read_obj_id(w0, this_v);
-    fd = w0.forms[fid] else #outOfBounds -> formdata_new();
+    fd = if fid >= 0 && fid < w0.forms.len { w0.forms[fid] } else { formdata_new() };
     k = js_to_str(a0);
     if tag == "web.net.fdGet" {
       match formdata_get(fd, k) { #notFound -> wres(w0, #jsNull), s -> wres(w0, #jsStr(v: s)) }
@@ -335,7 +333,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     } else {
       fd1 = if tag == "web.net.fdAppend" { formdata_append_text(fd, k, js_to_str(a1)) } else if tag
         == "web.net.fdSet" { formdata_set_text(fd, k, js_to_str(a1)) } else { formdata_delete(fd, k) };
-      fl1 = w0.forms.set(fid, fd1) else #outOfBounds -> [];
+      fl1 = if fid >= 0 && fid < w0.forms.len { w0.forms.set(fid, fd1) } else { w0.forms };
       wres(w0 with { forms = fl1 }, #jsUndef)
     }
   } else if tag == "web.net.ctor.AbortController" {
@@ -364,7 +362,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
     wres(w1, sv)
   } else if tag == "web.proxy.sig.get" {
     sid = win_read_obj_id(w0, a0);
-    s = w0.signals[sid] else #outOfBounds -> abort_signal_new(1);
+    s = if sid >= 0 && sid < w0.signals.len { w0.signals[sid] } else { abort_signal_new(1) };
     p = js_to_str(a1);
     if p == "aborted" { wres(w0, #jsBool(v: s.aborted)) } else if p == "reason" {
       wres(w0, if s.aborted { #jsStr(v: s.reason) } else { #jsUndef })

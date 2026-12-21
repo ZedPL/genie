@@ -75,8 +75,8 @@ local sort_flex_items(xs: [FlexItem]) -> [FlexItem] {
           initial .acc = next;
           while l < mid || r < hi;
           if l < mid && r < hi {
-            a = arr[l] else #outOfBounds -> dummy_flex_item();
-            b = arr[r] else #outOfBounds -> dummy_flex_item();
+            a = if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() };
+            b = if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() };
             if flex_item_before(a, b) {
               acc' = acc.push(a);
               l' = l + 1;
@@ -85,10 +85,10 @@ local sort_flex_items(xs: [FlexItem]) -> [FlexItem] {
               r' = r + 1;
             };
           } else if l < mid {
-            acc' = acc.push(arr[l] else #outOfBounds -> dummy_flex_item());
+            acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy_flex_item() });
             l' = l + 1;
           } else {
-            acc' = acc.push(arr[r] else #outOfBounds -> dummy_flex_item());
+            acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy_flex_item() });
             r' = r + 1;
           };
         }.acc;
@@ -223,7 +223,7 @@ flex_solve_container(
     initial .out: [FlexItem] = [];
     while i < child_sizes.len;
     (cid, cw, ch) = child_sizes[i];
-    cb = tree.boxes[cid] else #outOfBounds -> dummy_layout_box();
+    cb = if cid >= 0 && cid < tree.boxes.len { tree.boxes[cid] } else { dummy_layout_box() };
     cst = cb.style;
     spec_main = if is_col { cst.height } else { cst.width };
     base_raw = match cst.flex_basis {

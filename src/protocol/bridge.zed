@@ -118,16 +118,16 @@ local parse_resp_headers(h: JsHeap, v: JsVal) -> HttpHeaders {
   base = headers_new(#hgNone);
   match v {
     #jsObj(id: aid) -> {
-      ob = h.objs[aid] else #outOfBounds -> dummy_js_obj();
+      ob = if aid >= 0 && aid < h.objs.len { h.objs[aid] } else { dummy_js_obj() };
       loop i {
         initial .hs = base;
         while i < ob.dense.len;
         row = ob.dense[i];
         hs' = match row {
           #jsObj(id: rid) -> {
-            rob = h.objs[rid] else #outOfBounds -> dummy_js_obj();
-            k = match rob.dense[0] else #outOfBounds -> #jsNull { #jsStr(v:) -> v, _ -> "" };
-            val = match rob.dense[1] else #outOfBounds -> #jsNull { #jsStr(v:) -> v, _ -> "" };
+            rob = if rid >= 0 && rid < h.objs.len { h.objs[rid] } else { dummy_js_obj() };
+            k = match if rob.dense.len > 0 { rob.dense[0] } else { #jsNull } { #jsStr(v:) -> v, _ -> "" };
+            val = match if rob.dense.len > 1 { rob.dense[1] } else { #jsNull } { #jsStr(v:) -> v, _ -> "" };
             if k != "" { headers_append(hs, k, val) } else { hs }
           },
           _ -> hs,
@@ -163,8 +163,8 @@ local encode_new_console(w: BrowserWindow, from_idx: int[0..]) -> (Utf8String, i
   ps = loop {
     initial i = from_idx;
     initial .out: [Utf8String] = [];
-    while i < entries.len;
-    e = entries[i] else #outOfBounds -> ConsoleRecord(level: "", text: "", timestamp_ms: 0.0);
+    while i >= 0 && i < entries.len;
+    e = entries[i];
     out' = out.push("{\"level\":" ++ j_s(e.level) ++ ",\"text\":" ++ j_s(e.text) ++ "}");
     i' = i + 1;
   }.out;

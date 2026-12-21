@@ -215,24 +215,16 @@ heap_alloc_obj(h: JsHeap) -> (JsHeap, int) {
 
 /// Reads property [key] from object [oid] in [h].
 heap_obj_get(h: JsHeap, oid: int, key: Utf8String) -> JsVal {
-  if oid < 0 || oid >= h.objects.len {
-    return js_undef();
-  };
-  empty_o: JsObject = JsObject(props: []);
-  obj = h.objects[oid] else #outOfBounds -> empty_o;
-  props_get(obj.props, key)
+  if oid >= 0 && oid < h.objects.len { props_get(h.objects[oid].props, key) } else { js_undef() }
 }
 
 /// Sets property [key] = [val] on object [oid] in [h].
 heap_obj_set(h: JsHeap, oid: int, key: Utf8String, val: JsVal) -> JsHeap {
-  if oid < 0 || oid >= h.objects.len {
-    return h;
-  };
-  empty_o: JsObject = JsObject(props: []);
-  obj = h.objects[oid] else #outOfBounds -> empty_o;
-  new_props = props_set(obj.props, key, val);
-  new_objs = h.objects.set(oid, JsObject(props: new_props)) else #outOfBounds -> [];
-  JsHeap(objects: new_objs, arrays: h.arrays, closures: h.closures)
+  if oid >= 0 && oid < h.objects.len {
+    new_props = props_set(h.objects[oid].props, key, val);
+    new_objs = h.objects.set(oid, JsObject(props: new_props));
+    JsHeap(objects: new_objs, arrays: h.arrays, closures: h.closures)
+  } else { h }
 }
 
 /// Allocates a new array initialized with [elems] on [h].
@@ -244,49 +236,36 @@ heap_alloc_arr(h: JsHeap, elems: [JsVal]) -> (JsHeap, int) {
 
 /// Returns the length of array [aid] in [h] (`0` if invalid).
 heap_arr_len(h: JsHeap, aid: int) -> int {
-  if aid < 0 || aid >= h.arrays.len {
-    return 0;
-  };
-  empty_a: JsArray = JsArray(elems: []);
-  arr = h.arrays[aid] else #outOfBounds -> empty_a;
-  arr.elems.len
+  if aid >= 0 && aid < h.arrays.len { h.arrays[aid].elems.len } else { 0 }
 }
 
 /// Reads element [idx] of array [aid] (`undefined` if out of bounds).
 heap_arr_get(h: JsHeap, aid: int, idx: int) -> JsVal {
-  if aid < 0 || aid >= h.arrays.len {
-    return js_undef();
-  };
-  empty_a: JsArray = JsArray(elems: []);
-  arr = h.arrays[aid] else #outOfBounds -> empty_a;
-  arr.elems[idx] else #outOfBounds -> js_undef()
+  if aid >= 0 && aid < h.arrays.len {
+    elems = h.arrays[aid].elems;
+    if idx >= 0 && idx < elems.len { elems[idx] } else { js_undef() }
+  } else { js_undef() }
 }
 
 /// Appends [val] to array [aid] in [h].
 heap_arr_push(h: JsHeap, aid: int, val: JsVal) -> JsHeap {
-  if aid < 0 || aid >= h.arrays.len {
-    return h;
-  };
-  empty_a: JsArray = JsArray(elems: []);
-  arr = h.arrays[aid] else #outOfBounds -> empty_a;
-  new_elems = arr.elems.push(val);
-  new_arrs = h.arrays.set(aid, JsArray(elems: new_elems)) else #outOfBounds -> [];
-  JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+  if aid >= 0 && aid < h.arrays.len {
+    new_elems = h.arrays[aid].elems.push(val);
+    new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
+    JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+  } else { h }
 }
 
 /// Sets element [idx] of array [aid] to [val] (in-bounds only; fails silently if out-of-range).
 heap_arr_set(h: JsHeap, aid: int, idx: int, val: JsVal) -> JsHeap {
-  if aid < 0 || aid >= h.arrays.len {
-    return h;
-  };
-  empty_a: JsArray = JsArray(elems: []);
-  arr = h.arrays[aid] else #outOfBounds -> empty_a;
-  if idx < 0 || idx >= arr.elems.len {
-    return h;
-  };
-  new_elems = arr.elems.set(idx, val) else #outOfBounds -> [];
-  new_arrs = h.arrays.set(aid, JsArray(elems: new_elems)) else #outOfBounds -> [];
-  JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+  if aid >= 0 && aid < h.arrays.len {
+    elems = h.arrays[aid].elems;
+    if idx >= 0 && idx < elems.len {
+      new_elems = elems.set(idx, val);
+      new_arrs = h.arrays.set(aid, JsArray(elems: new_elems));
+      JsHeap(objects: h.objects, arrays: new_arrs, closures: h.closures)
+    } else { h }
+  } else { h }
 }
 
 /// Allocates a new closure for function prototype [fn_idx] with captured [env].

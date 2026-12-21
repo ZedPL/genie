@@ -84,7 +84,9 @@ local dummy_flex_item() -> FlexItemSpec = FlexItemSpec(
   max_main: 1000000.0,
 );
 
-local get_f64(xs: [f64], idx: int, fallback: f64) -> f64 = xs[idx] else #outOfBounds -> fallback;
+local get_f64(xs: [f64], idx: int, fallback: f64) -> f64 = if idx >= 0 && idx < xs.len { xs[idx] } else {
+  fallback
+};
 
 local mk_frag(box_id: int[0..], dom_id: int, r: LayoutRect) -> BoxFragment = BoxFragment(
   box_id:,
@@ -105,19 +107,19 @@ local mk_frag(box_id: int[0..], dom_id: int, r: LayoutRect) -> BoxFragment = Box
 /// Parses `flex-direction` via `FLEX_DIR_MAP.inv`, defaulting to `#flexRow`.
 flex_parse_dir(raw: Utf8String) -> FlexDir {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  FLEX_DIR_MAP.inv[norm] else #notFound -> #flexRow
+  match FLEX_DIR_MAP.inv[norm] { #notFound -> #flexRow, d -> d }
 }
 
 /// Parses `justify-content` via `JUSTIFY_MAP.inv`, defaulting to `#jcStart`.
 flex_parse_justify(raw: Utf8String) -> JustifyMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  JUSTIFY_MAP.inv[norm] else #notFound -> #jcStart
+  match JUSTIFY_MAP.inv[norm] { #notFound -> #jcStart, j -> j }
 }
 
 /// Parses `align-items` via `ALIGN_MAP.inv`, defaulting to `#aiStretch`.
 flex_parse_align(raw: Utf8String) -> AlignMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  ALIGN_MAP.inv[norm] else #notFound -> #aiStretch
+  match ALIGN_MAP.inv[norm] { #notFound -> #aiStretch, a -> a }
 }
 
 /// Partitions [items] into contiguous flex lines `[(start_i, end_i, line_cross)]`.
@@ -164,7 +166,8 @@ local flex_resolve_line_mains(
     initial .grow_sum = 0.0;
     initial .shrink_sum = 0.0;
     while k < cnt;
-    it = items[start_i + k] else #outOfBounds -> dummy_flex_item();
+    idx = start_i + k;
+    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
     basis_sum' = basis_sum + it.basis;
     grow_sum' = grow_sum + fmax(0.0, it.grow);
     shrink_sum' = shrink_sum + fmax(0.0, it.shrink) * fmax(1.0, it.basis);
@@ -174,7 +177,8 @@ local flex_resolve_line_mains(
   loop k {
     initial .out: [f64] = [];
     while k < cnt;
-    it = items[start_i + k] else #outOfBounds -> dummy_flex_item();
+    idx = start_i + k;
+    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
     raw = if free > 0.0 && totals.grow_sum > 0.0 {
       it.basis + free * (fmax(0.0, it.grow) / totals.grow_sum)
     } else if free < 0.0 && totals.shrink_sum > 0.0 {
@@ -238,7 +242,8 @@ local flex_place_line(
     initial .fs = frags0;
     initial .mcur = lead;
     while k < cnt;
-    it = items[start_i + k] else #outOfBounds -> dummy_flex_item();
+    idx = start_i + k;
+    it = if idx >= 0 && idx < items.len { items[idx] } else { dummy_flex_item() };
     msz = get_f64(mains, k, it.basis);
     (coff, csz) = flex_align_item(align, line_cross, it.cross_size);
     r = match dir {

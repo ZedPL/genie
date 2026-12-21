@@ -91,7 +91,7 @@ sdom_get_text(a: SandboxDom, nid: int) -> Utf8String {
   if !sdom_valid(a, nid) {
     return "";
   };
-  nd = a.nodes[nid] else #outOfBounds -> sdom_dummy();
+  nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
   nd.text
 }
 
@@ -100,7 +100,7 @@ sdom_has_class(a: SandboxDom, nid: int, tok: Utf8String) -> bool {
   if !sdom_valid(a, nid) || tok == "" {
     return false;
   };
-  nd = a.nodes[nid] else #outOfBounds -> sdom_dummy();
+  nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
   loop i {
     initial ok = false;
     while i < nd.classes.len;
@@ -180,7 +180,7 @@ dom_bridge_get_text(b: DomBridge, nid: int) -> Utf8String = if !b.caps.allow_que
 
 /// Replaces node [nid] in [b.arena] with [nd].
 local bridge_put_node(b: DomBridge, nid: int, nd: SandboxDomNode) -> DomBridge {
-  ns1 = b.arena.nodes.set(nid, nd) else #outOfBounds -> [];
+  ns1 = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes.set(nid, nd) } else { b.arena.nodes };
   a1 = SandboxDom(nodes: ns1, document_id: b.arena.document_id);
   DomBridge(
     arena: a1,
@@ -197,7 +197,7 @@ dom_bridge_set_text(b: DomBridge, nid: int, txt: Utf8String) -> DomBridge | #den
   if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
     return #denied;
   };
-  nd = b.arena.nodes[nid] else #outOfBounds -> sdom_dummy();
+  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
   nd1 = SandboxDomNode(
     id: nd.id,
     tag: nd.tag,
@@ -217,7 +217,7 @@ dom_bridge_class_add(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #de
   if tok == "" || sdom_has_class(b.arena, nid, tok) {
     return b;
   };
-  nd = b.arena.nodes[nid] else #outOfBounds -> sdom_dummy();
+  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
   nd1 = SandboxDomNode(
     id: nd.id,
     tag: nd.tag,
@@ -234,7 +234,7 @@ dom_bridge_class_remove(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | 
   if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
     return #denied;
   };
-  nd = b.arena.nodes[nid] else #outOfBounds -> sdom_dummy();
+  nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
   cls1 = loop i {
     initial out: [Utf8String] = [];
     while i < nd.classes.len;
@@ -339,7 +339,7 @@ dom_ancestor_chain(a: SandboxDom, target_id: int) -> [int] {
       break;
     };
     acc' = acc.push(cur);
-    nd = a.nodes[cur] else #outOfBounds -> sdom_dummy();
+    nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { sdom_dummy() };
     cur' = nd.parent;
     steps' = steps + 1;
   };
@@ -347,7 +347,8 @@ dom_ancestor_chain(a: SandboxDom, target_id: int) -> [int] {
   loop i {
     initial out: [int] = [];
     while i < n;
-    el = rev.acc[n - 1 - i] else #outOfBounds -> -1;
+    ri = n - 1 - i;
+    el = if ri >= 0 && ri < rev.acc.len { rev.acc[ri] } else { -1 };
     out' = out.push(el);
     out'
   }
@@ -380,7 +381,8 @@ dom_build_dispatch_plan(
       initial .ids = ids1;
       initial .phases = ph1;
       while i + 1 < n;
-      nid = chain[n - 2 - i] else #outOfBounds -> -1;
+      ci = n - 2 - i;
+      nid = if ci >= 0 && ci < chain.len { chain[ci] } else { -1 };
       ids' = ids.push(nid);
       phases' = phases.push(3);
     }
@@ -394,7 +396,7 @@ dom_build_dispatch_plan(
     initial out: [DispatchStep] = [];
     while i < sched2.ids.len;
     nid = sched2.ids[i];
-    ph = sched2.phases[i] else #outOfBounds -> 0;
+    ph = if i < sched2.phases.len { sched2.phases[i] } else { 0 };
     out' = loop j {
       initial acc = out;
       while j < b.listeners.len;

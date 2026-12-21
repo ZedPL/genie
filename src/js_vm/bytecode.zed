@@ -114,11 +114,11 @@ struct JsFuncProto { name: Utf8String, arity: int, n_locals: int, consts: [JsVal
 struct JsProgram { funcs: [JsFuncProto], entry_fn: int }
 
 /// Maps [op] to its canonical wire string via `JS_VM_OPCODE_MAP`.
-js_op_to_str(op: JsOp) -> Utf8String = JS_VM_OPCODE_MAP[op] else #notFound -> "";
+js_op_to_str(op: JsOp) -> Utf8String = match JS_VM_OPCODE_MAP[op] { #notFound -> "", s -> s };
 
 /// Parses a wire opcode string via `JS_VM_OPCODE_MAP.inv`, failing closed with `#unknownOp`.
 js_op_parse(raw: Utf8String) -> JsOp | #unknownOp {
-  JS_VM_OPCODE_MAP.inv[raw] else #notFound -> #unknownOp
+  match JS_VM_OPCODE_MAP.inv[raw] { #notFound -> #unknownOp, op -> op }
 }
 
 /// Creates a zero-operand instruction.

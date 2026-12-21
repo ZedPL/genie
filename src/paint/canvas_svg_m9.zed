@@ -67,12 +67,12 @@ struct CanvasEncoder {
 }
 
 /// Maps typed [op] to its canonical wire string.
-paint_opcode_to_str(op: PaintOpcode) -> Utf8String = PAINT_OPCODE_MAP[op] else #notFound -> "";
+paint_opcode_to_str(op: PaintOpcode) -> Utf8String = match PAINT_OPCODE_MAP[op] { #notFound -> "", s -> s };
 
 /// Parses a wire opcode string via `PAINT_OPCODE_MAP.inv`, failing closed with `#unknownOp`.
 paint_parse_opcode(raw: Utf8String) -> PaintOpcode | #unknownOp {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  PAINT_OPCODE_MAP.inv[norm] else #notFound -> #unknownOp
+  match PAINT_OPCODE_MAP.inv[norm] { #notFound -> #unknownOp, op -> op }
 }
 
 /// Clamps an integer channel cleanly into `0..=255`.

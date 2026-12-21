@@ -4,6 +4,7 @@
 import src.core.str_ops.{get_int, str_contains};
 import src.dom.arena.{
   DomArena,
+  DomNode,
   ShadowMode,
   dom_alloc_node,
   dom_children,
@@ -14,6 +15,15 @@ import src.dom.arena.{
 };
 import src.dom.arena_ops.{dom_descendants_preorder};
 
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
+  a.nodes[nid]
+} else { dom_dummy_node() };
+
+local attr_or(a: DomArena, nid: int, name: Utf8String) -> Utf8String = match dom_get_attr(a, nid, name) {
+  #notFound -> "",
+  v -> v,
+};
+
 /// Attaches a `ShadowRoot` (`#open` or `#closed`) to host element [host_id], returning
 /// `(arena, shadow_id) | #alreadyAttached`.
 dom_attach_shadow(a: DomArena, host_id: int, mode: ShadowMode) -> (DomArena, int[0..])
@@ -22,9 +32,9 @@ dom_attach_shadow(a: DomArena, host_id: int, mode: ShadowMode) -> (DomArena, int
   #outOfBounds -> #outOfBounds,
   host -> if !(host.kind is #element) || host.shadow_root >= 0 { #alreadyAttached } else {
     (a1, sid) = dom_alloc_node(a, #shadowRoot, #html, "#shadow-root", "");
-    sn = dom_get_node(a1, sid) else #outOfBounds -> dom_dummy_node();
+    sn = node_or_dummy(a1, sid);
     a2 = dom_put_node(a1, sid, sn with { parent = host_id, shadow_mode = mode, connected = host.connected });
-    hn = dom_get_node(a2, host_id) else #outOfBounds -> dom_dummy_node();
+    hn = node_or_dummy(a2, host_id);
     a3 = dom_put_node(a2, host_id, hn with { shadow_root = sid });
     (a3, sid)
   },
@@ -37,7 +47,7 @@ dom_get_shadow_root(a: DomArena, host_id: int, internal: bool) -> int[0..] | #no
 ) {
   #outOfBounds -> #none,
   host -> if host.shadow_root < 0 { #none } else {
-    sr = dom_get_node(a, host.shadow_root) else #outOfBounds -> dom_dummy_node();
+    sr = node_or_dummy(a, host.shadow_root);
     if internal || sr.shadow_mode is #open { max(0, host.shadow_root) } else { #none }
   },
 };
@@ -50,9 +60,9 @@ local find_slot_for_name(a: DomArena, shadow_id: int, sname: Utf8String) -> int 
     initial .hit = -1;
     while i < descs.len && hit < 0;
     nid = get_int(descs, i, -1);
-    nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(a, nid);
     if nd.kind is #element && nd.ns is #html && nd.tag == "slot" {
-      nm = dom_get_attr(a, nid, "name") else #notFound -> "";
+      nm = attr_or(a, nid, "name");
       if nm == sname {
         hit' = nid;
       } else {
@@ -74,8 +84,8 @@ dom_distribute_slots(a: DomArena, host_id: int) -> DomArena = match dom_get_node
       initial .cur = a;
       while i < kids.len;
       cid = get_int(kids, i, -1);
-      cn = dom_get_node(cur, cid) else #outOfBounds -> dom_dummy_node();
-      sname = if cn.kind is #element { dom_get_attr(cur, cid, "slot") else #notFound -> "" } else { "" };
+      cn = node_or_dummy(cur, cid);
+      sname = if cn.kind is #element { attr_or(cur, cid, "slot") } else { "" };
       slot_id = match find_slot_for_name(cur, host.shadow_root, sname) { #none -> -1, sid -> sid };
       cur' = dom_put_node(cur, cid, cn with { assigned_slot = slot_id });
     }.cur
@@ -92,7 +102,7 @@ dom_slot_assigned_nodes(a: DomArena, slot_id: int, flatten: bool) -> [int] = mat
       initial guard = 0;
       initial .hid = -1;
       while cur >= 0 && hid < 0 && guard <= a.nodes.len;
-      cn = dom_get_node(a, cur) else #outOfBounds -> dom_dummy_node();
+      cn = node_or_dummy(a, cur);
       if cn.kind is #shadowRoot {
         hid' = cn.parent;
       } else {
@@ -106,7 +116,7 @@ dom_slot_assigned_nodes(a: DomArena, slot_id: int, flatten: bool) -> [int] = mat
         initial .out: [int] = [];
         while i < kids.len;
         cid = get_int(kids, i, -1);
-        cn = dom_get_node(a, cid) else #outOfBounds -> dom_dummy_node();
+        cn = node_or_dummy(a, cid);
         if cn.assigned_slot == slot_id {
           out' = out.push(cid);
         };

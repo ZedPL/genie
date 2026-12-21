@@ -69,9 +69,12 @@ local png_unfilter_scanlines(raw: [int], w: int, h: int, bpp: int) -> [int] | Me
           initial .out = recon;
           while x < row_bytes;
           cur = b_at(raw, row_in + x);
-          left = if x >= bpp { out[row_out + x - bpp] else #outOfBounds -> 0 } else { 0 };
-          up = if y > 0 { out[row_out - row_bytes + x] else #outOfBounds -> 0 } else { 0 };
-          ul = if y > 0 && x >= bpp { out[row_out - row_bytes + x - bpp] else #outOfBounds -> 0 } else { 0 };
+          li = row_out + x - bpp;
+          left = if x >= bpp && li >= 0 && li < out.len { out[li] } else { 0 };
+          ui = row_out - row_bytes + x;
+          up = if y > 0 && ui >= 0 && ui < out.len { out[ui] } else { 0 };
+          uli = row_out - row_bytes + x - bpp;
+          ul = if y > 0 && x >= bpp && uli >= 0 && uli < out.len { out[uli] } else { 0 };
           pred = if ftype == 0 { 0 } else if ftype == 1 { left } else if ftype == 2 { up } else if ftype
             == 3 { shr(left + up, 1) } else { paeth_predictor(left, up, ul) };
           out' = out.push(bitAnd(cur + pred, 255));

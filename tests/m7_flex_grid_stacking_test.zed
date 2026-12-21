@@ -86,8 +86,8 @@ prop_m7_flex_wrap_grow_shrink_align_gap() -> bool {
     100.0,
     [mk_fi(1, 50.0, 20.0, 1.0, 0.0), mk_fi(2, 100.0, 60.0, 2.0, 0.0)],
   );
-  g0 = r_grow.frags[0] else #outOfBounds -> dummy_fragment();
-  g1 = r_grow.frags[1] else #outOfBounds -> dummy_fragment();
+  g0 = if r_grow.frags.len > 0 { r_grow.frags[0] } else { dummy_fragment() };
+  g1 = if r_grow.frags.len > 1 { r_grow.frags[1] } else { dummy_fragment() };
   grow_ok = approx(g0.border_box.w, 100.0)
     && approx(g0.border_box.y, 20.0)
     && approx(g1.border_box.x, 110.0)
@@ -102,8 +102,8 @@ prop_m7_flex_wrap_grow_shrink_align_gap() -> bool {
     50.0,
     [mk_fi(10, 100.0, 40.0, 0.0, 1.0), mk_fi(11, 100.0, 40.0, 0.0, 1.0)],
   );
-  s0 = r_sh.frags[0] else #outOfBounds -> dummy_fragment();
-  s1 = r_sh.frags[1] else #outOfBounds -> dummy_fragment();
+  s0 = if r_sh.frags.len > 0 { r_sh.frags[0] } else { dummy_fragment() };
+  s1 = if r_sh.frags.len > 1 { r_sh.frags[1] } else { dummy_fragment() };
   shrink_ok = approx(s0.border_box.w, 70.0) && approx(s1.border_box.x, 70.0) && approx(s1.border_box.w, 70.0);
   // Wrap + space-between + row/col gaps: three 80px items in 200px -> line 1 (2 items) + line 2 (1 item)
   st_wrap = computed_style_initial() with {
@@ -122,8 +122,8 @@ prop_m7_flex_wrap_grow_shrink_align_gap() -> bool {
     200.0,
     [mk_fi(1, 80.0, 30.0, 0.0, 0.0), mk_fi(2, 80.0, 30.0, 0.0, 0.0), mk_fi(3, 80.0, 25.0, 0.0, 0.0)],
   );
-  w1 = r_wrap.frags[1] else #outOfBounds -> dummy_fragment();
-  w2 = r_wrap.frags[2] else #outOfBounds -> dummy_fragment();
+  w1 = if r_wrap.frags.len > 1 { r_wrap.frags[1] } else { dummy_fragment() };
+  w2 = if r_wrap.frags.len > 2 { r_wrap.frags[2] } else { dummy_fragment() };
   wrap_ok = r_wrap.line_count == 2
     && approx(w1.border_box.x, 120.0)
     && approx(w2.border_box.x, 0.0)
@@ -143,8 +143,8 @@ prop_m7_flex_wrap_grow_shrink_align_gap() -> bool {
     110.0,
     [mk_fi(20, 30.0, 40.0, 0.0, 0.0), mk_fi(21, 30.0, 60.0, 0.0, 0.0)],
   );
-  c0 = r_col.frags[0] else #outOfBounds -> dummy_fragment();
-  c1 = r_col.frags[1] else #outOfBounds -> dummy_fragment();
+  c0 = if r_col.frags.len > 0 { r_col.frags[0] } else { dummy_fragment() };
+  c1 = if r_col.frags.len > 1 { r_col.frags[1] } else { dummy_fragment() };
   col_ok = approx(c0.border_box.y, 20.0) && approx(c0.border_box.x, 10.0) && approx(c1.border_box.y, 60.0);
   bimap_ok && grow_ok && shrink_ok && wrap_ok && col_ok
 }
@@ -186,9 +186,9 @@ prop_m7_grid_fr_px_auto_spans() -> bool {
     ),
   ];
   res = grid_layout_m7(st, 10.0, 20.0, 420.0, 148.0, cols, rows, items);
-  f0 = res.frags[0] else #outOfBounds -> dummy_fragment();
-  f1 = res.frags[1] else #outOfBounds -> dummy_fragment();
-  f2 = res.frags[2] else #outOfBounds -> dummy_fragment();
+  f0 = if res.frags.len > 0 { res.frags[0] } else { dummy_fragment() };
+  f1 = if res.frags.len > 1 { res.frags[1] } else { dummy_fragment() };
+  f2 = if res.frags.len > 2 { res.frags[2] } else { dummy_fragment() };
   approx(f0.border_box.x, 10.0)
     && approx(f0.border_box.w, 100.0)
     && approx(f0.border_box.h, 40.0)
@@ -212,10 +212,10 @@ prop_m7_zindex_stacking_paint_and_hit_test() -> bool {
     mk_layer(3, 400, 10, 3, true, LayoutRect(x: 40.0, y: 40.0, w: 60.0, h: 60.0), -1),
   ];
   ordered = stacking_sort_layers(layers);
-  l0 = ordered[0] else #outOfBounds -> mk_layer(0, -1, 0, 0, false, ov, -1);
-  l1 = ordered[1] else #outOfBounds -> mk_layer(0, -1, 0, 0, false, ov, -1);
-  l2 = ordered[2] else #outOfBounds -> mk_layer(0, -1, 0, 0, false, ov, -1);
-  l3 = ordered[3] else #outOfBounds -> mk_layer(0, -1, 0, 0, false, ov, -1);
+  l0 = if ordered.len > 0 { ordered[0] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+  l1 = if ordered.len > 1 { ordered[1] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+  l2 = if ordered.len > 2 { ordered[2] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
+  l3 = if ordered.len > 3 { ordered[3] } else { mk_layer(0, -1, 0, 0, false, ov, -1) };
   // Expected back-to-front paint order: dom 200 (z=-5), 300 (normal), 100 (z=10,t=0), 400 (z=10,t=3)
   order_ok = l0.dom_id == 200 && l1.dom_id == 300 && l2.dom_id == 100 && l3.dom_id == 400;
   // Hit at (50, 50) hits topmost dom 400; hit at (25, 25) hits dom 100 (z=10 beats normal & z=-5)

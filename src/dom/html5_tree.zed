@@ -4,12 +4,13 @@
 //! `#inTemplate`, and foreign SVG/MathML content. Entry functions live in `src.dom.html5_parse`.
 
 import src.dom.arena.{
+  DomArena,
   DomAttr,
   DomNamespace,
   dom_create_comment,
   dom_create_doctype,
   dom_dummy_node,
-  dom_get_node,
+  DomNode,
 };
 import src.dom.arena_ops.{dom_append_child};
 import src.dom.html5_afe.{tb_reconstruct_afe, tb_run_adoption_agency};
@@ -82,9 +83,13 @@ local is_block_p_closing_tag(name: Utf8String) -> bool = name == "address"
   || name == "summary"
   || name == "ul";
 
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
+  a.nodes[nid]
+} else { dom_dummy_node() };
+
 /// Handles `#inHead` insertion mode tokens.
 local step_in_head(tb: TreeBuilder, tok: HtmlToken) -> TreeBuilder {
-  cur_tag = (dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node()).tag;
+  cur_tag = node_or_dummy(tb.arena, tb_current_id(tb)).tag;
   in_raw = cur_tag == "title"
     || cur_tag == "noscript"
     || cur_tag == "noframes"
@@ -187,7 +192,7 @@ local step_in_body_start(
   t2
 } else if is_heading_tag(name) {
   t1 = close_p_if_in_button_scope(tb);
-  cn = dom_get_node(t1.arena, tb_current_id(t1)) else #outOfBounds -> dom_dummy_node();
+  cn = node_or_dummy(t1.arena, tb_current_id(t1));
   t2 = if cn.ns is #html && is_heading_tag(cn.tag) { tb_pop_one(t1) } else { t1 };
   (t3, _) = tb_insert_element(t2, #html, name, attrs, true);
   t3
@@ -229,7 +234,7 @@ local step_in_body_start_inline(
   (t2, _) = tb_insert_element(tb_reconstruct_afe(tb), #html, "select", attrs, true);
   t2 with { mode = #inSelect, frameset_ok = false }
 } else if name == "option" || name == "optgroup" {
-  cn = dom_get_node(tb.arena, tb_current_id(tb)) else #outOfBounds -> dom_dummy_node();
+  cn = node_or_dummy(tb.arena, tb_current_id(tb));
   t1 = if cn.ns is #html && cn.tag == "option" { tb_pop_one(tb) } else { tb };
   (t3, _) = tb_insert_element(tb_reconstruct_afe(t1), #html, name, attrs, true);
   t3

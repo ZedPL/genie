@@ -16,7 +16,7 @@ import src.css.cascade.{css_cascade_element};
 import src.css.parse.{CssStylesheet, css_origin_author, css_parse_stylesheet};
 import src.css.selector_match.{UiInteractionState};
 import src.css.values.{ComputedStyle, CssEnv, CssLen, computed_style_initial, css_eval_media_query};
-import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_node};
+import src.dom.arena.{DomArena, dom_children, dom_dummy_node, DomNode};
 import src.dom.arena_ops.{dom_get_elements_by_tag, dom_text_content};
 import src.dom.shadow.{dom_flattened_children};
 
@@ -31,8 +31,6 @@ struct StyleMap {
 
 /// Statistics returned by incremental cutoff restyle traversal.
 struct RestyleStats { recomputed: int[0..], cutoff_skipped: int[0..] }
-
-local empty_blooms() -> [AncestorBloom] = [];
 
 /// Computes a fast FNV-1a signature of layout/inherited fields on [st] for cutoff detection.
 css_style_signature(st: ComputedStyle) -> int {
@@ -109,10 +107,14 @@ style_map_get(sm: StyleMap, nid: int) -> ComputedStyle = if nid < 0 || nid >= sm
   computed_style_initial()
 } else { sm.styles[nid] };
 
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
+  a.nodes[nid]
+} else { dom_dummy_node() };
+
 local set_style_slot(sm: StyleMap, nid: int, st: ComputedStyle, b: AncestorBloom) -> StyleMap = if nid < 0
   || nid >= sm.styles.len { sm } else {
   sts1: [ComputedStyle] = sm.styles.set(nid, st);
-  bs1: [AncestorBloom] = sm.blooms.set(nid, b) else #outOfBounds -> empty_blooms();
+  bs1: [AncestorBloom] = if nid < sm.blooms.len { sm.blooms.set(nid, b) } else { sm.blooms };
   hs1 = set_int(sm.hashes, nid, css_style_signature(st));
   has1 = set_bool(sm.has_style, nid, true);
   sm with { styles = sts1, hashes = hs1, has_style = has1, blooms = bs1 }
@@ -141,8 +143,8 @@ local restyle_wave_chunked(
       initial .nw = next_wave;
       initial .c = cnt;
       while cur_i < span.end && cur_i < wave.len;
-      (nid, pid) = wave[cur_i] else #outOfBounds -> (-1, -1);
-      nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+      (nid, pid) = if cur_i >= 0 && cur_i < wave.len { wave[cur_i] } else { (-1, -1) };
+      nd = node_or_dummy(a, nid);
       is_root = pid < 0 || pid == a.document_id;
       parent_st = if is_root { computed_style_initial() } else { style_map_get(cur_sm, pid) };
       parent_b = if is_root || pid < 0 || pid >= cur_sm.blooms.len { bloom_new() } else {
@@ -194,7 +196,7 @@ restyle_document(
     initial .out: [(int, int)] = [];
     while i < top_kids.len;
     cid = get_int(top_kids, i, -1);
-    cn = dom_get_node(a, cid) else #outOfBounds -> dom_dummy_node();
+    cn = node_or_dummy(a, cid);
     if cn.kind is #element {
       out' = out.push((cid, a.document_id));
     };
@@ -228,7 +230,7 @@ restyle_incremental(
       while k < prev_sm0.styles.len;
       if get_bool(prev_sm0.has_style, k, false) {
         st_k = style_map_get(prev_sm0, k);
-        b_k = prev_sm0.blooms[k] else #outOfBounds -> bloom_new();
+        b_k = if k >= 0 && k < prev_sm0.blooms.len { prev_sm0.blooms[k] } else { bloom_new() };
         cur' = set_style_slot(cur, k, st_k, b_k);
       };
     }.cur with {
@@ -249,7 +251,7 @@ restyle_incremental(
     while queue.len > 0 && guard <= a.nodes.len * 2;
     (rest_q, item) = queue.pop();
     (nid, forced) = item;
-    nd = dom_get_node(a, nid) else #outOfBounds -> dom_dummy_node();
+    nd = node_or_dummy(a, nid);
     if nd.kind is #element && nid >= 0 && nid < sm.styles.len {
       pid = nd.parent;
       is_root = pid < 0 || pid == a.document_id;
@@ -301,6 +303,9 @@ cssom_get_computed_style(sm: StyleMap, nid: int, prop: Utf8String) -> Utf8String
   } else if p == "flex-direction" { st.flex_direction } else if p == "justify-content" {
     st.justify_content
   } else if p == "align-items" { st.align_items } else {
-    match st.custom_vars.get(prop) { #notFound -> st.extra_props.get(p) else #notFound -> "", cv -> cv }
+    match st.custom_vars.get(prop) {
+      #notFound -> match st.extra_props.get(p) { #notFound -> "", ev -> ev },
+      cv -> cv,
+    }
   }
 }

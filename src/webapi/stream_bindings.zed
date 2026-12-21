@@ -109,9 +109,9 @@ local wrap_blob_obj(
 
 /// Dispatches `"web.stream.*"` Streams, TextEncoder/TextDecoder, and Blob/File host calls.
 dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> WinJsRes {
-  a0 = args[0] else #outOfBounds -> #jsUndef;
-  a1 = args[1] else #outOfBounds -> #jsUndef;
-  a2 = args[2] else #outOfBounds -> #jsUndef;
+  a0 = if args.len > 0 { args[0] } else { #jsUndef };
+  a1 = if args.len > 1 { args[1] } else { #jsUndef };
+  a2 = if args.len > 2 { args[2] } else { #jsUndef };
   if tag == "web.stream.ctor.TextEncoder" {
     (h1, oid) = alloc_tagged_methods_obj(w0.vm.heap, "textEncoder", 0, [("encode", "web.stream.encode")]);
     h2 = js_set_prop_str(h1, oid, "encoding", #jsStr(v: "utf-8"));
@@ -144,7 +144,7 @@ dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [J
     };
     raw_bytes = match parts_v {
       #jsObj(id: poid) -> {
-        pob = w0.vm.heap.objs[poid] else #outOfBounds -> dummy_js_obj();
+        pob = if poid >= 0 && poid < w0.vm.heap.objs.len { w0.vm.heap.objs[poid] } else { dummy_js_obj() };
         loop i {
           initial .acc: [int] = [];
           while i < pob.dense.len;
@@ -199,7 +199,9 @@ dispatch_stream_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [J
         (_, chunks_v) = js_get_prop_str(w2.vm.heap, uoid, "chunks");
         match chunks_v {
           #jsObj(id: coid) -> {
-            cob = w2.vm.heap.objs[coid] else #outOfBounds -> dummy_js_obj();
+            cob = if coid >= 0 && coid < w2.vm.heap.objs.len { w2.vm.heap.objs[coid] } else {
+              dummy_js_obj()
+            };
             sp2 = loop i {
               initial .sp = w2.streams;
               while i < cob.dense.len;

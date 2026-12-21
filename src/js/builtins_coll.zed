@@ -5,18 +5,22 @@ import src.core.str_ops.{concat_ints, get_int};
 import src.js.atoms_val.{JsVal, js_concat_vals, js_same_value_zero, js_to_i32, js_to_str};
 import src.js.heap.{JsHeap, JsObj, dummy_js_obj, js_alloc_array};
 
-local arg_c(args: [JsVal], idx: int) -> JsVal = args[idx] else #outOfBounds -> #jsUndef;
+local arg_c(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else { #jsUndef };
 
-local empty_vals_c() -> [JsVal] = [];
+local obj_at_c(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { objs[id] } else {
+  dummy_js_obj()
+};
 
-local empty_objs_c() -> [JsObj] = [];
+local set_obj_c(objs: [JsObj], id: int, ob: JsObj) -> [JsObj] = if id >= 0 && id < objs.len {
+  objs.set(id, ob)
+} else { objs };
 
 /// Dispatches collection instance methods (`map.*`, `set.*`, `wmap.*`, `wset.*`) on object [oid].
 js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8String, args: [JsVal]) -> (
   JsHeap,
   JsVal,
 ) {
-  ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+  ob = obj_at_c(h.objs, oid);
   if prefix == "map." {
     match ob.kind {
       #okMap(keys:, vals:) -> {
@@ -28,26 +32,22 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             hit' = i;
           };
         }.hit;
-        if op == "get" {
-          (h, if idx >= 0 { vals[idx] else #outOfBounds -> #jsUndef } else { #jsUndef })
-        } else if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "set" {
+        if op == "get" { (h, if idx >= 0 && idx < vals.len { vals[idx] } else { #jsUndef }) } else if op
+          == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "set" {
           v0 = arg_c(args, 1);
           nk = if idx >= 0 { keys } else { keys.push(k0) };
-          nv = if idx >= 0 { vals.set(idx, v0) else #outOfBounds -> empty_vals_c() } else { vals.push(v0) };
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okMap(keys: nk, vals: nv) })
-            else #outOfBounds -> empty_objs_c();
+          nv = if idx >= 0 && idx < vals.len { vals.set(idx, v0) } else { vals.push(v0) };
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okMap(keys: nk, vals: nv) });
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" {
           if idx < 0 { (h, #jsBool(v: false)) } else {
             nk = js_concat_vals(keys.slice(0, idx), keys.slice(idx + 1, keys.len));
             nv = js_concat_vals(vals.slice(0, idx), vals.slice(idx + 1, vals.len));
-            os1: [JsObj] = h.objs.set(oid, ob with { kind = #okMap(keys: nk, vals: nv) })
-              else #outOfBounds -> empty_objs_c();
+            os1 = set_obj_c(h.objs, oid, ob with { kind = #okMap(keys: nk, vals: nv) });
             (h with { objs = os1 }, #jsBool(v: true))
           }
         } else if op == "clear" {
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okMap(keys: [], vals: []) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okMap(keys: [], vals: []) });
           (h with { objs = os1 }, #jsUndef)
         } else if op == "keys" || op == "values" {
           arr_v = if op == "keys" { keys } else { vals };
@@ -70,20 +70,17 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         }.hit;
         if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "add" {
           if idx >= 0 { (h, #jsObj(id: oid)) } else {
-            os1: [JsObj] = h.objs.set(oid, ob with { kind = #okSet(items: items.push(v0)) })
-              else #outOfBounds -> empty_objs_c();
+            os1 = set_obj_c(h.objs, oid, ob with { kind = #okSet(items: items.push(v0)) });
             (h with { objs = os1 }, #jsObj(id: oid))
           }
         } else if op == "delete" {
           if idx < 0 { (h, #jsBool(v: false)) } else {
             ni = js_concat_vals(items.slice(0, idx), items.slice(idx + 1, items.len));
-            os1: [JsObj] = h.objs.set(oid, ob with { kind = #okSet(items: ni) })
-              else #outOfBounds -> empty_objs_c();
+            os1 = set_obj_c(h.objs, oid, ob with { kind = #okSet(items: ni) });
             (h with { objs = os1 }, #jsBool(v: true))
           }
         } else if op == "clear" {
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okSet(items: []) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okSet(items: []) });
           (h with { objs = os1 }, #jsUndef)
         } else if op == "values" || op == "keys" {
           (h1, aid) = js_alloc_array(h, items);
@@ -105,17 +102,16 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
           };
         }.hit;
         if op == "get" {
-          if idx >= 0 {
-            (_, ev) = entries[idx] else #outOfBounds -> (-1, #jsUndef);
+          if idx >= 0 && idx < entries.len {
+            (_, ev) = entries[idx];
             (h, ev)
           } else { (h, #jsUndef) }
         } else if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "set" && key_id >= 0 {
           v0 = arg_c(args, 1);
-          ne = if idx >= 0 { entries.set(idx, (key_id, v0)) else #outOfBounds -> [] } else {
+          ne = if idx >= 0 && idx < entries.len { entries.set(idx, (key_id, v0)) } else {
             entries.push((key_id, v0))
           };
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakMap(entries: ne) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okWeakMap(entries: ne) });
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" && idx >= 0 {
           ne = loop i {
@@ -127,8 +123,7 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
               };
             };
           }.out;
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakMap(entries: ne) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okWeakMap(entries: ne) });
           (h with { objs = os1 }, #jsBool(v: true))
         } else { (h, if op == "delete" { #jsBool(v: false) } else { #jsUndef }) }
       },
@@ -147,13 +142,11 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
         }.hit;
         if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "add" && key_id >= 0 {
           ni = if idx >= 0 { ids } else { ids.push(key_id) };
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakSet(ids: ni) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okWeakSet(ids: ni) });
           (h with { objs = os1 }, #jsObj(id: oid))
         } else if op == "delete" && idx >= 0 {
           ni = concat_ints(ids.slice(0, idx), ids.slice(idx + 1, ids.len));
-          os1: [JsObj] = h.objs.set(oid, ob with { kind = #okWeakSet(ids: ni) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, oid, ob with { kind = #okWeakSet(ids: ni) });
           (h with { objs = os1 }, #jsBool(v: true))
         } else { (h, if op == "delete" { #jsBool(v: false) } else { #jsUndef }) }
       },
@@ -169,12 +162,12 @@ js_sort_vals_lex(items: [JsVal]) -> [JsVal] = loop i {
   s1 = loop j {
     initial .cur = arr;
     initial pos = i;
-    while pos > 0;
-    a = cur[pos - 1] else #outOfBounds -> #jsUndef;
-    b = cur[pos] else #outOfBounds -> #jsUndef;
+    while pos > 0 && pos < cur.len;
+    a = cur[pos - 1];
+    b = cur[pos];
     if js_to_str(a) > js_to_str(b) {
-      t1: [JsVal] = cur.set(pos - 1, b) else #outOfBounds -> [];
-      t2: [JsVal] = t1.set(pos, a) else #outOfBounds -> [];
+      t1 = cur.set(pos - 1, b);
+      t2 = if pos < t1.len { t1.set(pos, a) } else { t1 };
       cur' = t2;
       pos' = pos - 1;
     } else {
@@ -187,17 +180,16 @@ js_sort_vals_lex(items: [JsVal]) -> [JsVal] = loop i {
 /// Dispatches `TypedArray` view `getUint8`/`setUint8` over backing `ArrayBuffer`.
 js_call_ta_byte(h: JsHeap, tag: Utf8String, this_v: JsVal, args: [JsVal]) -> (JsHeap, JsVal) {
   oid = match this_v { #jsObj(id:) -> id, _ -> -1 };
-  ob = h.objs[oid] else #outOfBounds -> dummy_js_obj();
+  ob = obj_at_c(h.objs, oid);
   match ob.kind {
     #okTypedArray(elem_kind: _, buf_id:, byte_off:, ta_len: _) -> {
-      bob = h.objs[buf_id] else #outOfBounds -> dummy_js_obj();
+      bob = obj_at_c(h.objs, buf_id);
       idx = max(0, byte_off + js_to_i32(arg_c(args, 0)));
       match bob.kind {
         #okArrayBuf(bytes:) -> if tag == "ta.getUint8" { (h, #jsInt(v: get_int(bytes, idx, 0))) } else if idx
           < bytes.len {
           b1 = bytes.set(idx, bitAnd(js_to_i32(arg_c(args, 1)), 255));
-          os1: [JsObj] = h.objs.set(buf_id, bob with { kind = #okArrayBuf(bytes: b1) })
-            else #outOfBounds -> empty_objs_c();
+          os1 = set_obj_c(h.objs, buf_id, bob with { kind = #okArrayBuf(bytes: b1) });
           (h with { objs = os1 }, #jsUndef)
         } else { (h, #jsUndef) },
         _ -> (h, #jsUndef),

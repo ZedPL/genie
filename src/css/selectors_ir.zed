@@ -74,7 +74,7 @@ bloom_key_hash(kind: int, raw: Utf8String) -> int {
 css_parse_nth(raw: Utf8String) -> (int, int) {
   s0 = str_to_ascii_lower(str_trim_ascii(raw));
   of_parts = s0.split(" of ");
-  of_idx = str_trim_ascii(of_parts[0] else #outOfBounds -> s0);
+  of_idx = str_trim_ascii(if of_parts.len > 0 { of_parts[0] } else { s0 });
   of_bs = of_idx.bytes();
   s = loop i {
     initial .acc: [Utf8String] = [];
@@ -85,16 +85,16 @@ css_parse_nth(raw: Utf8String) -> (int, int) {
     };
   }.acc.concat("");
   if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
-    bval = parse_dec_int(s) else #invalidInt -> 0;
+    bval = match parse_dec_int(s) { #invalidInt -> 0, n -> n };
     (0, bval)
   } else {
     parts = s.split("n");
-    a_str = parts[0] else #outOfBounds -> "";
-    b_str_part = parts[1] else #outOfBounds -> "";
+    a_str = if parts.len > 0 { parts[0] } else { "" };
+    b_str_part = if parts.len > 1 { parts[1] } else { "" };
     aval = if a_str == "" || a_str == "+" { 1 } else if a_str == "-" { -1 } else {
-      parse_dec_int(a_str) else #invalidInt -> 1
+      match parse_dec_int(a_str) { #invalidInt -> 1, n -> n }
     };
-    bval = if b_str_part == "" { 0 } else { parse_dec_int(b_str_part) else #invalidInt -> 0 };
+    bval = if b_str_part == "" { 0 } else { match parse_dec_int(b_str_part) { #invalidInt -> 0, n -> n } };
     (aval, bval)
   }
 }
@@ -116,7 +116,7 @@ css_collect_balanced(toks: [CssToken], i0: int, close_kind: int) -> ([CssToken],
     initial .out: [CssToken] = [];
     initial done = false;
     while i < toks.len && !done;
-    tk = toks[i] else #outOfBounds -> #eof;
+    tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
     match tk {
       #eof -> {
         done' = true;

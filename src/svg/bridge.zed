@@ -38,7 +38,7 @@ import src.canvas2d.types.{
   rgba_transparent,
 };
 import src.core.str_ops.{f64_to_int_trunc, str_to_ascii_lower};
-import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_attr, dom_get_node};
+import src.dom.arena.{DomArena, dom_children, dom_dummy_node, dom_get_attr};
 import src.layout.geom.{LayoutRect, fmax, fmin};
 import src.svg.path_parse.{
   svg_parse_length,
@@ -143,15 +143,18 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
   h_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "height", 128.0));
   width: int[1..] = if w_raw >= 1 { w_raw } else { 128 };
   height: int[1..] = if h_raw >= 1 { h_raw } else { 128 };
-  vb_raw = dom_get_attr(arena, svg_root_id, "viewbox")
-    else #notFound -> (dom_get_attr(arena, svg_root_id, "viewBox") else #notFound -> "");
+  vb_raw = match dom_get_attr(arena, svg_root_id, "viewbox") {
+    #notFound -> match dom_get_attr(arena, svg_root_id, "viewBox") { #notFound -> "", v -> v },
+    v -> v,
+  };
   (viewbox, has_viewbox) = svg_parse_viewbox(vb_raw);
   root_style = resolve_svg_style(arena, svg_root_id, svg_default_style());
   root_kids = dom_children(arena, svg_root_id);
   init_ids = loop k {
     initial .st: [int] = [];
     while k < root_kids.len;
-    rk = root_kids[root_kids.len - 1 - k] else #outOfBounds -> -1;
+    ri = root_kids.len - 1 - k;
+    rk = if ri >= 0 && ri < root_kids.len { root_kids[ri] } else { -1 };
     st' = st.push(rk);
   }.st;
   init_styles = loop k {
@@ -167,7 +170,7 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
     while id_stack.len > 0;
     top_i = id_stack.len - 1;
     nid = id_stack[top_i];
-    p_st = st_stack[top_i] else #outOfBounds -> root_style;
+    p_st = if top_i >= 0 && top_i < st_stack.len { st_stack[top_i] } else { root_style };
     popped_ids = loop j {
       initial .o: [int] = [];
       while j < top_i;
@@ -177,10 +180,10 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
     popped_sts = loop j {
       initial .o: [SvgStyle] = [];
       while j < top_i;
-      v = st_stack[j] else #outOfBounds -> root_style;
+      v = if j < st_stack.len { st_stack[j] } else { root_style };
       o' = o.push(v);
     }.o;
-    nd = dom_get_node(arena, nid) else #outOfBounds -> dom_dummy_node();
+    nd = if nid >= 0 && nid < arena.nodes.len { arena.nodes[nid] } else { dom_dummy_node() };
     if !(nd.kind is #element) {
       id_stack' = popped_ids;
       st_stack' = popped_sts;
@@ -193,7 +196,8 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
           initial .ids = popped_ids;
           initial .ss = popped_sts;
           while k < kids.len;
-          kid = kids[kids.len - 1 - k] else #outOfBounds -> -1;
+          ki = kids.len - 1 - k;
+          kid = if ki >= 0 && ki < kids.len { kids[ki] } else { -1 };
           ids' = ids.push(kid);
           ss' = ss.push(st);
         };
@@ -226,14 +230,14 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
         id_stack' = popped_ids;
         st_stack' = popped_sts;
       } else if tag == "polygon" || tag == "polyline" {
-        pts = dom_get_attr(arena, nid, "points") else #notFound -> "";
+        pts = match dom_get_attr(arena, nid, "points") { #notFound -> "", v -> v };
         segs = svg_parse_points(pts, tag == "polygon");
         nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
         count' = count + 1;
         id_stack' = popped_ids;
         st_stack' = popped_sts;
       } else if tag == "path" {
-        d_raw = dom_get_attr(arena, nid, "d") else #notFound -> "";
+        d_raw = match dom_get_attr(arena, nid, "d") { #notFound -> "", v -> v };
         segs = svg_parse_path_d(d_raw);
         nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
         count' = count + 1;

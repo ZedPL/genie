@@ -86,7 +86,7 @@ ifc_collect_pieces(
     initial guard = 0;
     while stack.len > 0 && guard <= tree.boxes.len * 4;
     (rest_s, bid) = stack.pop();
-    bx = tree.boxes[bid] else #outOfBounds -> dummy_layout_box();
+    bx = if bid >= 0 && bid < tree.boxes.len { tree.boxes[bid] } else { dummy_layout_box() };
     match bx.kind {
       #textRun -> {
         preserve = bx.style.white_space == "pre" || bx.style.white_space == "pre-wrap";
@@ -139,7 +139,7 @@ ifc_collect_pieces(
         stack' = rest_s;
       },
       #inlineBlock -> {
-        f = frags[bid] else #outOfBounds -> dummy_frag_local();
+        f = if bid >= 0 && bid < frags.len { frags[bid] } else { dummy_frag_local() };
         w = f.margin.left + f.border_box.w + f.margin.right;
         h = f.margin.top + f.border_box.h + f.margin.bottom;
         out' = out.push(
@@ -329,7 +329,8 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
       initial .max_b = 0.0;
       initial .has_any = false;
       while k < ibx.children.len;
-      cf = cur[get_int(ibx.children, k, -1)] else #outOfBounds -> dummy_frag_local();
+      cid = get_int(ibx.children, k, -1);
+      cf = if cid >= 0 && cid < cur.len { cur[cid] } else { dummy_frag_local() };
       if cf.border_box.w > 0.0 || cf.border_box.h > 0.0 {
         min_x' = if !has_any || cf.border_box.x < min_x { cf.border_box.x } else { min_x };
         min_y' = if !has_any || cf.border_box.y < min_y { cf.border_box.y } else { min_y };
@@ -352,9 +353,10 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
         w: fmax(0.0, agg.max_r - agg.min_x),
         h: fmax(0.0, agg.max_b - agg.min_y),
       );
-      pf0 = cur[idx] else #outOfBounds -> dummy_frag_local();
-      pf1 = pf0 with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
-      cur' = cur.set(idx, pf1) else #outOfBounds -> frags0;
+      cur' = if idx >= 0 && idx < cur.len {
+        pf1 = cur[idx] with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
+        cur.set(idx, pf1)
+      } else { frags0 };
     };
   };
   idx' = idx - 1;
