@@ -36,10 +36,8 @@ import src.layout.engine.{
 };
 import src.layout.text_metrics.{text_measure_cache_key, text_metrics_builtin, text_metrics_with_host_cache};
 
-local by_id(a: DomArena, id: Utf8String) -> int = match dom_get_element_by_id(a, a.document_id, id) {
-  #notFound -> -1,
-  v -> v,
-};
+local by_id(a: DomArena, id: Utf8String) -> int = dom_get_element_by_id(a, a.document_id, id)
+  else #notFound -> @sentinel -1;
 
 local approx_eq(a: f64, b: f64) -> bool = a - b <= 0.5 && b - a <= 0.5;
 

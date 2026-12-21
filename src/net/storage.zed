@@ -81,7 +81,7 @@ storage_pool_new() -> StoragePool = StoragePool(local_areas: Map(), session_area
 /// sessionStorage).
 storage_pool_get_area(pool: StoragePool, origin_key: Utf8String, is_session: bool) -> StorageArea {
   m = if is_session { pool.session_areas } else { pool.local_areas };
-  match m.get(origin_key) { #notFound -> storage_area_new(), v -> v }
+  m.get(origin_key) else #notFound -> @sentinel storage_area_new()
 }
 
 /// Replaces the [StorageArea] for [origin_key].

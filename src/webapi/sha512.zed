@@ -49,13 +49,13 @@ local decode_w64_list(hx: Utf8String, count: int) -> [W64] {
     hi = loop j {
       initial .acc = 0;
       while j < 8;
-      d = ascii_hex_val(b_get(bs, base + j)) else #invalidHex -> 0;
+      d = ascii_hex_val(b_get(bs, base + j)) else #invalidHex -> @sentinel 0;
       acc' = u32(bitOr(shl(acc, 4), d));
     }.acc;
     lo = loop j {
       initial .acc = 0;
       while j < 8;
-      d = ascii_hex_val(b_get(bs, base + 8 + j)) else #invalidHex -> 0;
+      d = ascii_hex_val(b_get(bs, base + 8 + j)) else #invalidHex -> @sentinel 0;
       acc' = u32(bitOr(shl(acc, 4), d));
     }.acc;
     out' = out.push(W64(hi:, lo:));

@@ -43,8 +43,8 @@ local xml_unescape(s: Utf8String) -> Utf8String {
           == "quot" { "\"" } else if ent == "apos" { "'" } else if b_get(ent.bytes(), 0) == 35 {
           eb = ent.bytes();
           cp = if eb.len >= 2 && (b_get(eb, 1) == 120 || b_get(eb, 1) == 88) {
-            parse_hex_int(b_str(eb, 2, eb.len)) else #invalidInt -> -1
-          } else { parse_dec_int(b_str(eb, 1, eb.len)) else #invalidInt -> -1 };
+            parse_hex_int(b_str(eb, 2, eb.len)) else #invalidInt -> @sentinel -1
+          } else { parse_dec_int(b_str(eb, 1, eb.len)) else #invalidInt -> @sentinel -1 };
           if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF { "" } else { from_codepoint(cp) }
         } else { "" };
         if dec != "" {
@@ -248,7 +248,7 @@ dom_parse_xml(src: Utf8String) -> DomArena {
       if gt < 0 || stack.len == 0 {
         err' = "unexpected closing tag </" ++ ctag ++ ">";
       } else {
-        (rest_s, top_id) = match stack.pop() { #empty -> (empty_ints(), -1), p -> p };
+        (rest_s, top_id) = stack.pop() else #empty -> @sentinel ((empty_ints(), -1));
         top_n = xml_node(a, top_id);
         if top_n.tag != ctag {
           err' = "mismatched closing tag </" ++ ctag ++ "> for <" ++ top_n.tag ++ ">";

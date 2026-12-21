@@ -107,19 +107,19 @@ local mk_frag(box_id: int[0..], dom_id: int, r: LayoutRect) -> BoxFragment = Box
 /// Parses `flex-direction` via `FLEX_DIR_MAP.inv`, defaulting to `#flexRow`.
 flex_parse_dir(raw: Utf8String) -> FlexDir {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match FLEX_DIR_MAP.inv[norm] { #notFound -> #flexRow, d -> d }
+  FLEX_DIR_MAP.inv[norm] else #notFound -> #flexRow
 }
 
 /// Parses `justify-content` via `JUSTIFY_MAP.inv`, defaulting to `#jcStart`.
 flex_parse_justify(raw: Utf8String) -> JustifyMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match JUSTIFY_MAP.inv[norm] { #notFound -> #jcStart, j -> j }
+  JUSTIFY_MAP.inv[norm] else #notFound -> #jcStart
 }
 
 /// Parses `align-items` via `ALIGN_MAP.inv`, defaulting to `#aiStretch`.
 flex_parse_align(raw: Utf8String) -> AlignMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match ALIGN_MAP.inv[norm] { #notFound -> #aiStretch, a -> a }
+  ALIGN_MAP.inv[norm] else #notFound -> #aiStretch
 }
 
 /// Partitions [items] into contiguous flex lines `[(start_i, end_i, line_cross)]`.

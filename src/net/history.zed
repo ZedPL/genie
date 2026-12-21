@@ -67,7 +67,7 @@ history_push_state(h: SessionHistory, state_json: Utf8String, title: Utf8String,
 ) {
   cur = history_current(h);
   target = if raw_url == "" { cur.url } else {
-    match url_parse(raw_url, cur.url) { #badUrl -> cur.url, u -> u }
+    url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
   };
   if raw_url != "" && match url_parse(raw_url, cur.url) { #badUrl -> true, _ -> false } {
     (h, #securityError("invalid URL in history.pushState"))
@@ -89,7 +89,7 @@ history_replace_state(h: SessionHistory, state_json: Utf8String, title: Utf8Stri
     (h, #securityError("invalid URL in history.replaceState"))
   } else {
     target = if raw_url == "" { cur.url } else {
-      match url_parse(raw_url, cur.url) { #badUrl -> cur.url, u -> u }
+      url_parse(raw_url, cur.url) else #badUrl -> @sentinel cur.url
     };
     if !origin_same(url_origin(cur.url), url_origin(target)) {
       (h, #securityError("cross-origin history.replaceState rejected"))

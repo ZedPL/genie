@@ -160,7 +160,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
   (h, #jsBool(v: x == x && x != 1.0 / 0.0 && x != -1.0 / 0.0 && f64(iv) == x), seed)
 } else if tag == "global.parseInt" || tag == "Number.parseInt" {
   s = str_trim_ascii(js_to_str(arg_ext(args, 0)));
-  v = parse_dec_int(s) else #invalidInt -> 0;
+  v = parse_dec_int(s) else #invalidInt -> @sentinel 0;
   (h, #jsInt(v:), seed)
 } else if tag == "ctor.BigInt" {
   (h, #jsBigInt(dec: str_trim_ascii(js_to_str(arg_ext(args, 0)))), seed)

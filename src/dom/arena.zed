@@ -148,10 +148,8 @@ dom_alloc_node(a: DomArena, kind: NodeKind, ns: DomNamespace, tag: Utf8String, t
 }
 
 /// Allocates an element node (`<template>` automatically receives an inert `DocumentFragment` content root).
-local node_or_dummy(a: DomArena, nid: int) -> DomNode = match dom_get_node(a, nid) {
-  #outOfBounds -> dom_dummy_node(),
-  v -> v,
-};
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = dom_get_node(a, nid)
+  else #outOfBounds -> @sentinel dom_dummy_node();
 
 dom_create_element_ns(a: DomArena, ns: DomNamespace, tag: Utf8String) -> (DomArena, int[0..]) {
   canonical_tag = if ns is #html { str_to_ascii_lower(tag) } else { tag };
@@ -361,10 +359,7 @@ dom_has_attr(a: DomArena, eid: int, name: Utf8String) -> bool = match dom_get_at
 };
 
 /// Returns the `id` attribute of [eid], or `""`.
-dom_attr_id(a: DomArena, eid: int) -> Utf8String = match dom_get_attr(a, eid, "id") {
-  #notFound -> "",
-  v -> v,
-};
+dom_attr_id(a: DomArena, eid: int) -> Utf8String = dom_get_attr(a, eid, "id") else #notFound -> @sentinel "";
 
 /// Returns the whitespace-split `classList` tokens of [eid].
 dom_class_list(a: DomArena, eid: int) -> [Utf8String] = match dom_get_attr(a, eid, "class") {

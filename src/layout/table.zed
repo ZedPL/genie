@@ -24,8 +24,8 @@ local f64_at(xs: [f64], i: int) -> f64 = if i >= 0 && i < xs.len { xs[i] } else 
 
 local read_cell_span(a: DomArena, dom_id: int, attr_name: Utf8String) -> int {
   if dom_id < 0 { 1 } else {
-    raw = str_trim_ascii(match dom_get_attr(a, dom_id, attr_name) { #notFound -> "", v -> v });
-    v = parse_dec_int(raw) else #invalidInt -> 1;
+    raw = str_trim_ascii(dom_get_attr(a, dom_id, attr_name) else #notFound -> @sentinel "");
+    v = parse_dec_int(raw) else #invalidInt -> @sentinel 1;
     max(1, v)
   }
 }

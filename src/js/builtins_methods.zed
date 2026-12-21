@@ -190,7 +190,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
 } else if op == "indexOf" {
   sub = js_to_str(arg_m(args, 0));
   from_i = if args.len > 1 { max(0, js_to_i32(arg_m(args, 1))) } else { 0 };
-  idx = match str_index_of_from(s, sub, from_i) { #notFound -> -1, k -> k };
+  idx = str_index_of_from(s, sub, from_i) else #notFound -> @sentinel -1;
   (h, #jsInt(v: idx))
 } else if op == "includes" {
   sub = js_to_str(arg_m(args, 0));
@@ -264,7 +264,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
     },
     _ -> {
       needle = js_to_str(pat_v);
-      pos = match str_index_of_from(s, needle, 0) { #notFound -> -1, k -> k };
+      pos = str_index_of_from(s, needle, 0) else #notFound -> @sentinel -1;
       out = if pos >= 0 {
         str_slice_bytes(s, 0, pos) ++ rep ++ str_slice_bytes(s, pos + needle.byte_len, s.byte_len)
       } else { s };

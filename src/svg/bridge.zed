@@ -143,10 +143,8 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
   h_raw = f64_to_int_trunc(attr_f64(arena, svg_root_id, "height", 128.0));
   width: int[1..] = if w_raw >= 1 { w_raw } else { 128 };
   height: int[1..] = if h_raw >= 1 { h_raw } else { 128 };
-  vb_raw = match dom_get_attr(arena, svg_root_id, "viewbox") {
-    #notFound -> match dom_get_attr(arena, svg_root_id, "viewBox") { #notFound -> "", v -> v },
-    v -> v,
-  };
+  vb_raw = dom_get_attr(arena, svg_root_id, "viewbox")
+    else #notFound -> @sentinel (dom_get_attr(arena, svg_root_id, "viewBox") else #notFound -> @sentinel "");
   (viewbox, has_viewbox) = svg_parse_viewbox(vb_raw);
   root_style = resolve_svg_style(arena, svg_root_id, svg_default_style());
   root_kids = dom_children(arena, svg_root_id);
@@ -230,14 +228,14 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
         id_stack' = popped_ids;
         st_stack' = popped_sts;
       } else if tag == "polygon" || tag == "polyline" {
-        pts = match dom_get_attr(arena, nid, "points") { #notFound -> "", v -> v };
+        pts = dom_get_attr(arena, nid, "points") else #notFound -> @sentinel "";
         segs = svg_parse_points(pts, tag == "polygon");
         nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
         count' = count + 1;
         id_stack' = popped_ids;
         st_stack' = popped_sts;
       } else if tag == "path" {
-        d_raw = match dom_get_attr(arena, nid, "d") { #notFound -> "", v -> v };
+        d_raw = dom_get_attr(arena, nid, "d") else #notFound -> @sentinel "";
         segs = svg_parse_path_d(d_raw);
         nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
         count' = count + 1;

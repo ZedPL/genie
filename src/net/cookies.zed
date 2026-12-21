@@ -98,14 +98,14 @@ cookie_parse_http_date(raw: Utf8String) -> int | #badDate {
   };
   parts = after_comma.split(" ");
   if parts.len < 4 { #badDate } else {
-    day = parse_dec_int(parts[0]) else #invalidInt -> -1;
+    day = parse_dec_int(parts[0]) else #invalidInt -> @sentinel -1;
     mon = parse_month(parts[1]);
-    yr = parse_dec_int(parts[2]) else #invalidInt -> -1;
+    yr = parse_dec_int(parts[2]) else #invalidInt -> @sentinel -1;
     hms = parts[3].split(":");
     if day < 1 || day > 31 || mon < 1 || mon > 12 || yr < 1601 || hms.len != 3 { #badDate } else {
-      hh = parse_dec_int(hms[0]) else #invalidInt -> -1;
-      mm = parse_dec_int(hms[1]) else #invalidInt -> -1;
-      ss = parse_dec_int(hms[2]) else #invalidInt -> -1;
+      hh = parse_dec_int(hms[0]) else #invalidInt -> @sentinel -1;
+      mm = parse_dec_int(hms[1]) else #invalidInt -> @sentinel -1;
+      ss = parse_dec_int(hms[2]) else #invalidInt -> @sentinel -1;
       if hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59 { #badDate } else {
         days_from_civil(yr, mon, day) * 86400 + hh * 3600 + mm * 60 + ss
       }

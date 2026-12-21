@@ -82,7 +82,7 @@ js_gc_collect(h: JsHeap, extra_roots: [JsVal], extra_env_roots: [int]) -> (JsHea
         obj_q' = rest_o;
       };
     } else {
-      (rest_e, eid) = match env_q.pop() { #empty -> (empty_ints(), -1), p -> p };
+      (rest_e, eid) = env_q.pop() else #empty -> @sentinel ((empty_ints(), -1));
       if eid >= 0 && eid < n_env && !get_bool(me, eid, false) {
         fr = h.envs[eid];
         if fr.alive {

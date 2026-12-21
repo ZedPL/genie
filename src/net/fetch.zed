@@ -218,7 +218,7 @@ fetch_prepare(req: FetchRequest, base_url: Url | #none, csp: CspPolicy) -> (Fetc
       #badUrl -> (req, false, "TypeError: Failed to parse URL from " ++ req.url),
       u -> {
         href = url_href(u);
-        doc_u = match base_url { #none -> u, bu -> bu };
+        doc_u = base_url else #none -> @sentinel u;
         if !csp_allows_url(csp, "connect-src", u, doc_u) {
           (req, false, "TypeError: Blocked by Content-Security-Policy connect-src: " ++ href)
         } else {
@@ -255,7 +255,7 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
             "",
           )
         } else {
-          acao = match headers_get(resp.headers, "access-control-allow-origin") { #notFound -> "", x -> x };
+          acao = headers_get(resp.headers, "access-control-allow-origin") else #notFound -> @sentinel "";
           acac = match headers_get(resp.headers, "access-control-allow-credentials") {
             #notFound -> "",
             x -> str_to_ascii_lower(x),
@@ -268,10 +268,8 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
           if !(allow_star || allow_exact) || !cred_ok {
             (false, resp, "TypeError: CORS policy blocked " ++ req.url)
           } else {
-            expose_raw = match headers_get(resp.headers, "access-control-expose-headers") {
-              #notFound -> "",
-              x -> x,
-            };
+            expose_raw = headers_get(resp.headers, "access-control-expose-headers")
+              else #notFound -> @sentinel "";
             exposed_list = expose_raw.split(",");
             allow_all_exp = str_trim_ascii(expose_raw) == "*" && !creds_inc;
             kept_hdrs = loop i {
@@ -319,10 +317,8 @@ net_enqueue_fetch(
     (nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) }, rid, #blocked(msg: prep_err))
   } else {
     mk_key = r0.method ++ " " ++ r0.url;
-    mock_hit: FetchResponse | #none = match nb.mocks.get(mk_key) {
-      #notFound -> match nb.mocks.get(r0.url) { #notFound -> #none, mr -> mr },
-      mr -> mr,
-    };
+    mock_hit: FetchResponse | #none = nb.mocks.get(mk_key)
+      else #notFound -> @sentinel (nb.mocks.get(r0.url) else #notFound -> #none);
     match mock_hit {
       #none -> {
         lg = NetLogEntry(id: rid, method: r0.method, url: r0.url, status: 0, ok: false, blocked_reason: "");

@@ -38,10 +38,8 @@ local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = i
   }.cur
 };
 
-local node_or_dummy(a: DomArena, nid: int) -> DomNode = match dom_get_node(a, nid) {
-  #outOfBounds -> dom_dummy_node(),
-  v -> v,
-};
+local node_or_dummy(a: DomArena, nid: int) -> DomNode = dom_get_node(a, nid)
+  else #outOfBounds -> @sentinel dom_dummy_node();
 
 /// Detaches [child_id] from its current parent without recording a mutation (internal unlink helper).
 local unlink_node(a: DomArena, child_id: int) -> (DomArena, int, int, int) {

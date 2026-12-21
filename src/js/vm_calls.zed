@@ -358,7 +358,7 @@ local vm_call_native_tag(
 } else if tag.slice(0, min(11, tag.byte_len)) == "__prom_res:"
   || tag.slice(0, min(11, tag.byte_len)) == "__prom_rej:" {
   is_ok = tag.slice(0, min(11, tag.byte_len)) == "__prom_res:";
-  pid = parse_dec_int(tag.slice(11, tag.byte_len)) else #invalidInt -> -1;
+  pid = parse_dec_int(tag.slice(11, tag.byte_len)) else #invalidInt -> @sentinel -1;
   vm_write_top_reg(vm_resolve_promise(vm, pid, if is_ok { 1 } else { 2 }, arg_c2(args, 0)), ret_dst, #jsUndef)
 } else if tag == "Promise.resolve" || tag == "Promise.reject" {
   (h1, pid) = vm_alloc_promise(vm.heap, if tag == "Promise.resolve" { 1 } else { 2 }, arg_c2(args, 0));
@@ -371,7 +371,7 @@ local vm_call_native_tag(
   (vm1, ch) = vm_promise_then(vm, pid, on_ok, on_err);
   vm_write_top_reg(vm1, ret_dst, ch)
 } else if tag.slice(0, min(15, tag.byte_len)) == "__async_resume:" {
-  gid = parse_dec_int(tag.slice(15, tag.byte_len)) else #invalidInt -> -1;
+  gid = parse_dec_int(tag.slice(15, tag.byte_len)) else #invalidInt -> @sentinel -1;
   gob = obj_or_dummy(vm.heap, gid);
   match gob.kind {
     #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> {

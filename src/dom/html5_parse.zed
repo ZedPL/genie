@@ -87,7 +87,7 @@ dom_set_outer_html(a: DomArena, eid: int, html: Utf8String) -> DomArena = match 
   #outOfBounds -> a,
   enode -> if enode.parent < 0 { a } else {
     par_id = enode.parent;
-    pnode = match dom_get_node(a, par_id) { #outOfBounds -> dom_dummy_node(), v -> v };
+    pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
     (a1, new_kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
     a2 = loop i {
       initial .cur = a1;
@@ -109,7 +109,7 @@ dom_insert_adjacent_html(
   enode -> if pos == "beforebegin" || pos == "afterend" {
     if enode.parent < 0 { a } else {
       par_id = enode.parent;
-      pnode = match dom_get_node(a, par_id) { #outOfBounds -> dom_dummy_node(), v -> v };
+      pnode = dom_get_node(a, par_id) else #outOfBounds -> @sentinel dom_dummy_node();
       (a1, kids) = dom_parse_html_fragment(a, html, pnode.tag, pnode.ns);
       ref_id = if pos == "beforebegin" { eid } else { enode.next_sibling };
       loop i {

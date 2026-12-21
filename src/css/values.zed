@@ -365,4 +365,4 @@ css_eval_supports_query(query: Utf8String) -> bool = if str_trim_ascii(query) ==
 
 /// Parses a CSS integer (`z-index`, `order`, `font-weight`).
 css_parse_int_or(raw: Utf8String, def: int) -> int = parse_dec_int(str_trim_ascii(raw))
-  else #invalidInt -> def;
+  else #invalidInt -> @sentinel def;

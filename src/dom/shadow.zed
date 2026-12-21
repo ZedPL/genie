@@ -19,10 +19,8 @@ local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.n
   a.nodes[nid]
 } else { dom_dummy_node() };
 
-local attr_or(a: DomArena, nid: int, name: Utf8String) -> Utf8String = match dom_get_attr(a, nid, name) {
-  #notFound -> "",
-  v -> v,
-};
+local attr_or(a: DomArena, nid: int, name: Utf8String) -> Utf8String = dom_get_attr(a, nid, name)
+  else #notFound -> @sentinel "";
 
 /// Attaches a `ShadowRoot` (`#open` or `#closed`) to host element [host_id], returning
 /// `(arena, shadow_id) | #alreadyAttached`.
@@ -86,7 +84,7 @@ dom_distribute_slots(a: DomArena, host_id: int) -> DomArena = match dom_get_node
       cid = get_int(kids, i, -1);
       cn = node_or_dummy(cur, cid);
       sname = if cn.kind is #element { attr_or(cur, cid, "slot") } else { "" };
-      slot_id = match find_slot_for_name(cur, host.shadow_root, sname) { #none -> -1, sid -> sid };
+      slot_id = find_slot_for_name(cur, host.shadow_root, sname) else #none -> @sentinel -1;
       cur' = dom_put_node(cur, cid, cn with { assigned_slot = slot_id });
     }.cur
   },

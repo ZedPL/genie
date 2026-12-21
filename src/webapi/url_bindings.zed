@@ -133,7 +133,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
   a1 = if args.len > 1 { args[1] } else { #jsUndef };
   if tag == "web.net.ctor.URL" {
     base_opt: Url | #none = if args.len > 1 && !(a1 is #jsUndef) {
-      match url_parse_abs(js_to_str(a1)) { #badUrl -> #none, bu -> bu }
+      url_parse_abs(js_to_str(a1)) else #badUrl -> #none
     } else { #none };
     match url_parse(js_to_str(a0), base_opt) {
       #badUrl -> wres(w0, #jsUndef),

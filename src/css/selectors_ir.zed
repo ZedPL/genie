@@ -85,16 +85,16 @@ css_parse_nth(raw: Utf8String) -> (int, int) {
     };
   }.acc.concat("");
   if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
-    bval = match parse_dec_int(s) { #invalidInt -> 0, n -> n };
+    bval = parse_dec_int(s) else #invalidInt -> @sentinel 0;
     (0, bval)
   } else {
     parts = s.split("n");
     a_str = if parts.len > 0 { parts[0] } else { "" };
     b_str_part = if parts.len > 1 { parts[1] } else { "" };
     aval = if a_str == "" || a_str == "+" { 1 } else if a_str == "-" { -1 } else {
-      match parse_dec_int(a_str) { #invalidInt -> 1, n -> n }
+      parse_dec_int(a_str) else #invalidInt -> @sentinel 1
     };
-    bval = if b_str_part == "" { 0 } else { match parse_dec_int(b_str_part) { #invalidInt -> 0, n -> n } };
+    bval = if b_str_part == "" { 0 } else { parse_dec_int(b_str_part) else #invalidInt -> @sentinel 0 };
     (aval, bval)
   }
 }

@@ -27,8 +27,8 @@ prop_m6_opaque_handle_isolation_fail_closed() -> bool {
     ++ "\"}";
   (s1, _) = bridge_handle_json(s0, req_load);
   _ = html;
-  nid_b1 = match dom_get_element_by_id(s1.agent.win.arena, 0, "b1") { #notFound -> -1, id -> id };
-  nid_rm = match dom_get_element_by_id(s1.agent.win.arena, 0, "rm") { #notFound -> -1, id -> id };
+  nid_b1 = dom_get_element_by_id(s1.agent.win.arena, 0, "b1") else #notFound -> @sentinel -1;
+  nid_rm = dom_get_element_by_id(s1.agent.win.arena, 0, "rm") else #notFound -> @sentinel -1;
   h_b1 = handle_lookup_nid(s1.handles, nid_b1);
   h_rm = handle_lookup_nid(s1.handles, nid_rm);
   // Zero, negative, unmapped huge handle all fail closed.
@@ -121,8 +121,8 @@ prop_m6_json_rpc_e2e_and_incremental_diff() -> bool {
     ++ "});"
     ++ "</script></body></html>";
   (s2, r_load) = bridge_handle_json(s1, "{\"op\":\"loadHtml\",\"html\":" ++ "\"" ++ html ++ "\"}");
-  nid_inp = match dom_get_element_by_id(s2.agent.win.arena, 0, "inp") { #notFound -> -1, id -> id };
-  nid_btn = match dom_get_element_by_id(s2.agent.win.arena, 0, "btn") { #notFound -> -1, id -> id };
+  nid_inp = dom_get_element_by_id(s2.agent.win.arena, 0, "inp") else #notFound -> @sentinel -1;
+  nid_btn = dom_get_element_by_id(s2.agent.win.arena, 0, "btn") else #notFound -> @sentinel -1;
   h_inp = handle_lookup_nid(s2.handles, nid_inp);
   h_btn = handle_lookup_nid(s2.handles, nid_btn);
   (s3, r_type) = bridge_handle_json(

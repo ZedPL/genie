@@ -102,7 +102,7 @@ local collect_doc_css(a: DomArena) -> Utf8String {
     initial .out: [Utf8String] = [];
     while i < ids.len;
     nid = get_int(ids, i, -1);
-    nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+    nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
     if nd.kind is #element && nd.tag == "style" {
       out' = out.push(dom_text_content(a, nid));
     };
@@ -161,7 +161,7 @@ local collect_live_mirror_nodes(a: DomArena) -> [LiveMirrorNode] {
 }
 
 local build_sanitized_attrs(w: BrowserWindow, nid: int) -> ([(Utf8String, Utf8String)], Utf8String) {
-  nd = match dom_get_node(w.arena, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+  nd = dom_get_node(w.arena, nid) else #outOfBounds -> @sentinel dom_dummy_node();
   out = loop i {
     initial .ps = empty_attr_pairs();
     initial .style_v = "";
@@ -262,7 +262,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     h = get_int(live_hs, i, 0);
     seen' = set_int(seen, h, 1);
     if item.nid > 0 && h >= 1 {
-      nd = match dom_get_node(w.arena, item.nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+      nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
       nbh = m_base.nodes_by_h;
       old = if h >= 0 && h < nbh.len { nbh[h] } else { dummy_node_mirror() };
       is_new = !old.active || old.gen != nd.gen;
@@ -285,7 +285,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
     if item.nid == 0 && h >= 1 {
       mir' = mirror_node_set(mir, h, dummy_node_mirror() with { active = true, gen = 1, kind_elem = true });
     } else if item.nid > 0 && h >= 1 {
-      nd = match dom_get_node(w.arena, item.nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+      nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
       old = if h >= 0 && h < mir.len { mir[h] } else { dummy_node_mirror() };
       is_new = !old.active || old.gen != nd.gen;
       ph = if item.parent_nid >= 0 { handle_lookup_nid(ht1, item.parent_nid) } else { 0 };

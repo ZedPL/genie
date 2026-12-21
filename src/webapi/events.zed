@@ -178,7 +178,7 @@ evt_build_propagation_path(a: DomArena, start_nid: int, composed: bool) -> ([int
       initial .hit_shadow_stop = false;
       initial guard = 0;
       while cur >= 0 && !hit_shadow_stop && guard <= a.nodes.len + 4;
-      nd = match dom_get_node(a, cur) { #outOfBounds -> dom_dummy_node(), v -> v };
+      nd = dom_get_node(a, cur) else #outOfBounds -> @sentinel dom_dummy_node();
       path' = path.push(cur);
       retgts' = retgts.push(cur_target);
       if nd.kind is #shadowRoot {
@@ -280,7 +280,7 @@ evt_composed_path_for_viewer(a: DomArena, ev: EventDispatchState) -> [int] {
     initial .out = empty_ids_e();
     while i < ev.full_path.len;
     nid = ev.full_path[i];
-    nd = if nid >= 0 { match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v } } else {
+    nd = if nid >= 0 { dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node() } else {
       dom_dummy_node()
     };
     is_closed_sr = nid >= 0 && nd.kind is #shadowRoot && nd.shadow_mode is #closed;

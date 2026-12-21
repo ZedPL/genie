@@ -89,7 +89,8 @@ local find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
 local resolve_target(s: AgentSession, target: Utf8String) -> int | #err(msg: Utf8String) {
   t = str_trim_ascii(target);
   if t == "" { #err(msg: "TargetMissing: empty selector or ref") } else if str_starts_with(t, "@")
-    || str_starts_with(t, "e") && (parse_dec_int(t.slice(1, t.byte_len)) else #invalidInt -> -1) >= 1 {
+    || str_starts_with(t, "e")
+      && (parse_dec_int(t.slice(1, t.byte_len)) else #invalidInt -> @sentinel -1) >= 1 {
     match refs_resolve(s.refs, s.win.arena, t) {
       #staleRef -> #err(msg: "StaleRef: " ++ refs_normalize_key(t) ++ " is no longer connected to live DOM"),
       #unknownRef -> #err(msg: "UnknownRef: " ++ refs_normalize_key(t) ++ " was never issued"),
@@ -101,19 +102,15 @@ local resolve_target(s: AgentSession, target: Utf8String) -> int | #err(msg: Utf
   }
 }
 
-local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
   arena,
   nid,
   k,
-) {
-  #notFound -> def,
-  v -> v,
-};
+)
+  else #notFound -> @sentinel def;
 
-local node_or_dummy(arena: DomArena, nid: int) -> DomNode = match dom_get_node(arena, nid) {
-  #outOfBounds -> dom_dummy_node(),
-  v -> v,
-};
+local node_or_dummy(arena: DomArena, nid: int) -> DomNode = dom_get_node(arena, nid)
+  else #outOfBounds -> @sentinel dom_dummy_node();
 
 local target_is_disabled(w: BrowserWindow, nid: int) -> bool = dom_has_attr(w.arena, nid, "disabled")
   || str_eq_ascii_ci(attr_or(w.arena, nid, "aria-disabled", ""), "true");
@@ -206,10 +203,8 @@ agent_cmd_select(
         oid = descs[i];
         on = node_or_dummy(s.win.arena, oid);
         if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
-          ov = match dom_get_attr(s.win.arena, oid, "value") {
-            #notFound -> dom_text_content(s.win.arena, oid),
-            v -> v,
-          };
+          ov = dom_get_attr(s.win.arena, oid, "value")
+            else #notFound -> @sentinel dom_text_content(s.win.arena, oid);
           ot = str_trim_ascii(dom_text_content(s.win.arena, oid));
           if ov == opt_val || ot == opt_val {
             found' = ov;
@@ -350,7 +345,7 @@ agent_cmd_scroll(s: AgentSession, dx: f64, dy: f64) -> AgentCmdResult {
 
 /// Waits either `[ms]` milliseconds or until CSS selector [arg] appears visibly in `AxTree`.
 agent_cmd_wait(s: AgentSession, arg: Utf8String) -> AgentCmdResult {
-  ms = parse_dec_int(str_trim_ascii(arg)) else #invalidInt -> -1;
+  ms = parse_dec_int(str_trim_ascii(arg)) else #invalidInt -> @sentinel -1;
   if ms >= 0 { ok_res(s with { win = win_tick(s.win, f64(ms)) }, "waited " ++ int_to_dec(ms) ++ "ms") } else {
     st = loop i {
       initial .w = s.win;
@@ -390,8 +385,8 @@ agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
     } else if cmd == "hover" { agent_cmd_hover(s, a1) } else if cmd == "focus" {
       agent_cmd_focus(s, a1)
     } else if cmd == "scroll" {
-      dx = f64(parse_dec_int(a1) else #invalidInt -> 0);
-      dy = f64(parse_dec_int(if argv.len >= 3 { a2 } else { a1 }) else #invalidInt -> 0);
+      dx = f64(parse_dec_int(a1) else #invalidInt -> @sentinel 0);
+      dy = f64(parse_dec_int(if argv.len >= 3 { a2 } else { a1 }) else #invalidInt -> @sentinel 0);
       agent_cmd_scroll(s, if argv.len >= 3 { dx } else { 0.0 }, dy)
     } else if cmd == "wait" { agent_cmd_wait(s, a1) } else if cmd == "eval" {
       rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.byte_len, 4), cmd_line.byte_len));
@@ -428,7 +423,7 @@ agent_exec(s: AgentSession, cmd_line: Utf8String) -> AgentCmdResult {
         }
       }
     } else if cmd == "cookies" {
-      now_s = int(s.win.event_loop.now_ms / 1000.0) else #notFinite -> 0;
+      now_s = int(s.win.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
       ok_res(s, cookie_jar_get_document_cookie(s.win.cookies, s.win.url, now_s))
     } else if cmd == "storage" {
       area = storage_pool_get_area(s.win.storage, origin_to_str(url_origin(s.win.url)), a1 == "session");

@@ -131,10 +131,8 @@ local dp_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.l
   dom_dummy_node()
 };
 
-local dp_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = match dom_get_attr(a, nid, k) {
-  #notFound -> "",
-  v -> v,
-};
+local dp_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = dom_get_attr(a, nid, k)
+  else #notFound -> @sentinel "";
 
 local dp_arg(args: [JsVal], idx: int) -> JsVal = if idx >= 0 && idx < args.len { args[idx] } else {
   #jsUndef
@@ -258,7 +256,7 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
     t_str = if t_nid >= 0 { dom_text_content(w0.arena, t_nid) } else { w0.title };
     wres(w0, #jsStr(v: t_str))
   } else if prop == "cookie" && nid == 0 {
-    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> 0;
+    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
     wres(w0, #jsStr(v: cookie_jar_get_document_cookie(w0.cookies, w0.url, now_sec)))
   } else if prop == "activeElement" && nid == 0 {
     if w0.ui.focus_id >= 0 { wrap_win_node(w0, w0.ui.focus_id) } else {
@@ -342,7 +340,7 @@ local handle_dom_set_node(
   } else if prop == "title" && nid == 0 { wres(w0 with { title = sv }, #jsBool(v: true)) } else if prop
     == "cookie"
     && nid == 0 {
-    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> 0;
+    now_sec = int(w0.event_loop.now_ms / 1000.0) else #notFinite -> @sentinel 0;
     wres(w0 with { cookies = cookie_jar_set_document(w0.cookies, sv, w0.url, now_sec) }, #jsBool(v: true))
   } else { wres(target_fallback_set(w0, target, prop, val), #jsBool(v: true)) }
 }

@@ -83,7 +83,7 @@ ws_validate_url(raw_url: Utf8String, base_url: Url | #none, csp: CspPolicy) -> (
         };
         if mixed_bad { ("", false, "SecurityError: Insecure ws: blocked from secure https: context") } else {
           href = url_href(u);
-          doc_u = match base_url { #none -> u, bu -> bu };
+          doc_u = base_url else #none -> @sentinel u;
           if !csp_allows_url(csp, "connect-src", u, doc_u) {
             ("", false, "SecurityError: WebSocket blocked by CSP connect-src")
           } else { (href, true, "") }
@@ -287,7 +287,7 @@ local sse_process_line(st: EventSourceState, line: Utf8String) -> EventSourceSta
       if str_contains(val, "\0") { st } else { st with { last_event_id = val } }
     } else if field == "retry" {
       if sse_all_digits(val) {
-        n = parse_dec_int(val) else #invalidInt -> -1;
+        n = parse_dec_int(val) else #invalidInt -> @sentinel -1;
         if n >= 0 { st with { retry_ms = n } } else { st }
       } else { st }
     } else { st }

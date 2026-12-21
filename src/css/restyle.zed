@@ -303,9 +303,7 @@ cssom_get_computed_style(sm: StyleMap, nid: int, prop: Utf8String) -> Utf8String
   } else if p == "flex-direction" { st.flex_direction } else if p == "justify-content" {
     st.justify_content
   } else if p == "align-items" { st.align_items } else {
-    match st.custom_vars.get(prop) {
-      #notFound -> match st.extra_props.get(p) { #notFound -> "", ev -> ev },
-      cv -> cv,
-    }
+    st.custom_vars.get(prop)
+      else #notFound -> @sentinel (st.extra_props.get(p) else #notFound -> @sentinel "")
   }
 }

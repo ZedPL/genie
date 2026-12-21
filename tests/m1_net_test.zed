@@ -57,10 +57,11 @@ local dummy_url() -> Url = Url(
 );
 
 prop_whatwg_url_and_origin() -> bool {
-  base = url_parse("https://app.example.com:443/dir/sub/page.html?k=1", #none) else #badUrl -> dummy_url();
-  rel = url_parse("../v2/items?q=hello%20world#sec", base) else #badUrl -> dummy_url();
-  sub = url_parse("https://api.example.com/data", #none) else #badUrl -> dummy_url();
-  other = url_parse("https://evil.test/steal", #none) else #badUrl -> dummy_url();
+  base = url_parse("https://app.example.com:443/dir/sub/page.html?k=1", #none)
+    else #badUrl -> @sentinel dummy_url();
+  rel = url_parse("../v2/items?q=hello%20world#sec", base) else #badUrl -> @sentinel dummy_url();
+  sub = url_parse("https://api.example.com/data", #none) else #badUrl -> @sentinel dummy_url();
+  other = url_parse("https://evil.test/steal", #none) else #badUrl -> @sentinel dummy_url();
   o_base = url_origin(base);
   o_rel = url_origin(rel);
   o_sub = url_origin(sub);
@@ -84,10 +85,10 @@ prop_whatwg_url_and_origin() -> bool {
 prop_rfc6265_cookie_jar() -> bool = cookie_code() == 0;
 
 local cookie_code() -> int {
-  https_u = url_parse("https://app.example.com/app/dashboard", #none) else #badUrl -> dummy_url();
-  http_u = url_parse("http://app.example.com/app/dashboard", #none) else #badUrl -> dummy_url();
-  api_u = url_parse("https://api.example.com/app/me", #none) else #badUrl -> dummy_url();
-  cross_u = url_parse("https://attacker.test/csrf", #none) else #badUrl -> dummy_url();
+  https_u = url_parse("https://app.example.com/app/dashboard", #none) else #badUrl -> @sentinel dummy_url();
+  http_u = url_parse("http://app.example.com/app/dashboard", #none) else #badUrl -> @sentinel dummy_url();
+  api_u = url_parse("https://api.example.com/app/me", #none) else #badUrl -> @sentinel dummy_url();
+  cross_u = url_parse("https://attacker.test/csrf", #none) else #badUrl -> @sentinel dummy_url();
   j0 = cookie_jar_new();
   j1 = cookie_jar_set_http(
     j0,
@@ -135,9 +136,11 @@ local shc_code() -> int {
   );
   a2 = storage_area_remove(a1, "k2");
   p1 = storage_pool_put_area(p0, "https://a.test", false, a2);
-  read_a = storage_area_get(storage_pool_get_area(p1, "https://a.test", false), "tok") else #none -> "";
-  read_b = storage_area_get(storage_pool_get_area(p1, "https://b.test", false), "tok") else #none -> "none";
-  u0 = url_parse("https://app.test/home", #none) else #badUrl -> dummy_url();
+  read_a = storage_area_get(storage_pool_get_area(p1, "https://a.test", false), "tok")
+    else #none -> @sentinel "";
+  read_b = storage_area_get(storage_pool_get_area(p1, "https://b.test", false), "tok")
+    else #none -> @sentinel "none";
+  u0 = url_parse("https://app.test/home", #none) else #badUrl -> @sentinel dummy_url();
   h0 = history_new(u0);
   (h1, o1) = history_push_state(h0, "{\"p\":2}", "P2", "/items?x=1");
   (h2, o2) = history_push_state(h1, "{\"p\":3}", "P3", "https://evil.test/x");
@@ -150,8 +153,8 @@ local shc_code() -> int {
     "default-src 'self'; script-src https://cdn.test 'nonce-abc' 'unsafe-inli"
       ++ "ne'; connect-src https://api.test",
   );
-  cdn_u = url_parse("https://cdn.test/app.js", #none) else #badUrl -> dummy_url();
-  bad_u = url_parse("https://evil.test/xss.js", #none) else #badUrl -> dummy_url();
+  cdn_u = url_parse("https://cdn.test/app.js", #none) else #badUrl -> @sentinel dummy_url();
+  bad_u = url_parse("https://evil.test/xss.js", #none) else #badUrl -> @sentinel dummy_url();
   if storage_area_len(a2) != 1 { 20 } else if read_a != "v1" { 21 } else if read_b != "none" {
     22
   } else if history_len(h5) != 2 { 23 } else if nav_tag(o1) != 0 { 24 } else if nav_tag(o2) != 2 {

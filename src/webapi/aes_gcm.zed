@@ -15,8 +15,8 @@ local aes_sbox() -> [int] {
   loop i {
     initial .out: [int] = [];
     while i < 256;
-    hi = match ascii_hex_val(b_get(bs, i * 2)) { #invalidHex -> 0, v -> v };
-    lo = match ascii_hex_val(b_get(bs, i * 2 + 1)) { #invalidHex -> 0, v -> v };
+    hi = ascii_hex_val(b_get(bs, i * 2)) else #invalidHex -> @sentinel 0;
+    lo = ascii_hex_val(b_get(bs, i * 2 + 1)) else #invalidHex -> @sentinel 0;
     out' = out.push(bitOr(shl(hi, 4), lo));
   }.out
 }

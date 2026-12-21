@@ -64,7 +64,7 @@ b_str(bs: Bytes, lo: int, hi: int) -> Utf8String {
   clamped_lo = max(0, lo);
   clamped_hi = min(bs.len, hi);
   if clamped_lo >= clamped_hi { "" } else {
-    str_from_bytes(bs.slice(clamped_lo, clamped_hi)) else #badEncoding -> ""
+    str_from_bytes(bs.slice(clamped_lo, clamped_hi)) else #badEncoding -> @sentinel ""
   }
 }
 
@@ -412,7 +412,7 @@ join_strs(parts: [Utf8String], sep: Utf8String) -> Utf8String = join_str(parts, 
 
 /// Converts `f64` [x] to truncated `int` (`0` when non-finite); parameter typing avoids `ZirType::Unknown` in
 /// Wasm `CastToInt`.
-f64_to_int_trunc(x: f64) -> int = int(x) else #notFinite -> 0;
+f64_to_int_trunc(x: f64) -> int = int(x) else #notFinite -> @sentinel 0;
 
 /// Converts `f64` [x] to canonical string without `PrimOp::CastToStr` on `f64` (unsupported in Wasm).
 f64_to_str(x: f64) -> Utf8String = if x != x { "NaN" } else if x == 1.0 / 0.0 { "Infinity" } else if x

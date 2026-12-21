@@ -266,9 +266,9 @@ perf_measure(el: EventLoop, name: Utf8String, start_mark: Utf8String, end_mark: 
   EventLoop,
   PerfEntry,
 ) {
-  s_t = if start_mark == "" { 0.0 } else { match el.marks.get(start_mark) { #notFound -> 0.0, x -> x } };
+  s_t = if start_mark == "" { 0.0 } else { el.marks.get(start_mark) else #notFound -> @sentinel 0.0 };
   e_t = if end_mark == "" { perf_now(el) } else {
-    match el.marks.get(end_mark) { #notFound -> perf_now(el), x -> x }
+    el.marks.get(end_mark) else #notFound -> @sentinel perf_now(el)
   };
   dur = e_t - s_t;
   entry = PerfEntry(name:, entry_type: "measure", start_time: s_t, duration: dur);

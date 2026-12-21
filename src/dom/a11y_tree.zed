@@ -89,22 +89,20 @@ local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.n
   a.nodes[nid]
 } else { dom_dummy_node() };
 
-local attr_or(a: DomArena, nid: int, name: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+local attr_or(a: DomArena, nid: int, name: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
   a,
   nid,
   name,
-) {
-  #notFound -> def,
-  v -> v,
-};
+)
+  else #notFound -> @sentinel def;
 
 /// Maps typed [role] to its canonical ARIA role string.
-a11y_role_to_str(role: A11yRole) -> Utf8String = match A11Y_ROLE_MAP[role] { #notFound -> "", s -> s };
+a11y_role_to_str(role: A11yRole) -> Utf8String = A11Y_ROLE_MAP[role] else #notFound -> @sentinel "";
 
 /// Parses an ARIA role string via `A11Y_ROLE_MAP.inv`, failing closed with `#unknownRole`.
 a11y_parse_role(raw: Utf8String) -> A11yRole | #unknownRole {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match A11Y_ROLE_MAP.inv[norm] { #notFound -> #unknownRole, r -> r }
+  A11Y_ROLE_MAP.inv[norm] else #notFound -> #unknownRole
 }
 
 /// Resolves explicit `role` attribute or implicit HTML tag ARIA role for DOM node [nid].
@@ -114,10 +112,7 @@ a11y_resolve_role(a: DomArena, nid: int) -> A11yRole {
     #roleStaticText
   } else if !(nd.kind is #element) { #roleGeneric } else {
     explicit = attr_or(a, nid, "role", "");
-    match a11y_parse_role(explicit) {
-      #unknownRole -> a11y_implicit_tag_role(a, nid, str_to_ascii_lower(nd.tag)),
-      r -> r,
-    }
+    a11y_parse_role(explicit) else #unknownRole -> a11y_implicit_tag_role(a, nid, str_to_ascii_lower(nd.tag))
   }
 }
 
@@ -147,7 +142,7 @@ local resolve_labelledby_name(a: DomArena, raw_ids: Utf8String) -> Utf8String {
     while i < toks.len;
     id_tok = toks[i];
     if id_tok != "" {
-      tid = match dom_get_element_by_id(a, a.document_id, id_tok) { #notFound -> -1, id -> id };
+      tid = dom_get_element_by_id(a, a.document_id, id_tok) else #notFound -> @sentinel -1;
       if tid >= 0 {
         txt = collapse_ascii_ws(dom_text_content(a, tid));
         if txt != "" {
@@ -249,7 +244,7 @@ local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
     while i < nodes.len;
     nd = nodes[i];
     if nd.parent_a11y_id >= 0 {
-      prev: [int] = match mp.get(nd.parent_a11y_id) { #notFound -> [], v -> v };
+      prev: [int] = mp.get(nd.parent_a11y_id) else #notFound -> @sentinel [];
       mp' = mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
     };
   }.mp;
@@ -257,7 +252,7 @@ local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
     initial .out: [A11yNode] = [];
     while i < nodes.len;
     nd = nodes[i];
-    kids: [int] = match cmap.get(nd.a11y_id) { #notFound -> [], v -> v };
+    kids: [int] = cmap.get(nd.a11y_id) else #notFound -> @sentinel [];
     out' = out.push(nd with { child_a11y_ids = kids });
   }.out
 }
@@ -273,7 +268,7 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
     while i < order.len;
     nid = get_int(order, i, -1);
     nd = node_or_dummy(a, nid);
-    par_hid = match hid.get(nd.parent) { #notFound -> false, v -> v };
+    par_hid = hid.get(nd.parent) else #notFound -> @sentinel false;
     self_hid = par_hid || a11y_is_hidden(a, sm, nid);
     if self_hid {
       hid' = hid.set(nid, true);
@@ -282,7 +277,7 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
       name = if nd.kind is #document { "" } else { a11y_compute_name(a, nid) };
       foc = a11y_is_focusable(a, sm, nid);
       has_f = match fmap.get(nid) { #notFound -> false, _ -> true };
-      frag = match fmap.get(nid) { #notFound -> dummy_fragment(), v -> v };
+      frag = fmap.get(nid) else #notFound -> @sentinel dummy_fragment();
       if nd.kind is #document || should_include_element(role, name, foc, has_f) {
         aid = nodes.len;
         paid = find_parent_a11y(a, d2a, nid);

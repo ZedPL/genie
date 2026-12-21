@@ -88,7 +88,7 @@ rgba_unpack(px: int) -> Rgba {
 rgba_apply_alpha(c: Rgba, global_alpha: f64) -> Rgba {
   ga = fmax(0.0, fmin(1.0, global_alpha));
   if ga >= 0.9999 { c } else if ga <= 0.0001 { Rgba(r: c.r, g: c.g, b: c.b, a: 0) } else {
-    scaled = int(f64(c.a) * ga + 0.5) else #notFinite -> 0;
+    scaled = int(f64(c.a) * ga + 0.5) else #notFinite -> @sentinel 0;
     Rgba(r: c.r, g: c.g, b: c.b, a: clamp_u8(scaled))
   }
 }
@@ -106,14 +106,14 @@ rgba_blend_over(dst: Rgba, src: Rgba) -> Rgba = if src.a == 255 { src } else if 
 
 /// Parses a two-hex-digit byte starting at [pos] in [bs], returning `-1` on invalid hex.
 local parse_hex_pair_i(bs: Bytes, pos: int) -> int {
-  hi = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> -1;
-  lo = ascii_hex_val(b_get(bs, pos + 1)) else #invalidHex -> -1;
+  hi = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> @sentinel -1;
+  lo = ascii_hex_val(b_get(bs, pos + 1)) else #invalidHex -> @sentinel -1;
   if hi < 0 || lo < 0 { -1 } else { hi * 16 + lo }
 }
 
 /// Parses a single hex nibble repeated (`#rgb` -> `#rrggbb`), returning `-1` on invalid hex.
 local parse_hex_nibble_i(bs: Bytes, pos: int) -> int {
-  v = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> -1;
+  v = ascii_hex_val(b_get(bs, pos)) else #invalidHex -> @sentinel -1;
   if v < 0 { -1 } else { v * 17 }
 }
 

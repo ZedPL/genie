@@ -105,7 +105,7 @@ url_normalize_path(raw_path: Utf8String) -> Utf8String = if raw_path == "" { "/"
 /// Parses authority `[user[:pass]@]host[:port]` into `(username, password, host, port)` or `#badUrl`.
 local parse_authority(auth: Utf8String, scheme: Utf8String) -> (Utf8String, Utf8String, Utf8String, int)
   | #badUrl {
-  at_pos = match str_last_index_of(auth, "@") { #notFound -> -1, k -> k };
+  at_pos = str_last_index_of(auth, "@") else #notFound -> @sentinel -1;
   creds = if at_pos >= 0 { str_slice_bytes(auth, 0, at_pos) } else { "" };
   hostport = if at_pos >= 0 { str_slice_bytes(auth, at_pos + 1, auth.byte_len) } else { auth };
   (user, pass) = if creds == "" { ("", "") } else {
@@ -122,7 +122,7 @@ local parse_authority(auth: Utf8String, scheme: Utf8String) -> (Utf8String, Utf8
         tail = str_slice_bytes(hostport, rb + 1, hostport.byte_len);
         if tail == "" { (user, pass, h, -1) } else if str_starts_with(tail, ":") {
           ps = str_slice_bytes(tail, 1, tail.byte_len);
-          p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> -2 };
+          p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> @sentinel -2 };
           if p == -2 || p > 65535 || p < -1 { #badUrl } else {
             def = url_default_port(scheme);
             (user, pass, h, if p == def { -1 } else { p })
@@ -136,7 +136,7 @@ local parse_authority(auth: Utf8String, scheme: Utf8String) -> (Utf8String, Utf8
       cp -> {
         h = str_to_ascii_lower(str_slice_bytes(hostport, 0, cp));
         ps = str_slice_bytes(hostport, cp + 1, hostport.byte_len);
-        p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> -2 };
+        p = if ps == "" { -1 } else { parse_dec_int(ps) else #invalidInt -> @sentinel -2 };
         if h == "" && scheme != "file" { #badUrl } else if p == -2 || p > 65535 || p < -1 { #badUrl } else {
           def = url_default_port(scheme);
           (user, pass, h, if p == def { -1 } else { p })
@@ -148,10 +148,10 @@ local parse_authority(auth: Utf8String, scheme: Utf8String) -> (Utf8String, Utf8
 
 /// Splits path/query/hash tail starting after authority (or opaque path start).
 local split_pqh(rest: Utf8String) -> (Utf8String, Utf8String, Utf8String) {
-  h_pos = match str_index_of_from(rest, "#", 0) { #notFound -> rest.byte_len, k -> k };
+  h_pos = str_index_of_from(rest, "#", 0) else #notFound -> @sentinel rest.byte_len;
   before_h = str_slice_bytes(rest, 0, h_pos);
   hash = if h_pos < rest.byte_len { str_slice_bytes(rest, h_pos, rest.byte_len) } else { "" };
-  q_pos = match str_index_of_from(before_h, "?", 0) { #notFound -> before_h.byte_len, k -> k };
+  q_pos = str_index_of_from(before_h, "?", 0) else #notFound -> @sentinel before_h.byte_len;
   path = str_slice_bytes(before_h, 0, q_pos);
   search = if q_pos < before_h.byte_len { str_slice_bytes(before_h, q_pos, before_h.byte_len) } else { "" };
   (path, if search == "?" { "" } else { search }, if hash == "#" { "" } else { hash })
@@ -360,8 +360,8 @@ pct_decode(s: Utf8String, plus_as_space: bool) -> Utf8String {
       seg' = i + 1;
       i' = i + 1;
     } else if b == 37 && i + 2 < bs.len {
-      d1 = ascii_hex_val(b_get(bs, i + 1)) else #invalidHex -> -1;
-      d2 = ascii_hex_val(b_get(bs, i + 2)) else #invalidHex -> -1;
+      d1 = ascii_hex_val(b_get(bs, i + 1)) else #invalidHex -> @sentinel -1;
+      d2 = ascii_hex_val(b_get(bs, i + 2)) else #invalidHex -> @sentinel -1;
       if d1 >= 0 && d2 >= 0 {
         c0 = if i > seg { chunks.push(bs.slice(seg, i)) } else { chunks };
         chunks' = c0.push(Bytes(bitAnd(d1 * 16 + d2, 255)));
@@ -376,7 +376,7 @@ pct_decode(s: Utf8String, plus_as_space: bool) -> Utf8String {
   };
   if r.seg == 0 { s } else {
     tail = if bs.len > r.seg { r.chunks.push(bs.slice(r.seg, bs.len)) } else { r.chunks };
-    str_from_bytes(bytes_concat_balanced(tail)) else #badEncoding -> s
+    str_from_bytes(bytes_concat_balanced(tail)) else #badEncoding -> @sentinel s
   }
 }
 

@@ -59,10 +59,8 @@ import src.dom.shadow.{
 };
 import src.dom.xml.{dom_parser_parse_from_string, xml_serialize_to_string};
 
-local t_by_id(a: DomArena, root: int, id: Utf8String) -> int = match dom_get_element_by_id(a, root, id) {
-  #notFound -> -1,
-  v -> v,
-};
+local t_by_id(a: DomArena, root: int, id: Utf8String) -> int = dom_get_element_by_id(a, root, id)
+  else #notFound -> @sentinel -1;
 
 local t_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else {
   dom_dummy_node()
@@ -101,7 +99,7 @@ prop_html5_template_and_svg_foreign() -> bool {
   tn = t_node(a, tid);
   svgs = dom_get_elements_by_tag(a, a.document_id, "svg");
   svg_id = get_int(svgs, 0, -1);
-  vb = match dom_get_attr(a, svg_id, "viewBox") { #notFound -> "", v -> v };
+  vb = dom_get_attr(a, svg_id, "viewBox") else #notFound -> @sentinel "";
   fos = dom_get_elements_by_tag(a, svg_id, "foreignObject");
   bs = dom_get_elements_by_tag(a, svg_id, "b");
   bn = t_node(a, get_int(bs, 0, -1));
@@ -124,7 +122,7 @@ local frag_code() -> int {
   a2 = dom_insert_adjacent_html(a1, bid, "beforeend", "<i id=i>C</i>");
   eid = t_by_id(a2, a2.document_id, "e");
   a3 = dom_set_outer_html(a2, eid, "<u>B2</u>");
-  (a4, dup_id) = match dom_clone_node(a3, bid, true) { #outOfBounds -> (a3, -1), p -> p };
+  (a4, dup_id) = dom_clone_node(a3, bid, true) else #outOfBounds -> @sentinel ((a3, -1));
   if dom_serialize_inner_html(a1, bid) != "<span id=\"s\">A</span><em id=\"e\">B</em>" {
     20
   } else if dom_serialize_inner_html(a2, bid)
@@ -142,9 +140,9 @@ prop_shadow_slot_and_custom_elements() -> bool {
   );
   cid = t_by_id(a0, a0.document_id, "c");
   (a1, srid) = dom_attach_shadow(a0, cid, #closed)
-    else #alreadyAttached -> (a0, -1), #outOfBounds -> (a0, -1);
-  vis_none = dom_get_shadow_root(a1, cid, false) else #none -> -1;
-  vis_int = dom_get_shadow_root(a1, cid, true) else #none -> -1;
+    else #alreadyAttached -> @sentinel ((a0, -1)), #outOfBounds -> @sentinel ((a0, -1));
+  vis_none = dom_get_shadow_root(a1, cid, false) else #none -> @sentinel -1;
+  vis_int = dom_get_shadow_root(a1, cid, true) else #none -> @sentinel -1;
   a2 = dom_set_inner_html(a1, srid, "<header><slot name=hdr></slot></header><main><slot></slot></main>");
   a3 = dom_distribute_slots(a2, cid);
   slots = dom_get_elements_by_tag(a3, srid, "slot");
@@ -153,7 +151,8 @@ prop_shadow_slot_and_custom_elements() -> bool {
   flat = dom_flattened_children(a3, cid);
   r0 = ce_registry_new();
   bad_ce = ce_define(r0, "badname", ["title"], 1) is #invalidName;
-  r1 = ce_define(r0, "my-card", ["title", "mode"], 7) else #invalidName -> r0, #duplicateName -> r0;
+  r1 = ce_define(r0, "my-card", ["title", "mode"], 7)
+    else #invalidName -> @sentinel r0, #duplicateName -> @sentinel r0;
   r2 = ce_enqueue_attr_changed(ce_enqueue_connected(r1, cid, "my-card"), cid, "my-card", "title", "", "hi");
   vis_none < 0
     && vis_int == srid
@@ -182,9 +181,9 @@ local mut_code() -> int {
   (a6, ntid) = dom_create_text(a5, "Z");
   a7 = range_insert_node(a6, range_set_start(range_new(rid), rid, 1), ntid);
   tw0 = tree_walker_new(a7.document_id, 1);
-  (tw1, n1) = tree_walker_next_node(a7, tw0) else #none -> (tw0, -1);
-  (tw2, n2) = tree_walker_next_node(a7, tw1) else #none -> (tw1, -1);
-  (_, p1) = tree_walker_prev_node(a7, tw2) else #none -> (tw2, -1);
+  (tw1, n1) = tree_walker_next_node(a7, tw0) else #none -> @sentinel ((tw0, -1));
+  (tw2, n2) = tree_walker_next_node(a7, tw1) else #none -> @sentinel ((tw1, -1));
+  (_, p1) = tree_walker_prev_node(a7, tw2) else #none -> @sentinel ((tw2, -1));
   if recs.len < 2 { 30 } else if dom_children(a5, rid).len != 3 { 31 } else if dom_text_content(a7, rid)
     != "1Z3" { 32 } else if n1 < 0 { 33 } else if n2 <= n1 { 34 } else if p1 != n1 {
     35

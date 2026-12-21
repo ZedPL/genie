@@ -55,15 +55,11 @@ local si_node(a: DomArena, eid: int) -> DomNode = if eid >= 0 && eid < a.nodes.l
   dom_dummy_node()
 };
 
-local si_attr(a: DomArena, eid: int, k: Utf8String) -> Utf8String = match dom_get_attr(a, eid, k) {
-  #notFound -> "",
-  v -> v,
-};
+local si_attr(a: DomArena, eid: int, k: Utf8String) -> Utf8String = dom_get_attr(a, eid, k)
+  else #notFound -> @sentinel "";
 
-local si_bucket(m: Map(Utf8String, [int]), k: Utf8String) -> [int] = match m.get(k) {
-  #notFound -> empty_ints(),
-  v -> v,
-};
+local si_bucket(m: Map(Utf8String, [int]), k: Utf8String) -> [int] = m.get(k)
+  else #notFound -> @sentinel empty_ints();
 
 local bucket_insert(m: Map(Utf8String, [int]), key: Utf8String, ri: int) -> Map(Utf8String, [int]) {
   cur = si_bucket(m, key);

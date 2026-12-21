@@ -59,7 +59,7 @@ bloom_element_hashes(a: DomArena, eid: int) -> [int] = match dom_get_node(a, eid
     h0: [int] = if node.tag != "" { empty_ints().push(bloom_key_hash(0, node.tag)) } else { empty_ints() };
     idv = dom_attr_id(a, eid);
     h1 = if idv != "" { h0.push(bloom_key_hash(1, idv)) } else { h0 };
-    cls_raw = match dom_get_attr(a, eid, "class") { #notFound -> "", v -> v };
+    cls_raw = dom_get_attr(a, eid, "class") else #notFound -> @sentinel "";
     clss = split_ascii_ws(cls_raw);
     loop i {
       initial .out: [int] = h1;

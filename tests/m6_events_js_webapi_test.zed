@@ -58,9 +58,9 @@ local join_trace_labels(tr: [DispatchRecord]) -> Utf8String {
 prop_event_capture_target_bubble_order() -> bool {
   html = "<!DOCTYPE html><body><div id=outer><div id=mid><button id=leaf>Go</button></div></div></body>";
   doc = dom_parse_html(html);
-  outer = match dom_get_element_by_id(doc, doc.document_id, "outer") { #notFound -> -1, v -> v };
-  mid = match dom_get_element_by_id(doc, doc.document_id, "mid") { #notFound -> -1, v -> v };
-  leaf = match dom_get_element_by_id(doc, doc.document_id, "leaf") { #notFound -> -1, v -> v };
+  outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
+  mid = dom_get_element_by_id(doc, doc.document_id, "mid") else #notFound -> @sentinel -1;
+  leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
   ls: [PureEventListener] = [
     mk_ls(1, outer, #evtClick, true, false, false, #actNone, "cap:outer"),
     mk_ls(2, mid, #evtClick, true, false, false, #actNone, "cap:mid"),
@@ -78,8 +78,8 @@ prop_event_capture_target_bubble_order() -> bool {
 /// Verifies `stopPropagation`, `stopImmediatePropagation`, `preventDefault` (passive/cancelable), and `once`.
 prop_event_stop_propagation_and_prevent_default() -> bool {
   doc = dom_parse_html("<!DOCTYPE html><body><div id=outer><button id=leaf>Go</button></div></body>");
-  outer = match dom_get_element_by_id(doc, doc.document_id, "outer") { #notFound -> -1, v -> v };
-  leaf = match dom_get_element_by_id(doc, doc.document_id, "leaf") { #notFound -> -1, v -> v };
+  outer = dom_get_element_by_id(doc, doc.document_id, "outer") else #notFound -> @sentinel -1;
+  leaf = dom_get_element_by_id(doc, doc.document_id, "leaf") else #notFound -> @sentinel -1;
   ls1: [PureEventListener] = [
     mk_ls(1, leaf, #evtClick, false, true, false, #actStopAndPrevent, "l1"),
     mk_ls(2, leaf, #evtClick, false, false, false, #actNone, "l2"),
@@ -104,7 +104,7 @@ prop_event_stop_propagation_and_prevent_default() -> bool {
 /// Verifies bounded-fuel JS DOM bridge mutations, synthetic events, and `#outOfFuel` termination.
 prop_js_dom_bridge_and_bounded_fuel() -> bool {
   doc = dom_parse_html("<!DOCTYPE html><body><div id=box class=old>before</div></body>");
-  box = match dom_get_element_by_id(doc, doc.document_id, "box") { #notFound -> -1, v -> v };
+  box = dom_get_element_by_id(doc, doc.document_id, "box") else #notFound -> @sentinel -1;
   ls: [PureEventListener] = [mk_ls(1, box, #evtCustom, false, false, false, #actPreventDefault, "c1")];
   ops: [ScriptOp] = [
     #opSetAttr(nid: box, name: "data-ok", val: "yes"),
@@ -118,8 +118,8 @@ prop_js_dom_bridge_and_bounded_fuel() -> bool {
   inf_ops: [ScriptOp] = [#opSetVar(name: "x", val: 1), #opBranchGt(var_name: "x", bound: 0, target_pc: 1)];
   st_inf = js_dom_script_run(doc, ls, inf_ops, 10);
   st.halted is #ok
-    && match dom_get_attr(st.arena, box, "data-ok") { #notFound -> "", v -> v } == "yes"
-    && match st.str_vars.get("saved") { #notFound -> "", v -> v } == "yes"
+    && (dom_get_attr(st.arena, box, "data-ok") else #notFound -> @sentinel "") == "yes"
+    && (st.str_vars.get("saved") else #notFound -> @sentinel "") == "yes"
     && dom_class_contains(st.arena, box, "active")
     && !dom_class_contains(st.arena, box, "old")
     && dom_text_content(st.arena, box) == "after"
@@ -131,7 +131,7 @@ prop_js_dom_bridge_and_bounded_fuel() -> bool {
 /// Verifies `PROTO_CMD_MAP` forward/reverse `.inv` routing, DOM round-trips, and fail-closed atoms.
 prop_protocol_bimap_inv_and_failure_atoms() -> bool {
   doc = dom_parse_html("<!DOCTYPE html><body><div id=t data-v=42>init</div></body>");
-  tid = match dom_get_element_by_id(doc, doc.document_id, "t") { #notFound -> -1, v -> v };
+  tid = dom_get_element_by_id(doc, doc.document_id, "t") else #notFound -> @sentinel -1;
   ls: [PureEventListener] = [mk_ls(1, tid, #evtClick, false, false, false, #actPreventDefault, "h")];
   bm_ok = proto_cmd_wire(#cmdClick) == "click"
     && match proto_parse_cmd("  CLICK ") { #cmdClick -> true, _ -> false }

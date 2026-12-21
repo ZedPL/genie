@@ -33,14 +33,8 @@ local fm_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.l
   dom_dummy_node()
 };
 
-local fm_attr(a: DomArena, nid: int, k: Utf8String, fb: Utf8String) -> Utf8String = match dom_get_attr(
-  a,
-  nid,
-  k,
-) {
-  #notFound -> fb,
-  v -> v,
-};
+local fm_attr(a: DomArena, nid: int, k: Utf8String, fb: Utf8String) -> Utf8String = dom_get_attr(a, nid, k)
+  else #notFound -> @sentinel fb;
 
 form_control_value(a: DomArena, eid: int) -> Utf8String = match dom_get_node(a, eid) {
   #outOfBounds -> "",
@@ -140,15 +134,15 @@ form_check_validity(a: DomArena, eid: int) -> ValidityState = match dom_get_node
       itype,
       "number",
     ) { parse_dec_int(str_trim_ascii(val)) is #invalidInt } else { false };
-    minl = parse_dec_int(fm_attr(a, eid, "minlength", "")) else #invalidInt -> -1;
-    maxl = parse_dec_int(fm_attr(a, eid, "maxlength", "")) else #invalidInt -> -1;
+    minl = parse_dec_int(fm_attr(a, eid, "minlength", "")) else #invalidInt -> @sentinel -1;
+    maxl = parse_dec_int(fm_attr(a, eid, "maxlength", "")) else #invalidInt -> @sentinel -1;
     t_short = minl > 0 && val.len > 0 && val.len < minl;
     t_long = maxl >= 0 && val.len > maxl;
-    min_n = parse_dec_int(fm_attr(a, eid, "min", "")) else #invalidInt -> 0;
-    max_n = parse_dec_int(fm_attr(a, eid, "max", "")) else #invalidInt -> 0;
+    min_n = parse_dec_int(fm_attr(a, eid, "min", "")) else #invalidInt -> @sentinel 0;
+    max_n = parse_dec_int(fm_attr(a, eid, "max", "")) else #invalidInt -> @sentinel 0;
     has_min = dom_has_attr(a, eid, "min") && str_eq_ascii_ci(itype, "number") && val != "";
     has_max = dom_has_attr(a, eid, "max") && str_eq_ascii_ci(itype, "number") && val != "";
-    num_v = parse_dec_int(str_trim_ascii(val)) else #invalidInt -> 0;
+    num_v = parse_dec_int(str_trim_ascii(val)) else #invalidInt -> @sentinel 0;
     r_under = has_min && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v < min_n;
     r_over = has_max && !(parse_dec_int(str_trim_ascii(val)) is #invalidInt) && num_v > max_n;
     cust_err = node.custom_validity != "";

@@ -168,7 +168,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
     initial .hit = -1;
     while i < doc_kids.len && hit < 0;
     nid = get_int(doc_kids, i, -1);
-    nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+    nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
     if nd.kind is #element {
       hit' = nid;
     };
@@ -192,7 +192,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
       while stack.len > 0 && guard <= a.nodes.len * 4;
       (rest_s, frame) = stack.pop();
       (nid, pbox) = frame;
-      nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+      nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
       if nd.kind is #text {
         parent_st = box_or_dummy(t, pbox).style;
         keep = parent_st.white_space == "pre"

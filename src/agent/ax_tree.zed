@@ -90,14 +90,12 @@ local ax_dom_node(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nod
   dom_dummy_node()
 };
 
-local ax_attr(a: DomArena, nid: int, attr: Utf8String, fb: Utf8String) -> Utf8String = match dom_get_attr(
+local ax_attr(a: DomArena, nid: int, attr: Utf8String, fb: Utf8String) -> Utf8String = dom_get_attr(
   a,
   nid,
   attr,
-) {
-  #notFound -> fb,
-  v -> v,
-};
+)
+  else #notFound -> @sentinel fb;
 
 local norm_ws(s: Utf8String) -> Utf8String = join_strs(split_ascii_ws(str_trim_ascii(s)), " ");
 
@@ -158,7 +156,7 @@ local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
       ("textbox", 0)
     }
   } else if t == "select" {
-    sz = parse_dec_int(ax_attr(a, nd.id, "size", "1")) else #invalidInt -> 1;
+    sz = parse_dec_int(ax_attr(a, nd.id, "size", "1")) else #invalidInt -> @sentinel 1;
     (if dom_has_attr(a, nd.id, "multiple") || sz > 1 { "listbox" } else { "combobox" }, 0)
   } else if t == "option" { ("option", 0) } else if t == "textarea" { ("textbox", 0) } else if t == "h1" {
     ("heading", 1)
@@ -183,7 +181,7 @@ local resolve_role(a: DomArena, nd: DomNode) -> (Utf8String, bool, int[0..]) {
   ce_attr = ax_attr(a, nd.id, "contenteditable", "__none__");
   is_ce = ce_attr == "" || str_eq_ascii_ci(ce_attr, "true");
   ti_raw = ax_attr(a, nd.id, "tabindex", "");
-  has_ti = ti_raw != "" && (parse_dec_int(str_trim_ascii(ti_raw)) else #invalidInt -> -1) >= 0;
+  has_ti = ti_raw != "" && (parse_dec_int(str_trim_ascii(ti_raw)) else #invalidInt -> @sentinel -1) >= 0;
   inter = is_interactive_role(final_r) || is_ce || has_ti;
   (final_r, inter, lvl)
 }
@@ -236,7 +234,7 @@ local compute_ax_name(
     parts = loop i {
       initial .out: [Utf8String] = [];
       while i < ids.len;
-      ref_id = match dom_get_element_by_id(a, a.document_id, ids[i]) { #notFound -> -1, v -> v };
+      ref_id = dom_get_element_by_id(a, a.document_id, ids[i]) else #notFound -> @sentinel -1;
       if ref_id >= 0 && ref_id != nd.id {
         t = norm_ws(dom_text_content(a, ref_id));
         if t != "" {
@@ -311,7 +309,7 @@ local compute_ax_states_and_value(
   ro = dom_has_attr(a, nd.id, "readonly") || str_eq_ascii_ci(ax_attr(a, nd.id, "aria-readonly", ""), "true");
   aria_inv = str_eq_ascii_ci(ax_attr(a, nd.id, "aria-invalid", ""), "true");
   ctrl_inv = is_ctrl && !form_check_validity(a, nd.id).valid;
-  aria_lvl = parse_dec_int(ax_attr(a, nd.id, "aria-level", "0")) else #invalidInt -> 0;
+  aria_lvl = parse_dec_int(ax_attr(a, nd.id, "aria-level", "0")) else #invalidInt -> @sentinel 0;
   eff_lvl: int[0..] = if role == "heading" && aria_lvl >= 1 { aria_lvl } else { lvl };
   (
     AxStates(
@@ -393,7 +391,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
           rect.w <= 0.0 && rect.h <= 0.0 && !is_container_tag
         };
         (role, inter, lvl) = resolve_role(a, nd);
-        cur_ptr = match cs.extra_props.get("cursor") { #notFound -> "", v -> v };
+        cur_ptr = cs.extra_props.get("cursor") else #notFound -> @sentinel "";
         c_inter = include_cursor
           && !inter
           && (cur_ptr == "pointer"
@@ -414,7 +412,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
           (states, val_s) = compute_ax_states_and_value(a, nd, role, itype, lvl);
           ax_id = nodes.len;
           rn_k = role ++ "|" ++ name;
-          nth = max(0, match rn_counts.get(rn_k) { #notFound -> 0, v -> v });
+          nth = max(0, rn_counts.get(rn_k) else #notFound -> @sentinel 0);
           rn2 = rn_counts.set(rn_k, nth + 1);
           ax_n = AxNode(
             id: ax_id,
@@ -461,7 +459,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
     initial .out: [AxNode] = [];
     while i < st.nodes.len;
     an = st.nodes[i];
-    dc = max(1, match st.rn_counts.get(an.role ++ "|" ++ an.name) { #notFound -> 1, v -> v });
+    dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> @sentinel 1);
     out' = out.push(an with { dup_count = dc });
   }.out;
   AxTree(nodes: final_nodes, roots: st.roots, dom_to_ax: st.dom_to_ax)

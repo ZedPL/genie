@@ -83,18 +83,18 @@ prop_m8_a11y_roles_names_hidden_focusable() -> bool {
   doc = dom_parse_html(html);
   sh = css_parse_stylesheet(css, css_origin_author(), stylesheet_new());
   sm = restyle_document(doc, sh, css_env_default(), ui_state_empty(), 1);
-  mid = match dom_get_element_by_id(doc, doc.document_id, "m") { #notFound -> -1, id -> id };
-  btn = match dom_get_element_by_id(doc, doc.document_id, "btn") { #notFound -> -1, id -> id };
-  inp = match dom_get_element_by_id(doc, doc.document_id, "inp") { #notFound -> -1, id -> id };
-  dis = match dom_get_element_by_id(doc, doc.document_id, "dis") { #notFound -> -1, id -> id };
-  tab = match dom_get_element_by_id(doc, doc.document_id, "tab") { #notFound -> -1, id -> id };
-  hid_btn = match dom_get_element_by_id(doc, doc.document_id, "hid_btn") { #notFound -> -1, id -> id };
-  none_link = match dom_get_element_by_id(doc, doc.document_id, "none_link") { #notFound -> -1, id -> id };
+  mid = dom_get_element_by_id(doc, doc.document_id, "m") else #notFound -> @sentinel -1;
+  btn = dom_get_element_by_id(doc, doc.document_id, "btn") else #notFound -> @sentinel -1;
+  inp = dom_get_element_by_id(doc, doc.document_id, "inp") else #notFound -> @sentinel -1;
+  dis = dom_get_element_by_id(doc, doc.document_id, "dis") else #notFound -> @sentinel -1;
+  tab = dom_get_element_by_id(doc, doc.document_id, "tab") else #notFound -> @sentinel -1;
+  hid_btn = dom_get_element_by_id(doc, doc.document_id, "hid_btn") else #notFound -> @sentinel -1;
+  none_link = dom_get_element_by_id(doc, doc.document_id, "none_link") else #notFound -> @sentinel -1;
   tree = a11y_build_tree(doc, sm, []);
-  n_main = match a11y_get_by_dom(tree, mid) { #notFound -> a11y_dummy_node(), n -> n };
-  n_btn = match a11y_get_by_dom(tree, btn) { #notFound -> a11y_dummy_node(), n -> n };
-  n_inp = match a11y_get_by_dom(tree, inp) { #notFound -> a11y_dummy_node(), n -> n };
-  n_tab = match a11y_get_by_dom(tree, tab) { #notFound -> a11y_dummy_node(), n -> n };
+  n_main = a11y_get_by_dom(tree, mid) else #notFound -> @sentinel a11y_dummy_node();
+  n_btn = a11y_get_by_dom(tree, btn) else #notFound -> @sentinel a11y_dummy_node();
+  n_inp = a11y_get_by_dom(tree, inp) else #notFound -> @sentinel a11y_dummy_node();
+  n_tab = a11y_get_by_dom(tree, tab) else #notFound -> @sentinel a11y_dummy_node();
   pruned_ok = match a11y_get_by_dom(tree, hid_btn) { #notFound -> true, _ -> false }
     && match a11y_get_by_dom(tree, none_link) { #notFound -> true, _ -> false };
   bm_ok
@@ -155,7 +155,7 @@ prop_m8_inspect_bridge_snapshots_and_errors() -> bool {
     && match inspect_parse_cmd("bogus") { #unknownCmd -> true, _ -> false };
   doc = dom_parse_html("<!DOCTYPE html><body><nav id=nv><button id=go>Go</button></nav></body>");
   sm = restyle_document(doc, stylesheet_new(), css_env_default(), ui_state_empty(), 1);
-  go_id = match dom_get_element_by_id(doc, doc.document_id, "go") { #notFound -> -1, id -> id };
+  go_id = dom_get_element_by_id(doc, doc.document_id, "go") else #notFound -> @sentinel -1;
   st_flex = computed_style_initial() with { flex_direction = "row", gap_col = 10.0 };
   fl = flex_layout_m7(
     st_flex,
@@ -218,8 +218,8 @@ prop_m8_end_to_end_flex_grid_a11y_inspect() -> bool {
     ++ "<button id=a>A</button><button id=b>B</button></section></body>";
   doc = dom_parse_html(html);
   sm = restyle_document(doc, stylesheet_new(), css_env_default(), ui_state_empty(), 1);
-  aid = match dom_get_element_by_id(doc, doc.document_id, "a") { #notFound -> -1, id -> id };
-  bid = match dom_get_element_by_id(doc, doc.document_id, "b") { #notFound -> -1, id -> id };
+  aid = dom_get_element_by_id(doc, doc.document_id, "a") else #notFound -> @sentinel -1;
+  bid = dom_get_element_by_id(doc, doc.document_id, "b") else #notFound -> @sentinel -1;
   st_g = computed_style_initial() with { gap_col = 10.0, gap_row = 0.0 };
   cols: [GridTrackSpec] = [#gtPx(v: 100.0), #gtFr(v: 1.0)];
   rows: [GridTrackSpec] = [#gtPx(v: 40.0)];
@@ -245,8 +245,8 @@ prop_m8_end_to_end_flex_grid_a11y_inspect() -> bool {
   ];
   gr = grid_layout_m7(st_g, 0.0, 0.0, 310.0, 40.0, cols, rows, items);
   tree = a11y_build_tree(doc, sm, gr.frags);
-  na = match a11y_get_by_dom(tree, aid) { #notFound -> a11y_dummy_node(), n -> n };
-  nb = match a11y_get_by_dom(tree, bid) { #notFound -> a11y_dummy_node(), n -> n };
+  na = a11y_get_by_dom(tree, aid) else #notFound -> @sentinel a11y_dummy_node();
+  nb = a11y_get_by_dom(tree, bid) else #notFound -> @sentinel a11y_dummy_node();
   approx(na.bounds.x, 0.0)
     && approx(na.bounds.w, 100.0)
     && approx(nb.bounds.x, 110.0)

@@ -73,15 +73,12 @@ local dummy_stack_layer() -> StackingLayer = StackingLayer(
 );
 
 /// Maps typed [cmd] to its canonical wire string.
-inspect_cmd_to_wire(cmd: InspectCmd) -> Utf8String = match INSPECT_CMD_MAP.get(cmd) {
-  #notFound -> "",
-  v -> v,
-};
+inspect_cmd_to_wire(cmd: InspectCmd) -> Utf8String = INSPECT_CMD_MAP.get(cmd) else #notFound -> @sentinel "";
 
 /// Parses wire command string via `INSPECT_CMD_MAP.inv`, failing closed with `#unknownCmd`.
 inspect_parse_cmd(wire: Utf8String) -> InspectCmd | #unknownCmd {
   norm = str_to_ascii_lower(str_trim_ascii(wire));
-  match INSPECT_CMD_MAP.inv.get(norm) { #notFound -> #unknownCmd, v -> v }
+  INSPECT_CMD_MAP.inv.get(norm) else #notFound -> #unknownCmd
 }
 
 /// Formats integer-truncated [r] compactly as `"x,y,w,h"`.

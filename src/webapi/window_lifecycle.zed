@@ -35,10 +35,8 @@ import src.webapi.obs_evt_bindings.{wrap_event_proxy};
 import src.webapi.window.{win_eval_js, win_pump, win_pump_core};
 import src.webapi.window_state.{BrowserWindow, win_ensure_layout, win_mark_sheet_dirty};
 
-local wl_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = match dom_get_attr(a, nid, k) {
-  #notFound -> "",
-  v -> v,
-};
+local wl_attr(a: DomArena, nid: int, k: Utf8String) -> Utf8String = dom_get_attr(a, nid, k)
+  else #notFound -> @sentinel "";
 
 /// Dispatches a DOM or Window Event with full capture/target/bubble propagation.
 win_dispatch_dom_event(

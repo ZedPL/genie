@@ -64,7 +64,7 @@ local dummy_layer() -> StackingLayer = StackingLayer(
 /// Parses CSS `overflow` keyword via `OVERFLOW_MODE_MAP.inv`, defaulting to `#ovVisible`.
 overflow_parse_mode(raw: Utf8String) -> OverflowMode {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match OVERFLOW_MODE_MAP.inv.get(norm) { #notFound -> #ovVisible, v -> v }
+  OVERFLOW_MODE_MAP.inv.get(norm) else #notFound -> #ovVisible
 }
 
 /// Returns `true` when [mode] clips overflowing descendants (`hidden`, `clip`, `scroll`, or `auto`).

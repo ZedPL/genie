@@ -109,7 +109,7 @@ local fallback_url() -> Url = Url(
 
 /// Creates a fresh [BrowserWindow] navigated to [initial_url] (`1280x800` Chrome desktop defaults).
 browser_window_base(initial_url: Utf8String, origin_ms: f64, seed: int) -> BrowserWindow {
-  u = match url_parse_abs(initial_url) { #badUrl -> fallback_url(), x -> x };
+  u = url_parse_abs(initial_url) else #badUrl -> @sentinel fallback_url();
   a = dom_new();
   sh = stylesheet_new();
   sm = style_map_new(0);

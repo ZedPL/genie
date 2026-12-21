@@ -24,7 +24,7 @@ local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
   while sid > 0 && sid < h.shapes.len && guard < h.shapes.len;
   sh = h.shapes[sid];
   if sh.prop_atom >= 0 {
-    idx = match sh.prop_map.get(sh.prop_atom) { #notFound -> -1, x -> x };
+    idx = sh.prop_map.get(sh.prop_atom) else #notFound -> @sentinel -1;
     if idx >= 0 {
       pairs' = pairs.push((sh.prop_atom, idx));
     };

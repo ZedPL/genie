@@ -68,14 +68,12 @@ text_measure_run(tm: TextMetricsProvider, st: ComputedStyle, txt: Utf8String) ->
   bold_mul = if st.font_weight >= 600 { 1.05 } else { 1.0 };
   cache_key = if tm.use_host_cache { text_measure_cache_key(st, txt) } else { "" };
   w = if tm.use_host_cache {
-    match tm.host_widths.get(cache_key) {
-      #notFound -> measure_builtin_w(txt, st.font_size, mono, bold_mul),
-      cw -> cw,
-    }
+    tm.host_widths.get(cache_key)
+      else #notFound -> @sentinel measure_builtin_w(txt, st.font_size, mono, bold_mul)
   } else { measure_builtin_w(txt, st.font_size, mono, bold_mul) };
-  eff_lh = if tm.use_host_cache {
-    match tm.host_line_heights.get(cache_key) { #notFound -> lh, ch -> ch }
-  } else { lh };
+  eff_lh = if tm.use_host_cache { tm.host_line_heights.get(cache_key) else #notFound -> @sentinel lh } else {
+    lh
+  };
   TextMeasure(width: w, height: eff_lh, ascent: eff_lh * 0.8, descent: eff_lh * 0.2)
 }
 

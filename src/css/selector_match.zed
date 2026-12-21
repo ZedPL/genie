@@ -175,7 +175,7 @@ local match_compound_rec(
   #outOfBounds -> false,
   node -> if !(node.kind is #element) { false } else {
     cls_str = if comp.class_keys.len > 0 {
-      match dom_get_attr(a, eid, "class") { #notFound -> "", v -> v }
+      dom_get_attr(a, eid, "class") else #notFound -> @sentinel ""
     } else { "" };
     loop i {
       initial .ok = true;

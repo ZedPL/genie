@@ -53,10 +53,8 @@ csp_parse(header: Utf8String) -> CspPolicy {
 
 /// Resolves the effective source list for [directive] falling back to `default-src`.
 local effective_sources(pol: CspPolicy, directive: Utf8String) -> [Utf8String]
-  | #unconstrained = match pol.directives.get(directive) {
-  #notFound -> match pol.directives.get("default-src") { #notFound -> #unconstrained, xs -> xs },
-  xs -> xs,
-};
+  | #unconstrained = pol.directives.get(directive)
+  else #notFound -> @sentinel (pol.directives.get("default-src") else #notFound -> #unconstrained);
 
 /// Checks if [cand_url] matches a single CSP source expression [src_expr] relative to [doc_url].
 local source_matches_url(src_expr: Utf8String, cand_url: Url, doc_url: Url) -> bool {

@@ -98,7 +98,7 @@ vm_pop(vm: VmState) -> (VmState, JsVal) {
   if vm.stack.len == 0 {
     return (vm_fail(vm, #stackOverflow), js_undef());
   };
-  (st1, top) = vm.stack.pop() else #empty -> ([], js_undef());
+  (st1, top) = vm.stack.pop() else #empty -> @sentinel (([], js_undef()));
   vm1 = VmState(
     prog: vm.prog,
     heap: vm.heap,

@@ -117,7 +117,7 @@ css_tokens_to_text(toks: [CssToken]) -> Utf8String {
 
 /// Formats numeric token compactly (`12` when integer-valued or `-0` guarded).
 local fmt_css_num(v: f64, force_int: bool) -> Utf8String {
-  iv = match int(v) { #notFinite -> 0, n -> n };
+  iv = int(v) else #notFinite -> @sentinel 0;
   if force_int || f64(iv) == v { int_to_dec(iv) } else { f64_to_str(v) }
 }
 

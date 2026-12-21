@@ -41,7 +41,7 @@ local mark_ancestors_subtree_dirty(df0: DirtyFlags, a: DomArena, start_nid: int)
     initial guard = 0;
     while cur >= 0 && cur < a.nodes.len && guard <= a.nodes.len;
     sub' = set_bool(sub, cur, true);
-    nd = match dom_get_node(a, cur) { #outOfBounds -> dom_dummy_node(), v -> v };
+    nd = dom_get_node(a, cur) else #outOfBounds -> @sentinel dom_dummy_node();
     cur' = nd.parent;
     guard' = guard + 1;
   }.sub;

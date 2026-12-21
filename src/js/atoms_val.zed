@@ -300,8 +300,8 @@ js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
   na = sa.slice(0, min(1, sa.byte_len)) == "-";
   nb = sb.slice(0, min(1, sb.byte_len)) == "-";
   if !na && !nb { add_u_dec(sa, sb) } else {
-    ia = match parse_dec_int(sa) { #invalidInt -> 0, v -> v };
-    ib = match parse_dec_int(sb) { #invalidInt -> 0, v -> v };
+    ia = parse_dec_int(sa) else #invalidInt -> @sentinel 0;
+    ib = parse_dec_int(sb) else #invalidInt -> @sentinel 0;
     int_to_dec(ia + ib)
   }
 }

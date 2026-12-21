@@ -82,7 +82,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
     initial .rem = reg0.removed_refs;
     while i < reg0.active_keys.len;
     rk = reg0.active_keys[i];
-    ent = match reg0.entries.get(rk) { #notFound -> dummy_ref_entry(), v -> v };
+    ent = reg0.entries.get(rk) else #notFound -> @sentinel dummy_ref_entry();
     nd = if ent.dom_id >= 0 && ent.dom_id < a.nodes.len { a.nodes[ent.dom_id] } else { dom_dummy_node() };
     base_alive = rk != "" && ent.dom_id >= 0 && nd.connected && nd.gen == ent.node_gen;
     (alive, ent_next) = if !base_alive { (false, ent) } else {

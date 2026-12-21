@@ -63,12 +63,12 @@ struct DispatchOutcome {
 }
 
 /// Maps typed [tag] to its canonical lowercase DOM event name via `EVENT_NAME_MAP`.
-event_tag_to_name(tag: EventTag) -> Utf8String = match EVENT_NAME_MAP.get(tag) { #notFound -> "", v -> v };
+event_tag_to_name(tag: EventTag) -> Utf8String = EVENT_NAME_MAP.get(tag) else #notFound -> @sentinel "";
 
 /// Parses lowercase DOM event [name] via `EVENT_NAME_MAP.inv`, failing closed with `#unknownEvent`.
 event_name_to_tag(name: Utf8String) -> EventTag | #unknownEvent {
   norm = str_to_ascii_lower(str_trim_ascii(name));
-  match EVENT_NAME_MAP.inv.get(norm) { #notFound -> #unknownEvent, v -> v }
+  EVENT_NAME_MAP.inv.get(norm) else #notFound -> #unknownEvent
 }
 
 /// Computes root-to-target propagation path `[root, ..., parent, target_nid]` in `O(depth)`.

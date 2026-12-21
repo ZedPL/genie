@@ -355,7 +355,11 @@ dispatch_net_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
       signal_id: -1,
     );
     (nb1, _, out) = net_enqueue_fetch(w0.net, req, w0.url, url_origin(w0.url), w0.csp);
-    r_fin = match out { #blocked(msg:) -> r0 with { network_error = msg }, #pending -> r0, fr -> fr };
+    r_fin = match out {
+      #blocked(msg:) -> @sentinel r0 with { network_error = msg },
+      #pending -> @sentinel r0,
+      fr -> fr,
+    };
     st_fin = if out is #pending { 1 } else { 4 };
     xl1 = if xid >= 0 && xid < w0.xhr_list.len {
       w0.xhr_list.set(xid, (st_fin, m, u_s, hid, -1, wc, r_fin))

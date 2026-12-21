@@ -36,7 +36,7 @@ local empty_ints() -> [int] = [];
 /// Applies HTML User-Agent default presentation rules to base inherited [parent_st].
 ua_apply_defaults(a: DomArena, nid: int, parent_st: ComputedStyle, is_root: bool) -> ComputedStyle {
   base = if is_root { computed_style_initial() } else { computed_style_inherit(parent_st) };
-  nd = match dom_get_node(a, nid) { #outOfBounds -> dom_dummy_node(), v -> v };
+  nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
   if !(nd.kind is #element) { base } else {
     tag = str_to_ascii_lower(nd.tag);
     if tag == "head"
@@ -343,7 +343,7 @@ local finish_cascade_element(
 ) -> (RuleTree, ComputedStyle) {
   base_st = ua_apply_defaults(a, eid, parent_st, is_root);
   (rt1, rnode_id) = rule_tree_insert_path(rt0, mkeys);
-  inline_decls = css_parse_inline_style(match dom_get_attr(a, eid, "style") { #notFound -> "", v -> v });
+  inline_decls = css_parse_inline_style(dom_get_attr(a, eid, "style") else #notFound -> @sentinel "");
   all_decls = loop ii {
     initial .ds = mdecls;
     while ii < inline_decls.len;

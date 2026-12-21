@@ -95,7 +95,7 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
     };
   };
   if fatal && res.bad { #decodingError } else {
-    str_from_bytes(bytes_from_list(res.out)) else #badEncoding -> ""
+    str_from_bytes(bytes_from_list(res.out)) else #badEncoding -> @sentinel ""
   }
 }
 
@@ -139,10 +139,8 @@ blob_slice(new_id: int[1..], b: BlobData, start: int, end_i: int, mime: Utf8Stri
 }
 
 /// Decodes a [BlobData] as UTF-8 text (`Blob.prototype.text`).
-blob_text(b: BlobData) -> Utf8String = match text_decode_utf8(b.bytes, false, false) {
-  #decodingError -> "",
-  s -> s,
-};
+blob_text(b: BlobData) -> Utf8String = text_decode_utf8(b.bytes, false, false)
+  else #decodingError -> @sentinel "";
 
 /// Chunk stored inside a WHATWG stream queue.
 type StreamChunk = #scStr(v: Utf8String) | #scBytes(v: [int]);
@@ -391,7 +389,7 @@ ws_collect_text(pool: StreamPool, wid: int) -> Utf8String {
     ck = w.written[i];
     part = match ck {
       #scStr(v:) -> v,
-      #scBytes(v:) -> match text_decode_utf8(v, false, false) { #decodingError -> "", s -> s },
+      #scBytes(v:) -> text_decode_utf8(v, false, false) else #decodingError -> @sentinel "",
     };
     ps' = ps.push(part);
   }.ps;

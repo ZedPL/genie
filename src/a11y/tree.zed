@@ -63,19 +63,15 @@ ax_dummy_node() -> AxNode = AxNode(
   bounds: rect_zero(),
 );
 
-local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = match dom_get_attr(
+local attr_or(arena: DomArena, nid: int, k: Utf8String, def: Utf8String) -> Utf8String = dom_get_attr(
   arena,
   nid,
   k,
-) {
-  #notFound -> def,
-  v -> v,
-};
+)
+  else #notFound -> @sentinel def;
 
-local node_or_dummy(arena: DomArena, nid: int) -> DomNode = match dom_get_node(arena, nid) {
-  #outOfBounds -> dom_dummy_node(),
-  v -> v,
-};
+local node_or_dummy(arena: DomArena, nid: int) -> DomNode = dom_get_node(arena, nid)
+  else #outOfBounds -> @sentinel dom_dummy_node();
 
 /// Returns `true` if DOM node [nid] should prune its entire subtree from the accessibility tree.
 local is_pruned_dom_node(arena: DomArena, nid: int) -> bool {
@@ -215,7 +211,7 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
       (nodes1, d2a1, foc1, next_par) = if do_emit {
         ax_id = nodes.len;
         desc_txt = ax_compute_description(arena, nid);
-        b = match bounds_by_dom.get(nid) { #notFound -> rect_zero(), v -> v };
+        b = bounds_by_dom.get(nid) else #notFound -> @sentinel rect_zero();
         node = AxNode(
           ax_id:,
           dom_id: nid,

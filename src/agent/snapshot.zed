@@ -288,7 +288,7 @@ agent_take_snapshot(
           stack' = rest;
         } else {
           ax = tree.nodes[ax_id];
-          rk = match dom_ref_map.get(ax.dom_id) { #notFound -> "", v -> v };
+          rk = dom_ref_map.get(ax.dom_id) else #notFound -> @sentinel "";
           over_depth = opts.max_depth >= 0 && depth > opts.max_depth;
           if over_depth {
             stack' = rest;
@@ -372,7 +372,7 @@ agent_parse_snap_opts(argv: [Utf8String]) -> SnapshotOptions = loop i {
   } else if a == "--json" {
     o' = o with { json_mode = true };
   } else if (a == "-d" || a == "--depth") && i + 1 < argv.len {
-    o' = o with { max_depth = parse_dec_int(argv[i + 1]) else #invalidInt -> -1 };
+    o' = o with { max_depth = parse_dec_int(argv[i + 1]) else #invalidInt -> @sentinel -1 };
   } else if (a == "-s" || a == "--selector") && i + 1 < argv.len {
     o' = o with { scope_selector = argv[i + 1] };
   };

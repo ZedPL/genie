@@ -245,7 +245,7 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
       }.hit;
       if cached_child >= 0 {
         new_sh = if cached_child >= 0 && cached_child < h.shapes.len { h.shapes[cached_child] } else { sh };
-        slot = match new_sh.prop_map.get(prop_atom) { #notFound -> max(0, new_sh.slot_count - 1), v -> v };
+        slot = new_sh.prop_map.get(prop_atom) else #notFound -> @sentinel max(0, new_sh.slot_count - 1);
         (h, max(0, cached_child), max(0, slot))
       } else {
         new_sh_id = h.shapes.len;
@@ -279,7 +279,7 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
   } else {
     // Handle intrinsic array/string/typedArray `.length` and numeric element indexing cleanly.
     pname = js_atom_name(h.atoms, prop_atom);
-    arr_idx = parse_dec_int(pname) else #invalidInt -> -1;
+    arr_idx = parse_dec_int(pname) else #invalidInt -> @sentinel -1;
     if ob.kind is #okArray && pname == "length" { (#jsInt(v: ob.dense.len), ic) } else if ob.kind is #okArray
       && arr_idx >= 0 { (if arr_idx < ob.dense.len { ob.dense[arr_idx] } else { #jsUndef }, ic) } else {
       // Walk shape + prototype chain.
@@ -325,7 +325,7 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
   || obj_id >= h.objs.len { h } else {
   ob = h.objs[obj_id];
   pname = js_atom_name(h.atoms, prop_atom);
-  arr_idx = parse_dec_int(pname) else #invalidInt -> -1;
+  arr_idx = parse_dec_int(pname) else #invalidInt -> @sentinel -1;
   if ob.kind is #okArray && arr_idx >= 0 {
     padded = loop {
       initial .d = ob.dense;
@@ -371,7 +371,7 @@ js_set_prop_str(h: JsHeap, obj_id: int, key: Utf8String, val: JsVal) -> JsHeap {
 /// Checks whether own or prototype property [prop_atom] exists (`key in obj`).
 js_has_prop_atom(h: JsHeap, obj_id: int, prop_atom: int) -> bool {
   pname = js_atom_name(h.atoms, prop_atom);
-  arr_idx = parse_dec_int(pname) else #invalidInt -> -1;
+  arr_idx = parse_dec_int(pname) else #invalidInt -> @sentinel -1;
   loop {
     initial cur_id = obj_id;
     initial .hit = false;

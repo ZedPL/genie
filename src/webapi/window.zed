@@ -224,8 +224,8 @@ win_pump_core(
   w3 = w2 with { evt_reg = evt_put(w2.evt_reg, ev_fin with { phase = 0, current_nid = -1 }) };
   // Default action on non-prevented `click`: toggle checkbox state cleanly.
   w4 = if !ev_fin.default_prevented && ev_fin.etype == "click" && evt_tgt >= 0 {
-    tn = match dom_get_node(w3.arena, evt_tgt) { #outOfBounds -> dom_dummy_node(), v -> v };
-    itype = match dom_get_attr(w3.arena, evt_tgt, "type") { #notFound -> "", v -> v };
+    tn = dom_get_node(w3.arena, evt_tgt) else #outOfBounds -> @sentinel dom_dummy_node();
+    itype = dom_get_attr(w3.arena, evt_tgt, "type") else #notFound -> @sentinel "";
     if tn.kind is #element && tn.tag == "input" && str_eq_ascii_ci(itype, "checkbox") {
       chk = form_control_checked(w3.arena, evt_tgt);
       win_mark_dom_dirty(w3 with { arena = form_set_control_checked(w3.arena, evt_tgt, !chk) })

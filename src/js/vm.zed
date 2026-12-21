@@ -47,10 +47,10 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
     } else if prom_tag == "__prom_pass_err" {
       vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 2, arg_v) } else { vm_d };
     } else if prom_tag.slice(0, min(14, prom_tag.byte_len)) == "__prom_fwd_ok:" {
-      fwd_id = parse_dec_int(prom_tag.slice(14, prom_tag.byte_len)) else #invalidInt -> -1;
+      fwd_id = parse_dec_int(prom_tag.slice(14, prom_tag.byte_len)) else #invalidInt -> @sentinel -1;
       vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 1, arg_v) } else { vm_d };
     } else if prom_tag.slice(0, min(15, prom_tag.byte_len)) == "__prom_fwd_err:" {
-      fwd_id = parse_dec_int(prom_tag.slice(15, prom_tag.byte_len)) else #invalidInt -> -1;
+      fwd_id = parse_dec_int(prom_tag.slice(15, prom_tag.byte_len)) else #invalidInt -> @sentinel -1;
       vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 2, arg_v) } else { vm_d };
     } else {
       vm_c = vm_call_value(vm_d, cb, #jsUndef, [arg_v], -1, false);

@@ -348,7 +348,7 @@ vm_elem_get(h: JsHeap, recv: JsVal, key: JsVal) -> (JsHeap, JsVal) = match recv 
       },
       _ -> {
         ks = js_to_str(key);
-        arr_i = parse_dec_int(ks) else #invalidInt -> -1;
+        arr_i = parse_dec_int(ks) else #invalidInt -> @sentinel -1;
         if ob.kind is #okArray && arr_i >= 0 && ks == int_to_dec(arr_i) {
           (h, if arr_i < ob.dense.len { ob.dense[arr_i] } else { #jsUndef })
         } else {

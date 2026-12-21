@@ -101,34 +101,28 @@ struct BrowserSession {
 }
 
 /// Maps [action] to its canonical wire string.
-nav_action_to_str(action: NavAction) -> Utf8String = match NAV_ACTION_MAP.get(action) {
-  #notFound -> "",
-  v -> v,
-};
+nav_action_to_str(action: NavAction) -> Utf8String = NAV_ACTION_MAP.get(action)
+  else #notFound -> @sentinel "";
 
 /// Parses a wire navigation action string, failing closed with `#unknownAction`.
 nav_parse_action(raw: Utf8String) -> NavAction | #unknownAction {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match NAV_ACTION_MAP.inv.get(norm) { #notFound -> #unknownAction, v -> v }
+  NAV_ACTION_MAP.inv.get(norm) else #notFound -> #unknownAction
 }
 
 /// Maps [status] to its canonical wire string.
-nav_status_to_str(status: NavStatus) -> Utf8String = match NAV_STATUS_MAP.get(status) {
-  #notFound -> "",
-  v -> v,
-};
+nav_status_to_str(status: NavStatus) -> Utf8String = NAV_STATUS_MAP.get(status)
+  else #notFound -> @sentinel "";
 
 /// Parses a wire navigation status string, failing closed with `#unknownStatus`.
 nav_parse_status(raw: Utf8String) -> NavStatus | #unknownStatus {
   norm = str_to_ascii_lower(str_trim_ascii(raw));
-  match NAV_STATUS_MAP.inv.get(norm) { #notFound -> #unknownStatus, v -> v }
+  NAV_STATUS_MAP.inv.get(norm) else #notFound -> #unknownStatus
 }
 
 /// Maps [kind] to its canonical wire string.
-resource_kind_to_str(kind: ResourceKind) -> Utf8String = match RESOURCE_KIND_MAP.get(kind) {
-  #notFound -> "",
-  v -> v,
-};
+resource_kind_to_str(kind: ResourceKind) -> Utf8String = RESOURCE_KIND_MAP.get(kind)
+  else #notFound -> @sentinel "";
 
 local blank_url() -> Url = Url(
   scheme: "about",
@@ -215,7 +209,7 @@ session_bridge_fetch(b: ResourceFetchBridge, raw_url: Utf8String, base_url: Url 
     #badUrl -> (b with { blocked_count = b.blocked_count + 1 }, #none, #navBadUrl, ""),
     u -> {
       href = url_href(u);
-      doc_u = match base_url { #none -> u, bu -> bu };
+      doc_u = base_url else #none -> @sentinel u;
       if !csp_allows_url(b.csp, "default-src", u, doc_u) {
         (b with { blocked_count = b.blocked_count + 1 }, #none, #navCspBlocked, href)
       } else {
@@ -235,7 +229,7 @@ session_bridge_fetch(b: ResourceFetchBridge, raw_url: Utf8String, base_url: Url 
 
 /// Creates a new [BrowserSession] starting at [initial_url] (defaults to `about:blank` if invalid).
 session_new(initial_url: Utf8String, bridge: ResourceFetchBridge) -> BrowserSession {
-  u0 = match url_parse(initial_url, #none) { #badUrl -> blank_url(), u -> u };
+  u0 = url_parse(initial_url, #none) else #badUrl -> @sentinel blank_url();
   h0 = history_new(u0);
   (b1, res_opt, st, _href) = session_bridge_fetch(bridge, url_href(u0), #none);
   html0 = match res_opt { #none -> "", res -> if st == #navOk { res.body } else { "" } };

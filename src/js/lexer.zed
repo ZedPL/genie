@@ -98,7 +98,7 @@ local scan_escape(bs: Bytes, i0: int) -> (Utf8String, int) = if i0 >= bs.len { (
   if b == 110 { ("\n", i0 + 1) } else if b == 114 { ("\r", i0 + 1) } else if b == 116 {
     ("\t", i0 + 1)
   } else if b == 120 && i0 + 2 < bs.len {
-    cp = parse_hex_int(b_str(bs, i0 + 1, i0 + 3)) else #invalidInt -> 63;
+    cp = parse_hex_int(b_str(bs, i0 + 1, i0 + 3)) else #invalidInt -> @sentinel 63;
     s = if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF { "" } else { from_codepoint(cp) };
     (s, i0 + 3)
   } else if b == 117 && i0 + 1 < bs.len && b_get(bs, i0 + 1) == 123 {
@@ -107,13 +107,13 @@ local scan_escape(bs: Bytes, i0: int) -> (Utf8String, int) = if i0 >= bs.len { (
       while k < bs.len && b_get(bs, k) != 125;
       k' = k + 1;
     }.k;
-    cp = parse_hex_int(b_str(bs, i0 + 2, end_b)) else #invalidInt -> 65533;
+    cp = parse_hex_int(b_str(bs, i0 + 2, end_b)) else #invalidInt -> @sentinel 65533;
     s = if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF { "\u{FFFD}" } else {
       from_codepoint(cp)
     };
     (s, min(bs.len, end_b + 1))
   } else if b == 117 && i0 + 4 < bs.len {
-    cp = parse_hex_int(b_str(bs, i0 + 1, i0 + 5)) else #invalidInt -> 65533;
+    cp = parse_hex_int(b_str(bs, i0 + 1, i0 + 5)) else #invalidInt -> @sentinel 65533;
     s = if cp <= 0 || cp > 0x10FFFF || cp >= 0xD800 && cp <= 0xDFFF { "\u{FFFD}" } else {
       from_codepoint(cp)
     };
@@ -201,10 +201,10 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
     };
     raw_s = if st.i > st.seg { st.parts.push(b_str(bs, st.seg, st.i)) } else { st.parts }.concat("");
     if st.i < bs.len && b_get(bs, st.i) == 110 {
-      n = parse_hex_int(raw_s) else #invalidInt -> 0;
+      n = parse_hex_int(raw_s) else #invalidInt -> @sentinel 0;
       (#tkBigInt(dec: int_to_dec(n)), st.i + 1)
     } else {
-      n = parse_hex_int(raw_s) else #invalidInt -> 0;
+      n = parse_hex_int(raw_s) else #invalidInt -> @sentinel 0;
       (#tkNum(v: f64(n), is_int: true), st.i)
     }
   } else {
@@ -227,7 +227,7 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
       has_dot = int_st.i + 1 < bs.len
         && b_get(bs, int_st.i) == 46
         && is_ascii_digit_b(b_get(bs, int_st.i + 1));
-      base_v = f64(parse_dec_int(if dig_s == "" { "0" } else { dig_s }) else #invalidInt -> 0);
+      base_v = f64(parse_dec_int(if dig_s == "" { "0" } else { dig_s }) else #invalidInt -> @sentinel 0);
       fr_st = if !has_dot { (base_v, int_st.i) } else {
         fr = loop {
           initial .i = int_st.i + 1;
