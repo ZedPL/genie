@@ -140,7 +140,7 @@ local apply_positioning_pass(
 local update_scroll_extents(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFragment] = loop {
     initial i = tree.boxes.len - 1;
     initial .cur = frags0;
-    while i >= 0;
+    while i >= 0 && i < tree.boxes.len;
     bx = tree.boxes[i];
     f0 = eng_frag(cur, i);
     ext = loop k {

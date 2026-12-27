@@ -43,15 +43,15 @@ js_vm_run_until_idle(vm0: JsVm, step_budget: int) -> JsVm = loop step_i {
         vm_d = vm with { microtasks = rest_mt, halted = false };
         prom_tag = match cb { #jsNativeFn(tag:, name: _) -> tag, _ -> "" };
         if cb is #jsUndef || prom_tag == "__prom_pass_ok" {
-            vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 1, arg_v) } else { vm_d };
+            vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, max(0, tgt_oid), 1, arg_v) } else { vm_d };
         } else if prom_tag == "__prom_pass_err" {
-            vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, tgt_oid, 2, arg_v) } else { vm_d };
+            vm' = if tgt_oid >= 0 { vm_resolve_promise(vm_d, max(0, tgt_oid), 2, arg_v) } else { vm_d };
         } else if prom_tag.slice(0, min(14, prom_tag.byte_len)) == "__prom_fwd_ok:" {
             fwd_id = parse_dec_int(prom_tag.slice(14, prom_tag.byte_len)) else #invalidInt -> @sentinel -1;
-            vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 1, arg_v) } else { vm_d };
+            vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, max(0, fwd_id), 1, arg_v) } else { vm_d };
         } else if prom_tag.slice(0, min(15, prom_tag.byte_len)) == "__prom_fwd_err:" {
             fwd_id = parse_dec_int(prom_tag.slice(15, prom_tag.byte_len)) else #invalidInt -> @sentinel -1;
-            vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, fwd_id, 2, arg_v) } else { vm_d };
+            vm' = if fwd_id >= 0 { vm_resolve_promise(vm_d, max(0, fwd_id), 2, arg_v) } else { vm_d };
         } else {
             vm_c = vm_call_value(vm_d, cb, #jsUndef, [arg_v], -1, false);
             vm' = if tgt_oid >= 0 && vm_c.frames.len > 0 {
@@ -97,7 +97,7 @@ local map_atom_id(map_tbl: [int], aid: int) -> int = if aid < 0 || aid >= map_tb
     map_tbl[aid]
 };
 
-local map_atom_nn(map_tbl: [int], aid: int[0..]) -> int[0..] {
+local map_atom_nn(map_tbl: [int], aid: int) -> int[0..] {
     m = map_atom_id(map_tbl, aid);
     if m < 0 { 0 } else { m }
 }
@@ -114,9 +114,11 @@ local remap_op_atoms(map_tbl: [int], fn_off: int[0..], op: JsOp) -> JsOp = match
         ic_idx:,
     ),
     #opSetProp(obj:, atom:, val:) -> #opSetProp(obj:, atom: map_atom_nn(map_tbl, atom), val:),
-    #opNewFn(dst:, fn_id:) -> #opNewFn(dst:, fn_id: fn_id + fn_off),
+    #opNewFn(dst:, fn_id:) -> #opNewFn(dst:, fn_id: max(0, fn_id + fn_off)),
     other -> other,
 };
+
+local nn(x: int) -> int[0..] = if x < 0 { 0 } else { x };
 
 local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModuleCode) -> (
     JsAtomTable,
@@ -146,9 +148,9 @@ local remap_module_into_atoms(base: JsAtomTable, fn_off: int[0..], code: JsModul
             cs' = cs.push(remap_op_atoms(st.map_ids, fn_off, fp.code[ci]));
         }.cs;
         rp = if fp.rest_param < 0 { -1 } else { map_atom_id(st.map_ids, fp.rest_param) };
-        out' = out.push(fp with { id = fp.id + fn_off, params = ps1, rest_param = rp, code = c1 });
+        out' = out.push(fp with { id = nn(fp.id + fn_off), params = ps1, rest_param = rp, code = c1 });
     }.out;
-    (st.tbl, code with { funcs = new_funcs, main_fn = code.main_fn + fn_off, atoms = st.tbl })
+    (st.tbl, code with { funcs = new_funcs, main_fn = nn(code.main_fn + fn_off), atoms = st.tbl })
 }
 
 /// Executes pre-compiled [raw_code] inside an existing persistent [vm0] (retaining globals, functions &
@@ -179,7 +181,7 @@ js_vm_exec_in(vm0: JsVm, raw_code: JsModuleCode) -> (JsVm, JsVal) {
     };
     vm2 = vm_push_fn_frame(
         vm1,
-        code.main_fn,
+        max(0, code.main_fn),
         -1,
         #jsObj(id: vm1.heap.global_obj),
         [],
@@ -198,7 +200,8 @@ js_vm_eval_module(vm0: JsVm, mod_spec: Utf8String, src: Utf8String) -> JsVm {
     code = js_compile_module(ast);
     vm1 = js_vm_exec_in(vm0, code)[0];
     vm2 = vm1 with { heap = vm1.heap, mod_code = vm1.mod_code with { exports = code.exports } };
-    (h1, mod_obj) = js_alloc_plain(vm2.heap);
+    (h1, mod_obj0) = js_alloc_plain(vm2.heap);
+    mod_obj = max(0, mod_obj0);
     (_, def_v) = js_get_prop_str(h1, h1.global_obj, "__default_export");
     h2 = js_set_prop_str(h1, mod_obj, "default", def_v);
     h3 = loop i {
@@ -212,7 +215,7 @@ js_vm_eval_module(vm0: JsVm, mod_spec: Utf8String, src: Utf8String) -> JsVm {
     }.h;
     (_, mods_v) = js_get_prop_str(h3, h3.global_obj, "__modules");
     m_oid = match mods_v { #jsObj(id:) -> id, _ -> h3.global_obj };
-    h4 = js_set_prop_str(h3, m_oid, mod_spec, #jsObj(id: mod_obj));
+    h4 = js_set_prop_str(h3, max(0, m_oid), mod_spec, #jsObj(id: mod_obj));
     vm2 with { heap = h4 }
 }
 
@@ -267,7 +270,7 @@ js_eval(src: Utf8String) -> (JsVm, JsVal) {
     vm0 = js_vm_new(code);
     vm1 = vm_push_fn_frame(
         vm0,
-        code.main_fn,
+        max(0, code.main_fn),
         -1,
         #jsObj(id: vm0.heap.global_obj),
         [],

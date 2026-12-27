@@ -102,10 +102,10 @@ css_parse_nth(raw: Utf8String) -> (int, int) {
 /// Checks if 1-based child index [idx_1based] matches `An+B`.
 css_nth_matches(a: int, b: int, idx_1based: int) -> bool = if a == 0 { idx_1based == b } else if a > 0 {
     diff = idx_1based - b;
-    diff >= 0 && mod_or(diff, a, 1) == 0
+    diff >= 0 && diff mod a == 0
 } else {
     diff = idx_1based - b;
-    diff <= 0 && mod_or(diff, a, 1) == 0
+    diff <= 0 && (0 - diff) mod (0 - a) == 0
 };
 
 /// Collects balanced tokens inside `( ... )` (`close_kind=0`) or `[ ... ]` (`1`) or `{ ... }` (`2`).

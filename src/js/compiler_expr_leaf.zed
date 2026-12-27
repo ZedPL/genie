@@ -103,7 +103,7 @@ emit_member_prop_get(
     optional: bool,
 ) -> (JsFnCtx, JsCompMod) {
     (m1, aid) = comp_intern(m0, prop);
-    (emit_prop_get_maybe_opt(c0, obj_r, aid, dst, optional), m1)
+    (emit_prop_get_maybe_opt(c0, obj_r, max(0, aid), dst, optional), m1)
 }
 
 /// Loads `this` into [this_r] and `super` into [fn_r] for a `super(...)` call.
@@ -152,7 +152,7 @@ emit_pat_rest_if_any(
 /// Stores register [val_reg] into existing local identifier [name].
 emit_store_ident(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, val_reg: int[0..]) -> (JsFnCtx, JsCompMod) {
     (m1, aid) = comp_intern(m0, name);
-    (emit_u(c0, #opSetLocal(src: val_reg, atom: aid, create: false)), m1)
+    (emit_u(c0, #opSetLocal(src: val_reg, atom: max(0, aid), create: false)), m1)
 }
 
 /// Wires prototype inheritance and `__super_ctor` on class constructor [dst].

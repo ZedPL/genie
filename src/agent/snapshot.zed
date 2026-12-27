@@ -136,11 +136,12 @@ local subtree_has_ref(tree: AxTree, ax_id: int, opts: SnapshotOptions) -> bool =
         if is_ref_eligible(ax, opts) || !opts.interactive_only && ax.role != "generic" {
             hit' = true;
         } else {
+            ch = ax.children;
             stack' = loop {
-                initial j = ax.children.len - 1;
+                initial j = ch.len - 1;
                 initial .s = rest;
-                while j >= 0;
-                s' = s.push(ax.children[j]);
+                while j >= 0 && j < ch.len;
+                s' = s.push(ch[j]);
                 j' = j - 1;
             }.s;
         };
@@ -268,11 +269,12 @@ agent_take_snapshot(
                 };
             }.m;
             // Pass 2: DFS preorder traversal applying `-i`, `-c`, and `-d` depth pruning cleanly.
+            rts = tree.roots;
             init_st = loop ri {
-                initial j = tree.roots.len - 1;
+                initial j = rts.len - 1;
                 initial .s: [(int, int)] = [];
-                while j >= 0;
-                s' = s.push((tree.roots[j], 0));
+                while j >= 0 && j < rts.len;
+                s' = s.push((rts[j], 0));
                 j' = j - 1;
             }.s;
             render = loop {
@@ -305,11 +307,12 @@ agent_take_snapshot(
                                 metas' = metas.push((rk, ax));
                             };
                         };
+                        ch = ax.children;
                         stack' = loop {
-                            initial j = ax.children.len - 1;
+                            initial j = ch.len - 1;
                             initial .s = rest;
-                            while j >= 0;
-                            s' = s.push((ax.children[j], child_depth));
+                            while j >= 0 && j < ch.len;
+                            s' = s.push((ch[j], child_depth));
                             j' = j - 1;
                         }.s;
                     };

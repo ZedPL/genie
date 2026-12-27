@@ -42,7 +42,7 @@ local settled_p(w: BrowserWindow, state: int, val: JsVal) -> WinJsRes {
     wres(w with { vm = w.vm with { heap = h1 } }, #jsObj(id: pid))
 }
 
-local alloc_reader_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVal) {
+local alloc_reader_obj(w: BrowserWindow, sid: int) -> (BrowserWindow, JsVal) {
     (h1, oid) = alloc_tagged_methods_obj(
         w.vm.heap,
         "reader",
@@ -56,7 +56,7 @@ local alloc_reader_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVal
     (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
-local alloc_writer_obj(w: BrowserWindow, wid: int[1..]) -> (BrowserWindow, JsVal) {
+local alloc_writer_obj(w: BrowserWindow, wid: int) -> (BrowserWindow, JsVal) {
     (h1, oid) = alloc_tagged_methods_obj(
         w.vm.heap,
         "writer",
@@ -66,7 +66,7 @@ local alloc_writer_obj(w: BrowserWindow, wid: int[1..]) -> (BrowserWindow, JsVal
     (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
-local wrap_readable_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVal) {
+local wrap_readable_obj(w: BrowserWindow, sid: int) -> (BrowserWindow, JsVal) {
     (h1, oid) = alloc_tagged_methods_obj(
         w.vm.heap,
         "readable",
@@ -82,13 +82,7 @@ local wrap_readable_obj(w: BrowserWindow, sid: int[1..]) -> (BrowserWindow, JsVa
     (w with { vm = w.vm with { heap = h1 } }, #jsObj(id: oid))
 }
 
-local wrap_blob_obj(
-    w: BrowserWindow,
-    bid: int[1..],
-    name: Utf8String,
-    mime: Utf8String,
-    size: int,
-) -> WinJsRes {
+local wrap_blob_obj(w: BrowserWindow, bid: int, name: Utf8String, mime: Utf8String, size: int) -> WinJsRes {
     (h1, oid) = alloc_tagged_methods_obj(
         w.vm.heap,
         "blob",

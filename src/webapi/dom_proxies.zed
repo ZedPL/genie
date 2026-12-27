@@ -15,7 +15,7 @@ import src.js.heap.{JsHeap, js_alloc_obj, js_alloc_plain, js_set_prop_str};
 import src.webapi.window_state.{BrowserWindow};
 
 /// Installs table of `(method_name, native_tag)` functions onto target JS object [oid].
-install_method_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, Utf8String)]) -> JsHeap = loop i {
+install_method_table(h0: JsHeap, oid: int, pairs: [(Utf8String, Utf8String)]) -> JsHeap = loop i {
     initial .h = h0;
     while i < pairs.len;
     (mname, mtag) = pairs[i];
@@ -29,7 +29,8 @@ alloc_tagged_methods_obj(
     rec_id: int,
     methods: [(Utf8String, Utf8String)],
 ) -> (JsHeap, int[0..]) {
-    (h1, oid) = js_alloc_plain(h0);
+    (h1, oid0) = js_alloc_plain(h0);
+    oid = max(0, oid0);
     h2 = js_set_prop_str(
         js_set_prop_str(h1, oid, "__web_kind", #jsStr(v: kind_tag)),
         oid,
@@ -49,8 +50,10 @@ alloc_proxy_obj(
     set_tag: Utf8String,
     methods: [(Utf8String, Utf8String)],
 ) -> (JsHeap, int[0..]) {
-    (h1, toid) = alloc_tagged_methods_obj(h0, kind_tag, rec_id, methods);
-    (h2, hoid) = js_alloc_plain(h1);
+    (h1, toid0) = alloc_tagged_methods_obj(h0, kind_tag, rec_id, methods);
+    toid = max(0, toid0);
+    (h2, hoid0) = js_alloc_plain(h1);
+    hoid = max(0, hoid0);
     h3 = if get_tag != "" { js_set_prop_str(h2, hoid, "get", #jsNativeFn(tag: get_tag, name: "get")) } else {
         h2
     };
@@ -129,7 +132,15 @@ wrap_dom_node(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) = if nid < 0
             ms = if nid == 0 || ndk.kind is #document || ndk.kind is #docFragment {
                 doc_methods()
             } else if ndk.kind is #shadowRoot { shadow_methods() } else { elem_methods() };
-            (h1, pid) = alloc_proxy_obj(w.vm.heap, "node", nid, "web.proxy.dom.get", "web.proxy.dom.set", ms);
+            (h1, pid0) = alloc_proxy_obj(
+                w.vm.heap,
+                "node",
+                nid,
+                "web.proxy.dom.get",
+                "web.proxy.dom.set",
+                ms,
+            );
+            pid = max(0, pid0);
             w1 = w with { vm = w.vm with { heap = h1 }, dom_node_proxies = w.dom_node_proxies.set(nid, pid) };
             (w1, #jsObj(id: pid))
         },
@@ -146,7 +157,7 @@ wrap_style_decl(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
                 ("setProperty", "web.css.styleSetProp"),
                 ("removeProperty", "web.css.styleRemoveProp"),
             ];
-            (h1, pid) = alloc_proxy_obj(
+            (h1, pid0) = alloc_proxy_obj(
                 w.vm.heap,
                 "style",
                 nid,
@@ -154,6 +165,7 @@ wrap_style_decl(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
                 "web.proxy.style.set",
                 ms,
             );
+            pid = max(0, pid0);
             (
                 w with { vm = w.vm with { heap = h1 }, style_proxies = w.style_proxies.set(nid, pid) },
                 #jsObj(id: pid),
@@ -167,7 +179,7 @@ wrap_style_decl(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
 wrap_dataset(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
     match w.dataset_proxies.get(nid) {
         #notFound -> {
-            (h1, pid) = alloc_proxy_obj(
+            (h1, pid0) = alloc_proxy_obj(
                 w.vm.heap,
                 "dataset",
                 nid,
@@ -175,6 +187,7 @@ wrap_dataset(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
                 "web.proxy.data.set",
                 [],
             );
+            pid = max(0, pid0);
             (
                 w with { vm = w.vm with { heap = h1 }, dataset_proxies = w.dataset_proxies.set(nid, pid) },
                 #jsObj(id: pid),
@@ -194,7 +207,8 @@ wrap_class_list(w: BrowserWindow, nid: int) -> (BrowserWindow, JsVal) {
                 ("toggle", "web.dom.classToggle"),
                 ("contains", "web.dom.classContains"),
             ];
-            (h1, oid) = alloc_proxy_obj(w.vm.heap, "classList", nid, "web.proxy.classlist.get", "", ms);
+            (h1, oid0) = alloc_proxy_obj(w.vm.heap, "classList", nid, "web.proxy.classlist.get", "", ms);
+            oid = max(0, oid0);
             (
                 w with { vm = w.vm with { heap = h1 }, classlist_objs = w.classlist_objs.set(nid, oid) },
                 #jsObj(id: oid),

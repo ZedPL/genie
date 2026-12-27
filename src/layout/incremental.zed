@@ -110,9 +110,11 @@ layout_incremental_subtree(
 ) -> (LayoutTree, IncLayoutStats) {
     vp_same = prev.vp_w == env.vp_w && prev.vp_h == env.vp_h;
     box_tree = build_layout_box_tree(a, sm);
-    (reusable, reused_cnt, recomp_cnt) = if vp_same { classify_incremental_boxes(box_tree, prev, df) } else {
-        ([], 0, box_tree.boxes.len)
-    };
+    (reusable, reused_cnt0, recomp_cnt0) = if vp_same {
+        classify_incremental_boxes(box_tree, prev, df)
+    } else { ([], 0, box_tree.boxes.len) };
+    reused_cnt = max(0, reused_cnt0);
+    recomp_cnt = max(0, recomp_cnt0);
     if vp_same && recomp_cnt == 0 && prev.frags.len == box_tree.boxes.len {
         (prev, IncLayoutStats(recomputed_boxes: 0, reused_boxes: reused_cnt))
     } else if !vp_same || reused_cnt == 0 {

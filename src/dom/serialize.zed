@@ -4,16 +4,7 @@
 //! both HTML5 void elements (`<br>`, `<img>`, `<input>`, ...) and strict XML self-closing tags.
 
 import src.core.str_ops.{join_strs, str_replace_all};
-import src.dom.arena.{
-    DomArena,
-    DomAttr,
-    DomNamespace,
-    DomNode,
-    dom_children,
-    dom_dummy_node,
-    DomNode,
-    dom_valid_id,
-};
+import src.dom.arena.{DomArena, DomAttr, DomNamespace, DomNode, dom_children, dom_dummy_node, dom_valid_id};
 
 local node_or_dummy(a: DomArena, nid: int) -> DomNode = if nid >= 0 && nid < a.nodes.len {
     a.nodes[nid]
@@ -85,7 +76,7 @@ local push_children_rev(s0: [(bool, int, DomNamespace)], kids: [int], parent_ns:
 )] = loop {
     initial j = kids.len - 1;
     initial .s: [(bool, int, DomNamespace)] = s0;
-    while j >= 0;
+    while j >= 0 && j < kids.len;
     s' = s.push((false, kids[j], parent_ns));
     j' = j - 1;
 }.s;

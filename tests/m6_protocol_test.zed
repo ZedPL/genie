@@ -72,7 +72,8 @@ prop_m6_patch_sanitization_xss_neutralization() -> bool {
         ++ "<div id='box' onclick='hostPwn()' onmouseover='x()' srcdoc='<b>pwn</b>'>hi</div>"
         ++ "<a id='lnk' href='  jAvA\nScRiPt:alert(1)'>bad</a>"
         ++ "<iframe id='fr' src='https://other.invalid/'></iframe>"
-        ++ "<script>window.__vmRan = 'yes'; document.getElementById('box').setAttribute('data-ok', '1');</script>"
+        ++ "<script>window.__vmRan = 'yes';"
+        ++ " document.getElementById('box').setAttribute('data-ok', '1');</script>"
         ++ "</body></html>";
     (ht1, _, ops) = protocol_sync_dom(
         handle_table_new(),

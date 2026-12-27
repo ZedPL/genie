@@ -1,11 +1,12 @@
 //! Stylo Parallel Top-Down Style Traversal, `<style>` Extraction, DBSP Cutoff Invalidation & CSSOM
 //! (`PortCaps = []`).
 
-import libzed.sys.parallel.{ChunkSpan, partition_chunks};
 import src.core.str_ops.{
+    ChunkSpan,
     f64_to_str,
     get_bool,
     get_int,
+    partition_chunks,
     safe_fnv60_bytes,
     set_bool,
     set_int,

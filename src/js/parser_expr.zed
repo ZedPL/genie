@@ -93,7 +93,7 @@ parse_param_list(p0: JsParser) -> (JsParser, [JsPat], Utf8String) {
 parse_binding_pat(p: JsParser) -> (JsParser, JsPat) = if p.depth > 32 {
     (p_bump(p), #patIdent(name: "_"))
 } else if p_is_pun(p, "[") {
-    p1 = p_bump(p with { depth = p.depth + 1 });
+    p1 = p_bump(p with { depth = max(0, p.depth + 1) });
     st = loop {
         initial .cur = p1;
         initial .ps: [JsPat] = [];
@@ -120,9 +120,9 @@ parse_binding_pat(p: JsParser) -> (JsParser, JsPat) = if p.depth > 32 {
             done' = !cont;
         };
     };
-    (st.cur with { depth = p.depth }, #patArr(elems: st.ps, rest_name: st.rest))
+    (st.cur with { depth = max(0, p.depth) }, #patArr(elems: st.ps, rest_name: st.rest))
 } else if p_is_pun(p, "{") {
-    p1 = p_bump(p with { depth = p.depth + 1 });
+    p1 = p_bump(p with { depth = max(0, p.depth + 1) });
     st = loop {
         initial .cur = p1;
         initial .fs: [(Utf8String, JsPat)] = [];
@@ -148,7 +148,7 @@ parse_binding_pat(p: JsParser) -> (JsParser, JsPat) = if p.depth > 32 {
             };
         };
     };
-    (st.cur with { depth = p.depth }, #patObj(fields: st.fs))
+    (st.cur with { depth = max(0, p.depth) }, #patObj(fields: st.fs))
 } else {
     (p1, nm) = p_opt_ident(p);
     if nm == "" { (p_bump(p), #patIdent(name: "_")) } else { (p1, #patIdent(name: nm)) }
@@ -385,7 +385,7 @@ local parse_primary(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
 
 /// Parses left-hand-side chain, optionally stopping before `(args)` when parsing `new` targets.
 local parse_lhs_expr_mode(p0: JsParser, allow_call: bool) -> (JsParser, int[0..]) {
-    (p_init, e_init) = parse_primary(p0 with { depth = p0.depth + 1 });
+    (p_init, e_init) = parse_primary(p0 with { depth = max(0, p0.depth + 1) });
     st = loop {
         initial .p = p_init;
         initial .eid: int[0..] = e_init;
@@ -413,7 +413,7 @@ local parse_lhs_expr_mode(p0: JsParser, allow_call: bool) -> (JsParser, int[0..]
             done' = true;
         };
     };
-    (st.p with { depth = p0.depth }, st.eid)
+    (st.p with { depth = max(0, p0.depth) }, st.eid)
 }
 
 parse_lhs_expr(p0: JsParser) -> (JsParser, int[0..]) = parse_lhs_expr_mode(p0, true);
@@ -423,20 +423,20 @@ local parse_unary_expr(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
     p_alloc_expr(p_bump(p), #exUndef)
 } else if p_is_inc_op(p) {
     op = p_tok_op_str(p_peek(p), "++");
-    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-    p_alloc_expr(p1 with { depth = p.depth }, #exUpdate(op:, prefix: true, arg:))
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = max(0, p.depth + 1) }));
+    p_alloc_expr(p1 with { depth = max(0, p.depth) }, #exUpdate(op:, prefix: true, arg:))
 } else if p_is_prefix_unary(p) {
     op = p_tok_op_str(p_peek(p), "!");
-    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-    p_alloc_expr(p1 with { depth = p.depth }, #exUnary(op:, arg:))
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = max(0, p.depth + 1) }));
+    p_alloc_expr(p1 with { depth = max(0, p.depth) }, #exUnary(op:, arg:))
 } else if p_is_kw(p, "await") {
-    (p1, arg) = parse_unary_expr(p_bump(p with { depth = p.depth + 1 }));
-    p_alloc_expr(p1 with { depth = p.depth }, #exAwait(arg:))
+    (p1, arg) = parse_unary_expr(p_bump(p with { depth = max(0, p.depth + 1) }));
+    p_alloc_expr(p1 with { depth = max(0, p.depth) }, #exAwait(arg:))
 } else if p_is_kw(p, "yield") {
-    p1 = p_bump(p with { depth = p.depth + 1 });
-    if p_is_yield_end(p1) { p_alloc_expr(p1 with { depth = p.depth }, #exYield(arg: -1)) } else {
+    p1 = p_bump(p with { depth = max(0, p.depth + 1) });
+    if p_is_yield_end(p1) { p_alloc_expr(p1 with { depth = max(0, p.depth) }, #exYield(arg: -1)) } else {
         (p2, arg) = parse_assign_expr(p1);
-        p_alloc_expr(p2 with { depth = p.depth }, #exYield(arg:))
+        p_alloc_expr(p2 with { depth = max(0, p.depth) }, #exYield(arg:))
     }
 } else {
     (p1, lhs) = parse_lhs_expr(p);
@@ -449,7 +449,7 @@ local parse_unary_expr(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
 local parse_expr_bp(p0: JsParser, min_bp: int) -> (JsParser, int[0..]) = if p0.depth > 48 {
     p_alloc_expr(p_bump(p0), #exUndef)
 } else {
-    (p_lhs, lhs0) = parse_unary_expr(p0 with { depth = p0.depth + 1 });
+    (p_lhs, lhs0) = parse_unary_expr(p0 with { depth = max(0, p0.depth + 1) });
     st = loop {
         initial .p = p_lhs;
         initial .lhs: int[0..] = lhs0;
@@ -477,7 +477,7 @@ local parse_expr_bp(p0: JsParser, min_bp: int) -> (JsParser, int[0..]) = if p0.d
             lhs' = n_id;
         };
     };
-    (st.p with { depth = p0.depth }, st.lhs)
+    (st.p with { depth = max(0, p0.depth) }, st.lhs)
 };
 
 /// Parses a single assignment expression (stopping before `,`).

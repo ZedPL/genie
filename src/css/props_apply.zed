@@ -82,6 +82,18 @@ css_apply_property(st: ComputedStyle, prop: Utf8String, raw_v: Utf8String, env: 
         bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
         bw = css_len_to_px(bw_len, 0.0, 1.0);
         st with { border_top = bw, border_right = bw, border_bottom = bw, border_left = bw }
+    } else if prop == "border-top" || prop == "border-top-width" {
+        bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
+        st with { border_top = css_len_to_px(bw_len, 0.0, 1.0) }
+    } else if prop == "border-right" || prop == "border-right-width" {
+        bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
+        st with { border_right = css_len_to_px(bw_len, 0.0, 1.0) }
+    } else if prop == "border-bottom" || prop == "border-bottom-width" {
+        bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
+        st with { border_bottom = css_len_to_px(bw_len, 0.0, 1.0) }
+    } else if prop == "border-left" || prop == "border-left-width" {
+        bw_len = css_parse_len(str_at(split_ascii_ws(v), 0, "0px"), env, em);
+        st with { border_left = css_len_to_px(bw_len, 0.0, 1.0) }
     } else if prop == "top" { st with { top = css_parse_len(v, env, em) } } else if prop == "right" {
         st with { right = css_parse_len(v, env, em) }
     } else if prop == "bottom" { st with { bottom = css_parse_len(v, env, em) } } else if prop == "left" {

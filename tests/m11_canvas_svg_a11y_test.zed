@@ -364,3 +364,13 @@ prop_m11_scaling_1x_to_8x_canvas_svg_a11y() -> bool {
         && ax_tree_checksum(ax8) != ax_tree_checksum(ax8_neg);
     canvas_ok && svg_ok && a11y_ok
 }
+
+/// Runs all M11 Canvas 2D, inline SVG bridge, and WAI-ARIA accessibility tests (`0` = pass).
+main() -> int {
+    p1 = prop_m11_canvas2d_rect_alpha_transform_clip();
+    p2 = prop_m11_canvas2d_path_bezier_and_winding_rules();
+    p3 = prop_m11_svg_dom_bridge_and_pixel_parity();
+    p4 = prop_m11_a11y_roles_accname_states_and_pruning();
+    p5 = prop_m11_scaling_1x_to_8x_canvas_svg_a11y();
+    if p1 && p2 && p3 && p4 && p5 { 0 } else { 1 }
+}

@@ -275,7 +275,7 @@ dispatch_evt_non_reentrant(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, ar
             nurl,
             false,
         );
-        (w1, ev_proxy) = wrap_event_proxy(w0 with { evt_reg = reg1 }, eid);
+        (w1, ev_proxy) = wrap_event_proxy(w0 with { evt_reg = reg1 }, max(1, eid));
         wres(w1, ev_proxy)
     } else if tag == "web.evt.addListener"
         || tag == "web.evt.winAddListener"

@@ -1,14 +1,13 @@
 //! Milestone 4 conformance tests: Pure-Zed Web APIs, DOM Proxies, Events, Forms, Fetch/CORS/CSP, Streams,
 //! WebSockets, EventSource, Observers, Timers, Cookies/Storage, and WebCrypto.
 
-import libzed.codec.base.{hex_encode_u8};
 import src.dom.arena_ops.{dom_get_element_by_id};
 import src.js.atoms_val.{js_to_str};
 import src.net.cookies.{cookie_jar_get_http_header, cookie_jar_set_http};
 import src.net.fetch.{FetchResponse, headers_append, headers_new, net_register_mock, net_take_pending};
 import src.net.realtime.{ws_take_outbox};
 import src.net.url.{url_origin};
-import src.webapi.crypto.{sha256_bytes};
+import src.webapi.crypto.{hex_encode_u8, sha256_bytes};
 import src.webapi.sha512.{sha512_bytes};
 import src.webapi.window.{browser_window_new, win_eval_js};
 import src.webapi.window_lifecycle.{
@@ -82,7 +81,8 @@ prop_webapi_events_forms_shadow_retarget() -> bool {
         ++ "const sh = document.getElementById('sh'); const sr = sh.attachShadow({ mode: 'closed' });"
         ++ "sr.innerHTML = '<button id=\"inb\">X</button>';"
         ++ "const inb = sr.firstElementChild;"
-        ++ "sh.addEventListener('poke', e => log.push('re=' + e.target.id + ':cp=' + e.composedPath().length));"
+        ++ "sh.addEventListener('poke', e => log.push('re=' + e.target.id"
+        ++ " + ':cp=' + e.composedPath().length));"
         ++ "inb.dispatchEvent(new Event('poke', { bubbles: true, composed: true }));"
         ++ "log.join(',') + '|cb=' + cb1.checked + ',' + cb2.checked + '|v=' + v0 + ',' + v1;";
     r0 = win_eval_js(w1, js);
@@ -279,7 +279,8 @@ prop_webapi_timers_observers_crypto() -> bool {
         ++ "; i++) bad[i] = ct[i]; bad[0] ^= 255;"
         ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, ct).then(pt => evs"
         ++ ".push('pt=' + new TextDecoder().decode(pt)));"
-        ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, bad).catch(() => evs.push('gcmTamperBlocked'));"
+        ++ "    crypto.subtle.decrypt({ name: 'AES-GCM', iv }, k, bad)"
+        ++ ".catch(() => evs.push('gcmTamperBlocked'));"
         ++ "  });"
         ++ "});"
         ++ "uid.length + ':' + rnd.length + ':' + performance.getEntriesByName('d').length;";
@@ -293,7 +294,8 @@ prop_webapi_timers_observers_crypto() -> bool {
         && h512.slice(0, 16) == "ddaf35a193617aba"
         && js_to_str(r0[1]) == "36:8:1"
         && ev_str
-            == "sha512=64:221:175|hmac=true|pt=hello-gcm|gcmTamperBlocked|micro|tm|mut=2|raf=20|res=80|int=true"
+            == "sha512=64:221:175|hmac=true|pt=hello-gcm|gcmTamperBlocked"
+                ++ "|micro|tm|mut=2|raf=20|res=80|int=true"
 }
 
 main() -> int = if !prop_webapi_dom_react_style_layout() {

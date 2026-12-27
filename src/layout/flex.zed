@@ -246,7 +246,7 @@ flex_solve_container(
         hypo_c = if is_col { cw } else { ch };
         out' = out.push(
             FlexItem(
-                box_id: cb.id,
+                box_id: max(0, cb.id),
                 order: cst.order,
                 dom_index: i,
                 flex_base: base_raw,

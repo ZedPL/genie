@@ -13,7 +13,7 @@ import src.webapi.env.{UaBrand};
 import src.webapi.window_state.{BrowserWindow};
 
 /// Installs table of `(key, val)` properties onto object [oid] in deterministic order.
-install_props_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, JsVal)]) -> JsHeap = loop i {
+install_props_table(h0: JsHeap, oid: int, pairs: [(Utf8String, JsVal)]) -> JsHeap = loop i {
     initial .h = h0;
     while i < pairs.len;
     (k, v) = pairs[i];
@@ -22,17 +22,19 @@ install_props_table(h0: JsHeap, oid: int[0..], pairs: [(Utf8String, JsVal)]) -> 
 
 local install_ctor(
     h0: JsHeap,
-    goid: int[0..],
+    goid: int,
     name: Utf8String,
     tag: Utf8String,
     statics: [(Utf8String, JsVal)],
 ) -> JsHeap {
-    (h1, poid) = js_alloc_plain(h0);
-    (h2, coid) = js_alloc_obj(
+    (h1, poid0) = js_alloc_plain(h0);
+    poid = max(0, poid0);
+    (h2, coid0) = js_alloc_obj(
         h1,
         #okFunction(fn_id: -1, env_id: -1, bound_this: #jsUndef, bound_args: []),
         h1.fn_proto,
     );
+    coid = max(0, coid0);
     h3 = install_props_table(
         h2,
         coid,
@@ -44,7 +46,7 @@ local install_ctor(
 
 local install_ctors(
     h0: JsHeap,
-    goid: int[0..],
+    goid: int,
     pairs: [(Utf8String, Utf8String, [(Utf8String, JsVal)])],
 ) -> JsHeap = loop i {
     initial .h = h0;
@@ -243,7 +245,7 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
         0,
         [("getRandomValues", "web.crypto.getRandomValues"), ("randomUUID", "web.crypto.randomUUID")],
     );
-    h11 = js_set_prop_str(h10, crypto_id, "subtle", #jsObj(id: subtle_id));
+    h11 = js_set_prop_str(h10, max(0, crypto_id), "subtle", #jsObj(id: max(0, subtle_id)));
     nv = w1.nav;
     sc = w1.screen;
     (h12, lang_arr) = js_alloc_array(h11, [#jsStr(v: "en-US"), #jsStr(v: "en")]);
@@ -252,7 +254,8 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
         initial .out: [JsVal] = [];
         while i < nv.brands.len;
         br = nv.brands[i];
-        (hn, boid) = js_alloc_plain(hh);
+        (hn, boid0) = js_alloc_plain(hh);
+        boid = max(0, boid0);
         hn2 = install_props_table(
             hn,
             boid,
@@ -262,17 +265,19 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
         out' = out.push(#jsObj(id: boid));
     };
     (h13, br_arr) = js_alloc_array(brand_vals.hh, brand_vals.out);
-    (h14, uad_id) = alloc_tagged_methods_obj(h13, "uaData", 0, []);
+    (h14, uad_id0) = alloc_tagged_methods_obj(h13, "uaData", 0, []);
+    uad_id = max(0, uad_id0);
     h15 = install_props_table(
         h14,
         uad_id,
         [
-            ("brands", #jsObj(id: br_arr)),
+            ("brands", #jsObj(id: max(0, br_arr))),
             ("mobile", #jsBool(v: nv.mobile)),
             ("platform", #jsStr(v: nv.ua_platform)),
         ],
     );
-    (h16, nav_id) = js_alloc_plain(h15);
+    (h16, nav_id0) = js_alloc_plain(h15);
+    nav_id = max(0, nav_id0);
     h17 = install_props_table(
         h16,
         nav_id,
@@ -281,7 +286,7 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
             ("platform", #jsStr(v: nv.platform)),
             ("vendor", #jsStr(v: nv.vendor)),
             ("language", #jsStr(v: nv.language)),
-            ("languages", #jsObj(id: lang_arr)),
+            ("languages", #jsObj(id: max(0, lang_arr))),
             ("webdriver", #jsBool(v: nv.webdriver)),
             ("cookieEnabled", #jsBool(v: nv.cookie_enabled)),
             ("onLine", #jsBool(v: nv.on_line)),
@@ -290,7 +295,8 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
             ("userAgentData", #jsObj(id: uad_id)),
         ],
     );
-    (h18, scr_id) = js_alloc_plain(h17);
+    (h18, scr_id0) = js_alloc_plain(h17);
+    scr_id = max(0, scr_id0);
     h19 = install_props_table(
         h18,
         scr_id,
@@ -304,7 +310,8 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
         ],
     );
     // Install Chrome `Node` integer constants cleanly (`Element.ELEMENT_NODE` etc.)
-    (h20, node_ctor_id) = js_alloc_plain(h19);
+    (h20, node_ctor_id0) = js_alloc_plain(h19);
+    node_ctor_id = max(0, node_ctor_id0);
     h21 = install_props_table(
         h20,
         node_ctor_id,
@@ -327,13 +334,13 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
             ("parent", #jsObj(id: goid)),
             ("frameElement", #jsNull),
             ("document", doc_v),
-            ("location", #jsObj(id: loc_pid)),
-            ("history", #jsObj(id: hist_pid)),
-            ("localStorage", #jsObj(id: ls_pid)),
-            ("sessionStorage", #jsObj(id: ss_pid)),
-            ("console", #jsObj(id: con_id)),
-            ("performance", #jsObj(id: perf_id)),
-            ("crypto", #jsObj(id: crypto_id)),
+            ("location", #jsObj(id: max(0, loc_pid))),
+            ("history", #jsObj(id: max(0, hist_pid))),
+            ("localStorage", #jsObj(id: max(0, ls_pid))),
+            ("sessionStorage", #jsObj(id: max(0, ss_pid))),
+            ("console", #jsObj(id: max(0, con_id))),
+            ("performance", #jsObj(id: max(0, perf_id))),
+            ("crypto", #jsObj(id: max(0, crypto_id))),
             ("navigator", #jsObj(id: nav_id)),
             ("screen", #jsObj(id: scr_id)),
             ("Node", #jsObj(id: node_ctor_id)),

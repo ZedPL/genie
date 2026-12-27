@@ -97,14 +97,14 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
                 idx = loop i {
                     initial .hit = -1;
                     while i < entries.len && hit < 0;
-                    (ek, _) = entries[i];
+                    ek = entries[i][0];
                     if ek == key_id {
                         hit' = i;
                     };
                 }.hit;
                 if op == "get" {
                     if idx >= 0 && idx < entries.len {
-                        (_, ev) = entries[idx];
+                        ev = entries[idx][1];
                         (h, ev)
                     } else { (h, #jsUndef) }
                 } else if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "set" && key_id >= 0 {

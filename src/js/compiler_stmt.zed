@@ -61,7 +61,8 @@ local compile_if_stmt(
     alt: int,
     expr_dst: int,
 ) -> (JsFnCtx, JsModPair) {
-    (c1, cr) = alloc_reg(c0);
+    (c1, cr0) = alloc_reg(c0);
+    cr = max(0, cr0);
     (c2, m1) = compile_expr(c1, m0, ast, cond_expr, cr);
     (c3, jf) = emit_op(c2, #opJumpFalse(cond: cr, target: 0));
     (c4, mp2) = compile_stmt_with_dst(c3, m1, ast, cons, expr_dst);
@@ -85,7 +86,8 @@ local compile_do_while_stmt(
     c1 = push_loop(c0);
     (c2, mp1) = compile_stmt_with_dst(c1, m0, ast, body, -1);
     cont_pc = c2.code.len;
-    (c3, cr) = alloc_reg(c2);
+    (c3, cr0) = alloc_reg(c2);
+    cr = max(0, cr0);
     (c4, m2) = compile_expr(c3, mp1.m, ast, cond_expr, cr);
     c5 = emit_u(c4, #opJumpTrue(cond: cr, target: top_pc));
     end_pc = c5.code.len;
@@ -108,7 +110,8 @@ local compile_for_stmt(
     top_pc = c1.code.len;
     c2 = push_loop(c1);
     (c3, m2, jfalse) = if test_expr >= 0 {
-        (ca, cr) = alloc_reg(c2);
+        (ca, cr0) = alloc_reg(c2);
+        cr = max(0, cr0);
         (cb, ma) = compile_expr(ca, mp1.m, ast, test_expr, cr);
         (cc, jf) = emit_op(cb, #opJumpFalse(cond: cr, target: 0));
         (cc, ma, jf)
@@ -116,8 +119,8 @@ local compile_for_stmt(
     (c4, mp3) = compile_stmt_with_dst(c3, m2, ast, body, -1);
     cont_pc = c4.code.len;
     (c5, m4) = if update_expr >= 0 {
-        (ca, ur) = alloc_reg(c4);
-        compile_expr(ca, mp3.m, ast, update_expr, ur)
+        (ca, ur0) = alloc_reg(c4);
+        compile_expr(ca, mp3.m, ast, update_expr, max(0, ur0))
     } else { (c4, mp3.m) };
     c6 = emit_u(c5, #opJump(target: top_pc));
     end_pc = c6.code.len;
@@ -136,13 +139,20 @@ local compile_for_in_of(
     rhs: int[0..],
     body: int[0..],
 ) -> (JsFnCtx, JsModPair) {
-    (c1, obj_r) = alloc_reg(c0);
-    (c2, keys_r) = alloc_reg(c1);
-    (c3, idx_r) = alloc_reg(c2);
-    (c4, len_r) = alloc_reg(c3);
-    (c5, cmp_r) = alloc_reg(c4);
-    (c6, val_r) = alloc_reg(c5);
-    (c7, one_r) = alloc_reg(c6);
+    (c1, obj_r0) = alloc_reg(c0);
+    obj_r = max(0, obj_r0);
+    (c2, keys_r0) = alloc_reg(c1);
+    keys_r = max(0, keys_r0);
+    (c3, idx_r0) = alloc_reg(c2);
+    idx_r = max(0, idx_r0);
+    (c4, len_r0) = alloc_reg(c3);
+    len_r = max(0, len_r0);
+    (c5, cmp_r0) = alloc_reg(c4);
+    cmp_r = max(0, cmp_r0);
+    (c6, val_r0) = alloc_reg(c5);
+    val_r = max(0, val_r0);
+    (c7, one_r0) = alloc_reg(c6);
+    one_r = max(0, one_r0);
     (c8, m1) = compile_expr(c7, m0, ast, rhs, obj_r);
     (m2, len_atom) = comp_intern(m1, "length");
     (c9, ic) = alloc_ic(c8);
@@ -151,7 +161,7 @@ local compile_for_in_of(
     };
     c10 = emit_u(
         emit_u(emit_u(c9, coll_op), #opLoadInt(dst: idx_r, v: 0)),
-        #opGetProp(dst: len_r, obj: keys_r, atom: len_atom, ic_idx: ic),
+        #opGetProp(dst: len_r, obj: keys_r, atom: max(0, len_atom), ic_idx: max(0, ic)),
     );
     loop_pc = c10.code.len;
     c11 = emit_u(push_loop(c10), #opLt(dst: cmp_r, a: idx_r, b: len_r));
@@ -176,9 +186,12 @@ local compile_switch_stmt(
     disc: int[0..],
     cases: [JsSwitchCase],
 ) -> (JsFnCtx, JsModPair) {
-    (c1, dr) = alloc_reg(c0);
-    (c2, cr) = alloc_reg(c1);
-    (c3, eq_r) = alloc_reg(c2);
+    (c1, dr0) = alloc_reg(c0);
+    dr = max(0, dr0);
+    (c2, cr0) = alloc_reg(c1);
+    cr = max(0, cr0);
+    (c3, eq_r0) = alloc_reg(c2);
+    eq_r = max(0, eq_r0);
     (c4, m1) = compile_expr(c3, m0, ast, disc, dr);
     // 1. Emit test dispatch table, saving jump PCs to each arm body.
     disp = loop i {
@@ -233,7 +246,8 @@ local compile_try_stmt(
     catch_body: int,
     finally_body: int,
 ) -> (JsFnCtx, JsModPair) {
-    (c1, err_r) = alloc_reg(c0);
+    (c1, err_r0) = alloc_reg(c0);
+    err_r = max(0, err_r0);
     (c2, pt_pc) = emit_op(c1, #opPushTry(catch_pc: 0, err_reg: err_r));
     (c3, mp1) = compile_stmt_with_dst(c2, m0, ast, block, -1);
     c4 = emit_u(c3, #opPopTry);
@@ -243,7 +257,7 @@ local compile_try_stmt(
     (c7, m2) = if catch_body >= 0 {
         (ca, ma) = if catch_param != "" {
             (mb, cp_a) = comp_intern(mp1.m, catch_param);
-            (emit_u(c6, #opSetLocal(src: err_r, atom: cp_a, create: true)), mb)
+            (emit_u(c6, #opSetLocal(src: err_r, atom: max(0, cp_a), create: true)), mb)
         } else { (c6, mp1.m) };
         (cb, mp2) = compile_stmt_with_dst(ca, ma, ast, catch_body, -1);
         (cb, mp2.m)
@@ -268,15 +282,23 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
     match ast_get_stmt(ast, stmt_id) {
         #stEmpty -> (c0, JsModPair(m: m0)),
         #stExpr(expr:) -> {
-            (c1, r) = if expr_dst >= 0 { (c0, expr_dst) } else { alloc_reg(c0) };
-            (c2, m1) = compile_expr(c1, m0, ast, expr, r);
+            (c1, r0) = if expr_dst >= 0 { (c0, expr_dst) } else { alloc_reg(c0) };
+            (c2, m1) = compile_expr(c1, m0, ast, expr, max(0, r0));
             (c2, JsModPair(m: m1))
         },
         #stVar(kind: _, decls:) -> compile_var_stmt(c0, m0, ast, decls),
         #stBlock(stmts:) -> compile_stmt_list(c0, m0, ast, stmts, expr_dst),
-        #stIf(cond_expr:, cons:, alt:) -> compile_if_stmt(c0, m0, ast, cond_expr, cons, alt, expr_dst),
-        #stWhile(cond_expr:, body:) -> compile_for_stmt(c0, m0, ast, -1, cond_expr, -1, body),
-        #stDoWhile(body:, cond_expr:) -> compile_do_while_stmt(c0, m0, ast, body, cond_expr),
+        #stIf(cond_expr:, cons:, alt:) -> compile_if_stmt(
+            c0,
+            m0,
+            ast,
+            max(0, cond_expr),
+            max(0, cons),
+            alt,
+            expr_dst,
+        ),
+        #stWhile(cond_expr:, body:) -> compile_for_stmt(c0, m0, ast, -1, cond_expr, -1, max(0, body)),
+        #stDoWhile(body:, cond_expr:) -> compile_do_while_stmt(c0, m0, ast, max(0, body), max(0, cond_expr)),
         #stFor(init_stmt:, test_expr:, update_expr:, body:) -> compile_for_stmt(
             c0,
             m0,
@@ -284,7 +306,7 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
             init_stmt,
             test_expr,
             update_expr,
-            body,
+            max(0, body),
         ),
         #stForIn(is_of:, kind:, lhs_pat:, rhs:, body:) -> compile_for_in_of(
             c0,
@@ -293,17 +315,17 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
             is_of,
             kind,
             lhs_pat,
-            rhs,
-            body,
+            max(0, rhs),
+            max(0, body),
         ),
-        #stSwitch(disc:, cases:) -> compile_switch_stmt(c0, m0, ast, disc, cases),
+        #stSwitch(disc:, cases:) -> compile_switch_stmt(c0, m0, ast, max(0, disc), cases),
         #stReturn(arg:) -> compile_return_stmt(c0, m0, ast, arg),
-        #stThrow(arg:) -> compile_throw_stmt(c0, m0, ast, arg),
+        #stThrow(arg:) -> compile_throw_stmt(c0, m0, ast, max(0, arg)),
         #stTry(block:, catch_param:, catch_body:, finally_body:) -> compile_try_stmt(
             c0,
             m0,
             ast,
-            block,
+            max(0, block),
             catch_param,
             catch_body,
             finally_body,
@@ -326,8 +348,8 @@ compile_stmt_with_dst(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmt_id: int,
         #stImport(specs:, source:) -> compile_import(c0, m0, specs, source),
         #stExport(is_default:, stmt_id: inner_sid, expr_id:, names: _) -> if inner_sid >= 0 {
             (c1, mp1) = compile_stmt_with_dst(c0, m0, ast, inner_sid, expr_dst);
-            emit_export_decl_bindings(c1, mp1.m, ast, inner_sid, is_default)
-        } else if expr_id >= 0 { compile_export_expr(c0, m0, ast, expr_id, is_default) } else {
+            emit_export_decl_bindings(c1, mp1.m, ast, max(0, inner_sid), is_default)
+        } else if expr_id >= 0 { compile_export_expr(c0, m0, ast, max(0, expr_id), is_default) } else {
             (c0, JsModPair(m: m0))
         },
     }

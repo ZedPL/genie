@@ -2,10 +2,9 @@
 
 **Genie** is a standalone, non-media parallel browser engine, ES2024+ JavaScript VM, CDP-free `@eN` agent DOM-compaction engine, and encapsulated TypeScript Head View built in idiomatic `#dotAssign` **Zed**, targeting **Native ELF**, **WASI Preview 1 (`wasm32-wasi`)**, and **Core WebAssembly (`wasm32-standalone`)**.
 
-For design specifications, WebIDL scope, and upstream compiler notes, see:
+For design specifications and WebIDL scope, see:
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Subsystem architecture, memory/RC ownership model, Wasm/Head-View ABI boundary, and milestone plan (M1–M7)
 - [docs/WEB_API_PARETO_95.md](./docs/WEB_API_PARETO_95.md) — Chrome/Blink non-media WebIDL Pareto ~95% coverage matrix
-- [ZED_SHORTCOMINGS.md](./ZED_SHORTCOMINGS.md) — Empirical compiler, PE, type-checker, runtime, Wasm backend, and `libzed` findings (`ZED-001`–`ZED-027`)
 
 ---
 

@@ -343,19 +343,19 @@ vm_throw_val(vm: JsVm, err_v: JsVal) -> JsVm = loop {
 
 local bind_fn_params(h0: JsHeap, env_id: int[0..], fp: JsFuncProto, this_v: JsVal, args: [JsVal]) -> JsHeap {
     (a1, this_atom) = js_atom_intern(h0.atoms, "this");
-    h1 = js_env_set(h0 with { atoms = a1 }, env_id, this_atom, this_v, true);
+    h1 = js_env_set(h0 with { atoms = a1 }, env_id, max(0, this_atom), this_v, true);
     h2 = loop i {
         initial .h = h1;
         while i < fp.params.len;
         pa = get_int(fp.params, i, -1);
-        h' = if pa >= 0 { js_env_set(h, env_id, pa, arg_a(args, i), true) } else { h };
+        h' = if pa >= 0 { js_env_set(h, env_id, max(0, pa), arg_a(args, i), true) } else { h };
     }.h;
     if fp.rest_param < 0 { h2 } else {
         rest_vals = if args.len > fp.params.len { args.slice(fp.params.len, args.len) } else {
             empty_vals_a()
         };
         (h3, r_aid) = js_alloc_array(h2, rest_vals);
-        js_env_set(h3, env_id, fp.rest_param, #jsObj(id: r_aid), true)
+        js_env_set(h3, env_id, max(0, fp.rest_param), #jsObj(id: max(0, r_aid)), true)
     }
 }
 
@@ -373,7 +373,8 @@ vm_push_fn_frame(
 ) -> JsVm {
     fp = get_fn_proto(vm, fn_id);
     if fp.is_generator && gen_oid < 0 {
-        (h1, new_env) = js_alloc_env(vm.heap, closure_env);
+        (h1, new_env0) = js_alloc_env(vm.heap, closure_env);
+        new_env = max(0, new_env0);
         h2 = bind_fn_params(h1, new_env, fp, this_v, args);
         regs = vm_alloc_regs(fp.reg_count);
         (h3, gid) = js_alloc_obj(
@@ -381,14 +382,15 @@ vm_push_fn_frame(
             #okGenerator(fn_id:, env_id: new_env, pc: 0, regs:, state: 0),
             h2.obj_proto,
         );
-        vm_write_top_reg(vm with { heap = h3 }, ret_dst, #jsObj(id: gid))
+        vm_write_top_reg(vm with { heap = h3 }, ret_dst, #jsObj(id: max(0, gid)))
     } else {
         (vm1, real_rdst, real_gid) = if fp.is_async && gen_oid == -1 {
             (h1, ap_id) = vm_alloc_promise(vm.heap, 0, #jsUndef);
-            vx = vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: ap_id));
+            vx = vm_write_top_reg(vm with { heap = h1 }, ret_dst, #jsObj(id: max(0, ap_id)));
             (vx, ret_dst, 0 - ap_id - 100)
         } else { (vm, ret_dst, gen_oid) };
-        (h1, frame_env) = js_alloc_env(vm1.heap, closure_env);
+        (h1, frame_env0) = js_alloc_env(vm1.heap, closure_env);
+        frame_env = max(0, frame_env0);
         h2 = bind_fn_params(h1, frame_env, fp, this_v, args);
         regs = vm_alloc_regs(fp.reg_count);
         fr = #fkCode(

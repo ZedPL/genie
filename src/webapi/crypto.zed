@@ -4,10 +4,10 @@ import src.core.str_ops.{concat_ints, join_strs};
 import src.webapi.aes_gcm.{aes_gcm_decrypt, aes_gcm_encrypt, gcm_ct_eq};
 import src.webapi.sha512.{hmac_sha512, sha512_bytes};
 
-/// Pure deterministic signed-safe Xorshift32+Weyl CSPRNG state (`crypto.getRandomValues` & `randomUUID`).
+/// Pure deterministic Xorshift32+Weyl CSPRNG state (`crypto.getRandomValues` & `randomUUID`).
 struct CryptoRng { s: int, w: int }
 
-/// Initializes a [CryptoRng] from seed entropy (`< 2^32`, avoids bit-63 Wasm `$shift` trap).
+/// Initializes a [CryptoRng] from seed entropy.
 crypto_rng_new(seed: int) -> CryptoRng {
     s0 = bitAnd(bitXor(seed, 2463534242), 4294967295);
     CryptoRng(s: if s0 == 0 { 2463534242 } else { s0 }, w: bitAnd(seed + 135792468, 4294967295))
@@ -37,13 +37,14 @@ crypto_random_bytes(rng0: CryptoRng, count: int[0..]) -> (CryptoRng, [int]) {
     (res.p, res.out)
 }
 
-local hex_encode_u8(data: [int]) -> Utf8String {
+/// Lowercase-hex-encodes byte array [data] using prelude `byte_to_hex` and `[Utf8String].concat`.
+hex_encode_u8(data: [int]) -> Utf8String {
     parts = loop i {
         initial .acc: [Utf8String] = [];
         while i < data.len;
         acc' = acc.push(byte_to_hex(bitAnd(data[i], 255)));
     }.acc;
-    join_strs(parts, "")
+    parts.concat("")
 }
 
 /// Generates an RFC 4122 Version 4 UUID (`crypto.randomUUID()`).

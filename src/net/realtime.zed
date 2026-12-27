@@ -130,7 +130,7 @@ ws_send(pool: WsPool, wid: int, data: Utf8String, is_binary: bool) -> (WsPool, b
     if r.ready_state == 0 {
         (pool, false, "InvalidStateError: WebSocket is still CONNECTING")
     } else if r.ready_state != 1 { (pool, false, "") } else {
-        r1 = r with { buffered_amount = r.buffered_amount + data.byte_len };
+        r1 = r with { buffered_amount = max(0, r.buffered_amount + data.byte_len) };
         frame = WsOutFrame(ws_id: max(1, wid), kind: "send", data:, code: 0, reason: "", is_binary:);
         p1 = ws_put_rec(pool, r1);
         (p1 with { outbox = p1.outbox.push(frame) }, true, "")

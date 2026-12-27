@@ -84,16 +84,18 @@ local alloc_box(
     (t0 with { boxes = t0.boxes.push(b), dom_to_box = d2b }, bid)
 }
 
-local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> LayoutBoxTree = if parent_id < 0
-    || parent_id >= t0.boxes.len
-    || child_id < 0
-    || child_id >= t0.boxes.len { t0 } else {
-    pb = t0.boxes[parent_id];
-    cb = t0.boxes[child_id];
-    b1: [LayoutBox] = t0.boxes.set(parent_id, pb with { children = pb.children.push(child_id) });
-    b2: [LayoutBox] = b1.set(child_id, cb with { parent = parent_id });
-    t0 with { boxes = b2 }
-};
+local attach_child_box(t0: LayoutBoxTree, parent_id: int, child_id: int) -> LayoutBoxTree {
+    bs = t0.boxes;
+    if parent_id < 0 || parent_id >= bs.len || child_id < 0 || child_id >= bs.len { t0 } else {
+        pb = bs[parent_id];
+        cb = bs[child_id];
+        b1: [LayoutBox] = bs.set(parent_id, pb with { children = pb.children.push(child_id) });
+        b2: [LayoutBox] = if child_id >= 0 && child_id < b1.len {
+            b1.set(child_id, cb with { parent = parent_id })
+        } else { b1 };
+        t0 with { boxes = b2 }
+    }
+}
 
 /// Wraps contiguous runs of inline children inside a block/anon container into `#anonBlock` when mixed with
 /// block siblings.

@@ -98,11 +98,15 @@ local hof_step_phase1(
     cur_el = if idx < items.len { items[idx] } else { #jsUndef };
     if op == "__gen_collect" {
         roid = match cb_res { #jsObj(id:) -> id, _ -> -1 };
-        (h1, val_p) = if roid >= 0 { js_get_prop_str(vm0.heap, roid, "value") } else { (vm0.heap, #jsUndef) };
-        (h2, done_p) = if roid >= 0 { js_get_prop_str(h1, roid, "done") } else { (h1, #jsBool(v: true)) };
+        (h1, val_p) = if roid >= 0 { js_get_prop_str(vm0.heap, max(0, roid), "value") } else {
+            (vm0.heap, #jsUndef)
+        };
+        (h2, done_p) = if roid >= 0 { js_get_prop_str(h1, max(0, roid), "done") } else {
+            (h1, #jsBool(v: true))
+        };
         if js_to_bool(done_p) {
             (h3, aid) = js_alloc_array(h2, acc);
-            finish_hof_exit(vm0 with { heap = h3 }, hfr, #jsObj(id: aid), ret_dst)
+            finish_hof_exit(vm0 with { heap = h3 }, hfr, #jsObj(id: max(0, aid)), ret_dst)
         } else {
             vm_set_top_frame(
                 vm0 with { heap = h2 },
@@ -168,7 +172,7 @@ local hof_step_phase0(
     match gob.kind {
         #okGenerator(fn_id:, env_id:, pc:, regs:, state:) -> if state == 2 {
             (h1, aid) = js_alloc_array(vm0.heap, acc);
-            finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
+            finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: max(0, aid)), ret_dst)
         } else {
             fr = #fkCode(
                 fn_id: max(0, fn_id),
@@ -185,13 +189,13 @@ local hof_step_phase0(
         },
         _ -> {
             (h1, aid) = js_alloc_array(vm0.heap, acc);
-            finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: aid), ret_dst)
+            finish_hof_exit(vm0 with { heap = h1 }, hfr, #jsObj(id: max(0, aid)), ret_dst)
         },
     }
 } else if idx >= items.len {
     (vm1, fin) = if op == "map" || op == "filter" {
         (h1, aid) = js_alloc_array(vm0.heap, acc);
-        (vm0 with { heap = h1 }, #jsObj(id: aid))
+        (vm0 with { heap = h1 }, #jsObj(id: max(0, aid)))
     } else if op == "reduce" { (vm0, val_acc) } else if op == "find" { (vm0, #jsUndef) } else if op
         == "findIndex" { (vm0, #jsInt(v: -1)) } else if op == "some" { (vm0, #jsBool(v: false)) } else if op
         == "every" { (vm0, #jsBool(v: true)) } else { (vm0, #jsUndef) };
@@ -219,8 +223,35 @@ vm_advance_hof(vm0: JsVm, hfr: JsFrame, cb_res: JsVal) -> JsVm = match hfr {
         ret_dst:,
         pending_phase:,
     ) -> if pending_phase == 1 {
-        hof_step_phase1(vm0, hfr, op, src_arr_oid, items, idx, acc, val_acc, cb, this_arg, ret_dst, cb_res)
-    } else { hof_step_phase0(vm0, hfr, op, src_arr_oid, items, idx, acc, val_acc, cb, this_arg, ret_dst) },
+        hof_step_phase1(
+            vm0,
+            hfr,
+            op,
+            max(0, src_arr_oid),
+            items,
+            max(0, idx),
+            acc,
+            val_acc,
+            cb,
+            this_arg,
+            ret_dst,
+            cb_res,
+        )
+    } else {
+        hof_step_phase0(
+            vm0,
+            hfr,
+            op,
+            max(0, src_arr_oid),
+            items,
+            max(0, idx),
+            acc,
+            val_acc,
+            cb,
+            this_arg,
+            ret_dst,
+        )
+    },
     _ -> vm0,
 };
 
@@ -237,7 +268,7 @@ local vm_call_ctor_fn(
     (_, sup_v) = js_get_prop_str(vm.heap, oid, "__super_ctor");
     proto_id = match pv { #jsObj(id: pid) -> pid, _ -> vm.heap.obj_proto };
     (h1, inst_id) = js_alloc_obj(vm.heap, #okPlain, proto_id);
-    inst = #jsObj(id: inst_id);
+    inst = #jsObj(id: max(0, inst_id));
     vm_c = vm_push_fn_frame(vm with { heap = h1 }, fn_id, env_id, inst, eff_args, ret_dst, true, inst, -1);
     frs = vm_c.frames;
     ti = frs.len - 1;
@@ -257,7 +288,7 @@ local vm_call_ctor_fn(
             _ -> -1,
         };
         (a1, sa) = js_atom_intern(vm_c.heap.atoms, "super");
-        h2 = js_env_set(vm_c.heap with { atoms = a1 }, fenv, sa, sup_v, true);
+        h2 = js_env_set(vm_c.heap with { atoms = a1 }, fenv, max(0, sa), sup_v, true);
         vm_c with { heap = h2 }
     } else { vm_c }
 }
@@ -276,11 +307,13 @@ vm_call_value(
         ob = obj_or_dummy(vm.heap, oid);
         match ob.kind {
             #okFunction(fn_id:, env_id:, bound_this:, bound_args:) -> if fn_id < 0 {
-                (_, tag_v) = js_get_prop_str(vm.heap, oid, "__native_tag");
+                (_, tag_v) = js_get_prop_str(vm.heap, max(0, oid), "__native_tag");
                 vm_call_native_tag(vm, js_to_str(tag_v), this_v, args, ret_dst)
             } else {
                 eff_args = js_concat_vals(bound_args, args);
-                if is_ctor { vm_call_ctor_fn(vm, oid, max(0, fn_id), env_id, eff_args, ret_dst) } else {
+                if is_ctor {
+                    vm_call_ctor_fn(vm, max(0, oid), max(0, fn_id), env_id, eff_args, ret_dst)
+                } else {
                     eff_this = if !(bound_this is #jsUndef) { bound_this } else { this_v };
                     vm_push_fn_frame(
                         vm,

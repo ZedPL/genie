@@ -100,7 +100,7 @@ ifc_collect_pieces(
                     if tk == "\n" {
                         p' = p.push(
                             InlinePiece(
-                                box_id: bx.id,
+                                box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
                                 width: 0.0,
                                 height: lh,
@@ -112,7 +112,7 @@ ifc_collect_pieces(
                     } else if tk == " " {
                         p' = p.push(
                             InlinePiece(
-                                box_id: bx.id,
+                                box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
                                 width: sp_w,
                                 height: lh,
@@ -125,7 +125,7 @@ ifc_collect_pieces(
                         m = text_measure_run(tm, bx.style, tk);
                         p' = p.push(
                             InlinePiece(
-                                box_id: bx.id,
+                                box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
                                 width: m.width,
                                 height: m.height,
@@ -144,7 +144,7 @@ ifc_collect_pieces(
                 h = f.margin.top + f.border_box.h + f.margin.bottom;
                 out' = out.push(
                     InlinePiece(
-                        box_id: bx.id,
+                        box_id: max(0, bx.id),
                         dom_id: bx.dom_id,
                         width: w,
                         height: h,
@@ -320,7 +320,7 @@ ifc_layout_lines(
 ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFragment] = loop {
     initial idx = tree.boxes.len - 1;
     initial .cur = frags0;
-    while idx >= 0;
+    while idx >= 0 && idx < tree.boxes.len;
     ibx = tree.boxes[idx];
     if ibx.kind is #inlineBox && ibx.children.len > 0 && ibx.parent >= 0 {
         agg = loop k {

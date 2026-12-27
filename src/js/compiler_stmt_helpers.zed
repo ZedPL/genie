@@ -63,12 +63,17 @@ emit_loop_jump(c0: JsFnCtx, is_break: bool) -> JsFnCtx {
 
 /// Reserves a pending function ID for a hoisted `#stFnDecl` at statement index [sid] and binds [name].
 local hoist_one_fn_decl(c0: JsFnCtx, m0: JsCompMod, name: Utf8String, sid: int) -> (JsFnCtx, JsCompMod) {
-    (m1, fid) = comp_reserve_fn(m0, name);
+    (m1, fid0) = comp_reserve_fn(m0, name);
+    fid = max(0, fid0);
     // Negative encoding `0 - sid - 2` distinguishes statement-based function declarations from `#exFn`.
     m2 = m1 with { pending_fns = m1.pending_fns.push((fid, 0 - sid - 2)) };
     (m3, aid) = comp_intern(m2, name);
-    (c1, fr) = alloc_reg(c0);
-    c2 = emit_u(emit_u(c1, #opNewFn(dst: fr, fn_id: fid)), #opSetLocal(src: fr, atom: aid, create: true));
+    (c1, fr0) = alloc_reg(c0);
+    fr = max(0, fr0);
+    c2 = emit_u(
+        emit_u(c1, #opNewFn(dst: fr, fn_id: fid)),
+        #opSetLocal(src: fr, atom: max(0, aid), create: true),
+    );
     (c2, m3)
 }
 
@@ -119,7 +124,8 @@ compile_var_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, decls: [JsVarDecla
         initial .m = m0;
         while i < decls.len;
         d = decls[i];
-        (ca, vr) = alloc_reg(c);
+        (ca, vr0) = alloc_reg(c);
+        vr = max(0, vr0);
         (cb, ma) = if d.init_expr >= 0 { compile_expr(ca, m, ast, d.init_expr, vr) } else {
             (emit_u(ca, #opLoadUndef(dst: vr)), m)
         };
@@ -132,7 +138,8 @@ compile_var_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, decls: [JsVarDecla
 
 /// Compiles `return [arg]`, defaulting to `undefined` when [arg] is negative.
 compile_return_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, arg: int) -> (JsFnCtx, JsModPair) {
-    (c1, rr) = alloc_reg(c0);
+    (c1, rr0) = alloc_reg(c0);
+    rr = max(0, rr0);
     (c2, m1) = if arg >= 0 { compile_expr(c1, m0, ast, arg, rr) } else {
         (emit_u(c1, #opLoadUndef(dst: rr)), m0)
     };
@@ -141,7 +148,8 @@ compile_return_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, arg: int) -> (J
 
 /// Compiles `throw arg` into `#opThrow`.
 compile_throw_stmt(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, arg: int[0..]) -> (JsFnCtx, JsModPair) {
-    (c1, er) = alloc_reg(c0);
+    (c1, er0) = alloc_reg(c0);
+    er = max(0, er0);
     (c2, m1) = compile_expr(c1, m0, ast, arg, er);
     (emit_u(c2, #opThrow(src: er)), JsModPair(m: m1))
 }
@@ -156,10 +164,11 @@ compile_class_decl_stmt(
     ctor_fn: int,
     methods: [JsMethodDef],
 ) -> (JsFnCtx, JsModPair) {
-    (c1, cr) = alloc_reg(c0);
+    (c1, cr0) = alloc_reg(c0);
+    cr = max(0, cr0);
     (c2, m1) = compile_class_expr(c1, m0, ast, name, super_expr, ctor_fn, methods, cr);
     (m2, aid) = comp_intern(m1, name);
-    (emit_u(c2, #opSetLocal(src: cr, atom: aid, create: true)), JsModPair(m: m2))
+    (emit_u(c2, #opSetLocal(src: cr, atom: max(0, aid), create: true)), JsModPair(m: m2))
 }
 
 /// Extracts top-level declared binding names from an exported statement [inner_sid].
@@ -196,8 +205,12 @@ emit_export_decl_bindings(
         if nm != "" {
             (ma, la) = comp_intern(mm, nm);
             (mb, ga) = comp_intern(ma, if is_default { "__default_export" } else { nm });
-            (ca, tr) = alloc_reg(cc);
-            cc' = emit_u(emit_u(ca, #opGetLocal(dst: tr, atom: la)), #opSetGlobal(src: tr, atom: ga));
+            (ca, tr0) = alloc_reg(cc);
+            tr = max(0, tr0);
+            cc' = emit_u(
+                emit_u(ca, #opGetLocal(dst: tr, atom: max(0, la))),
+                #opSetGlobal(src: tr, atom: max(0, ga)),
+            );
             mm' = mb;
         };
     };
@@ -209,10 +222,11 @@ compile_export_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int[0.
     JsFnCtx,
     JsModPair,
 ) {
-    (c1, vr) = alloc_reg(c0);
+    (c1, vr0) = alloc_reg(c0);
+    vr = max(0, vr0);
     (c2, m1) = compile_expr(c1, m0, ast, expr_id, vr);
     (m2, def_a) = comp_intern(m1, if is_default { "__default_export" } else { "__export" });
-    (emit_u(c2, #opSetGlobal(src: vr, atom: def_a)), JsModPair(m: m2))
+    (emit_u(c2, #opSetGlobal(src: vr, atom: max(0, def_a))), JsModPair(m: m2))
 }
 
 /// Compiles ES module `import` specifiers [specs] from module path [source] via `__modules`.
@@ -223,13 +237,15 @@ compile_import(c0: JsFnCtx, m0: JsCompMod, specs: [JsImportSpec], source: Utf8St
     (m1, mods_a) = comp_intern(m0, "__modules");
     (m2, src_a) = comp_intern(m1, source);
     (m3, def_a) = comp_intern(m2, "default");
-    (c1, mods_r) = alloc_reg(c0);
-    (c2, mod_r) = alloc_reg(c1);
+    (c1, mods_r0) = alloc_reg(c0);
+    mods_r = max(0, mods_r0);
+    (c2, mod_r0) = alloc_reg(c1);
+    mod_r = max(0, mod_r0);
     (c3, ic1) = alloc_ic(c2);
     (c4, ic2) = alloc_ic(c3);
     c5 = emit_u(
-        emit_u(c4, #opGetGlobal(dst: mods_r, atom: mods_a)),
-        #opGetProp(dst: mod_r, obj: mods_r, atom: src_a, ic_idx: ic1),
+        emit_u(c4, #opGetGlobal(dst: mods_r, atom: max(0, mods_a))),
+        #opGetProp(dst: mod_r, obj: mods_r, atom: max(0, src_a), ic_idx: max(0, ic1)),
     );
     st = loop i {
         initial .c = c5;
@@ -238,27 +254,29 @@ compile_import(c0: JsFnCtx, m0: JsCompMod, specs: [JsImportSpec], source: Utf8St
         match specs[i] {
             #impDefault(local_name:) -> {
                 (ma, la) = comp_intern(m, local_name);
-                (ca, vr) = alloc_reg(c);
+                (ca, vr0) = alloc_reg(c);
+                vr = max(0, vr0);
                 c' = emit_u(
-                    emit_u(ca, #opGetProp(dst: vr, obj: mod_r, atom: def_a, ic_idx: ic2)),
-                    #opSetLocal(src: vr, atom: la, create: true),
+                    emit_u(ca, #opGetProp(dst: vr, obj: mod_r, atom: max(0, def_a), ic_idx: max(0, ic2))),
+                    #opSetLocal(src: vr, atom: max(0, la), create: true),
                 );
                 m' = ma;
             },
             #impNamed(imported:, local_name:) -> {
                 (ma, ia) = comp_intern(m, imported);
                 (mb, la) = comp_intern(ma, local_name);
-                (ca, vr) = alloc_reg(c);
+                (ca, vr0) = alloc_reg(c);
+                vr = max(0, vr0);
                 (cb, icn) = alloc_ic(ca);
                 c' = emit_u(
-                    emit_u(cb, #opGetProp(dst: vr, obj: mod_r, atom: ia, ic_idx: icn)),
-                    #opSetLocal(src: vr, atom: la, create: true),
+                    emit_u(cb, #opGetProp(dst: vr, obj: mod_r, atom: max(0, ia), ic_idx: max(0, icn))),
+                    #opSetLocal(src: vr, atom: max(0, la), create: true),
                 );
                 m' = mb;
             },
             #impNamespace(local_name:) -> {
                 (ma, la) = comp_intern(m, local_name);
-                c' = emit_u(c, #opSetLocal(src: mod_r, atom: la, create: true));
+                c' = emit_u(c, #opSetLocal(src: mod_r, atom: max(0, la), create: true));
                 m' = ma;
             },
         };

@@ -219,7 +219,7 @@ local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) ->
                                     initial .bs = bytes;
                                     while i < rnd.len;
                                     pos = max(0, byte_off) + i;
-                                    if pos < bs.len {
+                                    if pos >= 0 && pos < bs.len {
                                         b1: [int] = bs.set(pos, rnd[i]);
                                         bs' = b1;
                                     };

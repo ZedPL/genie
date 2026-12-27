@@ -46,8 +46,10 @@ local compile_fn_item(
             },
             _ -> {
                 pname = "__arg_" ++ int_to_dec(i);
-                (ma, aid) = comp_intern(m, pname);
-                (ca, ar) = alloc_reg(c);
+                (ma, aid0) = comp_intern(m, pname);
+                aid = max(0, aid0);
+                (ca, ar0) = alloc_reg(c);
+                ar = max(0, ar0);
                 cb = emit_u(ca, #opGetLocal(dst: ar, atom: aid));
                 (cc, mp) = compile_pat_assign(cb, ma, ast, pat, ar, true);
                 pa' = pa.push(aid);
@@ -58,12 +60,14 @@ local compile_fn_item(
     };
     (m1, rest_aid) = if rest_param != "" { comp_intern(p_st.m, rest_param) } else { (p_st.m, -1) };
     (c2, mp2) = if expr_body >= 0 {
-        (ca, rr) = alloc_reg(p_st.c);
+        (ca, rr0) = alloc_reg(p_st.c);
+        rr = max(0, rr0);
         (cb, ma) = compile_expr(ca, m1, ast, expr_body, rr);
         (emit_u(cb, #opRet(src: rr)), JsModPair(m: ma))
     } else {
         (ca, mp) = compile_stmt_list(p_st.c, m1, ast, body_stmts, -1);
-        (cb, rr) = alloc_reg(ca);
+        (cb, rr0) = alloc_reg(ca);
+        rr = max(0, rr0);
         (emit_u(emit_u(cb, #opLoadUndef(dst: rr)), #opRet(src: rr)), mp)
     };
     fp = JsFuncProto(
@@ -75,7 +79,7 @@ local compile_fn_item(
         is_generator: is_gen,
         code: c2.code,
         consts: c2.consts,
-        ic_count: c2.ic_count + 1,
+        ic_count: max(0, c2.ic_count + 1),
         reg_count: max(1, c2.next_reg),
     );
     comp_commit_fn(mp2.m, fp)
@@ -84,7 +88,8 @@ local compile_fn_item(
 /// Compiles parsed ES2024+ AST [ast] into executable [JsModuleCode].
 js_compile_module(ast: JsAstArena) -> JsModuleCode {
     m0 = js_comp_mod_new();
-    (m1, main_id) = comp_reserve_fn(m0, "<module>");
+    (m1, main_id0) = comp_reserve_fn(m0, "<module>");
+    main_id = max(0, main_id0);
     exps = loop i {
         initial .out: [(Utf8String, int)] = [];
         while i < ast.top_stmts.len;
@@ -122,7 +127,8 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
             _ -> out,
         };
     }.out;
-    (c_init, res_r) = alloc_reg(js_fn_ctx_new());
+    (c_init, res_r0) = alloc_reg(js_fn_ctx_new());
+    res_r = max(0, res_r0);
     c_load = emit_u(c_init, #opLoadUndef(dst: res_r));
     (c_top, mp_top) = compile_stmt_list(c_load, m1, ast, ast.top_stmts, res_r);
     c_ret = emit_u(c_top, #opRet(src: res_r));
@@ -135,7 +141,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
         is_generator: false,
         code: c_ret.code,
         consts: c_ret.consts,
-        ic_count: c_ret.ic_count + 1,
+        ic_count: max(0, c_ret.ic_count + 1),
         reg_count: max(1, c_ret.next_reg),
     );
     m2 = comp_commit_fn(mp_top.m, main_fp);
@@ -144,8 +150,9 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
         while idx < m.pending_fns.len && idx < 4096;
         (fid, ref_id) = m.pending_fns[idx];
         if fid >= 0 {
+            fid_nn = max(0, fid);
             m' = if ref_id == -1 {
-                compile_fn_item(m, ast, fid, "<ctor>", [], "", [], -1, false, false)
+                compile_fn_item(m, ast, fid_nn, "<ctor>", [], "", [], -1, false, false)
             } else if ref_id < -1 {
                 sid = 0 - ref_id - 2;
                 match ast_get_stmt(ast, sid) {
@@ -159,7 +166,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
                     ) -> compile_fn_item(
                         m,
                         ast,
-                        fid,
+                        fid_nn,
                         name,
                         params,
                         rest_param,
@@ -184,7 +191,7 @@ js_compile_module(ast: JsAstArena) -> JsModuleCode {
                     ) -> compile_fn_item(
                         m,
                         ast,
-                        fid,
+                        fid_nn,
                         name,
                         params,
                         rest_param,

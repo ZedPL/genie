@@ -4,7 +4,6 @@
 
 import src.core.str_ops.{concat_ints, join_strs, str_eq_ascii_ci};
 import src.dom.arena.{
-    DomNode,
     DomArena,
     DomAttr,
     DomNode,
@@ -31,8 +30,9 @@ local propagate_connected(a: DomArena, root_id: int, conn: bool) -> DomArena = i
         while stack.len > 0 && guard <= a.nodes.len * 2;
         (rest_s, nid) = stack.pop();
         n = node_or_dummy(cur, nid);
-        cur' = dom_put_node(cur, nid, n with { connected = conn });
-        kids = dom_children(cur', nid);
+        c1 = dom_put_node(cur, nid, n with { connected = conn });
+        kids = dom_children(c1, nid);
+        cur' = c1;
         stack' = concat_ints(rest_s, kids);
         guard' = guard + 1;
     }.cur
@@ -214,7 +214,7 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
             init_pairs = loop {
                 initial j = init_kids.len - 1;
                 initial .ps: [(int, int)] = [];
-                while j >= 0;
+                while j >= 0 && j < init_kids.len;
                 ps' = ps.push((init_kids[j], cid));
                 j' = j - 1;
             }.ps;
@@ -223,8 +223,8 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
                 initial stack = init_pairs;
                 initial guard = 0;
                 while stack.len > 0 && guard <= a.nodes.len * 4;
-                popped = stack.pop();
-                (src_id, dst_par) = popped[1];
+                (pop_rest, pop_pair) = stack.pop() else #empty -> ([], (-1, -1));
+                (src_id, dst_par) = pop_pair;
                 sn = node_or_dummy(cur, src_id);
                 (c1, dup_id) = dom_alloc_node(cur, sn.kind, sn.ns, sn.tag, sn.text);
                 d0 = node_or_dummy(c1, dup_id);
@@ -243,8 +243,8 @@ dom_clone_node(a: DomArena, root_id: int, deep: bool) -> (DomArena, int) | #outO
                 skids = dom_children(c3, src_id);
                 next_stack = loop {
                     initial j = skids.len - 1;
-                    initial .st: [(int, int)] = popped[0];
-                    while j >= 0;
+                    initial .st: [(int, int)] = pop_rest;
+                    while j >= 0 && j < skids.len;
                     st' = st.push((skids[j], dup_id));
                     j' = j - 1;
                 }.st;
@@ -278,7 +278,7 @@ dom_text_content(a: DomArena, nid: int) -> Utf8String = match dom_get_node(a, ni
                 next_st = loop {
                     initial j = kids.len - 1;
                     initial .s: [int] = rest_s;
-                    while j >= 0;
+                    while j >= 0 && j < kids.len;
                     s' = s.push(kids[j]);
                     j' = j - 1;
                 }.s;
@@ -336,7 +336,7 @@ dom_descendants_preorder(a: DomArena, root_id: int, include_root: bool) -> [int]
         stack' = loop {
             initial j = kids.len - 1;
             initial .s: [int] = rest_s;
-            while j >= 0;
+            while j >= 0 && j < kids.len;
             s' = s.push(kids[j]);
             j' = j - 1;
         }.s;

@@ -368,12 +368,13 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
         if subtree_hidden {
             stack' = rest_s;
         } else if !(nd.kind is #element) {
-            // `#document`, `#shadowRoot`, `#docFragment` — transparent containers; flatten children in order.
+            // `#document`, `#shadowRoot`, `#docFragment` — transparent containers; flatten children in
+            // order.
             kids = dom_flattened_children(a, nid);
             stack' = loop {
                 initial j = kids.len - 1;
                 initial .s = rest_s;
-                while j >= 0;
+                while j >= 0 && j < kids.len;
                 s' = s.push((kids[j], parent_ax, ancestor_ok));
                 j' = j - 1;
             }.s;
@@ -443,7 +444,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
                     ns1 = nodes.push(ax_n);
                     ns2 = if parent_ax >= 0 && parent_ax < ns1.len {
                         old_kids = ns1[parent_ax].children;
-                        set_ax_children(ns1, parent_ax, old_kids.push(ax_id))
+                        set_ax_children(ns1, max(0, parent_ax), old_kids.push(ax_id))
                     } else { ns1 };
                     rs1 = if parent_ax < 0 { roots.push(ax_id) } else { roots };
                     (ax_id, ns2, rs1, dom_to_ax.set(nid, ax_id), rn2)
@@ -456,7 +457,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
                 stack' = loop {
                     initial j = kids.len - 1;
                     initial .s = rest_s;
-                    while j >= 0;
+                    while j >= 0 && j < kids.len;
                     s' = s.push((kids[j], next_parent_ax, self_vis));
                     j' = j - 1;
                 }.s;

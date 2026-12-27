@@ -308,8 +308,8 @@ local parse_export_stmt(p0: JsParser) -> (JsParser, int[0..]) {
 parse_stmt(p: JsParser) -> (JsParser, int[0..]) = if p.depth > 48 {
     p_alloc_stmt(p_bump(p), #stEmpty)
 } else if p_is_pun(p, ";") { p_alloc_stmt(p_bump(p), #stEmpty) } else if p_is_pun(p, "{") {
-    (p1, ss) = parse_block_stmts(p with { depth = p.depth + 1 });
-    p_alloc_stmt(p1 with { depth = p.depth }, #stBlock(stmts: ss))
+    (p1, ss) = parse_block_stmts(p with { depth = max(0, p.depth + 1) });
+    p_alloc_stmt(p1 with { depth = max(0, p.depth) }, #stBlock(stmts: ss))
 } else {
     match p_peek(p) {
         #tkKw(v:) -> if v == "let" || v == "const" || v == "var" {

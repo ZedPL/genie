@@ -130,7 +130,16 @@ local png_parse_ihdr(data: [int], pay_start: int, clen: int, seen_ihdr: bool, li
         ilace = b_at(data, pay_start + 12);
         if bd != 8 || ict != 0 && ict != 2 && ict != 6 || comp != 0 || flt != 0 || ilace != 0 {
             #unsupportedFormat
-        } else { match check_image_bounds(iw, ih, limits) { #ok -> (iw, ih, ict), e -> e } }
+        } else {
+            match check_image_bounds(iw, ih, limits) {
+                #ok -> (iw, ih, ict),
+                #imageTooLarge -> #imageTooLarge,
+                #corruptChecksum -> #corruptChecksum,
+                #corruptImage -> #corruptImage,
+                #unsupportedFormat -> #unsupportedFormat,
+                #truncatedInput -> #truncatedInput,
+            }
+        }
     }
 }
 
@@ -170,8 +179,20 @@ local png_parse_chunks(data: [int], limits: DecodeLimits) -> (int, int, int, [in
                             ct' = ict;
                             seen_ihdr' = true;
                         },
-                        e -> {
-                            err' = e;
+                        #imageTooLarge -> {
+                            err' = #imageTooLarge;
+                        },
+                        #corruptChecksum -> {
+                            err' = #corruptChecksum;
+                        },
+                        #corruptImage -> {
+                            err' = #corruptImage;
+                        },
+                        #unsupportedFormat -> {
+                            err' = #unsupportedFormat;
+                        },
+                        #truncatedInput -> {
+                            err' = #truncatedInput;
                         },
                     };
                 } else if ctype == PNG_CFG[#idat4cc] {
@@ -201,7 +222,11 @@ local png_parse_chunks(data: [int], limits: DecodeLimits) -> (int, int, int, [in
         #ok -> if !res.seen_ihdr || !res.seen_iend { #truncatedInput } else {
             (res.w, res.h, res.ct, res.idat)
         },
-        e -> e,
+        #imageTooLarge -> #imageTooLarge,
+        #corruptChecksum -> #corruptChecksum,
+        #corruptImage -> #corruptImage,
+        #unsupportedFormat -> #unsupportedFormat,
+        #truncatedInput -> #truncatedInput,
     }
 }
 
@@ -235,7 +260,11 @@ png_decode(data: [int], limits: DecodeLimits) -> DecodedImage | MediaError {
                     },
                 }
             },
-            e -> e,
+            #imageTooLarge -> #imageTooLarge,
+            #corruptChecksum -> #corruptChecksum,
+            #corruptImage -> #corruptImage,
+            #unsupportedFormat -> #unsupportedFormat,
+            #truncatedInput -> #truncatedInput,
         }
     }
 }

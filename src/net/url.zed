@@ -90,8 +90,8 @@ url_normalize_path(raw_path: Utf8String) -> Utf8String = if raw_path == "" { "/"
         if !(seg == "." || seg == "" && i == 0 && leading_slash) {
             if seg == ".." {
                 if acc.len > 0 {
-                    popped = acc.pop();
-                    acc' = popped[0];
+                    (rest, _) = acc.pop() else #empty -> (acc, "");
+                    acc' = rest;
                 };
             } else {
                 acc' = acc.push(seg);

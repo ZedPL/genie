@@ -148,7 +148,7 @@ step_get_prop(
         match obj_or_dummy(vm.heap, pid).kind {
             #okProxy(target:, handler:) -> {
                 hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else {
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, max(0, hid), "get") } else {
                     (vm.heap, #jsUndef)
                 };
                 if !(trap is #jsUndef) {
@@ -185,7 +185,7 @@ step_set_prop(
         match obj_or_dummy(vm.heap, pid).kind {
             #okProxy(target:, handler:) -> {
                 hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else {
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, max(0, hid), "set") } else {
                     (vm.heap, #jsUndef)
                 };
                 if !(trap is #jsUndef) {
@@ -222,7 +222,7 @@ step_get_elem(
         match obj_or_dummy(vm.heap, pid).kind {
             #okProxy(target:, handler:) -> {
                 hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "get") } else {
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, max(0, hid), "get") } else {
                     (vm.heap, #jsUndef)
                 };
                 if !(trap is #jsUndef) {
@@ -259,7 +259,7 @@ step_set_elem(
         match obj_or_dummy(vm.heap, pid).kind {
             #okProxy(target:, handler:) -> {
                 hid = match handler { #jsObj(id: x) -> x, _ -> -1 };
-                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, hid, "set") } else {
+                (h1, trap) = if hid >= 0 { js_get_prop_str(vm.heap, max(0, hid), "set") } else {
                     (vm.heap, #jsUndef)
                 };
                 if !(trap is #jsUndef) {

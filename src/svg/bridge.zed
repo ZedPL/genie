@@ -131,14 +131,13 @@ local resolve_svg_style(arena: DomArena, nid: int, parent: SvgStyle) -> SvgStyle
 }
 
 /// Reads a numeric attribute [name] from DOM node [nid] with [fallback].
-local attr_f64(arena: DomArena, nid: int, name: Utf8String, fallback: f64) -> f64 = match dom_get_attr(
-    arena,
-    nid,
-    name,
-) {
-    #notFound -> fallback,
-    raw -> svg_parse_length(raw, fallback),
-};
+local attr_f64(arena: DomArena, nid: int, name: Utf8String, fallback: f64) -> f64 {
+    v = match dom_get_attr(arena, nid, name) {
+        #notFound -> fallback,
+        raw -> svg_parse_length(raw, fallback),
+    };
+    v + 0.0
+}
 
 /// Iterative preorder walk collecting SVG primitives from [svg_root_id] with inherited `<g>` styles.
 svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
@@ -206,30 +205,34 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
                 id_stack' = pushed.ids;
                 st_stack' = pushed.ss;
             } else if tag == "rect" {
-                x = attr_f64(arena, nid, "x", 0.0);
-                y = attr_f64(arena, nid, "y", 0.0);
-                w = attr_f64(arena, nid, "width", 0.0);
-                h = attr_f64(arena, nid, "height", 0.0);
-                nodes' = if w > 0.0 && h > 0.0 { nodes.push(#svgRect(x:, y:, w:, h:, style: st)) } else {
-                    nodes
-                };
+                x = attr_f64(arena, nid, "x", 0.0) + 0.0;
+                y = attr_f64(arena, nid, "y", 0.0) + 0.0;
+                w = attr_f64(arena, nid, "width", 0.0) + 0.0;
+                h = attr_f64(arena, nid, "height", 0.0) + 0.0;
+                nodes' = if w > 0.0 && h > 0.0 {
+                    nodes.push(#svgRect(x: x + 0.0, y: y + 0.0, w: w + 0.0, h: h + 0.0, style: st))
+                } else { nodes };
                 count' = count + 1;
                 id_stack' = popped_ids;
                 st_stack' = popped_sts;
             } else if tag == "circle" {
-                cx = attr_f64(arena, nid, "cx", 0.0);
-                cy = attr_f64(arena, nid, "cy", 0.0);
-                r = attr_f64(arena, nid, "r", 0.0);
-                nodes' = if r > 0.0 { nodes.push(#svgCircle(cx:, cy:, r:, style: st)) } else { nodes };
+                cx = attr_f64(arena, nid, "cx", 0.0) + 0.0;
+                cy = attr_f64(arena, nid, "cy", 0.0) + 0.0;
+                r = attr_f64(arena, nid, "r", 0.0) + 0.0;
+                nodes' = if r > 0.0 {
+                    nodes.push(#svgCircle(cx: cx + 0.0, cy: cy + 0.0, r: r + 0.0, style: st))
+                } else { nodes };
                 count' = count + 1;
                 id_stack' = popped_ids;
                 st_stack' = popped_sts;
             } else if tag == "line" {
-                x1 = attr_f64(arena, nid, "x1", 0.0);
-                y1 = attr_f64(arena, nid, "y1", 0.0);
-                x2 = attr_f64(arena, nid, "x2", 0.0);
-                y2 = attr_f64(arena, nid, "y2", 0.0);
-                nodes' = nodes.push(#svgLine(x1:, y1:, x2:, y2:, style: st));
+                x1 = attr_f64(arena, nid, "x1", 0.0) + 0.0;
+                y1 = attr_f64(arena, nid, "y1", 0.0) + 0.0;
+                x2 = attr_f64(arena, nid, "x2", 0.0) + 0.0;
+                y2 = attr_f64(arena, nid, "y2", 0.0) + 0.0;
+                nodes' = nodes.push(
+                    #svgLine(x1: x1 + 0.0, y1: y1 + 0.0, x2: x2 + 0.0, y2: y2 + 0.0, style: st),
+                );
                 count' = count + 1;
                 id_stack' = popped_ids;
                 st_stack' = popped_sts;

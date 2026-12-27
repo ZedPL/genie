@@ -238,14 +238,15 @@ local match_one_rule(
         if !cond_ok || r.sel_list_id >= sheet.sel_pool.lists.len { (keys0, decls0) } else {
             slid = r.sel_list_id;
             lists = sheet.sel_pool.lists;
-            cids = if slid < lists.len { lists[slid] } else { empty_ints() };
+            cids = if slid >= 0 && slid < lists.len { lists[slid] } else { empty_ints() };
+            complexes = sheet.sel_pool.complexes;
             best = loop ci {
                 initial .hit = false;
                 initial .best_sp = spec_zero();
                 while ci < cids.len;
                 cid = cids[ci];
-                if cid >= 0 && cid < sheet.sel_pool.complexes.len {
-                    cx = sheet.sel_pool.complexes[cid];
+                if cid >= 0 && cid < complexes.len {
+                    cx = complexes[cid];
                     if complex_sel_matches(sheet.sel_pool, cx, a, eid, bloom, true, ui, 0) {
                         if !hit || spec_cmp(cx.spec, best_sp) > 0 {
                             hit' = true;

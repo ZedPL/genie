@@ -30,11 +30,11 @@ local empty_vals_b() -> [JsVal] = [];
 local empty_strs_b() -> [Utf8String] = [];
 
 /// Registers a batch of native functions `(prop_name, tag)` onto object [oid].
-local install_methods(h0: JsHeap, oid: int[0..], prefix: Utf8String, names: [Utf8String]) -> JsHeap = loop i {
+local install_methods(h0: JsHeap, oid: int, prefix: Utf8String, names: [Utf8String]) -> JsHeap = loop i {
     initial .h = h0;
     while i < names.len;
     nm = names[i];
-    h' = js_set_prop_str(h, oid, nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
+    h' = js_set_prop_str(h, max(0, oid), nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
 }.h;
 
 /// Installs a global constructor object `[name]` supporting `new`/`call` via `ctor:[name]` plus static
@@ -338,7 +338,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
 } else if tag == "Object.setPrototypeOf" {
     pid = match arg_at(args, 1) { #jsObj(id:) -> id, _ -> -1 };
     match arg_at(args, 0) {
-        #jsObj(id: oid) -> if oid < h.objs.len {
+        #jsObj(id: oid) -> if oid >= 0 && oid < h.objs.len {
             ob = h.objs[oid];
             os1: [JsObj] = h.objs.set(oid, ob with { proto = pid });
             (h with { objs = os1 }, #jsObj(id: oid), seed)

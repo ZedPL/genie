@@ -271,17 +271,6 @@ tb_close_implied(tb: TreeBuilder, except_tag: Utf8String) -> TreeBuilder {
     tb with { open_elems = st.stack }
 }
 
-/// Compares two `[DomAttr]` attribute lists element-wise for equality.
-local attrs_eq(a: [DomAttr], b: [DomAttr]) -> bool = if a.len != b.len { false } else {
-    loop i {
-        initial .eq = true;
-        while i < a.len && eq;
-        aa = a[i];
-        ab = b[i];
-        eq' = aa.ns == ab.ns && aa.name == ab.name && aa.value == ab.value;
-    }.eq
-};
-
 /// Pushes an Active Formatting Element onto `tb.afe` (honoring Noah's Ark 3-duplicate cap).
 tb_push_afe(tb: TreeBuilder, nid: int, tag: Utf8String, attrs: [DomAttr]) -> TreeBuilder {
     scan = loop {
@@ -289,14 +278,14 @@ tb_push_afe(tb: TreeBuilder, nid: int, tag: Utf8String, attrs: [DomAttr]) -> Tre
         initial .cnt = 0;
         initial .earliest = -1;
         initial .done = false;
-        while i >= 0 && !done;
+        while i >= 0 && i < tb.afe.len && !done;
         entry = tb.afe[i];
         match entry {
             #marker -> {
                 done' = true;
             },
             #elem(node_id: _, tag: etag, attrs: eattrs) -> {
-                if etag == tag && attrs_eq(eattrs, attrs) {
+                if etag == tag && eattrs == attrs {
                     cnt' = cnt + 1;
                     earliest' = i;
                 };
@@ -321,7 +310,7 @@ tb_clear_afe_to_marker(tb: TreeBuilder) -> TreeBuilder {
     cut = loop {
         initial i = tb.afe.len - 1;
         initial .hit = -1;
-        while i >= 0 && hit < 0;
+        while i >= 0 && i < tb.afe.len && hit < 0;
         match tb.afe[i] {
             #marker -> {
                 hit' = i;

@@ -54,6 +54,8 @@ local obj_s(objs: [JsObj], id: int) -> JsObj = if id >= 0 && id < objs.len { obj
 
 local empty_vals_s() -> [JsVal] = [];
 
+local nn_s(x: int) -> int[0..] = if x < 0 { 0 } else { x };
+
 local collect_arg_slice(regs: [JsVal], arg0: int[0..], argc: int[0..]) -> [JsVal] = loop i {
     initial .out = empty_vals_s();
     while i < argc;
@@ -86,59 +88,69 @@ local step_code_op(
         ),
         #opMov(dst:, src:) -> vm_set_top_pc(vm_set_reg_vm(vm, dst, vm_get_reg(regs, src)), pc + 1),
         #opGetLocal(dst:, atom:) -> {
-            (vm1, vv) = vm_get_var(vm, env_id, fn_id, atom);
+            (vm1, vv) = vm_get_var(vm, env_id, fn_id, max(0, atom));
             vm_set_top_pc(vm_set_reg_vm(vm1, dst, vv), pc + 1)
         },
         #opSetLocal(src:, atom:, create:) -> vm_set_top_pc(
-            vm with { heap = vm_set_var(vm.heap, env_id, atom, vm_get_reg(regs, src), create) },
+            vm with { heap = vm_set_var(vm.heap, env_id, max(0, atom), vm_get_reg(regs, src), create) },
             pc + 1,
         ),
         #opGetGlobal(dst:, atom:) -> {
-            vv = js_get_global_atom(vm.heap, atom);
+            vv = js_get_global_atom(vm.heap, max(0, atom));
             vm_set_top_pc(vm_set_reg_vm(vm, dst, vv), pc + 1)
         },
         #opSetGlobal(src:, atom:) -> vm_set_top_pc(
-            vm with { heap = js_prop_set_global(vm.heap, atom, vm_get_reg(regs, src)) },
+            vm with { heap = js_prop_set_global(vm.heap, max(0, atom), vm_get_reg(regs, src)) },
             pc + 1,
         ),
-        #opGetProp(dst:, obj:, atom:, ic_idx:) -> step_get_prop(vm, fn_id, pc, dst, obj, atom, ic_idx, regs),
-        #opSetProp(obj:, atom:, val:) -> step_set_prop(vm, pc, obj, atom, val, regs),
-        #opGetElem(dst:, obj:, key:) -> step_get_elem(vm, pc, dst, obj, key, regs),
-        #opSetElem(obj:, key:, val:) -> step_set_elem(vm, pc, obj, key, val, regs),
+        #opGetProp(dst:, obj:, atom:, ic_idx:) -> step_get_prop(
+            vm,
+            fn_id,
+            pc,
+            max(0, dst),
+            max(0, obj),
+            max(0, atom),
+            max(0, ic_idx),
+            regs,
+        ),
+        #opSetProp(obj:, atom:, val:) -> step_set_prop(vm, pc, max(0, obj), max(0, atom), max(0, val), regs),
+        #opGetElem(dst:, obj:, key:) -> step_get_elem(vm, pc, max(0, dst), max(0, obj), max(0, key), regs),
+        #opSetElem(obj:, key:, val:) -> step_set_elem(vm, pc, max(0, obj), max(0, key), max(0, val), regs),
         #opNewObj(dst:) -> {
             (h1, oid) = js_alloc_plain(vm.heap);
             vm_set_top_pc(
                 vm_set_reg_vm(
-                    vm with { heap = h1, allocs_since_gc = vm.allocs_since_gc + 1 },
+                    vm with { heap = h1, allocs_since_gc = nn_s(vm.allocs_since_gc + 1) },
                     dst,
-                    #jsObj(id: oid),
+                    #jsObj(id: max(0, oid)),
                 ),
                 pc + 1,
             )
         },
         #opNewArr(dst:, reg0:, count:) -> {
-            items = collect_arg_slice(regs, reg0, count);
+            items = collect_arg_slice(regs, max(0, reg0), max(0, count));
             (h1, aid) = js_alloc_array(vm.heap, items);
             vm_set_top_pc(
                 vm_set_reg_vm(
-                    vm with { heap = h1, allocs_since_gc = vm.allocs_since_gc + 1 },
+                    vm with { heap = h1, allocs_since_gc = nn_s(vm.allocs_since_gc + 1) },
                     dst,
-                    #jsObj(id: aid),
+                    #jsObj(id: max(0, aid)),
                 ),
                 pc + 1,
             )
         },
         #opNewFn(dst:, fn_id: child_fid) -> {
-            (h1, foid) = js_alloc_obj(
+            (h1, foid0) = js_alloc_obj(
                 vm.heap,
                 #okFunction(fn_id: child_fid, env_id:, bound_this: #jsUndef, bound_args: []),
                 vm.heap.fn_proto,
             );
+            foid = max(0, foid0);
             (h2, p_oid) = js_alloc_plain(h1);
-            h3 = js_set_prop_str(h2, foid, "prototype", #jsObj(id: p_oid));
+            h3 = js_set_prop_str(h2, foid, "prototype", #jsObj(id: max(0, p_oid)));
             vm_set_top_pc(
                 vm_set_reg_vm(
-                    vm with { heap = h3, allocs_since_gc = vm.allocs_since_gc + 1 },
+                    vm with { heap = h3, allocs_since_gc = nn_s(vm.allocs_since_gc + 1) },
                     dst,
                     #jsObj(id: foid),
                 ),
@@ -147,7 +159,7 @@ local step_code_op(
         },
         #opNewRegExp(dst:, pat:, flags:) -> {
             (h1, rid) = js_alloc_obj(vm.heap, #okRegExp(pat:, flags:, last_idx: 0), vm.heap.obj_proto);
-            vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, #jsObj(id: rid)), pc + 1)
+            vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, #jsObj(id: max(0, rid))), pc + 1)
         },
         #opSetProto(obj:, proto_reg:) -> {
             h1 = match vm_get_reg(regs, obj) {
@@ -214,18 +226,18 @@ local step_code_op(
             };
             vm_set_top_pc(vm_set_reg_vm(vm with { heap = h1 }, dst, #jsBool(v: true)), pc + 1)
         },
-        #opJump(target:) -> vm_set_top_pc(vm, target),
+        #opJump(target:) -> vm_set_top_pc(vm, max(0, target)),
         #opJumpFalse(cond:, target:) -> vm_set_top_pc(
             vm,
-            if !js_to_bool(vm_get_reg(regs, cond)) { target } else { pc + 1 },
+            if !js_to_bool(vm_get_reg(regs, cond)) { max(0, target) } else { pc + 1 },
         ),
         #opJumpTrue(cond:, target:) -> vm_set_top_pc(
             vm,
-            if js_to_bool(vm_get_reg(regs, cond)) { target } else { pc + 1 },
+            if js_to_bool(vm_get_reg(regs, cond)) { max(0, target) } else { pc + 1 },
         ),
         #opJumpNullish(cond:, target:) -> {
             v = vm_get_reg(regs, cond);
-            vm_set_top_pc(vm, if v is #jsUndef || v is #jsNull { target } else { pc + 1 })
+            vm_set_top_pc(vm, if v is #jsUndef || v is #jsNull { max(0, target) } else { pc + 1 })
         },
         #opCall(dst:, fn_reg:, this_reg:, arg0:, argc:) -> {
             vm1 = vm_set_top_pc(vm, pc + 1);
@@ -233,7 +245,7 @@ local step_code_op(
                 vm1,
                 vm_get_reg(regs, fn_reg),
                 vm_get_reg(regs, this_reg),
-                collect_arg_slice(regs, arg0, argc),
+                collect_arg_slice(regs, max(0, arg0), max(0, argc)),
                 dst,
                 false,
             )
@@ -244,7 +256,7 @@ local step_code_op(
                 vm1,
                 vm_get_reg(regs, ctor_reg),
                 #jsUndef,
-                collect_arg_slice(regs, arg0, argc),
+                collect_arg_slice(regs, max(0, arg0), max(0, argc)),
                 dst,
                 true,
             )
@@ -311,7 +323,8 @@ local step_code_op(
                 );
                 vm1 with { heap = vm1.heap with { objs = os1 } }
             } else { vm1 };
-            (h2, res_obj) = js_alloc_plain(vm2.heap);
+            (h2, res_obj0) = js_alloc_plain(vm2.heap);
+            res_obj = max(0, res_obj0);
             h3 = js_set_prop_str(
                 js_set_prop_str(h2, res_obj, "value", yv),
                 res_obj,
@@ -355,7 +368,7 @@ local step_code_op(
                                 vm.heap.obj_proto,
                             );
                             res_fn = #jsNativeFn(tag: "__async_resume:" ++ int_to_dec(rgid), name: "resume");
-                            vm1 = vm_promise_then(vm with { heap = h1 }, pid, res_fn, #jsUndef)[0];
+                            vm1 = vm_promise_then(vm with { heap = h1 }, max(0, pid), res_fn, #jsUndef)[0];
                             popped = vm1 with { frames = vm1.frames.slice(0, vm1.frames.len - 1) };
                             if popped.frames.len == 0 && gen_oid <= -100 {
                                 ap_oid = 0 - gen_oid - 100;
@@ -406,7 +419,7 @@ local step_code_op(
     }
 }
 
-local step_binop(vm: JsVm, dst: int[0..], op_kind: int, a: JsVal, b: JsVal, pc: int[0..]) -> JsVm {
+local step_binop(vm: JsVm, dst: int, op_kind: int, a: JsVal, b: JsVal, pc: int[0..]) -> JsVm {
     res = vm_eval_binop(vm.heap, op_kind, a, b);
     vm_set_top_pc(vm_set_reg_vm(vm, dst, res), pc + 1)
 }
@@ -429,8 +442,11 @@ vm_step_one(vm: JsVm) -> JsVm = if vm.frames.len == 0 { vm with { halted = true 
             pending_phase: _,
         ) -> vm_advance_hof(vm, fr, #jsUndef),
         #fkCode(fn_id:, pc:, env_id:, regs:, try_stack:, ret_dst:, is_ctor:, ctor_this:, gen_oid:) -> {
-            fp = if fn_id < vm.mod_code.funcs.len { vm.mod_code.funcs[fn_id] } else { dummy_func_proto() };
-            if pc >= fp.code.len {
+            fn_nn = nn_s(fn_id);
+            pc_nn = nn_s(pc);
+            funcs = vm.mod_code.funcs;
+            fp = if fn_nn >= 0 && fn_nn < funcs.len { funcs[fn_nn] } else { dummy_func_proto() };
+            if pc_nn >= fp.code.len {
                 vm1 = vm with { frames = vm.frames.slice(0, vm.frames.len - 1) };
                 vm_finish_return(vm1, #jsUndef, fr)
             } else {
@@ -438,8 +454,8 @@ vm_step_one(vm: JsVm) -> JsVm = if vm.frames.len == 0 { vm with { halted = true 
                     vm,
                     fr,
                     fp,
-                    fn_id,
-                    pc,
+                    fn_nn,
+                    pc_nn,
                     env_id,
                     regs,
                     try_stack,

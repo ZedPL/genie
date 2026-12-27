@@ -284,8 +284,8 @@ local handle_dispatch_event(s0: EngineSession, h: JsHeap, oid: int) -> (EngineSe
                     "",
                     true,
                 );
-                (wp, ev_p) = wrap_event_proxy(w3 with { evt_reg = reg1 }, eid);
-                (wd, _) = win_pump_core(wp, 400, #jsUndef, #jsUndef, [], nid, eid, ev_p, 2, 0);
+                (wp, ev_p) = wrap_event_proxy(w3 with { evt_reg = reg1 }, max(1, eid));
+                (wd, _) = win_pump_core(wp, 400, #jsUndef, #jsUndef, [], nid, max(1, eid), ev_p, 2, 0);
                 win_pump(wd, 300)
             } else {
                 (wd, _) = win_dispatch_dom_event(w3, nid, etype, true, true, true, #jsNull, cx, cy, true);

@@ -126,13 +126,29 @@ headers_delete(h: HttpHeaders, name: Utf8String) -> HttpHeaders {
     }
 }
 
+/// Returns combined `", "` header value for [name] or [fallback] when absent.
+local headers_get_or(h: HttpHeaders, name: Utf8String, fallback: Utf8String) -> Utf8String {
+    k = str_to_ascii_lower(str_trim_ascii(name));
+    entries = h.entries;
+    vals = loop i {
+        initial .out = empty_strs_f();
+        while i < entries.len;
+        (ek, ev) = entries[i];
+        if ek == k {
+            out' = out.push(ev);
+        };
+    }.out;
+    if vals.len == 0 { fallback } else { join_strs(vals, ", ") }
+}
+
 /// Returns combined `", "` header value for [name] or `#notFound`.
 headers_get(h: HttpHeaders, name: Utf8String) -> Utf8String | #notFound {
     k = str_to_ascii_lower(str_trim_ascii(name));
+    entries = h.entries;
     vals = loop i {
         initial .out = empty_strs_f();
-        while i < h.entries.len;
-        (ek, ev) = h.entries[i];
+        while i < entries.len;
+        (ek, ev) = entries[i];
         if ek == k {
             out' = out.push(ev);
         };
@@ -186,7 +202,8 @@ struct NetBridge {
     pending: [FetchRequest],
     fulfilled: Map(int, FetchResponse),
     aborted: Map(int, Utf8String),
-    mocks: Map(Utf8String, FetchResponse),
+    mock_keys: [Utf8String],
+    mock_vals: [FetchResponse],
     logs: [NetLogEntry],
     next_req_id: int[1..],
 }
@@ -198,7 +215,8 @@ net_bridge_new() -> NetBridge = NetBridge(
     pending: [],
     fulfilled: Map(),
     aborted: Map(),
-    mocks: Map(),
+    mock_keys: [],
+    mock_vals: [],
     logs: [],
     next_req_id: 1,
 );
@@ -261,12 +279,10 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
                         "",
                     )
                 } else {
-                    acao = headers_get(resp.headers, "access-control-allow-origin")
-                        else #notFound -> @sentinel "";
-                    acac = match headers_get(resp.headers, "access-control-allow-credentials") {
-                        #notFound -> "",
-                        x -> str_to_ascii_lower(x),
-                    };
+                    acao = headers_get_or(resp.headers, "access-control-allow-origin", "");
+                    acac = str_to_ascii_lower(
+                        headers_get_or(resp.headers, "access-control-allow-credentials", ""),
+                    );
                     doc_o_str = origin_to_str(doc_origin);
                     creds_inc = req.credentials == "include";
                     allow_star = acao == "*" && !creds_inc;
@@ -275,8 +291,7 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
                     if !(allow_star || allow_exact) || !cred_ok {
                         (false, resp, "TypeError: CORS policy blocked " ++ req.url)
                     } else {
-                        expose_raw = headers_get(resp.headers, "access-control-expose-headers")
-                            else #notFound -> @sentinel "";
+                        expose_raw = headers_get_or(resp.headers, "access-control-expose-headers", "");
                         exposed_list = expose_raw.split(",");
                         allow_all_exp = str_trim_ascii(expose_raw) == "*" && !creds_inc;
                         kept_hdrs = loop i {
@@ -304,9 +319,43 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
     }
 }
 
+local find_mock_idx(keys: [Utf8String], key: Utf8String) -> int = loop i {
+    initial .hit = -1;
+    while i < keys.len && hit < 0;
+    if keys[i] == key {
+        hit' = i;
+    };
+}.hit;
+
 /// Registers an in-engine deterministic mock HTTP response keyed by normalized URL (or method+space+URL).
 net_register_mock(nb: NetBridge, key: Utf8String, resp: FetchResponse) -> NetBridge {
-    nb with { mocks = nb.mocks.set(key, resp) }
+    idx = find_mock_idx(nb.mock_keys, key);
+    if idx >= 0 && idx < nb.mock_vals.len { nb with { mock_vals = nb.mock_vals.set(idx, resp) } } else {
+        nb with { mock_keys = nb.mock_keys.push(key), mock_vals = nb.mock_vals.push(resp) }
+    }
+}
+
+/// Settles a matched mock response [mr] with CORS filtering and network logging.
+local net_finish_mock_hit(
+    nb: NetBridge,
+    r0: FetchRequest,
+    rid: int[1..],
+    doc_origin: UrlOrigin,
+    mr: FetchResponse,
+) -> (NetBridge, int[1..], FetchResponse | #pending | #blocked(msg: Utf8String)) {
+    (cors_ok, fresp, cors_err) = cors_filter_response(r0, doc_origin, mr);
+    lg = NetLogEntry(
+        id: rid,
+        method: r0.method,
+        url: r0.url,
+        status: if cors_ok { fresp.status } else { 0 },
+        ok: cors_ok && fresp.status >= 200 && fresp.status < 300,
+        blocked_reason: cors_err,
+    );
+    nb1 = nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) };
+    if cors_ok { (nb1 with { fulfilled = nb1.fulfilled.set(rid, fresp) }, rid, fresp) } else {
+        (nb1, rid, #blocked(msg: cors_err))
+    }
 }
 
 /// Enqueues a prepared Fetch request, settling immediately if a matching mock is registered.
@@ -331,39 +380,24 @@ net_enqueue_fetch(
         (nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) }, rid, #blocked(msg: prep_err))
     } else {
         mk_key = r0.method ++ " " ++ r0.url;
-        mock_hit: FetchResponse | #none = nb.mocks.get(mk_key)
-            else #notFound -> @sentinel (nb.mocks.get(r0.url) else #notFound -> #none);
-        match mock_hit {
-            #none -> {
-                lg = NetLogEntry(
-                    id: rid,
-                    method: r0.method,
-                    url: r0.url,
-                    status: 0,
-                    ok: false,
-                    blocked_reason: "",
-                );
-                (
-                    nb with { pending = nb.pending.push(r0), next_req_id = rid + 1, logs = nb.logs.push(lg) },
-                    rid,
-                    #pending,
-                )
-            },
-            mr -> {
-                (cors_ok, fresp, cors_err) = cors_filter_response(r0, doc_origin, mr);
-                lg = NetLogEntry(
-                    id: rid,
-                    method: r0.method,
-                    url: r0.url,
-                    status: if cors_ok { fresp.status } else { 0 },
-                    ok: cors_ok && fresp.status >= 200 && fresp.status < 300,
-                    blocked_reason: cors_err,
-                );
-                nb1 = nb with { next_req_id = rid + 1, logs = nb.logs.push(lg) };
-                if cors_ok { (nb1 with { fulfilled = nb1.fulfilled.set(rid, fresp) }, rid, fresp) } else {
-                    (nb1, rid, #blocked(msg: cors_err))
-                }
-            },
+        i0 = find_mock_idx(nb.mock_keys, mk_key);
+        idx = if i0 >= 0 { i0 } else { find_mock_idx(nb.mock_keys, r0.url) };
+        if idx >= 0 && idx < nb.mock_vals.len {
+            net_finish_mock_hit(nb, r0, rid, doc_origin, nb.mock_vals[idx])
+        } else {
+            lg = NetLogEntry(
+                id: rid,
+                method: r0.method,
+                url: r0.url,
+                status: 0,
+                ok: false,
+                blocked_reason: "",
+            );
+            (
+                nb with { pending = nb.pending.push(r0), next_req_id = rid + 1, logs = nb.logs.push(lg) },
+                rid,
+                #pending,
+            )
         }
     }
 }

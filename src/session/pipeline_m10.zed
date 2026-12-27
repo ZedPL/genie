@@ -263,12 +263,12 @@ pipeline_render_html(
     inspect_ctx = InspectContext(a11y:, layers:, sc:, viewport: vp_rect, focused_dom_id: -1);
     metrics = PipelineMetrics(
         dom_nodes: dom.nodes.len,
-        style_shared_hits: st_stats.shared_hits,
-        style_cascaded: st_stats.cascaded,
+        style_shared_hits: max(0, st_stats.shared_hits),
+        style_cascaded: max(0, st_stats.cascaded),
         layout_frags: lt.frags.len,
         paint_cmds: cmds.len,
-        tiles_rendered: rstats.tiles_rendered,
-        tiles_skipped: rstats.tiles_skipped,
+        tiles_rendered: max(0, rstats.tiles_rendered),
+        tiles_skipped: max(0, rstats.tiles_skipped),
         frame_checksum: rstats.frame_checksum,
         a11y_nodes: a11y.nodes.len,
     );
@@ -308,8 +308,8 @@ pipeline_repaint_dirty(doc: RenderedDocument, dirty_rect: LayoutRect, extra_cmds
     (tiles1, rstats) = tile_grid_render(grid1, all_cmds);
     m1 = doc.metrics with {
         paint_cmds = all_cmds.len,
-        tiles_rendered = rstats.tiles_rendered,
-        tiles_skipped = rstats.tiles_skipped,
+        tiles_rendered = max(0, rstats.tiles_rendered),
+        tiles_skipped = max(0, rstats.tiles_skipped),
         frame_checksum = rstats.frame_checksum,
     };
     (doc with { paint_cmds = all_cmds, tiles = tiles1, metrics = m1 }, rstats)

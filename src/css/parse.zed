@@ -407,7 +407,7 @@ local parse_rules_rec(
                         decls = css_parse_decl_list_toks(body, sh.next_order * 100);
                         rule = CssRule(
                             id: sh.rules.len,
-                            sel_list_id: sel_lid,
+                            sel_list_id: max(0, sel_lid),
                             decls:,
                             origin: ctx.origin,
                             layer_name: ctx.layer,

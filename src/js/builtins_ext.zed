@@ -95,7 +95,9 @@ eval_math(name: Utf8String, args: [JsVal], seed: int) -> (JsVal, int) = if name 
     x = js_to_number(arg_ext(args, 0));
     (#jsNum(v: floor_f64(x + 0.5)), seed)
 } else if name == "sqrt" { (#jsNum(v: sqrt(js_to_number(arg_ext(args, 0)))), seed) } else if name == "sign" {
-    (#jsNum(v: sign(js_to_number(arg_ext(args, 0)))), seed)
+    sx = js_to_number(arg_ext(args, 0));
+    sv = if sx != sx || sx == 0.0 { sx } else if sx > 0.0 { 1.0 } else { -1.0 };
+    (#jsNum(v: sv), seed)
 } else if name == "pow" {
     a = js_to_number(arg_ext(args, 0));
     b = js_to_number(arg_ext(args, 1));

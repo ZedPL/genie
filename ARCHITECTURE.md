@@ -21,7 +21,6 @@
 genie/
 ├── zed.manifest                  # Package manifest (cprefix = "genie", explicit minimal grants)
 ├── ARCHITECTURE.md               # This architecture & milestone plan
-├── ZED_SHORTCOMINGS.md           # Living log of zedc/libzed/PE/Wasm findings & reproducers
 ├── docs/
 │   └── WEB_API_PARETO_95.md      # Blink WebIDL survey & Pareto ~95% coverage matrix
 ├── src/
@@ -124,8 +123,8 @@ We exploit Zed's Partial Evaluation (`mix`, `S0`/`I1` staging, Jones's "The Tric
    - Calling `specialized_kernel = mix(js_vm_exec_prog, hot_bytecode)` causes `zed-stage` to unroll/specialize away the bytecode fetch-decode switch and constant pool lookups into residual straight-line Zed / Wasm / native loops!
 2. **Staged Inline Caches & Shape Specialization:**
    - Monomorphic property lookups (`obj.x + obj.y`) carry a `StaticShapeExpect` at `S0`/`I1`, turning dynamic hash/shape-tree walks into a single `if obj.shape == EXPECTED_SHAPE` fast-path direct array load!
-3. **Empirical Verification & `ZED_SHORTCOMINGS.md`:**
-   - Every PE limitation encountered when `mix` evaluates loops, allocations, or polymorphic dispatch over JS bytecode arenas will be measured, documented with minimal `.zed` reproducers in `ZED_SHORTCOMINGS.md`, and benchmarked (`interpreted` vs `mix`-specialized) in `benchmarks/js_pe_bench.zed`.
+3. **Empirical Verification:**
+   - PE performance (`interpreted` vs `mix`-specialized) over JS bytecode arenas is measured and benchmarked in `benchmarks/js_pe_bench.zed`.
 
 ### 3.6 `agent-browser` DOM Compaction Engine (`src/agent/`)
 Faithfully implementing the `agent-browser` accessibility & `@eN` ref workflow natively without CDP:
@@ -145,7 +144,7 @@ Faithfully implementing the `agent-browser` accessibility & `@eN` ref workflow n
   - `GenieEngine` in Zed exposes a deterministic command-step / patch-stream ABI:
     - **Inbound (`Host -> Genie`):** `Init { url, viewport, ua }`, `LoadHtml { html, base_url }`, `DispatchEvent { handle_id, type, payload }`, `MetricReply { query_id, rects/box/style/text_width }`, `NetworkReply { req_id, status, headers, body }`, `AgentCmd { cmd, args }`, `Tick { now_ms }`.
     - **Outbound (`Genie -> Host`):** `PatchOps` (`CreateElement`, `CreateText`, `SetAttr`, `RemoveAttr`, `SetProp`, `InsertBefore`, `RemoveNode`, `SetStyleText`, `SetClass`, `SetValue`, `SetChecked`, `Focus`, `ScrollTo`), `MetricQuery`, `NetworkRequest`, `AgentReply`, `ConsoleEntry`.
-  - Compiles via `zedc` to **Native (`x86_64`/`aarch64`)**, **WASI (`--target wasm --wasi`)**, and **Core Wasm (`--target wasm --standalone`)** (honoring current `zedc` Wasm ABI capabilities and logging any gaps in `ZED_SHORTCOMINGS.md`).
+  - Compiles via `zedc` to **Native (`x86_64`/`aarch64`)**, **WASI (`--target wasm --wasi`)**, and **Core Wasm (`--target wasm --standalone`)**.
 - **Isolated Head View (`head-view/`):**
   - `mountGenieHeadView(container: HTMLElement, opts)` creates a closed ShadowRoot (`container.attachShadow({ mode: 'closed' })`) with an inner sandbox wrapper (`contain: layout style size; position: relative; overflow: auto; isolation: isolate; all: initial`).
   - **CSS Scoping & Containment:** Rewrites captive stylesheets before inserting `<style>` inside the closed ShadowRoot: `:root`/`html` → `.genie-doc`, `body` → `.genie-body`, strips `@import` (unless handled by Genie fetch), rewrites `position: fixed` to container-scoped `position: fixed` trapped via `transform: translateZ(0)` on the captive viewport wrapper so fixed modals/headers cannot escape onto the parent page!
@@ -158,11 +157,11 @@ Faithfully implementing the `agent-browser` accessibility & `@eN` ref workflow n
 
 | Milestone | Scope & Deliverables | Verification Gates |
 |---|---|---|
-| **M0: Toolchain, Architecture & Specs** | `zed.manifest`, `ARCHITECTURE.md`, `docs/WEB_API_PARETO_95.md`, initial `ZED_SHORTCOMINGS.md`, `zedc` Wasm/PE smoke baseline | `zedc check/test/run` + Wasm/WASI smoke pass |
+| **M0: Toolchain, Architecture & Specs** | `zed.manifest`, `ARCHITECTURE.md`, `docs/WEB_API_PARETO_95.md`, `zedc` Wasm/PE smoke baseline | `zedc check/test/run` + Wasm/WASI smoke pass |
 | **M1: HTML5 Parser, DOM Arena & Core Browser State** | HTML5 tokenizer + tree builder (adoption agency, foster parenting, `<template>`, SVG/MathML, Shadow DOM + `<slot>`), DOM arena (`RC=1`), `MutationObserver`, `Range`, `TreeWalker`, `URL`, RFC 6265 `CookieJar`, `Storage`, `History`, `CSP` | Unit & WPT-style DOM/HTML5/Cookie/URL conformance suite (`zedc test`) |
 | **M2: Stylo Parallel CSS & Quantum/Servo Layout** | CSS3 parser, Selectors L4, Bloom fast-reject, Rule Tree, `@layer`/cascade/`var()`/`@media`/`@supports`/`@keyframes`, incremental restyle (`libzed.algo.incremental`), parallel BFC/IFC/Flex/Grid/Table/Float/Positioned layout + CSSOM queries | Style specificity/cascade/Bloom tests + Flex/Grid/BFC/CSSOM rect tests + determinism checks |
 | **M3: Zed-Idiomatic JS Engine + Futamura PE (`mix`)** | JS lexer/parser/compiler, compact register bytecode, Shapes + ICs, Perceus `RC=1` arenas + cycle collector, ES2024+ runtime (`Promise`/`async`/`await`, closures, classes, `Map`/`Set`/`TypedArray`/`RegExp`/`Proxy`/`JSON`/ESM), `mix` PE specialization | JS conformance suite (closures, prototypes, async/await, GC cycles, Proxy, ESM) + PE vs interpreted benchmark (`benchmarks/js_pe_bench.zed`) |
 | **M4: Pareto-95 Web APIs & Event Loop** | JS ↔ Browser Engine bindings across all Tier 1–3 Web APIs (`EventTarget`, UI events, `FormData`, `fetch`/`Headers`/`XHR`/`WebSocket`/`EventSource`, Streams, Timers, `crypto.getRandomValues`/`subtle`, Observers) | Real-world mini-React / SPA router / OAuth PKCE + form validation + fetch/WS flow integration tests |
 | **M5: `agent-browser` Compaction & Automation** | Native ARIA role/name/visibility engine, `@eN` non-recycling ref table, `hint` disambiguation, `-i`/`-c`/`--delta`/`--json`, full interactive command loop | Agent workflow integration tests (login form, ambiguous icons, stale ref rejection, `--delta` removedRefs) |
 | **M6: Isolated TypeScript Head View + Wasm Build** | `head-view/` TypeScript bundle (`tsc`), closed ShadowRoot, CSS containment/rewriting, opaque `HandleTable`, bidirectional patches/events/metrics, anti-detection + negative-control escape tests, Wasm/WASI builds | `tsc` strict build + Head View Node DOM isolation/anti-detection/coordinate-rebase suite + Wasm execution tests |
-| **M7: End-to-End Integration, Polish & Audit** | Full captive app E2E (HTML+CSS+JS SPA + Fetch + Cookies + Agent snapshot/click/fill + Head View patch stream), formatting (`zedc fmt --check`), doc checks, full `ZED_SHORTCOMINGS.md` audit | 100% green across `zedc test`, Wasm/WASI, TS Head View tests, and PE benchmarks; clean git history |
+| **M7: End-to-End Integration, Polish & Audit** | Full captive app E2E (HTML+CSS+JS SPA + Fetch + Cookies + Agent snapshot/click/fill + Head View patch stream), formatting (`zedc fmt --check`), doc checks | 100% green across `zedc test`, Wasm/WASI, TS Head View tests, and PE benchmarks; clean git history |

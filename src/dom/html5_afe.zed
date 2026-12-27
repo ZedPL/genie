@@ -50,7 +50,7 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
         initial i = tb.afe.len - 1;
         initial .start = tb.afe.len;
         initial .done = false;
-        while i >= 0 && !done;
+        while i >= 0 && i < tb.afe.len && !done;
         match tb.afe[i] {
             #marker -> {
                 done' = true;
@@ -77,16 +77,15 @@ tb_reconstruct_afe(tb: TreeBuilder) -> TreeBuilder = if tb.afe.len == 0 { tb } e
         initial .cur = tb;
         while idx < cur.afe.len;
         entry = if idx >= 0 && idx < cur.afe.len { cur.afe[idx] } else { #marker };
-        if !(entry is #marker) {
-            cur' = match entry {
-                #elem(node_id: _, tag:, attrs:) -> {
-                    (t1, new_id) = tb_insert_element(cur, #html, tag, attrs, true);
-                    next_afe = if idx >= 0 && idx < t1.afe.len {
-                        t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:))
-                    } else { t1.afe };
-                    t1 with { afe = next_afe }
-                },
-            };
+        cur' = match entry {
+            #elem(node_id: _, tag:, attrs:) -> {
+                (t1, new_id) = tb_insert_element(cur, #html, tag, attrs, true);
+                next_afe = if idx >= 0 && idx < t1.afe.len {
+                    t1.afe.set(idx, #elem(node_id: new_id, tag:, attrs:))
+                } else { t1.afe };
+                t1 with { afe = next_afe }
+            },
+            #marker -> cur,
         };
         idx' = idx + 1;
     }.cur
@@ -128,7 +127,7 @@ local tb_adoption_inner(cur: TreeBuilder, fe_nid: int, fe_open_pos: int, fb: int
             afe_pos = loop {
                 initial ai = t.afe.len - 1;
                 initial .hit = -1;
-                while ai >= 0 && hit < 0;
+                while ai >= 0 && ai < t.afe.len && hit < 0;
                 is_hit = match t.afe[ai] { #elem(node_id:, tag: _, attrs: _) -> node_id == nid, _ -> false };
                 if is_hit {
                     hit' = ai;
@@ -177,7 +176,7 @@ local tb_adoption_loop(tb: TreeBuilder, subject: Utf8String) -> TreeBuilder = lo
         initial .etag = "";
         initial .eattrs: [DomAttr] = [];
         initial .stop = false;
-        while i >= 0 && !stop;
+        while i >= 0 && i < cur.afe.len && !stop;
         match cur.afe[i] {
             #marker -> {
                 stop' = true;

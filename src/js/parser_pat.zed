@@ -14,7 +14,7 @@ dummy_prop_def() -> JsPropDef = #propKv(key: "", val: 0);
 p_peek(p: JsParser) -> JsTok {
     toks = p.toks;
     pos = p.pos;
-    if pos < toks.len { toks[pos] } else { #tkEof }
+    if pos >= 0 && pos < toks.len { toks[pos] } else { #tkEof }
 }
 
 /// Returns lookahead [JsTok] at `p.pos + off`.

@@ -160,6 +160,18 @@ local fmod_ieee(a: f64, b: f64) -> f64 = if b == 0.0 || a != a || b != b { 0.0 /
     a - q * b
 };
 
+local pow_int(base: int, exp: int) -> int = loop {
+    initial .res = 1;
+    initial .b = base;
+    initial .e = exp;
+    while e > 0;
+    if bitAnd(e, 1) == 1 {
+        res' = res * b;
+    };
+    b' = b * b;
+    e' = shr(e, 1);
+}.res;
+
 /// Evaluates ES2024+ binary arithmetic, bitwise, relational, and `in`/`instanceof` operators.
 vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind == 1 {
     // `+`: string concatenation if either side is string, numeric addition otherwise.

@@ -209,7 +209,7 @@ rule_tree_collect_chain(rt: RuleTree, rule_node_id: int) -> [RuleNode] {
     loop {
         initial j = rev.len - 1;
         initial .out: [RuleNode] = [];
-        while j >= 0;
+        while j >= 0 && j < rev.len;
         out' = out.push(rev[j]);
         j' = j - 1;
     }.out

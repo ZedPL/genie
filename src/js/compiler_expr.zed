@@ -53,7 +53,8 @@ local compile_one_reg(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eid: int) -> 
     JsCompMod,
     int[0..],
 ) {
-    (c1, r) = alloc_reg(c0);
+    (c1, r0) = alloc_reg(c0);
+    r = max(0, r0);
     (c2, m1) = compile_expr(c1, m0, ast, eid, r);
     (c2, m1, r)
 }
@@ -65,8 +66,10 @@ local compile_pair_regs(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, e0: int, e1
     int[0..],
     int[0..],
 ) {
-    (c1, r0) = alloc_reg(c0);
-    (c2, r1) = alloc_reg(c1);
+    (c1, r0a) = alloc_reg(c0);
+    (c2, r1a) = alloc_reg(c1);
+    r0 = max(0, r0a);
+    r1 = max(0, r1a);
     (c3, m1) = compile_expr(c2, m0, ast, e0, r0);
     (c4, m2) = compile_expr(c3, m1, ast, e1, r1);
     (c4, m2, r0, r1)
@@ -83,7 +86,8 @@ compile_pat_assign(
 ) -> (JsFnCtx, JsModPair) = match pat {
     #patIdent(name:) -> emit_pat_ident(c0, m0, val_reg, name, is_decl),
     #patAssign(pat: inner, default_idx:) -> {
-        (c5, tmp, jf) = emit_pat_nullish_check(c0, val_reg);
+        (c5, tmp0, jf) = emit_pat_nullish_check(c0, val_reg);
+        tmp = max(0, tmp0);
         (c7, m1) = compile_expr(c5, m0, ast, default_idx, tmp);
         compile_pat_assign(patch_jump(c7, jf, c7.code.len), m1, ast, inner, tmp, is_decl)
     },
@@ -93,8 +97,8 @@ compile_pat_assign(
             initial .m = m0;
             while i < fields.len;
             (kname, sub_pat) = fields[i];
-            (ca, ma, vr) = emit_pat_obj_field(c, m, val_reg, kname);
-            (cd, mp) = compile_pat_assign(ca, ma, ast, sub_pat, vr, is_decl);
+            (ca, ma, vr0) = emit_pat_obj_field(c, m, val_reg, kname);
+            (cd, mp) = compile_pat_assign(ca, ma, ast, sub_pat, max(0, vr0), is_decl);
             c' = cd;
             m' = mp.m;
         };
@@ -105,8 +109,8 @@ compile_pat_assign(
             initial .c = c0;
             initial .m = m0;
             while i < elems.len;
-            (ca, vr) = emit_pat_arr_slot(c, val_reg, i);
-            (cd, mp) = compile_pat_assign(ca, m, ast, elems[i], vr, is_decl);
+            (ca, vr0) = emit_pat_arr_slot(c, val_reg, i);
+            (cd, mp) = compile_pat_assign(ca, m, ast, elems[i], max(0, vr0), is_decl);
             c' = cd;
             m' = mp.m;
         };
@@ -178,7 +182,8 @@ local compile_array_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, elems: [in
     JsFnCtx,
     JsCompMod,
 ) = if !ast_exprs_have_spread(ast, elems) {
-    (c1, base) = alloc_regs(c0, elems.len);
+    (c1, base0) = alloc_regs(c0, elems.len);
+    base = max(0, base0);
     (c2, m1) = compile_seq_regs(c1, m0, ast, elems, base);
     (emit_u(c2, #opNewArr(dst:, reg0: base, count: elems.len)), m1)
 } else { compile_spread_into(c0, m0, ast, elems, dst) };
@@ -225,8 +230,10 @@ local compile_call_or_new(
     optional: bool,
     dst: int[0..],
 ) -> (JsFnCtx, JsCompMod) {
-    (c1, fn_r) = alloc_reg(c0);
-    (c2, this_r) = alloc_reg(c1);
+    (c1, fn_r0) = alloc_reg(c0);
+    fn_r = max(0, fn_r0);
+    (c2, this_r0) = alloc_reg(c1);
+    this_r = max(0, this_r0);
     (c3, m1) = if !is_new {
         match ast_get_expr(ast, callee) {
             #exMember(obj:, prop:, optional: opt_m) -> {
@@ -252,11 +259,13 @@ local compile_call_or_new(
     } else { compile_expr(emit_u(c2, #opLoadUndef(dst: this_r)), m0, ast, callee, fn_r) };
     (c3b, j_opt) = emit_opt_call_guard(c3, optional, fn_r, dst);
     (c_fin, m_fin) = if !ast_exprs_have_spread(ast, args) {
-        (c4, arg0) = alloc_regs(c3b, args.len);
+        (c4, arg0a) = alloc_regs(c3b, args.len);
+        arg0 = max(0, arg0a);
         (c5, m2) = compile_seq_regs(c4, m1, ast, args, arg0);
         (emit_call_or_new_op(c5, is_new, dst, fn_r, this_r, arg0, args.len), m2)
     } else {
-        (c4, sp_arr) = alloc_reg(c3b);
+        (c4, sp_arr0) = alloc_reg(c3b);
+        sp_arr = max(0, sp_arr0);
         (c5, m2) = compile_spread_into(c4, m1, ast, args, sp_arr);
         emit_spread_apply(c5, m2, fn_r, this_r, sp_arr, is_new, dst)
     };
@@ -277,10 +286,11 @@ compile_class_expr(
     (c1, m1) = if ctor_fn >= 0 { compile_expr(c0, m0, ast, ctor_fn, dst) } else {
         emit_reserve_fn_pending(c0, m0, name, -1, dst)
     };
-    (c4, m2, proto_r, proto_atom) = emit_class_proto_init(c1, m1, dst);
+    (c4, m2, proto_r0, proto_atom) = emit_class_proto_init(c1, m1, dst);
+    proto_r = max(0, proto_r0);
     (c5, m3) = if super_expr >= 0 {
         (cb, ma, sr) = compile_one_reg(c4, m2, ast, super_expr);
-        emit_class_super_bind(cb, ma, sr, proto_r, proto_atom, dst)
+        emit_class_super_bind(cb, ma, sr, proto_r, max(0, proto_atom), dst)
     } else { (c4, m2) };
     st = loop i {
         initial .c = c5;
@@ -300,20 +310,23 @@ local compile_op_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr: JsExpr,
     JsFnCtx,
     JsCompMod,
 ) = match expr {
-    #exUnary(op:, arg:) -> compile_unary_expr(c0, m0, ast, op, arg, dst),
+    #exUnary(op:, arg:) -> compile_unary_expr(c0, m0, ast, op, max(0, arg), dst),
     #exUpdate(op:, prefix:, arg:) -> {
-        (c1, old_r) = alloc_reg(c0);
-        (c2, new_r) = alloc_reg(c1);
+        (c1, old_r0) = alloc_reg(c0);
+        old_r = max(0, old_r0);
+        (c2, new_r0) = alloc_reg(c1);
+        new_r = max(0, new_r0);
         (c3, m1) = compile_expr(c2, m0, ast, arg, old_r);
-        (c4, res_r) = emit_update_step(c3, op, prefix, old_r, new_r);
-        (c5, m2) = store_lhs_expr(c4, m1, ast, arg, new_r);
+        (c4, res_r0) = emit_update_step(c3, op, prefix, old_r, new_r);
+        res_r = max(0, res_r0);
+        (c5, m2) = store_lhs_expr(c4, m1, ast, max(0, arg), new_r);
         (emit_u(c5, #opMov(dst:, src: res_r)), m2)
     },
-    #exBinary(op:, left:, right:) -> compile_binary_expr(c0, m0, ast, op, left, right, dst),
+    #exBinary(op:, left:, right:) -> compile_binary_expr(c0, m0, ast, op, max(0, left), max(0, right), dst),
     #exAssign(op:, lhs_pat:, lhs_expr:, rhs:) -> if op == "=" {
         (c1, m1) = compile_expr(c0, m0, ast, rhs, dst);
         if lhs_expr >= 0 && is_member_or_index(ast, lhs_expr) {
-            store_lhs_expr(c1, m1, ast, lhs_expr, dst)
+            store_lhs_expr(c1, m1, ast, max(0, lhs_expr), dst)
         } else {
             (c2, mp) = compile_pat_assign(c1, m1, ast, lhs_pat, dst, false);
             (c2, mp.m)
@@ -321,7 +334,7 @@ local compile_op_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr: JsExpr,
     } else {
         (c4, m2, lv, rv) = compile_pair_regs(c0, m0, ast, lhs_expr, rhs);
         c5 = emit_u(c4, compile_binop_op(compound_assign_base_op(op), dst, lv, rv));
-        if lhs_expr >= 0 { store_lhs_expr(c5, m2, ast, lhs_expr, dst) } else {
+        if lhs_expr >= 0 { store_lhs_expr(c5, m2, ast, max(0, lhs_expr), dst) } else {
             (c6, mp) = compile_pat_assign(c5, m2, ast, lhs_pat, dst, false);
             (c6, mp.m)
         }
@@ -372,13 +385,22 @@ compile_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int, dst: int
                 c0,
                 m0,
                 ast,
-                callee,
+                max(0, callee),
                 args,
                 false,
                 optional,
                 dst,
             ),
-            #exNew(callee:, args:) -> compile_call_or_new(c0, m0, ast, callee, args, true, false, dst),
+            #exNew(callee:, args:) -> compile_call_or_new(
+                c0,
+                m0,
+                ast,
+                max(0, callee),
+                args,
+                true,
+                false,
+                dst,
+            ),
             #exAwait(arg:) -> {
                 (c2, m1, ar) = compile_one_reg(c0, m0, ast, arg);
                 (emit_u(c2, #opAwait(dst:, src: ar)), m1)
@@ -424,7 +446,8 @@ local compile_unary_expr(
     arg: int[0..],
     dst: int[0..],
 ) -> (JsFnCtx, JsCompMod) = if op == "void" {
-    (c1, tr) = alloc_reg(c0);
+    (c1, tr0) = alloc_reg(c0);
+    tr = max(0, tr0);
     (c2, m1) = compile_expr(c1, m0, ast, arg, tr);
     (emit_u(c2, #opLoadUndef(dst:)), m1)
 } else if op == "delete" {

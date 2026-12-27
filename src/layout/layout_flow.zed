@@ -5,8 +5,7 @@
 //! translation, float/block placement arithmetic, and fragment finalization live in
 //! `src/layout/layout_flow_helpers.zed`.
 
-import libzed.sys.parallel.{partition_chunks};
-import src.core.str_ops.{concat_ints, get_int};
+import src.core.str_ops.{concat_ints, get_int, partition_chunks};
 import src.css.calc_media.{css_len_to_px};
 import src.css.values.{CssEnv};
 import src.dom.arena.{DomArena};
@@ -73,22 +72,23 @@ local layout_measure_children(
 ) -> ([BoxFragment], [(int, f64, f64)]) {
     chunks = partition_chunks(child_ids.len, max(1, workers));
     res = loop ci {
-        initial .frags = frags0;
+        initial .frags: [BoxFragment] = frags0;
         initial .sizes: [(int, f64, f64)] = [];
         while ci < chunks.len;
         sp = chunks[ci];
         st = loop {
             initial k = sp.start;
-            initial .cf = frags;
+            initial .cf: [BoxFragment] = frags;
             initial .cs = sizes;
             while k < sp.end && k < child_ids.len;
             cid = get_int(child_ids, k, -1);
             cb = lf_box(tree.boxes, cid);
             if !box_is_out_of_flow(cb) {
-                cf' = layout_box_rec(a, tree, cid, cb_w, cb_h, -2.0, -1.0, tm, env, cf, workers, depth + 1);
-                f = lf_frag(cf', cid);
+                cf1 = layout_box_rec(a, tree, cid, cb_w, cb_h, -2.0, -1.0, tm, env, cf, workers, depth + 1);
+                f = lf_frag(cf1, cid);
                 w = f.margin.left + f.border_box.w + f.margin.right;
                 h = f.margin.top + f.border_box.h + f.margin.bottom;
+                cf' = cf1;
                 cs' = cs.push((cid, w, h));
             };
             k' = k + 1;
@@ -113,7 +113,7 @@ local apply_container_placements(
     workers: int,
     depth: int,
 ) -> [BoxFragment] = loop i {
-    initial .cur = frags0;
+    initial .cur: [BoxFragment] = frags0;
     while i < placements.len;
     (cid, target_r) = placements[i];
     if cid >= 0 && cid < cur.len {
@@ -135,7 +135,7 @@ local apply_container_placements(
                 depth + 1,
             )
         } else { cur };
-        cur' = finish_placed_child(tree, c1, cid, target_r);
+        cur' = finish_placed_child(tree, c1, max(0, cid), target_r);
     };
 }.cur;
 
@@ -156,7 +156,7 @@ local layout_ifc_container(
     // First measure any `#inlineBlock` inside the inline subtree.
     f1 = loop {
         initial stack = box.children;
-        initial .cur = frags0;
+        initial .cur: [BoxFragment] = frags0;
         initial guard = 0;
         while stack.len > 0 && guard <= tree.boxes.len * 2;
         (rest_s, bid) = stack.pop();
@@ -255,7 +255,7 @@ local layout_bfc_container(
             initial .has_prev = false;
             initial .max_w = 0.0;
             initial .floats: [FloatBox] = [];
-            initial .cur_f = frags0;
+            initial .cur_f: [BoxFragment] = frags0;
             while i < box.children.len;
             cid = get_int(box.children, i, -1);
             cb = lf_box(tree.boxes, cid);
@@ -443,5 +443,5 @@ layout_box_rec(
         },
         _ -> layout_bfc_container(a, tree, bx, m.cw, m.spec_ch, tm, env, frags0, workers, depth),
     };
-    finalize_box_fragment(tree, bx, box_id, cb_w, cb_h, force_h, m, f_after, intr_w, intr_h, lines)
+    finalize_box_fragment(tree, bx, max(0, box_id), cb_w, cb_h, force_h, m, f_after, intr_w, intr_h, lines)
 };

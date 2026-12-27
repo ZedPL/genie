@@ -119,10 +119,10 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
                 ent = RefEntry(
                     ref_id: rk,
                     dom_id: ax.dom_id,
-                    node_gen: nd.gen,
+                    node_gen: max(0, nd.gen),
                     role: ax.role,
                     name: ax.name,
-                    nth: ax.nth_index,
+                    nth: max(0, ax.nth_index),
                 );
                 nid' = nid + 1;
                 aks' = aks.push(rk);

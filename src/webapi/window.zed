@@ -273,7 +273,7 @@ win_pump_core(
                 w' = w2 with { vm = js_vm_resume_host(w2.vm, #jsBool(v: ok_b)) };
             } else if req.tag == "web.dom.click" {
                 tgt = win_read_obj_id(w1, req.this_v);
-                (reg1, eid) = evt_alloc(
+                (reg1, eid0) = evt_alloc(
                     w1.evt_reg,
                     "click",
                     true,
@@ -292,6 +292,7 @@ win_pump_core(
                     "",
                     false,
                 );
+                eid = max(1, eid0);
                 (w2, ev_p) = wrap_event_proxy(w1 with { evt_reg = reg1 }, eid);
                 (w3, _) = win_pump_core(w2, budget, #jsUndef, #jsUndef, [], tgt, eid, ev_p, 2, depth + 1);
                 w' = w3 with { vm = js_vm_resume_host(w3.vm, #jsUndef) };
@@ -328,7 +329,7 @@ win_pump_core(
                     (hp, st_v) = if cur_e.state_json == "" { (hr.w.vm.heap, #jsNull) } else {
                         js_json_parse(hr.w.vm.heap, cur_e.state_json)
                     };
-                    (reg1, eid) = evt_alloc(
+                    (reg1, eid0) = evt_alloc(
                         hr.w.evt_reg,
                         "popstate",
                         false,
@@ -347,6 +348,7 @@ win_pump_core(
                         "",
                         true,
                     );
+                    eid = max(1, eid0);
                     (wp, ev_p) = wrap_event_proxy(
                         hr.w with { vm = hr.w.vm with { heap = hp }, evt_reg = reg1 },
                         eid,
@@ -354,7 +356,7 @@ win_pump_core(
                     win_pump_core(wp, budget, #jsUndef, #jsUndef, [], -1, eid, ev_p, 2, depth + 1)[0]
                 } else { hr.w };
                 w_hc = if same_doc && w1.url.hash != hr.w.url.hash {
-                    (reg2, eid2) = evt_alloc(
+                    (reg2, eid2a) = evt_alloc(
                         w_pop.evt_reg,
                         "hashchange",
                         false,
@@ -373,6 +375,7 @@ win_pump_core(
                         new_u,
                         true,
                     );
+                    eid2 = max(1, eid2a);
                     (wp2, ev_p2) = wrap_event_proxy(w_pop with { evt_reg = reg2 }, eid2);
                     win_pump_core(wp2, budget, #jsUndef, #jsUndef, [], -1, eid2, ev_p2, 2, depth + 1)[0]
                 } else { w_pop };
@@ -404,7 +407,7 @@ win_pump_core(
                 initial .mw = w1 with { arena = ar1, mut_reg = reg1 };
                 while oi < reg1.observers.len;
                 obs = reg1.observers[oi];
-                (recs, reg_next) = mutation_take_records(mw.mut_reg, obs.id);
+                (recs, reg_next) = mutation_take_records(mw.mut_reg, max(0, obs.id));
                 if recs.len > 0 {
                     mw1 = mw with { mut_reg = reg_next };
                     rr = mut_records_to_js(mw1, recs);

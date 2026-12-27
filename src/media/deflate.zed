@@ -193,13 +193,25 @@ local decode_lz77_pair(b1: BitReader, sym: int, dt: HuffTree, lb: [int], le: [in
                 (dsym, b3) -> if dsym > 29 { #corruptImage } else {
                     match br_read(b3, int_at(de, dsym)) {
                         (dex, b4) -> (mlen, int_at(db, dsym) + dex, b4),
-                        e -> e,
+                        #imageTooLarge -> #imageTooLarge,
+                        #corruptChecksum -> #corruptChecksum,
+                        #corruptImage -> #corruptImage,
+                        #unsupportedFormat -> #unsupportedFormat,
+                        #truncatedInput -> #truncatedInput,
                     }
                 },
-                e -> e,
+                #imageTooLarge -> #imageTooLarge,
+                #corruptChecksum -> #corruptChecksum,
+                #corruptImage -> #corruptImage,
+                #unsupportedFormat -> #unsupportedFormat,
+                #truncatedInput -> #truncatedInput,
             }
         },
-        e -> e,
+        #imageTooLarge -> #imageTooLarge,
+        #corruptChecksum -> #corruptChecksum,
+        #corruptImage -> #corruptImage,
+        #unsupportedFormat -> #unsupportedFormat,
+        #truncatedInput -> #truncatedInput,
     }
 }
 
@@ -252,28 +264,70 @@ local inflate_huffman_block(br: BitReader, lt: HuffTree, dt: HuffTree, out: [int
                                 }.o;
                             };
                         },
-                        e -> {
-                            err' = e;
+                        #imageTooLarge -> {
+                            err' = #imageTooLarge;
+                        },
+                        #corruptChecksum -> {
+                            err' = #corruptChecksum;
+                        },
+                        #corruptImage -> {
+                            err' = #corruptImage;
+                        },
+                        #unsupportedFormat -> {
+                            err' = #unsupportedFormat;
+                        },
+                        #truncatedInput -> {
+                            err' = #truncatedInput;
                         },
                     };
                 };
             },
-            e -> {
-                err' = e;
+            #imageTooLarge -> {
+                err' = #imageTooLarge;
+            },
+            #corruptChecksum -> {
+                err' = #corruptChecksum;
+            },
+            #corruptImage -> {
+                err' = #corruptImage;
+            },
+            #unsupportedFormat -> {
+                err' = #unsupportedFormat;
+            },
+            #truncatedInput -> {
+                err' = #truncatedInput;
             },
         };
     };
-    match res.err { #ok -> (res.acc, res.cur_br), e -> e }
+    match res.err {
+        #ok -> (res.acc, res.cur_br),
+        #imageTooLarge -> #imageTooLarge,
+        #corruptChecksum -> #corruptChecksum,
+        #corruptImage -> #corruptImage,
+        #unsupportedFormat -> #unsupportedFormat,
+        #truncatedInput -> #truncatedInput,
+    }
 }
 
 /// Dispatch one Deflate block (`BTYPE` 0, 1, or 2) under `max_out`.
 local inflate_block(btype: int, b1: BitReader, out: [int], max_out: int) -> ([int], BitReader) | MediaError {
     if btype == 0 { inflate_stored_block(b1, out, max_out) } else if btype == 1 {
-        match build_fixed_trees() { (lt, dt) -> inflate_huffman_block(b1, lt, dt, out, max_out), e -> e }
+        match build_fixed_trees() {
+            (lt, dt) -> inflate_huffman_block(b1, lt, dt, out, max_out),
+            #imageTooLarge -> #imageTooLarge,
+            #corruptChecksum -> #corruptChecksum,
+            #corruptImage -> #corruptImage,
+            #unsupportedFormat -> #unsupportedFormat,
+            #truncatedInput -> #truncatedInput,
+        }
     } else if btype == 2 {
         match read_dynamic_trees(b1) {
             (lt, dt, b2) -> inflate_huffman_block(b2, lt, dt, out, max_out),
-            e -> e,
+            #imageTooLarge -> #imageTooLarge,
+            #corruptChecksum -> #corruptChecksum,
+            #corruptImage -> #corruptImage,
+            #unsupportedFormat -> #unsupportedFormat,
+            #truncatedInput -> #truncatedInput,
         }
     } else { #corruptImage }
 }
@@ -306,13 +360,37 @@ zlib_decompress(data: [int], max_out: int) -> [int] | MediaError {
                                 out' = no;
                                 cur_br' = nb;
                             },
-                            e -> {
-                                err' = e;
+                            #imageTooLarge -> {
+                                err' = #imageTooLarge;
+                            },
+                            #corruptChecksum -> {
+                                err' = #corruptChecksum;
+                            },
+                            #corruptImage -> {
+                                err' = #corruptImage;
+                            },
+                            #unsupportedFormat -> {
+                                err' = #unsupportedFormat;
+                            },
+                            #truncatedInput -> {
+                                err' = #truncatedInput;
                             },
                         };
                     },
-                    e -> {
-                        err' = e;
+                    #imageTooLarge -> {
+                        err' = #imageTooLarge;
+                    },
+                    #corruptChecksum -> {
+                        err' = #corruptChecksum;
+                    },
+                    #corruptImage -> {
+                        err' = #corruptImage;
+                    },
+                    #unsupportedFormat -> {
+                        err' = #unsupportedFormat;
+                    },
+                    #truncatedInput -> {
+                        err' = #truncatedInput;
                     },
                 };
             };
@@ -321,7 +399,11 @@ zlib_decompress(data: [int], max_out: int) -> [int] | MediaError {
                     want_adler = u32_be(data, end_pos);
                     if adler32_bytes(res.out) != want_adler { #corruptChecksum } else { res.out }
                 },
-                e -> e,
+                #imageTooLarge -> #imageTooLarge,
+                #corruptChecksum -> #corruptChecksum,
+                #corruptImage -> #corruptImage,
+                #unsupportedFormat -> #unsupportedFormat,
+                #truncatedInput -> #truncatedInput,
             }
         }
     }

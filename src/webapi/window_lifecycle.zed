@@ -51,7 +51,7 @@ win_dispatch_dom_event(
     client_y: f64,
     is_trusted: bool,
 ) -> (BrowserWindow, bool) {
-    (reg1, eid) = evt_alloc(
+    (reg1, eid0) = evt_alloc(
         w0.evt_reg,
         etype,
         bubbles,
@@ -70,6 +70,7 @@ win_dispatch_dom_event(
         "",
         is_trusted,
     );
+    eid = max(1, eid0);
     (w1, ev_p) = wrap_event_proxy(w0 with { evt_reg = reg1 }, eid);
     (w2, ok_b) = win_pump_core(w1, 400, #jsUndef, #jsUndef, [], target_nid, eid, ev_p, 2, 0);
     (win_pump(w2, 300), ok_b)
@@ -108,8 +109,7 @@ win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> Browse
                 || str_eq_ascii_ci(stype, "module");
             nonce = wl_attr(cur.arena, sid, "nonce");
             if is_js && csp_allows_inline(cur.csp, "script-src", nonce, "") {
-                (next_w, _) = win_eval_js(cur, dom_text_content(cur.arena, sid));
-                cur' = next_w;
+                cur' = win_eval_js(cur, dom_text_content(cur.arena, sid))[0];
             };
         }.cur
     };
@@ -294,8 +294,9 @@ win_deliver_ws_event(
             "",
             true,
         );
-        (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid);
-        (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -1000 - wid, eid, ev_p, 2, 0);
+        eid1 = max(1, eid);
+        (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid1);
+        (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -1000 - wid, eid1, ev_p, 2, 0);
         w' = win_pump(w_d, 200);
     }.w
 }
@@ -320,7 +321,7 @@ win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserW
             initial .w = w1;
             while i < evs.len;
             se = evs[i];
-            (reg1, eid) = evt_alloc(
+            (reg1, eid0) = evt_alloc(
                 w.evt_reg,
                 se.event_type,
                 false,
@@ -339,6 +340,7 @@ win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserW
                 "",
                 true,
             );
+            eid = max(1, eid0);
             (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid);
             (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -200000 - es_id, eid, ev_p, 2, 0);
             w' = win_pump(w_d, 200);

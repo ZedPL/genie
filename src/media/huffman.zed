@@ -143,8 +143,20 @@ huff_decode(br: BitReader, tree: HuffTree) -> (int, BitReader) | MediaError {
                     len' = len + 1;
                 };
             },
-            e -> {
-                err' = e;
+            #imageTooLarge -> {
+                err' = #imageTooLarge;
+            },
+            #corruptChecksum -> {
+                err' = #corruptChecksum;
+            },
+            #corruptImage -> {
+                err' = #corruptImage;
+            },
+            #unsupportedFormat -> {
+                err' = #unsupportedFormat;
+            },
+            #truncatedInput -> {
+                err' = #truncatedInput;
             },
         };
     };
@@ -214,14 +226,38 @@ local decode_code_lengths(br: BitReader, cl_tree: HuffTree, total: int) -> ([int
                                 }.acc;
                             };
                         },
-                        e -> {
-                            err' = e;
+                        #imageTooLarge -> {
+                            err' = #imageTooLarge;
+                        },
+                        #corruptChecksum -> {
+                            err' = #corruptChecksum;
+                        },
+                        #corruptImage -> {
+                            err' = #corruptImage;
+                        },
+                        #unsupportedFormat -> {
+                            err' = #unsupportedFormat;
+                        },
+                        #truncatedInput -> {
+                            err' = #truncatedInput;
                         },
                     };
                 };
             },
-            e -> {
-                err' = e;
+            #imageTooLarge -> {
+                err' = #imageTooLarge;
+            },
+            #corruptChecksum -> {
+                err' = #corruptChecksum;
+            },
+            #corruptImage -> {
+                err' = #corruptImage;
+            },
+            #unsupportedFormat -> {
+                err' = #unsupportedFormat;
+            },
+            #truncatedInput -> {
+                err' = #truncatedInput;
             },
         };
     };
@@ -277,8 +313,20 @@ read_dynamic_trees(br: BitReader) -> (HuffTree, HuffTree, BitReader) | MediaErro
                             };
                             cb' = nb;
                         },
-                        e -> {
-                            err' = e;
+                        #imageTooLarge -> {
+                            err' = #imageTooLarge;
+                        },
+                        #corruptChecksum -> {
+                            err' = #corruptChecksum;
+                        },
+                        #corruptImage -> {
+                            err' = #corruptImage;
+                        },
+                        #unsupportedFormat -> {
+                            err' = #unsupportedFormat;
+                        },
+                        #truncatedInput -> {
+                            err' = #truncatedInput;
                         },
                     };
                     i' = i + 1;
@@ -292,13 +340,21 @@ read_dynamic_trees(br: BitReader) -> (HuffTree, HuffTree, BitReader) | MediaErro
                         #truncatedInput -> #truncatedInput,
                         cl_tree -> match decode_code_lengths(cl_res.cb, cl_tree, hlit + hdist) {
                             (all_lens, b2) -> build_dynamic_pair(all_lens, hlit, hdist, b2),
-                            e -> e,
+                            #imageTooLarge -> #imageTooLarge,
+                            #corruptChecksum -> #corruptChecksum,
+                            #corruptImage -> #corruptImage,
+                            #unsupportedFormat -> #unsupportedFormat,
+                            #truncatedInput -> #truncatedInput,
                         },
                     },
                     e -> e,
                 }
             }
         },
-        e -> e,
+        #imageTooLarge -> #imageTooLarge,
+        #corruptChecksum -> #corruptChecksum,
+        #corruptImage -> #corruptImage,
+        #unsupportedFormat -> #unsupportedFormat,
+        #truncatedInput -> #truncatedInput,
     }
 }

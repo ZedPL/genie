@@ -45,15 +45,15 @@ main() -> Utf8String {
     us_plan = (m3 - m2) div 1000;
     ok = sum_interp == sum_fast && sum_fast == sum_plan && sum_plan == iters * 14850;
     "ok="
-        ++ show(ok)
+        ++ Utf8String(ok)
         ++ " iters="
-        ++ show(iters)
+        ++ int_to_dec(iters)
         ++ " total="
-        ++ show(sum_plan)
+        ++ int_to_dec(sum_plan)
         ++ " interp_us="
-        ++ show(us_interp)
+        ++ int_to_dec(us_interp)
         ++ " fast_us="
-        ++ show(us_fast)
+        ++ int_to_dec(us_fast)
         ++ " futamura_plan_us="
-        ++ show(us_plan)
+        ++ int_to_dec(us_plan)
 }

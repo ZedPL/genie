@@ -226,7 +226,7 @@ paint_build_display_list(
 paint_hit_test(dl: PaintDisplayList, x: f64, y: f64) -> int = loop {
     initial i = dl.cmds.len - 1;
     initial .hit = -1;
-    while i >= 0 && hit < 0;
+    while i >= 0 && i < dl.cmds.len && hit < 0;
     cmd = dl.cmds[i];
     matched = match cmd {
         #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id >= 0

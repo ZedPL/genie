@@ -123,7 +123,7 @@ local parse_rx_atom(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: i
             (body_p, cap_idx, caps1) = if non_cap { (p0 + 3, -1, caps0) } else {
                 (p0 + 1, caps0 + 1, caps0 + 1)
             };
-            (p1, ns1, sub_id, caps2) = parse_rx_alt(bs, body_p, ns0, caps1, depth + 1);
+            (p1, ns1, sub_id, caps2) = parse_rx_alt(bs, body_p, ns0, max(0, caps1), depth + 1);
             p2 = if p1 < n && b_get(bs, p1) == 41 { p1 + 1 } else { p1 };
             if cap_idx >= 0 {
                 (ns2, gid) = rx_add(ns1, #rxGroup(cap_id: cap_idx, inner: sub_id));
