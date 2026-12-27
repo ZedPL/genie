@@ -181,11 +181,14 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
         },
     };
     (h3, cur_v) = js_get_prop_str(h2, reg_id, skey);
-    if cur_v is #jsSym { (h3, cur_v, seed) } else {
-        nid = h3.next_sym;
-        sv: JsVal = #jsSym(id: nid, sym_desc: skey);
-        h4 = js_set_prop_str(h3 with { next_sym = nid + 1 }, reg_id, skey, sv);
-        (h4, sv, seed)
+    match cur_v {
+        #jsSym(id:, sym_desc:) -> (h3, #jsSym(id:, sym_desc:), seed),
+        _ -> {
+            nid = h3.next_sym;
+            sv: JsVal = #jsSym(id: nid, sym_desc: skey);
+            h4 = js_set_prop_str(h3 with { next_sym = nid + 1 }, reg_id, skey, sv);
+            (h4, sv, seed)
+        },
     }
 } else if tag == "ctor.RegExp" {
     (h1, rid) = js_alloc_obj(

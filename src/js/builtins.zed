@@ -241,10 +241,16 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
     }
 } else if tag == "ctor.Object" || tag == "Object.create" {
     a0 = arg_at(args, 0);
-    if tag == "ctor.Object" && a0 is #jsObj { (h, a0, seed) } else {
-        proto = match a0 { #jsObj(id:) -> id, #jsNull -> -1, _ -> h.obj_proto };
-        (h1, oid) = js_alloc_obj(h, #okPlain, proto);
-        (h1, #jsObj(id: oid), seed)
+    match a0 {
+        #jsObj(id:) -> if tag == "ctor.Object" { (h, #jsObj(id:), seed) } else {
+            (h1, oid) = js_alloc_obj(h, #okPlain, id);
+            (h1, #jsObj(id: oid), seed)
+        },
+        _ -> {
+            proto = match a0 { #jsNull -> -1, _ -> h.obj_proto };
+            (h1, oid) = js_alloc_obj(h, #okPlain, proto);
+            (h1, #jsObj(id: oid), seed)
+        },
     }
 } else if tag == "Object.keys" || tag == "Object.values" || tag == "Object.entries" {
     oid = match arg_at(args, 0) { #jsObj(id:) -> id, _ -> -1 };
@@ -299,7 +305,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
                     (h3, v) = js_get_prop_str(h2, src_oid, key);
                     h2' = js_set_prop_str(h3, t_oid, key, v);
                 }.h2;
-            };
+            }
             j' = j + 1;
         }.hc;
         (hf, #jsObj(id: t_oid), seed)

@@ -1,8 +1,8 @@
 //! Genie Wasm / WASI Entrypoint: Deterministic Command Batch Executor (`m.args[1..]`) & Self-Test
 //! (`PortCaps = [stdio, port(MainArgs)]`).
 //!
-//! Note: `zedc` Wasm backend currently supports `PortOp::Emit` (`stdout`/`stderr`) and WASI `m.args`, while
-//! `PortOp::Sync` (`readLine`, `readStdinBytes`, `clockNow`) is rejected by `zed-codegen/src/wasm.rs`.
+//! Note: Wasm/WASI batch mode uses `PortOp::Emit` (`stdout`/`stderr`) and WASI `m.args` so the entrypoint
+//! runs identically across both WASI Preview 1 and core standalone Wasm runtimes without synchronous stdin.
 
 import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 

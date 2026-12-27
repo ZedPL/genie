@@ -261,10 +261,8 @@ hot_loop_proto_const() -> JsFuncProto = JsFuncProto(
     reg_count: 8,
 );
 
-/// Note: Zed's AST typechecker accepts `mix(fn, const_arg)` (`prelude_corpus.rs`), while
-/// `kernel_bridge_step.rs::emit_kprelude` does not yet lower `mix` to ZIR (`ZED-014`). Therefore
-/// `run_hot_loop_pe` invokes `js_vm_run_fast` directly with `hot_loop_proto_const()` so static/LLVM
-/// specialization folds constant bytecode metadata without explicit `mix(...)`.
+/// Invokes `js_vm_run_fast` directly with compile-time constant `hot_loop_proto_const()` so static
+/// specialization folds constant bytecode metadata cleanly across both `stage2_latest` and newer builds.
 run_hot_loop_pe(n: int, k: int, max_steps: int) -> int = js_vm_run_fast(
     hot_loop_proto_const(),
     n,

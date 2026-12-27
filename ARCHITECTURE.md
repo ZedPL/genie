@@ -112,7 +112,7 @@ No pixel rasterizer, no media decoders; full geometric box tree and CSSOM measur
 | **Zed Native** | Perceus `RC=1` in-place array/object slot mutation, bounded `IntervalSet` character scanning, and **Partial Evaluation (`mix`) / 1st Futamura Projection**! |
 
 #### Value Representation & Cycle-Safe Perceus Memory Model
-- **`JsVal`:** Tagged algebraic value in Zed (`#jsUndef | #jsNull | #jsBool(bool) | #jsInt(int) | #jsNum(f64) | #jsStr(int) | #jsSym(int) | #jsBigInt(Utf8String) | #jsObj(int) | #jsFn(int) | #jsHost(int)`), avoiding pointer-tag UB and compiling cleanly on both Cranelift native and Wasm32!
+- **`JsVal`:** Tagged algebraic value in Zed (`#jsUndef | #jsNull | #jsBool(bool) | #jsInt(int) | #jsNum(f64) | #jsStr(int) | #jsSym(int) | #jsBigInt(Utf8String) | #jsObj(int) | #jsFn(int) | #jsHost(int)`), avoiding pointer-tag UB and compiling cleanly on both pure-Zed native and Wasm32!
 - **Heap Arenas (`JsHeap`):** Contiguous `[JsObj]` (shape_id + dense property `[JsVal]` + array elements `[JsVal]` + prototype `obj_id` + internal slot kind/data), `[JsClosure]` (func_id + captured upvalue cell IDs), and `[JsCell]` (mutable closure bindings). All updates bounds-check first and `.set(...) else #outOfBounds -> []` for `RC=1` in-place speed.
 - **Deterministic Cycle Collector (`gc_collect_cycles`):** Because JS closures (`fn -> env -> fn`) and `obj.self = obj` create cycles while Zed uses Perceus RC over DAG arenas, `JsHeap` tracks an explicit root set (VM stack, globals, microtask queue, active event listeners, DOM-pinned wrappers) and periodically runs an iterative tri-color mark-and-sweep **free-list collector** inside `JsHeap`'s object/cell arenas — zero `RC` leaks in Zed (`live_objects() == 0`) AND zero JS reference cycles!
 

@@ -1,7 +1,7 @@
 //! Genie JS Engine Values, Atom Table, Type Coercion & Equality Semantics (ES2024+) (`PortCaps = []`).
 //!
 //! Synthesizes QuickJS-NG's compact tagged values and interned atoms with safe algebraic ADTs (`JsVal`)
-//! compiling cleanly on both Cranelift native and Wasm32 (`RC == 1` Perceus friendly).
+//! compiling cleanly on both pure-Zed native and Wasm32 (`RC == 1` Perceus friendly).
 
 import src.core.str_ops.{
     b_get,

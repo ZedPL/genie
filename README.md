@@ -58,7 +58,7 @@ done
 ```bash
 mkdir -p build
 
-# Native CLI (build without --strip due to Cranelift's 999,999 B budget cap on large binaries; see ZED-023)
+# Native CLI
 .tools/zedc build src/cli/main.zed -o build/genie
 
 # WASI Preview 1 WebAssembly (~1.4 MB)
