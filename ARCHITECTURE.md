@@ -1,6 +1,6 @@
 # Genie — Architecture & Implementation Plan
 
-> **Genie** is a parallel-first captive browser engine, ultra-fast JS engine, `agent-browser` DOM compaction runtime, and isolated TypeScript Head View built in **pure Zed** (`SyntaxMode::DotAssign`) targeting native execution, WASI (`wasm32-wasi`), and standalone WebAssembly (`wasm32`).
+> **Genie** is a parallel-first captive browser engine, ultra-fast JS engine, `agent-browser` DOM compaction runtime, and isolated TypeScript Head View built in **pure Zed** targeting native execution, WASI (`wasm32-wasi`), and standalone WebAssembly (`wasm32`).
 
 ---
 

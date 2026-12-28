@@ -1,6 +1,6 @@
 # Genie — Pure-Zed Parallel Browser Engine, JS Engine & Isolated Head View
 
-**Genie** is a standalone, non-media parallel browser engine, ES2024+ JavaScript VM, CDP-free `@eN` agent DOM-compaction engine, and encapsulated TypeScript Head View built in idiomatic `#dotAssign` **Zed**, targeting **Native ELF**, **WASI Preview 1 (`wasm32-wasi`)**, and **Core WebAssembly (`wasm32-standalone`)**.
+**Genie** is a standalone, non-media parallel browser engine, ES2024+ JavaScript VM, CDP-free `@eN` agent DOM-compaction engine, and encapsulated TypeScript Head View built in idiomatic **Zed**, targeting **Native ELF**, **WASI Preview 1 (`wasm32-wasi`)**, and **Core WebAssembly (`wasm32-standalone`)**.
 
 For design specifications and WebIDL scope, see:
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Subsystem architecture, memory/RC ownership model, Wasm/Head-View ABI boundary, and milestone plan (M1–M7)
@@ -32,24 +32,22 @@ tests/           M1–M7 pure-Zed property & end-to-end integration test suites
 
 ## Building & Running Tests
 
-Compiler tooling expects `zedc` at `.tools/zedc` (built from `zed-impl`) and TypeScript + Node `v22+` (`wasmtime` optional for CLI WASI runs).
+Compiler tooling expects `zedc` on `PATH` (built from `ZedPL/zedc`) and TypeScript + Node `v22+` (`wasmtime` optional for CLI WASI runs).
 
 ### 1. Format & Type/Effect Check (`PortCaps = []` enforced across pure subsystems)
 
 ```bash
-find src tests benchmarks -name '*.zed' | sort | xargs -n1 .tools/zedc fmt --check
-.tools/zedc check --deny-warnings tests/m7_e2e_test.zed
-.tools/zedc check --deny-warnings src/cli/main.zed
-.tools/zedc check --deny-warnings src/wasm/entry.zed
+find src tests benchmarks -name '*.zed' | sort | xargs -n1 zedc fmt --check
+zedc check --deny-warnings tests/m7_e2e_test.zed
+zedc check --deny-warnings src/cli/main.zed
+zedc check --deny-warnings src/wasm/entry.zed
 ```
 
-### 2. Run Pure-Zed Test Suites (`tests/m1_*` .. `tests/m7_*`)
+### 2. Run Pure-Zed Test Suites (`tests/*_test.zed`)
 
 ```bash
-for t in tests/m1_dom_test.zed tests/m1_net_test.zed tests/m2_css_layout_test.zed \
-         tests/m3_js_test.zed tests/m4_webapi_test.zed tests/m5_agent_test.zed \
-         tests/m6_protocol_test.zed tests/m7_e2e_test.zed; do
-  .tools/zedc test --no-cache "$t"
+for t in tests/*_test.zed; do
+  zedc test --no-cache "$t"
 done
 ```
 
@@ -58,17 +56,17 @@ done
 ```bash
 mkdir -p build
 
-# Native CLI
-.tools/zedc build src/cli/main.zed -o build/genie
+# Native CLI (pure-Zed static binary, zero C shims)
+zedc build src/cli/main.zed -o build/genie
 
 # WASI Preview 1 WebAssembly (~1.4 MB)
-.tools/zedc build src/wasm/entry.zed --target wasm --wasi -o build/genie_wasi.wasm
+zedc build src/wasm/entry.zed --target wasm --wasi -o build/genie_wasi.wasm
 wasmtime run build/genie_wasi.wasm \
   '{"op":"loadHtml","html":"<!DOCTYPE html><html><head><title>App</title></head><body><button id=\"b\">Go</button></body></html>"}' \
   '{"op":"snapshot","flags":"-i"}'
 
 # Core Standalone WebAssembly (~1.4 MB, instantiates with { zed: { write } })
-.tools/zedc build src/wasm/entry.zed --target wasm --standalone -o build/genie_standalone.wasm
+zedc build src/wasm/entry.zed --target wasm --standalone -o build/genie_standalone.wasm
 ```
 
 ### 4. Build & Test Isolated TypeScript Head View (`head-view/`)

@@ -1,4 +1,4 @@
-//! Milestone 3 JS Engine Partial Evaluation Benchmark (`PortCaps = [clock]`).
+//! Milestone 3 JS Engine Partial Evaluation Benchmark (`PortCaps = [stdio, clock, port(MainArgs)]`).
 //!
 //! Compares execution time & equivalence for summing `i * 3` over `i = 0..100` repeated across:
 //! 1. Unspecialized generic `js_vm_exec_proto` (`JsVal` boxed bytecode dispatch)
@@ -16,7 +16,7 @@ import src.js.pe_specialize.{
 
 local now_ns() -> int = match clockNow() { (_, m) -> m, _ -> 0 };
 
-main() -> Utf8String {
+main(m: MainArgs) -> int {
     iters = 20000;
     fp = hot_loop_proto_const();
     plan = hot_loop_spec_plan();
@@ -44,7 +44,7 @@ main() -> Utf8String {
     us_fast = (m2 - m1) div 1000;
     us_plan = (m3 - m2) div 1000;
     ok = sum_interp == sum_fast && sum_fast == sum_plan && sum_plan == iters * 14850;
-    "ok="
+    m.stdout <- "ok="
         ++ Utf8String(ok)
         ++ " iters="
         ++ int_to_dec(iters)
@@ -56,4 +56,6 @@ main() -> Utf8String {
         ++ int_to_dec(us_fast)
         ++ " futamura_plan_us="
         ++ int_to_dec(us_plan)
+        ++ "\n";
+    if ok { 0 } else { 1 }
 }

@@ -6,5 +6,6 @@
 version = "0.1.0";
 compiler = "0.1.0";
 cprefix = "genie";
+dependencies = "libzed=../libzed";
 options = "deterministic";
-grants = "src.cli.main: stdio, fs, clock, port(MainArgs); src.wasm.entry: stdio, fs, port(MainArgs); benchmarks.js_pe_bench: clock;";
+grants = "src.cli.main: stdio, fs, clock, port(MainArgs); src.wasm.entry: stdio, fs, port(MainArgs); benchmarks.js_pe_bench: stdio, clock, port(MainArgs);";
