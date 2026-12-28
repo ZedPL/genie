@@ -305,7 +305,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
                     (h3, v) = js_get_prop_str(h2, src_oid, key);
                     h2' = js_set_prop_str(h3, t_oid, key, v);
                 }.h2;
-            }
+            };
             j' = j + 1;
         }.hc;
         (hf, #jsObj(id: t_oid), seed)

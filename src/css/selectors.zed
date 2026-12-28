@@ -144,7 +144,7 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
         initial .cls_ks: [Utf8String] = [];
         initial .sp = spec_zero();
         initial done = false;
-        while i < toks.len && !done;
+        while i >= 0 && i < toks.len && !done;
         tk = toks[i];
         match tk {
             #delim(ch:) -> if ch == "*" {
@@ -301,7 +301,7 @@ local parse_complex(pool0: SelPool, toks: [CssToken], depth: int) -> (SelPool, C
         initial saw_ws = false;
         initial .pending_comb: int = -1;
         initial done = false;
-        while i < toks.len && !done;
+        while i >= 0 && i < toks.len && !done;
         tk = toks[i];
         match tk {
             #ws -> {

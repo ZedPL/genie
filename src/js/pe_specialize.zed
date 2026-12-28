@@ -262,7 +262,7 @@ hot_loop_proto_const() -> JsFuncProto = JsFuncProto(
 );
 
 /// Invokes `js_vm_run_fast` directly with compile-time constant `hot_loop_proto_const()` so static
-/// specialization folds constant bytecode metadata cleanly across both `stage2_latest` and newer builds.
+/// specialization folds constant bytecode metadata cleanly.
 run_hot_loop_pe(n: int, k: int, max_steps: int) -> int = js_vm_run_fast(
     hot_loop_proto_const(),
     n,

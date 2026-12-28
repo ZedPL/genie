@@ -388,7 +388,7 @@ local parse_lhs_expr_mode(p0: JsParser, allow_call: bool) -> (JsParser, int[0..]
     (p_init, e_init) = parse_primary(p0 with { depth = max(0, p0.depth + 1) });
     st = loop {
         initial .p = p_init;
-        initial .eid: int[0..] = e_init;
+        initial .eid = e_init;
         initial done = false;
         while p.pos < p.toks.len && !done;
         opt = p_is_pun(p, "?.");
@@ -413,7 +413,7 @@ local parse_lhs_expr_mode(p0: JsParser, allow_call: bool) -> (JsParser, int[0..]
             done' = true;
         };
     };
-    (st.p with { depth = max(0, p0.depth) }, st.eid)
+    (st.p with { depth = max(0, p0.depth) }, max(0, st.eid))
 }
 
 parse_lhs_expr(p0: JsParser) -> (JsParser, int[0..]) = parse_lhs_expr_mode(p0, true);
@@ -452,7 +452,7 @@ local parse_expr_bp(p0: JsParser, min_bp: int) -> (JsParser, int[0..]) = if p0.d
     (p_lhs, lhs0) = parse_unary_expr(p0 with { depth = max(0, p0.depth + 1) });
     st = loop {
         initial .p = p_lhs;
-        initial .lhs: int[0..] = lhs0;
+        initial .lhs = lhs0;
         initial done = false;
         while p.pos < p.toks.len && !done;
         tk = p_peek(p);
@@ -477,7 +477,7 @@ local parse_expr_bp(p0: JsParser, min_bp: int) -> (JsParser, int[0..]) = if p0.d
             lhs' = n_id;
         };
     };
-    (st.p with { depth = max(0, p0.depth) }, st.lhs)
+    (st.p with { depth = max(0, p0.depth) }, max(0, st.lhs))
 };
 
 /// Parses a single assignment expression (stopping before `,`).
