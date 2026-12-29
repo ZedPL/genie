@@ -19,6 +19,11 @@ local set_v_reg(regs: [JsVal], r: int, v: JsVal) -> [JsVal] = if r < 0 || r >= r
     regs.set(r, v)
 };
 
+local trunc_rem_i(av: int, bv: int) -> int = if bv == 0 { 0 } else {
+    ad = if bv < 0 { -bv } else { bv };
+    if ad <= 0 { 0 } else if av >= 0 { av mod ad } else { 0 - -av mod ad }
+};
+
 /// Fast specialized numeric/branch/property-slot kernel over static `JsFuncProto` (ideal for `mix`).
 js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
     init_regs = loop i {
@@ -61,15 +66,7 @@ js_vm_run_fast(fp: JsFuncProto, arg0: int, arg1: int, max_steps: int) -> int {
                 pc' = pc + 1;
             },
             #opMod(dst:, a:, b:) -> {
-                bv = get_i_reg(regs, b);
-                regs' = set_i_reg(
-                    regs,
-                    dst,
-                    if bv > 0 { get_i_reg(regs, a) mod bv } else if bv < 0 {
-                        av = get_i_reg(regs, a);
-                        av - av / bv * bv
-                    } else { 0 },
-                );
+                regs' = set_i_reg(regs, dst, trunc_rem_i(get_i_reg(regs, a), get_i_reg(regs, b)));
                 pc' = pc + 1;
             },
             #opBitAnd(dst:, a:, b:) -> {

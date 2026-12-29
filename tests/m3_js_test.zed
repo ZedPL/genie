@@ -1,7 +1,7 @@
 //! Milestone 3 conformance tests: Pure-Zed ES2024+ JS Engine + Cyclic GC + Futamura PE.
 
 import src.js.atoms_val.{JsVal, js_to_i32, js_to_str};
-import src.js.bytecode.{JsOp};
+import src.js.bytecode.{JsFuncProto, JsOp};
 import src.js.compiler.{js_compile_module};
 import src.js.heap.{js_get_prop_str};
 import src.js.parser_stmt.{js_parse_program};
@@ -139,6 +139,45 @@ prop_js_pe_futamura_specialization() -> bool {
         && has_fused
 }
 
+/// Tests negative-divisor/dividend `%`, `fmod_ieee` (`Inf`/`-0.0`/`NaN`), `Math.*` `NaN`/`-0.0`,
+/// `Number.isInteger`, `pe_specialize` `#opMod`, and arbitrary-precision signed `BigInt`.
+prop_js_div_mod_float_nan_negzero_bigint_edges() -> bool {
+    rem_src = "(7 % -3) + ':' + (-7 % 3) + ':' + (-7 % -3) + ':' + (1 / (-6 % 3)) + ':' "
+        ++ "+ (5 % Infinity) + ':' + (1 / (-0 % -3)) + ':' + (1 / (-0)) + ':' "
+        ++ "+ (7.5 % -2) + ':' + (-7.5 % 2) + ':' + (-7.5 % -2);";
+    rem_ok = eval_str(rem_src) == "1:-1:-1:-Infinity:5:-Infinity:-Infinity:1.5:-1.5:-1.5";
+    math_src = "Number.isNaN(Math.max(1, NaN)) + ':' + Number.isNaN(Math.min(1, NaN)) + ':' "
+        ++ "+ (1 / Math.max(-0, 0)) + ':' + (1 / Math.min(0, -0)) + ':' "
+        ++ "+ Number.isNaN(Math.pow(-2, 0.5)) + ':' + Number.isNaN(Math.pow(0, NaN)) + ':' "
+        ++ "+ Math.pow(0, -1) + ':' + Math.pow(-0, -1) + ':' "
+        ++ "+ (1 / Math.round(-0.5)) + ':' + (1 / Math.round(-0)) + ':' "
+        ++ "+ Number.isInteger(10000000000000000000000);";
+    math_ok = eval_str(math_src)
+        == "true:true:Infinity:-Infinity:true:true:Infinity:-Infinity:-Infinity:-Infinity:true";
+    bi_src = "const a = -100000000000000000000n; const b = 23n; "
+        ++ "(a + b) + ':' + (a - b) + ':' + (BigInt('00042') + BigInt('-00042')) + ':' "
+        ++ "+ (BigInt('-0') === BigInt('0')) + ':' + (BigInt('+100000000000000000000') + a);";
+    bi_ok = eval_str(bi_src) == "-99999999999999999977:-100000000000000000023:0:true:0";
+    mod_fp = JsFuncProto(
+        id: 0,
+        name: "modFast",
+        params: [],
+        rest_param: -1,
+        is_async: false,
+        is_generator: false,
+        code: [#opMod(dst: 3, a: 1, b: 2), #opRet(src: 3)],
+        consts: [],
+        ic_count: 0,
+        reg_count: 4,
+    );
+    pe_ok = js_vm_run_fast(mod_fp, 7, -3, 16) == 1
+        && js_vm_run_fast(mod_fp, -7, 3, 16) == -1
+        && js_vm_run_fast(mod_fp, -7, -3, 16) == -1
+        && js_vm_run_fast(mod_fp, 7, 3, 16) == 1
+        && js_vm_run_fast(mod_fp, 7, 0, 16) == 0;
+    rem_ok && math_ok && bi_ok && pe_ok
+}
+
 main() -> int = if !prop_js_expressions_closures_destruct() {
     1
 } else if !prop_js_classes_inheritance_proxy() { 2 } else if !prop_js_promises_async_generators() {
@@ -147,4 +186,4 @@ main() -> int = if !prop_js_expressions_closures_destruct() {
     4
 } else if !prop_js_esm_modules_and_cyclic_gc() { 5 } else if !prop_js_pe_futamura_specialization() {
     6
-} else { 0 };
+} else if !prop_js_div_mod_float_nan_negzero_bigint_edges() { 7 } else { 0 };

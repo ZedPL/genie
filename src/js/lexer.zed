@@ -196,7 +196,7 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
             if b_get(bs, i) == 95 {
                 parts' = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
                 seg' = i + 1;
-            };
+            }
             i' = i + 1;
         };
         raw_s = if st.i > st.seg { st.parts.push(b_str(bs, st.seg, st.i)) } else { st.parts }.concat("");
@@ -217,7 +217,7 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
             if b_get(bs, i) == 95 {
                 parts' = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
                 seg' = i + 1;
-            };
+            }
             i' = i + 1;
         };
         dig_s = if int_st.i > int_st.seg { int_st.parts.push(b_str(bs, int_st.seg, int_st.i)) } else {
@@ -227,9 +227,16 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
             has_dot = int_st.i + 1 < bs.len
                 && b_get(bs, int_st.i) == 46
                 && is_ascii_digit_b(b_get(bs, int_st.i + 1));
-            base_v = f64(
-                parse_dec_int(if dig_s == "" { "0" } else { dig_s }) else #invalidInt -> @sentinel 0,
-            );
+            base_v = if dig_s == "" { 0.0 } else if dig_s.byte_len <= 15 {
+                f64(parse_dec_int(dig_s) else #invalidInt -> @sentinel 0)
+            } else {
+                dbs = dig_s.bytes();
+                loop k {
+                    initial .acc = 0.0;
+                    while k < dbs.len;
+                    acc' = acc * 10.0 + f64(max(0, b_get(dbs, k) - 48));
+                }.acc
+            };
             fr_st = if !has_dot { (base_v, int_st.i) } else {
                 fr = loop {
                     initial .i = int_st.i + 1;
@@ -240,7 +247,7 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
                     if b != 95 {
                         acc' = acc + f64(b - 48) * scale;
                         scale' = scale * 0.1;
-                    };
+                    }
                     i' = i + 1;
                 };
                 (fr.acc, fr.i)
@@ -257,7 +264,7 @@ local scan_js_number(bs: Bytes, i0: int) -> (JsTok, int) {
                     initial .i = e0;
                     initial .ev = 0;
                     while i < bs.len && is_ascii_digit_b(b_get(bs, i));
-                    ev' = ev * 10 + (b_get(bs, i) - 48);
+                    ev' = min(ev * 10 + (b_get(bs, i) - 48), 400);
                     i' = i + 1;
                 };
                 scaled = loop k {
@@ -389,7 +396,7 @@ js_tokenize(src: Utf8String) -> [JsTok] {
             tpl_braces' = if has_expr { rest_tb.push(brace_depth) } else { rest_tb };
             if !has_expr {
                 brace_depth' = max(0, brace_depth - 1);
-            };
+            }
             i' = nxt;
         } else if b == 96 {
             (seg, has_expr, nxt) = scan_template_seg(bs, i + 1);
@@ -399,7 +406,7 @@ js_tokenize(src: Utf8String) -> [JsTok] {
             if has_expr {
                 brace_depth' = brace_depth + 1;
                 tpl_braces' = tpl_braces.push(brace_depth + 1);
-            };
+            }
             i' = nxt;
         } else if b == 34 || b == 39 {
             (sv, nxt) = scan_js_string(bs, i + 1, b);
@@ -434,7 +441,7 @@ js_tokenize(src: Utf8String) -> [JsTok] {
                 brace_depth' = brace_depth + 1;
             } else if op == "}" {
                 brace_depth' = max(0, brace_depth - 1);
-            };
+            }
             tk: JsTok = #tkPun(op:);
             out' = out.push(tk);
             prev' = tk;

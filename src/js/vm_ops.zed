@@ -7,6 +7,7 @@ import src.js.atoms_val.{
     js_atom_intern,
     js_atom_name,
     js_bigint_add_dec,
+    js_bigint_sub_dec,
     js_concat_vals,
     js_loose_eq,
     js_num_val,
@@ -155,9 +156,22 @@ js_vm_new(code: JsModuleCode) -> JsVm {
     )
 }
 
-local fmod_ieee(a: f64, b: f64) -> f64 = if b == 0.0 || a != a || b != b { 0.0 / 0.0 } else {
+local fmod_ieee(a: f64, b: f64) -> f64 = if b == 0.0
+    || a != a
+    || b != b
+    || a == 1.0 / 0.0
+    || a == -1.0 / 0.0 { 0.0 / 0.0 } else if b == 1.0 / 0.0 || b == -1.0 / 0.0 || a == 0.0 { a } else {
     q = trunc_f64(a / b);
-    a - q * b
+    r = a - q * b;
+    if r == 0.0 && a < 0.0 { -0.0 } else { r }
+};
+
+local js_int_rem(ia: int, ib: int) -> JsVal = if ib == 0 { #jsNum(v: 0.0 / 0.0) } else {
+    ad = if ib < 0 { -ib } else { ib };
+    if ad <= 0 { #jsNum(v: 0.0 / 0.0) } else if ia >= 0 { #jsInt(v: ia mod ad) } else {
+        rm = -ia mod ad;
+        if rm == 0 { #jsNum(v: -0.0) } else { #jsInt(v: -rm) }
+    }
 };
 
 local pow_int(base: int, exp: int) -> int = loop {
@@ -167,7 +181,7 @@ local pow_int(base: int, exp: int) -> int = loop {
     while e > 0;
     if bitAnd(e, 1) == 1 {
         res' = res * b;
-    };
+    }
     b' = b * b;
     e' = shr(e, 1);
 }.res;
@@ -194,6 +208,10 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
             #jsInt(v: ib) -> #jsInt(v: ia - ib),
             _ -> js_num_val(f64(ia) - js_to_number(b)),
         },
+        #jsBigInt(dec: da) -> match b {
+            #jsBigInt(dec: db) -> #jsBigInt(dec: js_bigint_sub_dec(da, db)),
+            _ -> js_num_val(js_to_number(a) - js_to_number(b)),
+        },
         _ -> js_num_val(js_to_number(a) - js_to_number(b)),
     }
 } else if op_kind == 3 {
@@ -207,9 +225,7 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
 } else if op_kind == 4 { js_num_val(js_to_number(a) / js_to_number(b)) } else if op_kind == 5 {
     match a {
         #jsInt(v: ia) -> match b {
-            #jsInt(v: ib) -> if ib > 0 { #jsInt(v: ia mod ib) } else if ib < 0 { #jsInt(v: 0) } else {
-                #jsNum(v: 0.0 / 0.0)
-            },
+            #jsInt(v: ib) -> js_int_rem(ia, ib),
             _ -> js_num_val(fmod_ieee(f64(ia), js_to_number(b))),
         },
         _ -> js_num_val(fmod_ieee(js_to_number(a), js_to_number(b))),
@@ -286,7 +302,7 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
                     found' = true;
                 } else {
                     cur' = h.objs[cur].proto;
-                };
+                }
                 guard' = guard + 1;
             }.found,
             _ -> false,

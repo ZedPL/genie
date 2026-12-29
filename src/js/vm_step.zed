@@ -5,6 +5,7 @@ import src.js.atoms_val.{
     JsVal,
     js_atom_intern,
     js_atom_name,
+    js_bigint_neg_dec,
     js_num_val,
     js_to_bool,
     js_to_i32,
@@ -199,7 +200,11 @@ local step_code_op(
         #opInstanceof(dst:, a:, b:) -> step_binop(vm, dst, 22, vm_get_reg(regs, a), vm_get_reg(regs, b), pc),
         #opNeg(dst:, src:) -> {
             sv = vm_get_reg(regs, src);
-            neg_v = match sv { #jsInt(v: n) -> #jsInt(v: 0 - n), _ -> js_num_val(0.0 - js_to_number(sv)) };
+            neg_v = match sv {
+                #jsInt(v: n) -> if n == 0 { #jsNum(v: -0.0) } else { #jsInt(v: 0 - n) },
+                #jsBigInt(dec:) -> #jsBigInt(dec: js_bigint_neg_dec(dec)),
+                _ -> js_num_val(-js_to_number(sv)),
+            };
             vm_set_top_pc(vm_set_reg_vm(vm, dst, neg_v), pc + 1)
         },
         #opNot(dst:, src:) -> vm_set_top_pc(

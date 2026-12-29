@@ -306,7 +306,7 @@ local render_svg_segs(ctx: Canvas2D, segs: [PathSeg], st: SvgStyle) -> Canvas2D 
 /// Renders [scene] onto [ctx], applying `viewBox` scale/translate and per-node transforms.
 svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
     c0 = c2d_save(ctx);
-    c1 = if scene.has_viewbox {
+    c1 = if scene.has_viewbox && scene.viewbox.w > 0.0 && scene.viewbox.h > 0.0 {
         sx = f64(ctx.fb.width) / scene.viewbox.w;
         sy = f64(ctx.fb.height) / scene.viewbox.h;
         c_sc = c2d_scale(c0, sx, sy);

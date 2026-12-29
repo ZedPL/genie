@@ -121,15 +121,15 @@ js_to_bool(v: JsVal) -> bool = match v {
     #jsHost(kind: _, id: _) -> true,
 };
 
-/// Parses trimmed numeric decimal string into float (`0.0/0.0` on NaN).
+/// Parses trimmed numeric decimal string into float (`0.0/0.0` on NaN), preserving `-0.0`.
 local str_to_f64_basic(raw: Utf8String) -> f64 {
     s = str_trim_ascii(raw);
-    if s == "" { 0.0 } else if s == "Infinity" || s == "+Infinity" { 1.0 / 0.0 } else if s == "-Infinity" {
-        -1.0 / 0.0
-    } else {
+    if s == "" { 0.0 } else if s == "-0" { -0.0 } else if s == "Infinity" || s == "+Infinity" {
+        1.0 / 0.0
+    } else if s == "-Infinity" { -1.0 / 0.0 } else if s.byte_len <= 15 {
         iv = parse_dec_int(s);
         match iv { #invalidInt -> parse_decimal_float(s), n -> f64(n) }
-    }
+    } else { parse_decimal_float(s) }
 }
 
 local parse_decimal_float(s: Utf8String) -> f64 {
@@ -153,7 +153,7 @@ local parse_decimal_float(s: Utf8String) -> f64 {
             };
         };
         if st.bad { 0.0 / 0.0 } else if st.i >= bs.len {
-            if st.digits == 0 { 0.0 / 0.0 } else if neg { 0.0 - st.acc } else { st.acc }
+            if st.digits == 0 { 0.0 / 0.0 } else if neg { -st.acc } else { st.acc }
         } else {
             fr = loop {
                 initial k = st.i + 1;
@@ -172,7 +172,7 @@ local parse_decimal_float(s: Utf8String) -> f64 {
                     bad' = true;
                 };
             };
-            if fr.bad || fr.digits == 0 { 0.0 / 0.0 } else if neg { 0.0 - fr.acc } else { fr.acc }
+            if fr.bad || fr.digits == 0 { 0.0 / 0.0 } else if neg { -fr.acc } else { fr.acc }
         }
     }
 }
@@ -197,8 +197,10 @@ js_to_i32(v: JsVal) -> int = match v {
     _ -> 0,
 };
 
-/// Converts [x] into a compact numeric [JsVal] (`#jsInt` when exact integer, else `#jsNum`).
-js_num_val(x: f64) -> JsVal = if x != x || x == 1.0 / 0.0 || x == -1.0 / 0.0 { #jsNum(v: x) } else {
+local is_safe_int_f64(x: f64) -> bool = x >= -9007199254740991.0 && x <= 9007199254740991.0;
+
+/// Converts [x] into a compact numeric [JsVal] (`#jsInt` when exact safe integer, else `#jsNum`).
+js_num_val(x: f64) -> JsVal = if x != x || !is_safe_int_f64(x) { #jsNum(v: x) } else {
     iv = f64_to_int_trunc(x);
     if f64(iv) == x && !(x == 0.0 && 1.0 / x < 0.0) { #jsInt(v: iv) } else { #jsNum(v: x) }
 };
@@ -211,10 +213,10 @@ js_to_str(v: JsVal) -> Utf8String = match v {
     #jsInt(v: n) -> int_to_dec(n),
     #jsNum(v: x) -> if x != x { "NaN" } else if x == 1.0 / 0.0 { "Infinity" } else if x == -1.0 / 0.0 {
         "-Infinity"
-    } else if x == 0.0 { "0" } else {
+    } else if x == 0.0 { "0" } else if is_safe_int_f64(x) {
         iv = f64_to_int_trunc(x);
         if f64(iv) == x { int_to_dec(iv) } else { f64_to_str(x) }
-    },
+    } else { f64_to_str(x) },
     #jsStr(v: s) -> s,
     #jsSym(id: _, sym_desc:) -> "Symbol(" ++ sym_desc ++ ")",
     #jsBigInt(dec: d) -> d,
@@ -265,46 +267,133 @@ js_loose_eq(a: JsVal, b: JsVal) -> bool = if js_strict_eq(a, b) { true } else if
     if na && nb { js_to_number(a) == js_to_number(b) } else { false }
 };
 
+local strip_u_zeros(s: Utf8String) -> Utf8String {
+    bs = s.bytes();
+    pos = loop {
+        initial .i = 0;
+        while i + 1 < bs.len && b_get(bs, i) == 48;
+        i' = i + 1;
+    }.i;
+    if bs.len == 0 { "0" } else { s.slice(pos, bs.len) }
+}
+
+local parse_signed_dec(raw: Utf8String) -> (bool, Utf8String) {
+    t = str_trim_ascii(raw);
+    bs = t.bytes();
+    if bs.len == 0 { (false, "0") } else {
+        b0 = b_get(bs, 0);
+        neg = b0 == 45;
+        st = if neg || b0 == 43 { 1 } else { 0 };
+        mag = strip_u_zeros(if st < bs.len { t.slice(st, bs.len) } else { "0" });
+        (neg && mag != "0", mag)
+    }
+}
+
+/// Canonicalizes a decimal BigInt string (strips `+`, leading zeros, and `-0` -> `"0"`).
+js_bigint_canon_dec(raw: Utf8String) -> Utf8String {
+    (neg, mag) = parse_signed_dec(raw);
+    if neg { "-" ++ mag } else { mag }
+}
+
+/// Negates a decimal BigInt string preserving arbitrary integer precision (`"-0"` -> `"0"`).
+js_bigint_neg_dec(raw: Utf8String) -> Utf8String {
+    (neg, mag) = parse_signed_dec(raw);
+    if mag == "0" || neg { mag } else { "-" ++ mag }
+}
+
+local cmp_u_dec(a: Utf8String, b: Utf8String) -> int {
+    ba = a.bytes();
+    bb = b.bytes();
+    if ba.len != bb.len { if ba.len > bb.len { 1 } else { -1 } } else {
+        loop i {
+            initial .ord = 0;
+            while i < ba.len && ord == 0;
+            da = b_get(ba, i);
+            db = b_get(bb, i);
+            if da != db {
+                ord' = if da > db { 1 } else { -1 };
+            };
+        }.ord
+    }
+}
+
+local rev_join_digits(rev: [Utf8String]) -> Utf8String = if rev.len == 0 { "0" } else {
+    strip_u_zeros(
+        loop i {
+            initial .ord: [Utf8String] = [];
+            while i < rev.len;
+            ri = rev.len - 1 - i;
+            ord' = ord.push(if ri >= 0 && ri < rev.len { rev[ri] } else { "" });
+        }.ord.concat(""),
+    )
+};
+
 local add_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
     ba = a.bytes();
     bb = b.bytes();
+    lim = max(ba.len, bb.len) + 2;
     st = loop k {
         initial i = ba.len - 1;
         initial j = bb.len - 1;
         initial carry = 0;
         initial .rev: [Utf8String] = [];
-        while (i >= 0 || j >= 0 || carry > 0) && k < 256;
+        while (i >= 0 || j >= 0 || carry > 0) && k < lim;
         da = if i >= 0 { max(0, b_get(ba, i) - 48) } else { 0 };
         db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
         s = da + db + carry;
-        dig = int_to_dec(s mod 10);
-        rev' = rev.push(dig);
+        rev' = rev.push(int_to_dec(s mod 10));
         carry' = s div 10;
         i' = i - 1;
         j' = j - 1;
     };
-    if st.rev.len == 0 { "0" } else {
-        loop i {
-            initial .ord: [Utf8String] = [];
-            while i < st.rev.len;
-            ri = st.rev.len - 1 - i;
-            ord' = ord.push(if ri >= 0 && ri < st.rev.len { st.rev[ri] } else { "" });
-        }.ord.concat("")
+    rev_join_digits(st.rev)
+}
+
+local sub_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
+    ba = a.bytes();
+    bb = b.bytes();
+    st = loop k {
+        initial i = ba.len - 1;
+        initial j = bb.len - 1;
+        initial borrow = 0;
+        initial .rev: [Utf8String] = [];
+        while i >= 0 && k < ba.len + 1;
+        da = max(0, b_get(ba, i) - 48) - borrow;
+        db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
+        if da < db {
+            rev' = rev.push(int_to_dec(da + 10 - db));
+            borrow' = 1;
+        } else {
+            rev' = rev.push(int_to_dec(da - db));
+            borrow' = 0;
+        }
+        i' = i - 1;
+        j' = j - 1;
+    };
+    rev_join_digits(st.rev)
+}
+
+/// Adds two signed decimal BigInt strings preserving arbitrary integer precision.
+js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
+    (na, ma) = parse_signed_dec(a);
+    (nb, mb) = parse_signed_dec(b);
+    if na == nb {
+        sum = add_u_dec(ma, mb);
+        if na && sum != "0" { "-" ++ sum } else { sum }
+    } else {
+        c = cmp_u_dec(ma, mb);
+        if c == 0 { "0" } else if c > 0 {
+            d = sub_u_dec(ma, mb);
+            if na && d != "0" { "-" ++ d } else { d }
+        } else {
+            d = sub_u_dec(mb, ma);
+            if nb && d != "0" { "-" ++ d } else { d }
+        }
     }
 }
 
-/// Adds two decimal BigInt strings preserving arbitrary integer precision.
-js_bigint_add_dec(a: Utf8String, b: Utf8String) -> Utf8String {
-    sa = str_trim_ascii(a);
-    sb = str_trim_ascii(b);
-    na = sa.slice(0, min(1, sa.byte_len)) == "-";
-    nb = sb.slice(0, min(1, sb.byte_len)) == "-";
-    if !na && !nb { add_u_dec(sa, sb) } else {
-        ia = parse_dec_int(sa) else #invalidInt -> @sentinel 0;
-        ib = parse_dec_int(sb) else #invalidInt -> @sentinel 0;
-        int_to_dec(ia + ib)
-    }
-}
+/// Subtracts signed decimal BigInt string [b] from [a] with arbitrary integer precision.
+js_bigint_sub_dec(a: Utf8String, b: Utf8String) -> Utf8String = js_bigint_add_dec(a, js_bigint_neg_dec(b));
 
 /// Appends [b] onto [a] without `PrimOp::SeqConcat` (`++` / `.concat`) so Wasm lowers cleanly.
 js_concat_vals(a: [JsVal], b: [JsVal]) -> [JsVal] = loop i {
