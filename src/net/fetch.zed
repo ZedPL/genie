@@ -103,8 +103,8 @@ headers_set(h: HttpHeaders, name: Utf8String, value: Utf8String) -> HttpHeaders 
             while i < h.entries.len;
             (ek, ev) = h.entries[i];
             if ek != k {
-                out' = out.push((ek, ev));
-            };
+                .out' = .out.push((ek, ev));
+            }
         }.out;
         h with { entries = kept.push((k, v)) }
     }
@@ -119,8 +119,8 @@ headers_delete(h: HttpHeaders, name: Utf8String) -> HttpHeaders {
             while i < h.entries.len;
             (ek, ev) = h.entries[i];
             if ek != k {
-                out' = out.push((ek, ev));
-            };
+                .out' = .out.push((ek, ev));
+            }
         }.out;
         h with { entries = kept }
     }
@@ -135,8 +135,8 @@ local headers_get_or(h: HttpHeaders, name: Utf8String, fallback: Utf8String) -> 
         while i < entries.len;
         (ek, ev) = entries[i];
         if ek == k {
-            out' = out.push(ev);
-        };
+            .out' = .out.push(ev);
+        }
     }.out;
     if vals.len == 0 { fallback } else { join_strs(vals, ", ") }
 }
@@ -150,8 +150,8 @@ headers_get(h: HttpHeaders, name: Utf8String) -> Utf8String | #notFound {
         while i < entries.len;
         (ek, ev) = entries[i];
         if ek == k {
-            out' = out.push(ev);
-        };
+            .out' = .out.push(ev);
+        }
     }.out;
     if vals.len == 0 { #notFound } else { join_strs(vals, ", ") }
 }
@@ -300,16 +300,16 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
                             (hk, hv) = resp.headers.entries[i];
                             in_exp = loop j {
                                 initial .hit = false;
-                                while j < exposed_list.len && !hit;
+                                while j < exposed_list.len && !.hit;
                                 cand = str_to_ascii_lower(str_trim_ascii(exposed_list[j]));
                                 if cand == hk && cand != "" {
-                                    hit' = true;
-                                };
+                                    .hit' = true;
+                                }
                             }.hit;
                             if !headers_is_forbidden_resp(hk)
                                 && (headers_is_cors_safelisted_resp(hk) || allow_all_exp || in_exp) {
-                                out' = headers_append(out, hk, hv);
-                            };
+                                .out' = headers_append(.out, hk, hv);
+                            }
                         }.out;
                         (true, resp with { headers = kept_hdrs, resp_type = "cors" }, "")
                     }
@@ -321,10 +321,10 @@ cors_filter_response(req: FetchRequest, doc_origin: UrlOrigin, resp: FetchRespon
 
 local find_mock_idx(keys: [Utf8String], key: Utf8String) -> int = loop i {
     initial .hit = -1;
-    while i < keys.len && hit < 0;
+    while i < keys.len && .hit < 0;
     if keys[i] == key {
-        hit' = i;
-    };
+        .hit' = i;
+    }
 }.hit;
 
 /// Registers an in-engine deterministic mock HTTP response keyed by normalized URL (or method+space+URL).

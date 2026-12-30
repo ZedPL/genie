@@ -49,7 +49,7 @@ local join_trace_labels(tr: [DispatchRecord]) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < tr.len;
         rec = tr[i];
-        out' = out.push(rec.label);
+        .out' = .out.push(rec.label);
     }.out;
     ps.concat(">")
 }

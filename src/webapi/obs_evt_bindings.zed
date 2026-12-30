@@ -34,7 +34,7 @@ mut_records_to_js(w0: BrowserWindow, recs: [MutationRecord]) -> WinJsRes {
         initial .out: [JsVal] = [];
         while i < recs.len;
         rec = recs[i];
-        (w1, tgt_v) = wrap_dom_node(w, rec.target_id);
+        (w1, tgt_v) = wrap_dom_node(.w, rec.target_id);
         (w2, add_v) = wrap_dom_list(w1, rec.added_ids);
         (w3, rem_v) = wrap_dom_list(w2, rec.removed_ids);
         kstr = match rec.kind {
@@ -55,8 +55,8 @@ mut_records_to_js(w0: BrowserWindow, recs: [MutationRecord]) -> WinJsRes {
                 ("oldValue", if rec.old_value == "" { #jsNull } else { #jsStr(v: rec.old_value) }),
             ],
         );
-        w' = w3 with { vm = w3.vm with { heap = h2 } };
-        out' = out.push(#jsObj(id: oid));
+        .w' = w3 with { vm = w3.vm with { heap = h2 } };
+        .out' = .out.push(#jsObj(id: oid));
     };
     (ha, aid) = js_alloc_array(res.w.vm.heap, res.out);
     wres(res.w with { vm = res.w.vm with { heap = ha } }, #jsObj(id: aid))
@@ -178,8 +178,8 @@ dispatch_obs_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
             while i < w0.mut_reg.observers.len;
             e = w0.mut_reg.observers[i];
             if e.id != oid {
-                out' = out.push(e);
-            };
+                .out' = .out.push(e);
+            }
         }.out;
         wres(w0 with { mut_reg = w0.mut_reg with { observers = kept } }, #jsUndef)
     } else if tag == "web.obs.mutTakeRecords" {
@@ -322,12 +322,12 @@ dispatch_evt_non_reentrant(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, ar
             while i < ids.len;
             nid = ids[i];
             if nid < 0 {
-                out' = out.push(#jsObj(id: w.vm.heap.global_obj));
+                .out' = .out.push(#jsObj(id: .w.vm.heap.global_obj));
             } else {
-                rw = wrap_win_node(w, nid);
-                w' = rw.w;
-                out' = out.push(rw.val);
-            };
+                rw = wrap_win_node(.w, nid);
+                .w' = rw.w;
+                .out' = .out.push(rw.val);
+            }
         };
         (ha, aid) = js_alloc_array(wrap_res.w.vm.heap, wrap_res.out);
         wres(wrap_res.w with { vm = wrap_res.w.vm with { heap = ha } }, #jsObj(id: aid))

@@ -56,8 +56,8 @@ refs_invalidate_all(reg: RefRegistry) -> RefRegistry {
         while i < reg.active_keys.len;
         k = reg.active_keys[i];
         if k != "" {
-            rm' = rm.set(k, true);
-        };
+            .rm' = .rm.set(k, true);
+        }
     }.rm;
     RefRegistry(next_id: reg.next_id, active_keys: [], entries: Map(), dom_to_ref: Map(), removed_refs: rem1)
 }
@@ -72,7 +72,7 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
         initial .m: Map(int, AxNode) = Map();
         while i < candidates.len;
         ax = candidates[i];
-        m' = m.set(ax.dom_id, ax);
+        .m' = .m.set(ax.dom_id, ax);
     }.m;
     // Pass 1: retain unchanged connected elements (`dom_id`, `gen`, `role` match) or tombstone stale refs.
     kept = loop i {
@@ -94,12 +94,12 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
             }
         };
         if alive {
-            aks' = aks.push(rk);
-            ents' = ents.set(rk, ent_next);
-            d2r' = d2r.set(ent.dom_id, rk);
+            .aks' = .aks.push(rk);
+            .ents' = .ents.set(rk, ent_next);
+            .d2r' = .d2r.set(ent.dom_id, rk);
         } else if rk != "" {
-            rem' = rem.set(rk, true);
-        };
+            .rem' = .rem.set(rk, true);
+        }
     };
     // Pass 2: assign refs in snapshot tree order, issuing monotonic `@eN` IDs for newly discovered elements.
     fin = loop i {
@@ -110,9 +110,9 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
         initial .out_refs: [Utf8String] = [];
         while i < candidates.len;
         ax = candidates[i];
-        match d2r.get(ax.dom_id) {
+        match .d2r.get(ax.dom_id) {
             #notFound -> {
-                rk = "@e" ++ int_to_dec(nid);
+                rk = "@e" ++ int_to_dec(.nid);
                 nd = if ax.dom_id >= 0 && ax.dom_id < a.nodes.len { a.nodes[ax.dom_id] } else {
                     dom_dummy_node()
                 };
@@ -124,14 +124,14 @@ refs_sync(reg0: RefRegistry, a: DomArena, candidates: [AxNode], preserve_outside
                     name: ax.name,
                     nth: max(0, ax.nth_index),
                 );
-                nid' = nid + 1;
-                aks' = aks.push(rk);
-                ents' = ents.set(rk, ent);
-                d2r' = d2r.set(ax.dom_id, rk);
-                out_refs' = out_refs.push(rk);
+                .nid' = .nid + 1;
+                .aks' = .aks.push(rk);
+                .ents' = .ents.set(rk, ent);
+                .d2r' = .d2r.set(ax.dom_id, rk);
+                .out_refs' = .out_refs.push(rk);
             },
             existing_rk -> {
-                out_refs' = out_refs.push(existing_rk);
+                .out_refs' = .out_refs.push(existing_rk);
             },
         };
     };

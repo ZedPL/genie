@@ -188,7 +188,7 @@ local apply_stop_decls(base: ComputedStyle, decls: [CssDecl], env: CssEnv) -> Co
     initial .cur = base;
     while i < decls.len;
     d = decls[i];
-    cur' = css_apply_property(cur, d.prop, css_resolve_var(d.raw_val, cur.custom_vars, 0), env);
+    .cur' = css_apply_property(.cur, d.prop, css_resolve_var(d.raw_val, .cur.custom_vars, 0), env);
 }.cur;
 
 /// Evaluates `@keyframes` named [anim_name] at normalized progress `t` in `[0.0, 1.0]`.
@@ -202,11 +202,11 @@ css_sample_keyframes(
     tt = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t };
     kf_idx = loop i {
         initial .hit = -1;
-        while i < sheet.keyframes.len && hit < 0;
+        while i < sheet.keyframes.len && .hit < 0;
         kf = sheet.keyframes[i];
         if kf.name == anim_name {
-            hit' = i;
-        };
+            .hit' = i;
+        }
     }.hit;
     if kf_idx < 0 || kf_idx >= sheet.keyframes.len { base } else {
         kf = sheet.keyframes[kf_idx];
@@ -219,14 +219,14 @@ css_sample_keyframes(
                 initial .hi_off = 2.0;
                 while i < kf.stops.len;
                 st = kf.stops[i];
-                if st.offset <= tt && st.offset >= lo_off {
-                    lo_i' = i;
-                    lo_off' = st.offset;
-                };
-                if st.offset >= tt && st.offset <= hi_off {
-                    hi_i' = i;
-                    hi_off' = st.offset;
-                };
+                if st.offset <= tt && st.offset >= .lo_off {
+                    .lo_i' = i;
+                    .lo_off' = st.offset;
+                }
+                if st.offset >= tt && st.offset <= .hi_off {
+                    .hi_i' = i;
+                    .hi_off' = st.offset;
+                }
             };
             lo_st = if br.lo_i >= 0 && br.lo_i < kf.stops.len { kf.stops[br.lo_i] } else { dummy_stop };
             hi_st = if br.hi_i >= 0 && br.hi_i < kf.stops.len { kf.stops[br.hi_i] } else { lo_st };

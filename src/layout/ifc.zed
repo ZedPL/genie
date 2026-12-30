@@ -40,11 +40,11 @@ float_band_at(floats: [FloatBox], y: f64, h: f64, cb_w: f64) -> (f64, f64) {
         fy1 = fb.rect.y + fb.rect.h;
         if fy1 > y && fy0 < y_end {
             if fb.is_right {
-                rx' = fmin(rx, fb.rect.x);
+                .rx' = fmin(.rx, fb.rect.x);
             } else {
-                lx' = fmax(lx, fb.rect.x + fb.rect.w);
-            };
-        };
+                .lx' = fmax(.lx, fb.rect.x + fb.rect.w);
+            }
+        }
     };
     (st.lx, fmax(0.0, st.rx - st.lx))
 }
@@ -60,8 +60,8 @@ float_clear_y(floats: [FloatBox], cur_y: f64, clear_mode: Utf8String) -> f64 = i
             || clear_mode == "left" && !fb.is_right
             || clear_mode == "right" && fb.is_right;
         if applies {
-            y' = fmax(y, fb.rect.y + fb.rect.h);
-        };
+            .y' = fmax(.y, fb.rect.y + fb.rect.h);
+        }
     }.y
 };
 
@@ -77,7 +77,7 @@ ifc_collect_pieces(
         initial j = child_ids.len - 1;
         initial .s: [int] = [];
         while j >= 0;
-        s' = s.push(get_int(child_ids, j, -1));
+        .s' = .s.push(get_int(child_ids, j, -1));
         j' = j - 1;
     }.s;
     loop {
@@ -93,12 +93,12 @@ ifc_collect_pieces(
                 toks = text_split_tokens(bx.text, preserve);
                 sp_w = text_measure_run(tm, bx.style, " ").width;
                 lh = if bx.style.line_height > 0.0 { bx.style.line_height } else { bx.style.font_size * 1.2 };
-                out' = loop ti {
-                    initial .p = out;
+                .out' = loop ti {
+                    initial .p = .out;
                     while ti < toks.len;
                     tk = toks[ti];
                     if tk == "\n" {
-                        p' = p.push(
+                        .p' = .p.push(
                             InlinePiece(
                                 box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
@@ -110,7 +110,7 @@ ifc_collect_pieces(
                             ),
                         );
                     } else if tk == " " {
-                        p' = p.push(
+                        .p' = .p.push(
                             InlinePiece(
                                 box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
@@ -123,7 +123,7 @@ ifc_collect_pieces(
                         );
                     } else {
                         m = text_measure_run(tm, bx.style, tk);
-                        p' = p.push(
+                        .p' = .p.push(
                             InlinePiece(
                                 box_id: max(0, bx.id),
                                 dom_id: bx.dom_id,
@@ -134,7 +134,7 @@ ifc_collect_pieces(
                                 is_inline_block: false,
                             ),
                         );
-                    };
+                    }
                 }.p;
                 stack' = rest_s;
             },
@@ -142,7 +142,7 @@ ifc_collect_pieces(
                 f = if bid >= 0 && bid < frags.len { frags[bid] } else { dummy_frag_local() };
                 w = f.margin.left + f.border_box.w + f.margin.right;
                 h = f.margin.top + f.border_box.h + f.margin.bottom;
-                out' = out.push(
+                .out' = .out.push(
                     InlinePiece(
                         box_id: max(0, bx.id),
                         dom_id: bx.dom_id,
@@ -160,7 +160,7 @@ ifc_collect_pieces(
                     initial j = bx.children.len - 1;
                     initial .s = rest_s;
                     while j >= 0;
-                    s' = s.push(get_int(bx.children, j, -1));
+                    .s' = .s.push(get_int(bx.children, j, -1));
                     j' = j - 1;
                 }.s;
             },
@@ -208,7 +208,7 @@ local commit_line(
             initial .acc = pieces_in;
             while i < line.len;
             (pc, rel_x) = line[i];
-            acc' = acc.push(
+            .acc' = .acc.push(
                 (pc.box_id, LayoutRect(x: band_x + dx + rel_x, y: cur_y, w: pc.width, h: pc.height)),
             );
         }.acc;
@@ -240,61 +240,61 @@ ifc_layout_lines(
         while i < pieces.len;
         pc = pieces[i];
         if pc.is_newline {
-            lh_eff = fmax(def_lh, line_h);
+            lh_eff = fmax(def_lh, .line_h);
             (lr1, pr1) = commit_line(
-                cur_line,
-                band_x,
-                band_w,
-                cur_y,
-                cur_x,
+                .cur_line,
+                .band_x,
+                .band_w,
+                .cur_y,
+                .cur_x,
                 lh_eff,
                 parent_st.text_align,
-                lrects,
-                prects,
+                .lrects,
+                .prects,
             );
-            ny = cur_y + lh_eff;
+            ny = .cur_y + lh_eff;
             (nbx, nbw) = float_band_at(floats, start_y + ny, def_lh, avail_w);
-            lrects' = lr1;
-            prects' = pr1;
-            cur_line' = [];
-            cur_x' = 0.0;
-            line_h' = 0.0;
-            cur_y' = ny;
-            band_x' = nbx;
-            band_w' = nbw;
-            max_w' = fmax(max_w, cur_x);
-        } else if !(pc.is_space && cur_line.len == 0 && parent_st.white_space == "normal") {
-            if !nowrap && cur_line.len > 0 && cur_x + pc.width > band_w && !pc.is_space {
-                lh_eff = fmax(def_lh, line_h);
+            .lrects' = lr1;
+            .prects' = pr1;
+            .cur_line' = [];
+            .cur_x' = 0.0;
+            .line_h' = 0.0;
+            .cur_y' = ny;
+            .band_x' = nbx;
+            .band_w' = nbw;
+            .max_w' = fmax(.max_w, .cur_x);
+        } else if !(pc.is_space && .cur_line.len == 0 && parent_st.white_space == "normal") {
+            if !nowrap && .cur_line.len > 0 && .cur_x + pc.width > .band_w && !pc.is_space {
+                lh_eff = fmax(def_lh, .line_h);
                 (lr1, pr1) = commit_line(
-                    cur_line,
-                    band_x,
-                    band_w,
-                    cur_y,
-                    cur_x,
+                    .cur_line,
+                    .band_x,
+                    .band_w,
+                    .cur_y,
+                    .cur_x,
                     lh_eff,
                     parent_st.text_align,
-                    lrects,
-                    prects,
+                    .lrects,
+                    .prects,
                 );
-                ny = cur_y + lh_eff;
+                ny = .cur_y + lh_eff;
                 (nbx, nbw) = float_band_at(floats, start_y + ny, pc.height, avail_w);
-                lrects' = lr1;
-                prects' = pr1;
-                cur_line' = [(pc, 0.0)];
-                cur_x' = pc.width;
-                line_h' = pc.height;
-                cur_y' = ny;
-                band_x' = nbx;
-                band_w' = nbw;
-                max_w' = fmax(max_w, cur_x);
+                .lrects' = lr1;
+                .prects' = pr1;
+                .cur_line' = [(pc, 0.0)];
+                .cur_x' = pc.width;
+                .line_h' = pc.height;
+                .cur_y' = ny;
+                .band_x' = nbx;
+                .band_w' = nbw;
+                .max_w' = fmax(.max_w, .cur_x);
             } else {
-                cur_line' = cur_line.push((pc, cur_x));
-                cur_x' = cur_x + pc.width;
-                line_h' = fmax(line_h, pc.height);
-                max_w' = fmax(max_w, cur_x + pc.width);
-            };
-        };
+                .cur_line' = .cur_line.push((pc, .cur_x));
+                .cur_x' = .cur_x + pc.width;
+                .line_h' = fmax(.line_h, pc.height);
+                .max_w' = fmax(.max_w, .cur_x + pc.width);
+            }
+        }
     };
     final_lh = if st.cur_line.len > 0 { fmax(def_lh, st.line_h) } else { 0.0 };
     (lrects_f, prects_f) = commit_line(
@@ -332,21 +332,21 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
             initial .has_any = false;
             while k < ibx.children.len;
             cid = get_int(ibx.children, k, -1);
-            cf = if cid >= 0 && cid < cur.len { cur[cid] } else { dummy_frag_local() };
+            cf = if cid >= 0 && cid < .cur.len { .cur[cid] } else { dummy_frag_local() };
             if cf.border_box.w > 0.0 || cf.border_box.h > 0.0 {
-                min_x' = if !has_any || cf.border_box.x < min_x { cf.border_box.x } else { min_x };
-                min_y' = if !has_any || cf.border_box.y < min_y { cf.border_box.y } else { min_y };
-                max_r' = fmax(max_r, cf.border_box.x + cf.border_box.w);
-                max_b' = fmax(max_b, cf.border_box.y + cf.border_box.h);
-                ls' = if cf.line_rects.len > 0 {
+                .min_x' = if !.has_any || cf.border_box.x < .min_x { cf.border_box.x } else { .min_x };
+                .min_y' = if !.has_any || cf.border_box.y < .min_y { cf.border_box.y } else { .min_y };
+                .max_r' = fmax(.max_r, cf.border_box.x + cf.border_box.w);
+                .max_b' = fmax(.max_b, cf.border_box.y + cf.border_box.h);
+                .ls' = if cf.line_rects.len > 0 {
                     loop r_i {
-                        initial .acc_r = ls;
+                        initial .acc_r = .ls;
                         while r_i < cf.line_rects.len;
-                        acc_r' = acc_r.push(cf.line_rects[r_i]);
+                        .acc_r' = .acc_r.push(cf.line_rects[r_i]);
                     }.acc_r
-                } else { ls.push(cf.border_box) };
-                has_any' = true;
-            };
+                } else { .ls.push(cf.border_box) };
+                .has_any' = true;
+            }
         };
         if agg.has_any {
             r_bb = LayoutRect(
@@ -355,11 +355,11 @@ ifc_aggregate_inline_boxes(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxFr
                 w: fmax(0.0, agg.max_r - agg.min_x),
                 h: fmax(0.0, agg.max_b - agg.min_y),
             );
-            cur' = if idx >= 0 && idx < cur.len {
-                pf1 = cur[idx] with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
-                cur.set(idx, pf1)
+            .cur' = if idx >= 0 && idx < .cur.len {
+                pf1 = .cur[idx] with { border_box = r_bb, content_box = r_bb, line_rects = agg.ls };
+                .cur.set(idx, pf1)
             } else { frags0 };
-        };
-    };
+        }
+    }
     idx' = idx - 1;
 }.cur;

@@ -60,7 +60,7 @@ local nn_s(x: int) -> int[0..] = if x < 0 { 0 } else { x };
 local collect_arg_slice(regs: [JsVal], arg0: int[0..], argc: int[0..]) -> [JsVal] = loop i {
     initial .out = empty_vals_s();
     while i < argc;
-    out' = out.push(vm_get_reg(regs, arg0 + i));
+    .out' = .out.push(vm_get_reg(regs, arg0 + i));
 }.out;
 
 local step_code_op(

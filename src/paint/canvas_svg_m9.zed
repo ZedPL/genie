@@ -166,7 +166,7 @@ canvas_restore(enc: CanvasEncoder) -> CanvasEncoder {
             initial .out: [Affine2D] = [];
             while i < n - 1;
             m = enc.xform_stack[i];
-            out' = out.push(m);
+            .out' = .out.push(m);
         }.out;
         enc with { xform_stack = rest, cur_xform = top }
     }
@@ -252,5 +252,5 @@ canvas_svg_close_path(enc: CanvasEncoder, color: Rgba8, stroke_w: f64) -> Canvas
 canvas_finish(enc: CanvasEncoder) -> [CanvasCmd] = loop k {
     initial .out = enc.cmds;
     while k < enc.clip_depth;
-    out' = out.push(#cmdPopClip);
+    .out' = .out.push(#cmdPopClip);
 }.out;

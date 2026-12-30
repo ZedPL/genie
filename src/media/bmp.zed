@@ -48,16 +48,16 @@ local bmp_decode_rows(
         while y < h;
         src_y = if top_down { y } else { h - 1 - y };
         row_base = px_off + src_y * stride;
-        out' = loop {
+        .out' = loop {
             initial x = 0;
-            initial .row_out = out;
+            initial .row_out = .out;
             while x < w;
             off = row_base + x * bytes_pp;
             b = b_at(data, off);
             g = b_at(data, off + 1);
             r = b_at(data, off + 2);
             a = if bpp == 32 { b_at(data, off + 3) } else { 255 };
-            row_out' = row_out.push(r).push(g).push(b).push(a);
+            .row_out' = .row_out.push(r).push(g).push(b).push(a);
             x' = x + 1;
         }.row_out;
         y' = y + 1;
@@ -121,21 +121,23 @@ bmp_encode(width: int, height: int, bpp: int, top_down: bool, rgba: [int]) -> [i
             src_y = if top_down { row } else { height - 1 - row };
             r_out = loop {
                 initial x = 0;
-                initial .ro = out;
+                initial .ro = .out;
                 while x < width;
                 off = (src_y * width + x) * 4;
                 r = b_at(rgba, off);
                 g = b_at(rgba, off + 1);
                 b = b_at(rgba, off + 2);
                 a = b_at(rgba, off + 3);
-                ro' = if bpp == 32 { ro.push(b).push(g).push(r).push(a) } else { ro.push(b).push(g).push(r) };
+                .ro' = if bpp == 32 { .ro.push(b).push(g).push(r).push(a) } else {
+                    .ro.push(b).push(g).push(r)
+                };
                 x' = x + 1;
             }.ro;
-            out' = loop {
+            .out' = loop {
                 initial p = 0;
                 initial .po = r_out;
                 while p < pad;
-                po' = po.push(0);
+                .po' = .po.push(0);
                 p' = p + 1;
             }.po;
             row' = row + 1;

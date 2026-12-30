@@ -59,7 +59,7 @@ c2d_restore(ctx: Canvas2D) -> Canvas2D {
             initial .out: [CanvasState] = [];
             while i < n - 1;
             s = ctx.state_stack[i];
-            out' = out.push(s);
+            .out' = .out.push(s);
         }.out;
         ctx with { state = top, state_stack = rest }
     }

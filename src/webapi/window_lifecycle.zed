@@ -88,8 +88,8 @@ win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> Browse
         mid = metas[i];
         eq = wl_attr(ar, mid, "http-equiv");
         if str_eq_ascii_ci(eq, "content-security-policy") {
-            pol' = csp_parse(wl_attr(ar, mid, "content"));
-        };
+            .pol' = csp_parse(wl_attr(ar, mid, "content"));
+        }
     }.pol;
     w1 = win_mark_sheet_dirty(w0 with { arena = ar, csp = csp1, dom_node_proxies = Map() });
     (w1b, doc_v) = wrap_dom_node(w1, 0);
@@ -102,15 +102,15 @@ win_load_html(w0: BrowserWindow, html: Utf8String, exec_scripts: bool) -> Browse
             initial .cur = w2;
             while si < scripts.len;
             sid = scripts[si];
-            stype = str_trim_ascii(wl_attr(cur.arena, sid, "type"));
+            stype = str_trim_ascii(wl_attr(.cur.arena, sid, "type"));
             is_js = stype == ""
                 || str_eq_ascii_ci(stype, "text/javascript")
                 || str_eq_ascii_ci(stype, "application/javascript")
                 || str_eq_ascii_ci(stype, "module");
-            nonce = wl_attr(cur.arena, sid, "nonce");
-            if is_js && csp_allows_inline(cur.csp, "script-src", nonce, "") {
-                cur' = win_eval_js(cur, dom_text_content(cur.arena, sid))[0];
-            };
+            nonce = wl_attr(.cur.arena, sid, "nonce");
+            if is_js && csp_allows_inline(.cur.csp, "script-src", nonce, "") {
+                .cur' = win_eval_js(.cur, dom_text_content(.cur.arena, sid))[0];
+            }
         }.cur
     };
     (w4, _) = win_dispatch_dom_event(w3, 0, "DOMContentLoaded", true, false, false, #jsNull, 0.0, 0.0, true);
@@ -124,21 +124,21 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
     w2 = loop t_i {
         initial .w = w1;
         initial .done = false;
-        while t_i < 256 && !done;
-        (el1, t_opt) = loop_take_due_timer(w.event_loop);
-        w1a = w with { event_loop = el1 };
+        while t_i < 256 && !.done;
+        (el1, t_opt) = loop_take_due_timer(.w.event_loop);
+        w1a = .w with { event_loop = el1 };
         match t_opt {
             #none -> {
-                w' = w1a;
-                done' = true;
+                .w' = w1a;
+                .done' = true;
             },
             t -> match w1a.js_cbs.get(t.cb_handle) {
                 #notFound -> {
-                    w' = w1a;
+                    .w' = w1a;
                 },
                 cb -> {
                     (wn, _) = win_pump_core(w1a, 300, cb, #jsUndef, [], -1, 1, #jsUndef, 1, 0);
-                    w' = win_pump(wn, 200);
+                    .w' = win_pump(wn, 200);
                 },
             },
         };
@@ -149,10 +149,10 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
         initial .w = w2 with { event_loop = el_raf };
         while ri < raf_batch.len;
         r = raf_batch[ri];
-        w' = match w.js_cbs.get(r.cb_handle) {
-            #notFound -> w,
+        .w' = match .w.js_cbs.get(r.cb_handle) {
+            #notFound -> .w,
             cb -> {
-                (wn, _) = win_pump_core(w, 300, cb, #jsUndef, [#jsNum(v: now_t)], -1, 1, #jsUndef, 1, 0);
+                (wn, _) = win_pump_core(.w, 300, cb, #jsUndef, [#jsNum(v: now_t)], -1, 1, #jsUndef, 1, 0);
                 win_pump(wn, 200)
             },
         };
@@ -163,7 +163,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
         initial .w = w4 with { obs_pool = op1 };
         while i < res_delivs.len;
         d = res_delivs[i];
-        r0 = rect_to_js_obj(w, LayoutRect(x: 0.0, y: 0.0, w: d.width, h: d.height));
+        r0 = rect_to_js_obj(.w, LayoutRect(x: 0.0, y: 0.0, w: d.width, h: d.height));
         (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
         (h1, eoid) = js_alloc_plain(w_t.vm.heap);
         h2 = install_props_table(h1, eoid, [("target", tgt_v), ("contentRect", r0.val)]);
@@ -180,7 +180,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
             1,
             0,
         );
-        w' = win_pump(wn, 200);
+        .w' = win_pump(wn, 200);
     }.w;
     (op2, int_delivs) = intersect_obs_evaluate(
         w5.obs_pool,
@@ -192,7 +192,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
         initial .w = w5 with { obs_pool = op2 };
         while i < int_delivs.len;
         d = int_delivs[i];
-        r0 = rect_to_js_obj(w, d.rect);
+        r0 = rect_to_js_obj(.w, d.rect);
         (w_t, tgt_v) = wrap_dom_node(r0.w, d.nid);
         (h1, eoid) = js_alloc_plain(w_t.vm.heap);
         h2 = install_props_table(
@@ -218,7 +218,7 @@ win_tick(w0: BrowserWindow, delta_ms: f64) -> BrowserWindow {
             1,
             0,
         );
-        w' = win_pump(wn, 200);
+        .w' = win_pump(wn, 200);
     }.w
 }
 
@@ -276,7 +276,7 @@ win_deliver_ws_event(
             #wsEvtClose(code: _, reason: r, was_clean: _) -> ("close", r),
         };
         (reg1, eid) = evt_alloc(
-            w.evt_reg,
+            .w.evt_reg,
             etype,
             false,
             false,
@@ -295,9 +295,9 @@ win_deliver_ws_event(
             true,
         );
         eid1 = max(1, eid);
-        (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid1);
+        (w_p, ev_p) = wrap_event_proxy(.w with { evt_reg = reg1 }, eid1);
         (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -1000 - wid, eid1, ev_p, 2, 0);
-        w' = win_pump(w_d, 200);
+        .w' = win_pump(w_d, 200);
     }.w
 }
 
@@ -322,7 +322,7 @@ win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserW
             while i < evs.len;
             se = evs[i];
             (reg1, eid0) = evt_alloc(
-                w.evt_reg,
+                .w.evt_reg,
                 se.event_type,
                 false,
                 false,
@@ -341,9 +341,9 @@ win_feed_sse_chunk(w0: BrowserWindow, es_id: int, chunk: Utf8String) -> BrowserW
                 true,
             );
             eid = max(1, eid0);
-            (w_p, ev_p) = wrap_event_proxy(w with { evt_reg = reg1 }, eid);
+            (w_p, ev_p) = wrap_event_proxy(.w with { evt_reg = reg1 }, eid);
             (w_d, _) = win_pump_core(w_p, 200, #jsUndef, #jsUndef, [], -200000 - es_id, eid, ev_p, 2, 0);
-            w' = win_pump(w_d, 200);
+            .w' = win_pump(w_d, 200);
         }.w
     }
 }

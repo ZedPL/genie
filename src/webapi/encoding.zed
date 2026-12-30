@@ -26,9 +26,9 @@ local shape_props_ordered(h: JsHeap, shape_id: int) -> [(int, int)] = loop {
     if sh.prop_atom >= 0 {
         idx = sh.prop_map.get(sh.prop_atom) else #notFound -> @sentinel -1;
         if idx >= 0 {
-            pairs' = pairs.push((sh.prop_atom, idx));
-        };
-    };
+            .pairs' = .pairs.push((sh.prop_atom, idx));
+        }
+    }
     sid' = sh.parent;
     guard' = guard + 1;
 }.pairs;
@@ -54,7 +54,7 @@ local base64_encode_u8(bs: [int]) -> Utf8String {
         c1 = b64_ch(bitOr(shl(bitAnd(b0, 3), 4), shr(b1, 4)));
         c2 = if has1 { b64_ch(bitOr(shl(bitAnd(b1, 15), 2), shr(b2, 6))) } else { "=" };
         c3 = if has2 { b64_ch(bitAnd(b2, 63)) } else { "=" };
-        out' = out.push(c0 ++ c1 ++ c2 ++ c3);
+        .out' = .out.push(c0 ++ c1 ++ c2 ++ c3);
         i' = i + 3;
     }.out;
     join_strs(parts, "")
@@ -73,37 +73,37 @@ local base64_decode_u8(src0: [int]) -> [int] | #invalidB64 {
             initial i = 0;
             initial .out: [int] = [];
             initial .bad = false;
-            while i < n0 && !bad;
+            while i < n0 && !.bad;
             d0 = b64_val(enc_byte(src0, i));
             d1 = b64_val(enc_byte(src0, i + 1));
             if d0 < 0 || d1 < 0 {
-                bad' = true;
+                .bad' = true;
             } else {
-                out1 = out.push(bitOr(shl(d0, 2), shr(d1, 4)));
+                out1 = .out.push(bitOr(shl(d0, 2), shr(d1, 4)));
                 if i + 2 < n0 {
                     d2 = b64_val(enc_byte(src0, i + 2));
                     if d2 < 0 {
-                        bad' = true;
+                        .bad' = true;
                     } else {
                         out2 = out1.push(bitAnd(bitOr(shl(d1, 4), shr(d2, 2)), 255));
                         if i + 3 < n0 {
                             d3 = b64_val(enc_byte(src0, i + 3));
                             if d3 < 0 {
-                                bad' = true;
+                                .bad' = true;
                             } else {
-                                out' = out2.push(bitAnd(bitOr(shl(d2, 6), d3), 255));
+                                .out' = out2.push(bitAnd(bitOr(shl(d2, 6), d3), 255));
                                 i' = i + 4;
-                            };
+                            }
                         } else {
-                            out' = out2;
+                            .out' = out2;
                             i' = i + 4;
-                        };
-                    };
+                        }
+                    }
                 } else {
-                    out' = out1;
+                    .out' = out1;
                     i' = i + 4;
-                };
-            };
+                }
+            }
         };
         if st.bad { #invalidB64 } else { st.out }
     }
@@ -117,23 +117,23 @@ web_btoa(s: Utf8String) -> Utf8String | #invalidCharacter {
         initial i = 0;
         initial .out: [int] = [];
         initial .bad = false;
-        while i < bs.len && !bad;
+        while i < bs.len && !.bad;
         b0 = b_get(bs, i);
         if b0 < 128 {
-            out' = out.push(b0);
+            .out' = .out.push(b0);
             i' = i + 1;
         } else if (b0 == 194 || b0 == 195) && i + 1 < bs.len {
             b1 = b_get(bs, i + 1);
             if b1 >= 128 && b1 <= 191 {
                 cp = bitOr(shl(bitAnd(b0, 31), 6), bitAnd(b1, 63));
-                out' = out.push(cp);
+                .out' = .out.push(cp);
                 i' = i + 2;
             } else {
-                bad' = true;
-            };
+                .bad' = true;
+            }
         } else {
-            bad' = true;
-        };
+            .bad' = true;
+        }
     };
     if res.bad { #invalidCharacter } else { base64_encode_u8(res.out) }
 }
@@ -146,8 +146,8 @@ web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
         while i < bs.len;
         b = b_get(bs, i);
         if !is_ascii_ws(b) {
-            out' = out.push(b);
-        };
+            .out' = .out.push(b);
+        }
     }.out;
     match base64_decode_u8(stripped) {
         #invalidB64 -> #invalidCharacter,
@@ -156,7 +156,7 @@ web_atob(s: Utf8String) -> Utf8String | #invalidCharacter {
                 initial .ps: [Utf8String] = [];
                 while i < raw_bytes.len;
                 v = bitAnd(raw_bytes[i], 255);
-                ps' = ps.push(from_codepoint(v));
+                .ps' = .ps.push(from_codepoint(v));
             }.ps;
             parts.concat("")
         },
@@ -227,13 +227,13 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
                             initial .ss = s1;
                             initial .out: [JsVal] = [];
                             initial .err = "";
-                            while i < ob.dense.len && err == "";
+                            while i < ob.dense.len && .err == "";
                             ev = ob.dense[i];
-                            r1 = clone_rec(hh, ev, ss, depth + 1);
-                            hh' = r1.h;
-                            ss' = r1.seen;
-                            out' = out.push(r1.val);
-                            err' = r1.err;
+                            r1 = clone_rec(.hh, ev, .ss, depth + 1);
+                            .hh' = r1.h;
+                            .ss' = r1.seen;
+                            .out' = .out.push(r1.val);
+                            .err' = r1.err;
                         };
                         if elems_res.err != "" { clone_err(elems_res.hh, elems_res.ss, elems_res.err) } else {
                             cob = enc_obj(elems_res.hh.objs, cid);
@@ -252,22 +252,22 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
                             initial .ckeys: [JsVal] = [];
                             initial .cvals: [JsVal] = [];
                             initial .err = "";
-                            while i < m_keys.len && err == "";
+                            while i < m_keys.len && .err == "";
                             mk = m_keys[i];
                             mv = if i >= 0 && i < m_vals.len { m_vals[i] } else { #jsUndef };
-                            rk = clone_rec(hh, mk, ss, depth + 1);
+                            rk = clone_rec(.hh, mk, .ss, depth + 1);
                             if rk.err != "" {
-                                hh' = rk.h;
-                                ss' = rk.seen;
-                                err' = rk.err;
+                                .hh' = rk.h;
+                                .ss' = rk.seen;
+                                .err' = rk.err;
                             } else {
                                 rv = clone_rec(rk.h, mv, rk.seen, depth + 1);
-                                hh' = rv.h;
-                                ss' = rv.seen;
-                                ckeys' = ckeys.push(rk.val);
-                                cvals' = cvals.push(rv.val);
-                                err' = rv.err;
-                            };
+                                .hh' = rv.h;
+                                .ss' = rv.seen;
+                                .ckeys' = .ckeys.push(rk.val);
+                                .cvals' = .cvals.push(rv.val);
+                                .err' = rv.err;
+                            }
                         };
                         if mres.err != "" { clone_err(mres.hh, mres.ss, mres.err) } else {
                             cob = enc_obj(mres.hh.objs, cid);
@@ -288,13 +288,13 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
                             initial .ss = s1;
                             initial .out: [JsVal] = [];
                             initial .err = "";
-                            while i < s_items.len && err == "";
+                            while i < s_items.len && .err == "";
                             sv = s_items[i];
-                            r1 = clone_rec(hh, sv, ss, depth + 1);
-                            hh' = r1.h;
-                            ss' = r1.seen;
-                            out' = out.push(r1.val);
-                            err' = r1.err;
+                            r1 = clone_rec(.hh, sv, .ss, depth + 1);
+                            .hh' = r1.h;
+                            .ss' = r1.seen;
+                            .out' = .out.push(r1.val);
+                            .err' = r1.err;
                         };
                         if sres.err != "" { clone_err(sres.hh, sres.ss, sres.err) } else {
                             cob = enc_obj(sres.hh.objs, cid);
@@ -313,23 +313,23 @@ local clone_rec(h0: JsHeap, val: JsVal, seen: Map(int, int), depth: int) -> Clon
                             initial .hh = h1;
                             initial .ss = s1;
                             initial .err = "";
-                            while ri >= 0 && err == "";
+                            while ri >= 0 && ri < pairs.len && .err == "";
                             (aid, slot_i) = pairs[ri];
                             pv = if slot_i >= 0 && slot_i < ob.slots.len { ob.slots[slot_i] } else {
                                 #jsUndef
                             };
-                            r1 = clone_rec(hh, pv, ss, depth + 1);
+                            r1 = clone_rec(.hh, pv, .ss, depth + 1);
                             if r1.err != "" {
-                                hh' = r1.h;
-                                ss' = r1.seen;
-                                err' = r1.err;
+                                .hh' = r1.h;
+                                .ss' = r1.seen;
+                                .err' = r1.err;
                             } else {
                                 kname = if aid >= 0 { js_atom_name(r1.h.atoms, aid) } else { "" };
-                                hh' = if kname != "" { js_set_prop_str(r1.h, cid, kname, r1.val) } else {
+                                .hh' = if kname != "" { js_set_prop_str(r1.h, cid, kname, r1.val) } else {
                                     r1.h
                                 };
-                                ss' = r1.seen;
-                            };
+                                .ss' = r1.seen;
+                            }
                             ri' = ri - 1;
                         };
                         if pres.err != "" { clone_err(pres.hh, pres.ss, pres.err) } else {

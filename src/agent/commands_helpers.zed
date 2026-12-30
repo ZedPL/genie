@@ -47,12 +47,12 @@ agent_find_dom_by_selector(w: BrowserWindow, sel_text: Utf8String) -> int {
     bl = bloom_new();
     loop i {
         initial .found = -1;
-        while i < descs.len && found < 0;
+        while i < descs.len && .found < 0;
         nid = descs[i];
         nd = agent_node_or_dummy(w.arena, nid);
         if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, w.ui) {
-            found' = nid;
-        };
+            .found' = nid;
+        }
     }.found
 }
 
@@ -88,10 +88,10 @@ agent_unwrap_eval_js(cmd_line: Utf8String) -> Utf8String {
             has_unwrapped_q = loop i {
                 initial .found = false;
                 initial .esc = false;
-                while i < inner.byte_len && !found;
+                while i < inner.byte_len && !.found;
                 ch = inner.slice(i, i + 1);
-                esc' = !esc && ch == "\\";
-                found' = !esc && ch == q0;
+                .esc' = !.esc && ch == "\\";
+                .found' = !.esc && ch == q0;
             }.found;
             if has_unwrapped_q { rest_js } else { inner }
         } else { rest_js }
@@ -104,7 +104,7 @@ agent_format_console(w: BrowserWindow) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < w.console.entries.len;
         e = w.console.entries[i];
-        out' = out.push("[" ++ e.level ++ "] " ++ e.text);
+        .out' = .out.push("[" ++ e.level ++ "] " ++ e.text);
     }.out;
     join_strs(cs, "\n")
 }
@@ -116,7 +116,7 @@ agent_format_network(w: BrowserWindow) -> Utf8String {
         while i < w.net.logs.len;
         lg = w.net.logs[i];
         st_s = if lg.blocked_reason != "" { "BLOCKED:" ++ lg.blocked_reason } else { int_to_dec(lg.status) };
-        out' = out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
+        .out' = .out.push(lg.method ++ " " ++ lg.url ++ " -> " ++ st_s);
     }.out;
     join_strs(ns, "\n")
 }

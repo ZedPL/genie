@@ -46,7 +46,7 @@ fill_ints(n: int, val: int) -> [int] = loop {
     initial i = 0;
     initial .out: [int] = [];
     while i < n;
-    out' = out.push(val);
+    .out' = .out.push(val);
     i' = i + 1;
 }.out;
 
@@ -97,10 +97,10 @@ crc32_make_table() -> [int] = loop {
         initial b = 0;
         initial .c = i;
         while b < 8;
-        c' = if bitAnd(c, 1) != 0 { bitXor(shr(c, 1), MEDIA_CFG[#crcPoly]) } else { shr(c, 1) };
+        .c' = if bitAnd(.c, 1) != 0 { bitXor(shr(.c, 1), MEDIA_CFG[#crcPoly]) } else { shr(.c, 1) };
         b' = b + 1;
     }.c;
-    tbl' = tbl.push(entry);
+    .tbl' = .tbl.push(entry);
     i' = i + 1;
 }.tbl;
 
@@ -112,9 +112,9 @@ crc32_slice_with_table(tbl: [int], data: [int], start: int, len: int) -> int {
         initial i = start;
         initial .crc = m;
         while i < end;
-        idx = bitAnd(bitXor(crc, b_at(data, i)), 255);
+        idx = bitAnd(bitXor(.crc, b_at(data, i)), 255);
         t = if idx >= 0 && idx < tbl.len { tbl[idx] } else { 0 };
-        crc' = bitAnd(bitXor(shr(crc, 8), t), m);
+        .crc' = bitAnd(bitXor(shr(.crc, 8), t), m);
         i' = i + 1;
     }.crc;
     bitAnd(bitXor(raw, m), m)
@@ -137,10 +137,10 @@ adler32_bytes(data: [int]) -> int {
         initial .s1 = 1;
         initial .s2 = 0;
         while i < n;
-        ns1 = (s1 + b_at(data, i)) mod md;
-        ns2 = (s2 + ns1) mod md;
-        s1' = ns1;
-        s2' = ns2;
+        ns1 = (.s1 + b_at(data, i)) mod md;
+        ns2 = (.s2 + ns1) mod md;
+        .s1' = ns1;
+        .s2' = ns2;
         i' = i + 1;
     };
     bitOr(shl(res.s2, 16), res.s1)

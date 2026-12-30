@@ -97,10 +97,10 @@ compile_pat_assign(
             initial .m = m0;
             while i < fields.len;
             (kname, sub_pat) = fields[i];
-            (ca, ma, vr0) = emit_pat_obj_field(c, m, val_reg, kname);
+            (ca, ma, vr0) = emit_pat_obj_field(.c, .m, val_reg, kname);
             (cd, mp) = compile_pat_assign(ca, ma, ast, sub_pat, max(0, vr0), is_decl);
-            c' = cd;
-            m' = mp.m;
+            .c' = cd;
+            .m' = mp.m;
         };
         (st.c, JsModPair(m: st.m))
     },
@@ -109,10 +109,10 @@ compile_pat_assign(
             initial .c = c0;
             initial .m = m0;
             while i < elems.len;
-            (ca, vr0) = emit_pat_arr_slot(c, val_reg, i);
-            (cd, mp) = compile_pat_assign(ca, m, ast, elems[i], max(0, vr0), is_decl);
-            c' = cd;
-            m' = mp.m;
+            (ca, vr0) = emit_pat_arr_slot(.c, val_reg, i);
+            (cd, mp) = compile_pat_assign(ca, .m, ast, elems[i], max(0, vr0), is_decl);
+            .c' = cd;
+            .m' = mp.m;
         };
         emit_pat_rest_if_any(st.c, st.m, val_reg, elems.len, rest_name, is_decl)
     },
@@ -144,9 +144,9 @@ local compile_seq_regs(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [int],
         initial .c = c0;
         initial .m = m0;
         while i < eids.len;
-        (ca, ma) = compile_expr(c, m, ast, get_int(eids, i, -1), base + i);
-        c' = ca;
-        m' = ma;
+        (ca, ma) = compile_expr(.c, .m, ast, get_int(eids, i, -1), base + i);
+        .c' = ca;
+        .m' = ma;
     };
     (st.c, st.m)
 }
@@ -163,14 +163,14 @@ local compile_spread_into(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, eids: [in
         eid = get_int(eids, i, -1);
         match ast_get_expr(ast, eid) {
             #exSpread(arg:) -> {
-                (cb, ma, sr) = compile_one_reg(c, m, ast, arg);
-                c' = emit_u(cb, #opSpreadPush(arr_reg: dst_arr, src_iter: sr));
-                m' = ma;
+                (cb, ma, sr) = compile_one_reg(.c, .m, ast, arg);
+                .c' = emit_u(cb, #opSpreadPush(arr_reg: dst_arr, src_iter: sr));
+                .m' = ma;
             },
             _ -> {
-                (cb, ma, er) = compile_one_reg(c, m, ast, eid);
-                c' = emit_spread_single(cb, dst_arr, er);
-                m' = ma;
+                (cb, ma, er) = compile_one_reg(.c, .m, ast, eid);
+                .c' = emit_spread_single(cb, dst_arr, er);
+                .m' = ma;
             },
         };
     };
@@ -199,20 +199,20 @@ local compile_object_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, props: [J
         while i < props.len;
         match props[i] {
             #propKv(key:, val:) -> {
-                (cb, ma, vr) = compile_one_reg(c, m, ast, val);
+                (cb, ma, vr) = compile_one_reg(.c, .m, ast, val);
                 (cc, mb) = emit_set_prop_name(cb, ma, dst, key, vr);
-                c' = cc;
-                m' = mb;
+                .c' = cc;
+                .m' = mb;
             },
             #propComputed(key_expr:, val:) -> {
-                (cd, mb, kr, vr) = compile_pair_regs(c, m, ast, key_expr, val);
-                c' = emit_u(cd, #opSetElem(obj: dst, key: kr, val: vr));
-                m' = mb;
+                (cd, mb, kr, vr) = compile_pair_regs(.c, .m, ast, key_expr, val);
+                .c' = emit_u(cd, #opSetElem(obj: dst, key: kr, val: vr));
+                .m' = mb;
             },
             #propSpread(expr:) -> {
-                (cb, ma, sr) = compile_one_reg(c, m, ast, expr);
-                c' = emit_u(cb, #opSpreadPush(arr_reg: dst, src_iter: sr));
-                m' = ma;
+                (cb, ma, sr) = compile_one_reg(.c, .m, ast, expr);
+                .c' = emit_u(cb, #opSpreadPush(arr_reg: dst, src_iter: sr));
+                .m' = ma;
             },
         };
     };
@@ -297,10 +297,10 @@ compile_class_expr(
         initial .m = m3;
         while i < methods.len;
         md = methods[i];
-        (cb, ma, mr) = compile_one_reg(c, m, ast, md.fn_expr);
+        (cb, ma, mr) = compile_one_reg(.c, .m, ast, md.fn_expr);
         (cc, mb) = emit_set_prop_name(cb, ma, if md.is_static { dst } else { proto_r }, md.name, mr);
-        c' = cc;
-        m' = mb;
+        .c' = cc;
+        .m' = mb;
     };
     (st.c, st.m)
 }
@@ -352,9 +352,9 @@ local compile_op_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr: JsExpr,
             initial .c = emit_tpl_head(c0, quasis, dst);
             initial .m = m0;
             while i < exprs.len;
-            (cb, ma, er) = compile_one_reg(c, m, ast, get_int(exprs, i, -1));
-            c' = emit_tpl_step(cb, dst, er, quasis, i);
-            m' = ma;
+            (cb, ma, er) = compile_one_reg(.c, .m, ast, get_int(exprs, i, -1));
+            .c' = emit_tpl_step(cb, dst, er, quasis, i);
+            .m' = ma;
         };
         (st.c, st.m)
     },
@@ -426,9 +426,9 @@ compile_expr(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, expr_id: int, dst: int
                     initial .c = c0;
                     initial .m = m0;
                     while i < exprs.len;
-                    (ca, ma) = compile_expr(c, m, ast, get_int(exprs, i, -1), dst);
-                    c' = ca;
-                    m' = ma;
+                    (ca, ma) = compile_expr(.c, .m, ast, get_int(exprs, i, -1), dst);
+                    .c' = ca;
+                    .m' = ma;
                 };
                 (st.c, st.m)
             },

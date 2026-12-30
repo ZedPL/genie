@@ -47,7 +47,7 @@ local fmt_open_tag(node: DomNode, parent_ns: DomNamespace, xml_mode: bool, self_
         initial .out: [Utf8String] = [];
         while i < node.attrs.len;
         at = node.attrs[i];
-        out' = out.push(" " ++ at.name ++ "=\"" ++ dom_escape_text(at.value, true, xml_mode) ++ "\"");
+        .out' = .out.push(" " ++ at.name ++ "=\"" ++ dom_escape_text(at.value, true, xml_mode) ++ "\"");
     }.out;
     needs_xmlns = xml_mode
         && (node.ns is #svg || node.ns is #mathml)
@@ -62,10 +62,10 @@ local fmt_open_tag(node: DomNode, parent_ns: DomNamespace, xml_mode: bool, self_
 
 local has_xmlns_attr(attrs: [DomAttr]) -> bool = loop i {
     initial .hit = false;
-    while i < attrs.len && !hit;
+    while i < attrs.len && !.hit;
     if attrs[i].name == "xmlns" {
-        hit' = true;
-    };
+        .hit' = true;
+    }
 }.hit;
 
 /// Pushes [kids] in reverse order onto serializer stack [s0].
@@ -77,7 +77,7 @@ local push_children_rev(s0: [(bool, int, DomNamespace)], kids: [int], parent_ns:
     initial j = kids.len - 1;
     initial .s: [(bool, int, DomNamespace)] = s0;
     while j >= 0 && j < kids.len;
-    s' = s.push((false, kids[j], parent_ns));
+    .s' = .s.push((false, kids[j], parent_ns));
     j' = j - 1;
 }.s;
 
@@ -101,20 +101,20 @@ local serialize_dom_iter(
         (is_close, nid, parent_ns) = frame;
         n = node_or_dummy(a, nid);
         if is_close {
-            out' = out.push("</" ++ n.tag ++ ">");
+            .out' = .out.push("</" ++ n.tag ++ ">");
             stack' = rest_s;
         } else {
             match n.kind {
                 #text -> {
-                    out' = out.push(dom_escape_text(n.text, false, xml_mode));
+                    .out' = .out.push(dom_escape_text(n.text, false, xml_mode));
                     stack' = rest_s;
                 },
                 #comment -> {
-                    out' = out.push("<!--" ++ n.text ++ "-->");
+                    .out' = .out.push("<!--" ++ n.text ++ "-->");
                     stack' = rest_s;
                 },
                 #docType -> {
-                    out' = out.push("<!DOCTYPE " ++ n.tag ++ ">");
+                    .out' = .out.push("<!DOCTYPE " ++ n.tag ++ ">");
                     stack' = rest_s;
                 },
                 #element -> {
@@ -122,7 +122,7 @@ local serialize_dom_iter(
                     self_close = if xml_mode { kids.len == 0 } else {
                         n.ns is #html && dom_is_void_tag(n.tag)
                     };
-                    out' = out.push(fmt_open_tag(n, parent_ns, xml_mode, self_close));
+                    .out' = .out.push(fmt_open_tag(n, parent_ns, xml_mode, self_close));
                     stack' = if self_close { rest_s } else {
                         push_children_rev(rest_s.push((true, nid, n.ns)), kids, n.ns)
                     };
@@ -131,7 +131,7 @@ local serialize_dom_iter(
                     stack' = push_children_rev(rest_s, dom_children(a, nid), #html);
                 },
             };
-        };
+        }
         guard' = guard + 1;
     }.out;
     join_strs(parts, "")

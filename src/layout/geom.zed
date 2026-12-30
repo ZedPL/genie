@@ -182,7 +182,7 @@ frag_translate(f: BoxFragment, dx: f64, dy: f64) -> BoxFragment {
         initial .out: [LayoutRect] = [];
         while i < f.line_rects.len;
         lr = f.line_rects[i];
-        out' = out.push(lr with { x = lr.x + dx, y = lr.y + dy });
+        .out' = .out.push(lr with { x = lr.x + dx, y = lr.y + dy });
     }.out;
     f with {
         border_box = f.border_box with { x = f.border_box.x + dx, y = f.border_box.y + dy },

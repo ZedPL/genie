@@ -44,9 +44,9 @@ compile_stmt_list(c0: JsFnCtx, m0: JsCompMod, ast: JsAstArena, stmts: [int], las
         while i < stmts.len;
         sid = get_int(stmts, i, -1);
         dst_for_expr = if last_dst >= 0 { last_dst } else { -1 };
-        (ca, mp) = compile_stmt_with_dst(c, m, ast, sid, dst_for_expr);
-        c' = ca;
-        m' = mp.m;
+        (ca, mp) = compile_stmt_with_dst(.c, .m, ast, sid, dst_for_expr);
+        .c' = ca;
+        .m' = mp.m;
     };
     (st.c, JsModPair(m: st.m))
 }
@@ -202,16 +202,16 @@ local compile_switch_stmt(
         while i < cases.len;
         arm = cases[i];
         if arm.test_expr < 0 {
-            def_idx' = i;
-            j_pcs' = j_pcs.push(-1);
+            .def_idx' = i;
+            .j_pcs' = .j_pcs.push(-1);
         } else {
-            (ca, ma) = compile_expr(c, m, ast, arm.test_expr, cr);
+            (ca, ma) = compile_expr(.c, .m, ast, arm.test_expr, cr);
             cb = emit_u(ca, #opStrictEq(dst: eq_r, a: dr, b: cr));
             (cc, jt) = emit_op(cb, #opJumpTrue(cond: eq_r, target: 0));
-            c' = cc;
-            m' = ma;
-            j_pcs' = j_pcs.push(jt);
-        };
+            .c' = cc;
+            .m' = ma;
+            .j_pcs' = .j_pcs.push(jt);
+        }
     };
     (c5, j_def) = emit_op(disp.c, #opJump(target: 0));
     c6 = push_loop(c5);
@@ -221,15 +221,15 @@ local compile_switch_stmt(
         initial .m = disp.m;
         initial .def_pc = -1;
         while i < cases.len;
-        arm_pc = c.code.len;
+        arm_pc = .c.code.len;
         jpc = get_int(disp.j_pcs, i, -1);
-        ca = if jpc >= 0 { patch_jump(c, jpc, arm_pc) } else { c };
+        ca = if jpc >= 0 { patch_jump(.c, jpc, arm_pc) } else { .c };
         if i == disp.def_idx {
-            def_pc' = arm_pc;
-        };
-        (cb, mp) = compile_stmt_list(ca, m, ast, cases[i].body_stmts, -1);
-        c' = cb;
-        m' = mp.m;
+            .def_pc' = arm_pc;
+        }
+        (cb, mp) = compile_stmt_list(ca, .m, ast, cases[i].body_stmts, -1);
+        .c' = cb;
+        .m' = mp.m;
     };
     end_pc = arms_st.c.code.len;
     c7 = patch_jump(arms_st.c, j_def, if arms_st.def_pc >= 0 { arms_st.def_pc } else { end_pc });

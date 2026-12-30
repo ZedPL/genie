@@ -147,10 +147,10 @@ local resolve_labelledby_name(a: DomArena, raw_ids: Utf8String) -> Utf8String {
             if tid >= 0 {
                 txt = collapse_ascii_ws(dom_text_content(a, tid));
                 if txt != "" {
-                    out' = out.push(txt);
-                };
-            };
-        };
+                    .out' = .out.push(txt);
+                }
+            }
+        }
     }.out;
     parts.concat(" ")
 }
@@ -213,8 +213,8 @@ local index_frags_by_dom(frags: [BoxFragment]) -> Map(int, BoxFragment) = loop i
     while i < frags.len;
     f = frags[i];
     if f.dom_id >= 0 {
-        mp' = mp.set(f.dom_id, f);
-    };
+        .mp' = .mp.set(f.dom_id, f);
+    }
 }.mp;
 
 /// Resolves nearest included ancestor `a11y_id` for DOM node [nid], returning `-1` if root.
@@ -222,13 +222,13 @@ local find_parent_a11y(a: DomArena, dom_to_a11y: Map(int, int), nid: int) -> int
     initial cur = node_or_dummy(a, nid).parent;
     initial .found = -1;
     initial guard = 0;
-    while cur >= 0 && found < 0 && guard <= a.nodes.len;
+    while cur >= 0 && .found < 0 && guard <= a.nodes.len;
     match dom_to_a11y.get(cur) {
         #notFound -> {
             cur' = node_or_dummy(a, cur).parent;
         },
         aid -> {
-            found' = aid;
+            .found' = aid;
         },
     };
     guard' = guard + 1;
@@ -247,16 +247,16 @@ local attach_child_links(nodes: [A11yNode]) -> [A11yNode] {
         while i < nodes.len;
         nd = nodes[i];
         if nd.parent_a11y_id >= 0 {
-            prev: [int] = mp.get(nd.parent_a11y_id) else #notFound -> @sentinel [];
-            mp' = mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
-        };
+            prev: [int] = .mp.get(nd.parent_a11y_id) else #notFound -> @sentinel [];
+            .mp' = .mp.set(nd.parent_a11y_id, prev.push(nd.a11y_id));
+        }
     }.mp;
     loop i {
         initial .out: [A11yNode] = [];
         while i < nodes.len;
         nd = nodes[i];
         kids: [int] = cmap.get(nd.a11y_id) else #notFound -> @sentinel [];
-        out' = out.push(nd with { child_a11y_ids = kids });
+        .out' = .out.push(nd with { child_a11y_ids = kids });
     }.out
 }
 
@@ -271,10 +271,10 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
         while i < order.len;
         nid = get_int(order, i, -1);
         nd = node_or_dummy(a, nid);
-        par_hid = hid.contains(nd.parent);
+        par_hid = .hid.contains(nd.parent);
         self_hid = par_hid || a11y_is_hidden(a, sm, nid);
         if self_hid {
-            hid' = hid.set(nid, true);
+            .hid' = .hid.set(nid, true);
         } else if nd.kind is #document || nd.kind is #element {
             role = a11y_resolve_role(a, nid);
             name = if nd.kind is #document { "" } else { a11y_compute_name(a, nid) };
@@ -282,8 +282,8 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
             has_f = match fmap.get(nid) { #notFound -> false, _ -> true };
             frag = fmap.get(nid) else #notFound -> @sentinel dummy_fragment();
             if nd.kind is #document || should_include_element(role, name, foc, has_f) {
-                aid = nodes.len;
-                paid = find_parent_a11y(a, d2a, nid);
+                aid = .nodes.len;
+                paid = find_parent_a11y(a, .d2a, nid);
                 an = A11yNode(
                     a11y_id: aid,
                     dom_id: nid,
@@ -295,10 +295,10 @@ a11y_build_tree(a: DomArena, sm: StyleMap, frags: [BoxFragment]) -> A11yTree {
                     bounds: frag.border_box,
                     z_index: frag.z_index,
                 );
-                nodes' = nodes.push(an);
-                d2a' = d2a.set(nid, aid);
-            };
-        };
+                .nodes' = .nodes.push(an);
+                .d2a' = .d2a.set(nid, aid);
+            }
+        }
     };
     linked = attach_child_links(res.nodes);
     root = if linked.len > 0 { 0 } else { -1 };

@@ -101,12 +101,12 @@ local effective_clip_for_box(
     }.parent;
     initial .clip = viewport;
     initial guard = 0;
-    while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(clip) && guard <= tree.boxes.len;
+    while cur >= 0 && cur < tree.boxes.len && !rect_is_empty(.clip) && guard <= tree.boxes.len;
     cb = tree.boxes[cur];
     if box_clips_overflow(cb.style) {
         cf = if cur >= 0 && cur < frags.len { frags[cur] } else { dummy_fragment() };
-        clip' = rect_intersect(clip, frag_padding_box(cf));
-    };
+        .clip' = rect_intersect(.clip, frag_padding_box(cf));
+    }
     cur' = cb.parent;
     guard' = guard + 1;
 }.clip;
@@ -197,21 +197,21 @@ paint_build_display_list(
             f = layout.frags[bid];
             bx = box_tree.boxes[bid];
             if bx.style.visibility == "hidden" || bx.style.opacity <= 0.0 || rect_is_empty(f.border_box) {
-                culled' = culled + 1;
+                .culled' = .culled + 1;
             } else {
                 anc_clip = effective_clip_for_box(box_tree, layout.frags, bid, viewport);
                 own_clip = box_clips_overflow(bx.style);
                 eff_clip = if own_clip { rect_intersect(anc_clip, frag_padding_box(f)) } else { anc_clip };
                 if !rect_intersects(f.border_box, eff_clip) {
-                    culled' = culled + 1;
+                    .culled' = .culled + 1;
                 } else {
-                    (nxt_cmds, dp, dq) = emit_fragment_cmds(cmds, bx, f, eff_clip, own_clip);
-                    cmds' = nxt_cmds;
-                    pushes' = pushes + dp;
-                    pops' = pops + dq;
-                };
-            };
-        };
+                    (nxt_cmds, dp, dq) = emit_fragment_cmds(.cmds, bx, f, eff_clip, own_clip);
+                    .cmds' = nxt_cmds;
+                    .pushes' = .pushes + dp;
+                    .pops' = .pops + dq;
+                }
+            }
+        }
     };
     PaintDisplayList(
         cmds: st.cmds,
@@ -226,7 +226,7 @@ paint_build_display_list(
 paint_hit_test(dl: PaintDisplayList, x: f64, y: f64) -> int = loop {
     initial i = dl.cmds.len - 1;
     initial .hit = -1;
-    while i >= 0 && i < dl.cmds.len && hit < 0;
+    while i >= 0 && i < dl.cmds.len && .hit < 0;
     cmd = dl.cmds[i];
     matched = match cmd {
         #paintRect(box_id: _, dom_id:, rect:, color: _, opacity: _) -> if dom_id >= 0
@@ -238,8 +238,8 @@ paint_hit_test(dl: PaintDisplayList, x: f64, y: f64) -> int = loop {
         _ -> -1,
     };
     if matched >= 0 {
-        hit' = matched;
-    };
+        .hit' = matched;
+    }
     i' = i - 1;
 }.hit;
 

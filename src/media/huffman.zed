@@ -21,15 +21,15 @@ br_read(br: BitReader, n: int) -> (int, BitReader) | MediaError {
             initial .bb = br.bit_buf;
             initial .bc = br.bit_cnt;
             initial .trunc = false;
-            while bc < n && !trunc;
-            if bp >= br.end_pos {
-                trunc' = true;
+            while .bc < n && !.trunc;
+            if .bp >= br.end_pos {
+                .trunc' = true;
             } else {
-                sh = if bc < 0 { 0 } else { bc };
-                bb' = bitOr(bb, shl(b_at(br.data, bp), sh));
-                bc' = bc + 8;
-                bp' = bp + 1;
-            };
+                sh = if .bc < 0 { 0 } else { .bc };
+                .bb' = bitOr(.bb, shl(b_at(br.data, .bp), sh));
+                .bc' = .bc + 8;
+                .bp' = .bp + 1;
+            }
         };
         if filled.trunc { #truncatedInput } else {
             mask = shl(1, n) - 1;
@@ -63,18 +63,18 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
         initial .counts = fill_ints(16, 0);
         initial .mx = 0;
         initial .bad = false;
-        while i < n && !bad;
+        while i < n && !.bad;
         l = lengths[i];
         if l < 0 || l > 15 {
-            bad' = true;
+            .bad' = true;
         } else if l > 0 {
-            if l >= 0 && l < counts.len {
-                counts' = counts.set(l, counts[l] + 1);
-            };
-            if l > mx {
-                mx' = l;
-            };
-        };
+            if l >= 0 && l < .counts.len {
+                .counts' = .counts.set(l, .counts[l] + 1);
+            }
+            if l > .mx {
+                .mx' = l;
+            }
+        }
         i' = i + 1;
     };
     if cnt_res.bad { #corruptImage } else {
@@ -84,12 +84,12 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
             initial .acc = 0;
             initial .left = 1;
             while b <= 15;
-            if b >= 0 && b < offs.len {
-                offs' = offs.set(b, acc);
-            };
+            if b >= 0 && b < .offs.len {
+                .offs' = .offs.set(b, .acc);
+            }
             c = if b >= 0 && b < cnt_res.counts.len { cnt_res.counts[b] } else { 0 };
-            acc' = acc + c;
-            left' = shl(left, 1) - c;
+            .acc' = .acc + c;
+            .left' = shl(.left, 1) - c;
             b' = b + 1;
         };
         if off_res.left < 0 { #corruptImage } else {
@@ -100,14 +100,14 @@ huff_build(lengths: [int]) -> HuffTree | MediaError {
                 while i < n;
                 l = lengths[i];
                 if l > 0 {
-                    p = if l >= 0 && l < offs.len { offs[l] } else { 0 };
-                    if p >= 0 && p < out.len {
-                        out' = out.set(p, i);
-                    };
-                    if l >= 0 && l < offs.len {
-                        offs' = offs.set(l, p + 1);
-                    };
-                };
+                    p = if l >= 0 && l < .offs.len { .offs[l] } else { 0 };
+                    if p >= 0 && p < .out.len {
+                        .out' = .out.set(p, i);
+                    }
+                    if l >= 0 && l < .offs.len {
+                        .offs' = .offs.set(l, p + 1);
+                    }
+                }
                 i' = i + 1;
             }.out;
             HuffTree(counts: cnt_res.counts, symbols: syms, max_bits: cnt_res.mx)
@@ -125,38 +125,38 @@ huff_decode(br: BitReader, tree: HuffTree) -> (int, BitReader) | MediaError {
         initial .cur_br = br;
         initial .sym = -1;
         initial .err: #ok | MediaError = #ok;
-        while len <= tree.max_bits && sym == -1 && err == #ok;
-        match br_read(cur_br, 1) {
+        while len <= tree.max_bits && .sym == -1 && .err == #ok;
+        match br_read(.cur_br, 1) {
             (bit, nbr) -> {
-                cur_br' = nbr;
+                .cur_br' = nbr;
                 c2 = bitOr(shl(code, 1), bit);
                 cnts = tree.counts;
                 cnt = if len >= 0 && len < cnts.len { cnts[len] } else { 0 };
                 if c2 - cnt < first {
                     si = idx + (c2 - first);
                     syms = tree.symbols;
-                    sym' = if si >= 0 && si < syms.len { syms[si] } else { -1 };
+                    .sym' = if si >= 0 && si < syms.len { syms[si] } else { -1 };
                 } else {
                     idx' = idx + cnt;
                     first' = shl(first + cnt, 1);
                     code' = c2;
                     len' = len + 1;
-                };
+                }
             },
             #imageTooLarge -> {
-                err' = #imageTooLarge;
+                .err' = #imageTooLarge;
             },
             #corruptChecksum -> {
-                err' = #corruptChecksum;
+                .err' = #corruptChecksum;
             },
             #corruptImage -> {
-                err' = #corruptImage;
+                .err' = #corruptImage;
             },
             #unsupportedFormat -> {
-                err' = #unsupportedFormat;
+                .err' = #unsupportedFormat;
             },
             #truncatedInput -> {
-                err' = #truncatedInput;
+                .err' = #truncatedInput;
             },
         };
     };
@@ -170,7 +170,7 @@ build_fixed_trees() -> (HuffTree, HuffTree) | MediaError {
         initial .out: [int] = [];
         while i < 288;
         l = if i <= 143 { 8 } else if i <= 255 { 9 } else if i <= 279 { 7 } else { 8 };
-        out' = out.push(l);
+        .out' = .out.push(l);
         i' = i + 1;
     }.out;
     dist_lens = fill_ints(32, 5);
@@ -197,67 +197,67 @@ local decode_code_lengths(br: BitReader, cl_tree: HuffTree, total: int) -> ([int
         initial .lens: [int] = [];
         initial .cur_br = br;
         initial .err: #ok | MediaError = #ok;
-        while lens.len < total && err == #ok;
-        match huff_decode(cur_br, cl_tree) {
+        while .lens.len < total && .err == #ok;
+        match huff_decode(.cur_br, cl_tree) {
             (sym, b1) -> {
                 if sym < 16 {
-                    lens' = lens.push(sym);
-                    cur_br' = b1;
+                    .lens' = .lens.push(sym);
+                    .cur_br' = b1;
                 } else {
                     eb = if sym == 16 { 2 } else if sym == 17 { 3 } else { 7 };
                     base = if sym == 16 { 3 } else if sym == 17 { 3 } else { 11 };
                     match br_read(b1, eb) {
                         (ex, b2) -> {
-                            cur_br' = b2;
+                            .cur_br' = b2;
                             rep = base + ex;
                             val = if sym == 16 {
-                                li = lens.len - 1;
-                                if li >= 0 && li < lens.len { lens[li] } else { -1 }
+                                li = .lens.len - 1;
+                                if li >= 0 && li < .lens.len { .lens[li] } else { -1 }
                             } else { 0 };
-                            if val < 0 || lens.len + rep > total {
-                                err' = #corruptImage;
+                            if val < 0 || .lens.len + rep > total {
+                                .err' = #corruptImage;
                             } else {
-                                lens' = loop {
+                                .lens' = loop {
                                     initial k = 0;
-                                    initial .acc = lens;
+                                    initial .acc = .lens;
                                     while k < rep;
-                                    acc' = acc.push(val);
+                                    .acc' = .acc.push(val);
                                     k' = k + 1;
                                 }.acc;
-                            };
+                            }
                         },
                         #imageTooLarge -> {
-                            err' = #imageTooLarge;
+                            .err' = #imageTooLarge;
                         },
                         #corruptChecksum -> {
-                            err' = #corruptChecksum;
+                            .err' = #corruptChecksum;
                         },
                         #corruptImage -> {
-                            err' = #corruptImage;
+                            .err' = #corruptImage;
                         },
                         #unsupportedFormat -> {
-                            err' = #unsupportedFormat;
+                            .err' = #unsupportedFormat;
                         },
                         #truncatedInput -> {
-                            err' = #truncatedInput;
+                            .err' = #truncatedInput;
                         },
                     };
-                };
+                }
             },
             #imageTooLarge -> {
-                err' = #imageTooLarge;
+                .err' = #imageTooLarge;
             },
             #corruptChecksum -> {
-                err' = #corruptChecksum;
+                .err' = #corruptChecksum;
             },
             #corruptImage -> {
-                err' = #corruptImage;
+                .err' = #corruptImage;
             },
             #unsupportedFormat -> {
-                err' = #unsupportedFormat;
+                .err' = #unsupportedFormat;
             },
             #truncatedInput -> {
-                err' = #truncatedInput;
+                .err' = #truncatedInput;
             },
         };
     };
@@ -304,29 +304,29 @@ read_dynamic_trees(br: BitReader) -> (HuffTree, HuffTree, BitReader) | MediaErro
                     initial .cl = fill_ints(19, 0);
                     initial .cb = b1;
                     initial .err: #ok | MediaError = #ok;
-                    while i < hclen && err == #ok;
-                    match br_read(cb, 3) {
+                    while i < hclen && .err == #ok;
+                    match br_read(.cb, 3) {
                         (v, nb) -> {
                             pos = if i >= 0 && i < order.len { order[i] } else { 0 };
-                            if pos >= 0 && pos < cl.len {
-                                cl' = cl.set(pos, v);
-                            };
-                            cb' = nb;
+                            if pos >= 0 && pos < .cl.len {
+                                .cl' = .cl.set(pos, v);
+                            }
+                            .cb' = nb;
                         },
                         #imageTooLarge -> {
-                            err' = #imageTooLarge;
+                            .err' = #imageTooLarge;
                         },
                         #corruptChecksum -> {
-                            err' = #corruptChecksum;
+                            .err' = #corruptChecksum;
                         },
                         #corruptImage -> {
-                            err' = #corruptImage;
+                            .err' = #corruptImage;
                         },
                         #unsupportedFormat -> {
-                            err' = #unsupportedFormat;
+                            .err' = #unsupportedFormat;
                         },
                         #truncatedInput -> {
-                            err' = #truncatedInput;
+                            .err' = #truncatedInput;
                         },
                     };
                     i' = i + 1;

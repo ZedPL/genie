@@ -124,10 +124,10 @@ expr_to_pat(ast: JsAstArena, expr_id: int, depth: int) -> JsPat = if depth > 12 
                 ex = ast_get_expr(ast, eid);
                 match ex {
                     #exSpread(arg:) -> {
-                        rest' = match ast_get_expr(ast, arg) { #exIdent(name:) -> name, _ -> rest };
+                        .rest' = match ast_get_expr(ast, arg) { #exIdent(name:) -> name, _ -> .rest };
                     },
                     _ -> {
-                        ps' = ps.push(expr_to_pat(ast, eid, depth + 1));
+                        .ps' = .ps.push(expr_to_pat(ast, eid, depth + 1));
                     },
                 };
             };
@@ -138,9 +138,9 @@ expr_to_pat(ast: JsAstArena, expr_id: int, depth: int) -> JsPat = if depth > 12 
                 initial .out: [(Utf8String, JsPat)] = [];
                 while i < props.len;
                 pr = props[i];
-                out' = match pr {
-                    #propKv(key:, val:) -> out.push((key, expr_to_pat(ast, val, depth + 1))),
-                    _ -> out,
+                .out' = match pr {
+                    #propKv(key:, val:) -> .out.push((key, expr_to_pat(ast, val, depth + 1))),
+                    _ -> .out,
                 };
             }.out;
             #patObj(fields: fs)
@@ -155,18 +155,18 @@ looks_like_arrow_params(p: JsParser) -> bool = if !p_is_pun(p, "(") { false } el
         initial i = p.pos + 1;
         initial depth = 1;
         initial .hit = -1;
-        while i < p.toks.len && depth > 0 && hit < 0;
+        while i < p.toks.len && depth > 0 && .hit < 0;
         toks = p.toks;
         tk = if i >= 0 && i < toks.len { toks[i] } else { #tkEof };
         (nd, nh) = match tk {
-            #tkEof -> (0, hit),
-            #tkPun(op:) -> if op == "(" { (depth + 1, hit) } else if op == ")" {
-                (depth - 1, if depth == 1 then i else hit)
-            } else { (depth, hit) },
-            _ -> (depth, hit),
+            #tkEof -> (0, .hit),
+            #tkPun(op:) -> if op == "(" { (depth + 1, .hit) } else if op == ")" {
+                (depth - 1, if depth == 1 then i else .hit)
+            } else { (depth, .hit) },
+            _ -> (depth, .hit),
         };
         depth' = nd;
-        hit' = nh;
+        .hit' = nh;
         i' = i + 1;
     }.hit;
     if end_i < 0 { false } else {
@@ -196,13 +196,13 @@ p_skip_brace_span(p0: JsParser) -> (JsParser, int[0..], int[0..]) {
         tk = if i >= 0 && i < toks.len { toks[i] } else { #tkEof };
         (nd, nh) = match tk {
             #tkEof -> (0, i),
-            #tkPun(op:) -> if op == "{" { (depth + 1, hit) } else if op == "}" {
-                (depth - 1, if depth == 1 then i else hit)
-            } else { (depth, hit) },
-            _ -> (depth, hit),
+            #tkPun(op:) -> if op == "{" { (depth + 1, .hit) } else if op == "}" {
+                (depth - 1, if depth == 1 then i else .hit)
+            } else { (depth, .hit) },
+            _ -> (depth, .hit),
         };
         depth' = nd;
-        hit' = nh;
+        .hit' = nh;
         i' = i + 1;
     }.hit;
     next_pos = clamp_nonneg(min(p1.toks.len, end_i + 1));

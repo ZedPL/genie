@@ -121,9 +121,9 @@ inspect_hit_test_rect(
                     rect_intersect(scroll_translate_and_clip(sc, l.rect), viewport)
                 } else { rect_intersect(l.rect, viewport) };
                 if !rect_is_empty(eff_r) && rect_intersects(eff_r, query_rect) {
-                    hits' = hits.push(l.dom_id);
-                };
-            };
+                    .hits' = .hits.push(l.dom_id);
+                }
+            }
         }.hits
     }
 }
@@ -153,7 +153,7 @@ inspect_format_a11y_tree(tree: A11yTree) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < tree.nodes.len;
         nd = tree.nodes[i];
-        out' = out.push(format_a11y_line(nd));
+        .out' = .out.push(format_a11y_line(nd));
     }.out;
     lines.concat("\n")
 }
@@ -178,7 +178,7 @@ local format_int_list(xs: [int]) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < xs.len;
         v = xs[i];
-        out' = out.push(int_to_dec(v));
+        .out' = .out.push(int_to_dec(v));
     }.out;
     parts.concat(",")
 }

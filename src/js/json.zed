@@ -14,8 +14,8 @@ import src.js.heap.{
 
 local skip_jws(bs: Bytes, p0: int) -> int = loop {
     initial .p = p0;
-    while p < bs.len && is_ascii_ws(b_get(bs, p));
-    p' = p + 1;
+    while .p < bs.len && is_ascii_ws(b_get(bs, .p));
+    .p' = .p + 1;
 }.p;
 
 local parse_jstr(bs: Bytes, p0: int) -> (int, Utf8String) {
@@ -24,25 +24,25 @@ local parse_jstr(bs: Bytes, p0: int) -> (int, Utf8String) {
         initial .seg = p0 + 1;
         initial .parts: [Utf8String] = [];
         initial .done = false;
-        while p < bs.len && !done;
-        b = b_get(bs, p);
+        while .p < bs.len && !.done;
+        b = b_get(bs, .p);
         if b == 34 {
-            parts' = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
-            seg' = p + 1;
-            p' = p + 1;
-            done' = true;
-        } else if b == 92 && p + 1 < bs.len {
-            nb = b_get(bs, p + 1);
+            .parts' = if .p > .seg { .parts.push(b_str(bs, .seg, .p)) } else { .parts };
+            .seg' = .p + 1;
+            .p' = .p + 1;
+            .done' = true;
+        } else if b == 92 && .p + 1 < bs.len {
+            nb = b_get(bs, .p + 1);
             esc = if nb == 110 { "\n" } else if nb == 114 { "\r" } else if nb == 116 { "\t" } else {
-                b_str(bs, p + 1, p + 2)
+                b_str(bs, .p + 1, .p + 2)
             };
-            p_base = if p > seg { parts.push(b_str(bs, seg, p)) } else { parts };
-            parts' = p_base.push(esc);
-            seg' = p + 2;
-            p' = p + 2;
+            p_base = if .p > .seg { .parts.push(b_str(bs, .seg, .p)) } else { .parts };
+            .parts' = p_base.push(esc);
+            .seg' = .p + 2;
+            .p' = .p + 2;
         } else {
-            p' = p + 1;
-        };
+            .p' = .p + 1;
+        }
     };
     tail = if !r.done && r.p > r.seg { r.parts.push(b_str(bs, r.seg, r.p)) } else { r.parts };
     (r.p, tail.concat(""))
@@ -55,19 +55,19 @@ local parse_jnum(bs: Bytes, p0: int) -> (int, JsVal) {
     ist = loop {
         initial .p = p1;
         initial .acc = 0.0;
-        while p < n && is_ascii_digit_b(b_get(bs, p));
-        acc' = acc * 10.0 + f64(b_get(bs, p) - 48);
-        p' = p + 1;
+        while .p < n && is_ascii_digit_b(b_get(bs, .p));
+        .acc' = .acc * 10.0 + f64(b_get(bs, .p) - 48);
+        .p' = .p + 1;
     };
     (p2, val) = if ist.p < n && b_get(bs, ist.p) == 46 {
         fst = loop {
             initial .p = ist.p + 1;
             initial .acc = ist.acc;
             initial scale = 0.1;
-            while p < n && is_ascii_digit_b(b_get(bs, p));
-            acc' = acc + f64(b_get(bs, p) - 48) * scale;
+            while .p < n && is_ascii_digit_b(b_get(bs, .p));
+            .acc' = .acc + f64(b_get(bs, .p) - 48) * scale;
             scale' = scale * 0.1;
-            p' = p + 1;
+            .p' = .p + 1;
         };
         (fst.p, fst.acc)
     } else { (ist.p, ist.acc) };
@@ -88,24 +88,24 @@ local json_parse_at(h: JsHeap, bs: Bytes, p0: int, depth: int) -> (JsHeap, int, 
                 initial .hc = h1;
                 initial .pc = skip_jws(bs, p + 1);
                 initial done = false;
-                while pc < bs.len && !done;
-                if b_get(bs, pc) == 125 {
-                    pc' = pc + 1;
+                while .pc < bs.len && !done;
+                if b_get(bs, .pc) == 125 {
+                    .pc' = .pc + 1;
                     done' = true;
                 } else {
-                    (p1, key) = parse_jstr(bs, pc);
+                    (p1, key) = parse_jstr(bs, .pc);
                     p2 = skip_jws(bs, p1);
                     p3 = if b_get(bs, p2) == 58 { p2 + 1 } else { p2 };
-                    (h2, p4, v) = json_parse_at(hc, bs, p3, depth + 1);
-                    hc' = js_set_prop_str(h2, oid, key, v);
+                    (h2, p4, v) = json_parse_at(.hc, bs, p3, depth + 1);
+                    .hc' = js_set_prop_str(h2, oid, key, v);
                     p5 = skip_jws(bs, p4);
                     if b_get(bs, p5) == 44 {
-                        pc' = skip_jws(bs, p5 + 1);
+                        .pc' = skip_jws(bs, p5 + 1);
                     } else {
-                        pc' = if b_get(bs, p5) == 125 { p5 + 1 } else { p5 };
+                        .pc' = if b_get(bs, p5) == 125 { p5 + 1 } else { p5 };
                         done' = true;
-                    };
-                };
+                    }
+                }
             };
             (st.hc, st.pc, #jsObj(id: oid))
         } else if b == 91 {
@@ -114,22 +114,22 @@ local json_parse_at(h: JsHeap, bs: Bytes, p0: int, depth: int) -> (JsHeap, int, 
                 initial .pc = skip_jws(bs, p + 1);
                 initial .items: [JsVal] = [];
                 initial done = false;
-                while pc < bs.len && !done;
-                if b_get(bs, pc) == 93 {
-                    pc' = pc + 1;
+                while .pc < bs.len && !done;
+                if b_get(bs, .pc) == 93 {
+                    .pc' = .pc + 1;
                     done' = true;
                 } else {
-                    (h2, p2, v) = json_parse_at(hc, bs, pc, depth + 1);
-                    items' = items.push(v);
-                    hc' = h2;
+                    (h2, p2, v) = json_parse_at(.hc, bs, .pc, depth + 1);
+                    .items' = .items.push(v);
+                    .hc' = h2;
                     p3 = skip_jws(bs, p2);
                     if b_get(bs, p3) == 44 {
-                        pc' = skip_jws(bs, p3 + 1);
+                        .pc' = skip_jws(bs, p3 + 1);
                     } else {
-                        pc' = if b_get(bs, p3) == 93 { p3 + 1 } else { p3 };
+                        .pc' = if b_get(bs, p3) == 93 { p3 + 1 } else { p3 };
                         done' = true;
-                    };
-                };
+                    }
+                }
             };
             (hf, aid) = js_alloc_array(st.hc, st.items);
             (hf, st.pc, #jsObj(id: aid))
@@ -160,10 +160,10 @@ local escape_jstr(s: Utf8String) -> Utf8String {
             "\\r"
         } else if b == 9 { "\\t" } else { "" };
         if esc != "" {
-            p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-            parts' = p_base.push(esc);
-            seg' = i + 1;
-        };
+            p_base = if i > .seg { .parts.push(b_str(bs, .seg, i)) } else { .parts };
+            .parts' = p_base.push(esc);
+            .seg' = i + 1;
+        }
     };
     tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
     "\"" ++ tail.concat("") ++ "\""
@@ -187,7 +187,7 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
                     s = if el is #jsUndef || el is #jsSym { "null" } else {
                         js_json_stringify(h, el, depth + 1)
                     };
-                    acc' = acc.push(s);
+                    .acc' = .acc.push(s);
                 }.acc;
                 "[" ++ parts.concat(",") ++ "]"
             } else {
@@ -199,8 +199,8 @@ js_json_stringify(h: JsHeap, v: JsVal, depth: int) -> Utf8String = if depth > 32
                     (_, pv) = js_get_prop_str(h, id, k);
                     if !(pv is #jsUndef || pv is #jsNativeFn || pv is #jsSym) {
                         entry = escape_jstr(k) ++ ":" ++ js_json_stringify(h, pv, depth + 1);
-                        acc' = acc.push(entry);
-                    };
+                        .acc' = .acc.push(entry);
+                    }
                 }.acc;
                 "{" ++ parts.concat(",") ++ "}"
             }

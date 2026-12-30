@@ -123,21 +123,21 @@ local merge_layer_runs(
     initial .i = lo;
     initial .j = mid;
     initial .out = out0;
-    while i < mid || j < hi;
-    take_left = if j >= hi { true } else if i >= mid { false } else {
-        la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
-        lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
+    while .i < mid || .j < hi;
+    take_left = if .j >= hi { true } else if .i >= mid { false } else {
+        la = if .i >= 0 && .i < src.len { src[.i] } else { dummy_layer() };
+        lb = if .j >= 0 && .j < src.len { src[.j] } else { dummy_layer() };
         !stacking_layer_lt(lb, la)
     };
     if take_left {
-        la = if i >= 0 && i < src.len { src[i] } else { dummy_layer() };
-        out' = out.push(la);
-        i' = i + 1;
+        la = if .i >= 0 && .i < src.len { src[.i] } else { dummy_layer() };
+        .out' = .out.push(la);
+        .i' = .i + 1;
     } else {
-        lb = if j >= 0 && j < src.len { src[j] } else { dummy_layer() };
-        out' = out.push(lb);
-        j' = j + 1;
-    };
+        lb = if .j >= 0 && .j < src.len { src[.j] } else { dummy_layer() };
+        .out' = .out.push(lb);
+        .j' = .j + 1;
+    }
 }.out;
 
 /// Sorts [layers] into exact CSS 2.1 back-to-front paint order in `O(N log N)` via bottom-up merge sort.
@@ -147,18 +147,18 @@ stacking_sort_layers(layers: [StackingLayer]) -> [StackingLayer] {
         loop {
             initial .cur = layers;
             initial .width = 1;
-            while width < n;
+            while .width < n;
             nxt = loop {
                 initial .lo = 0;
                 initial .buf: [StackingLayer] = [];
-                while lo < n;
-                mid = if lo + width < n { lo + width } else { n };
-                hi = if lo + width * 2 < n { lo + width * 2 } else { n };
-                buf' = merge_layer_runs(cur, lo, mid, hi, buf);
-                lo' = lo + width * 2;
+                while .lo < n;
+                mid = if .lo + .width < n { .lo + .width } else { n };
+                hi = if .lo + .width * 2 < n { .lo + .width * 2 } else { n };
+                .buf' = merge_layer_runs(.cur, .lo, mid, hi, .buf);
+                .lo' = .lo + .width * 2;
             }.buf;
-            cur' = nxt;
-            width' = width * 2;
+            .cur' = nxt;
+            .width' = .width * 2;
         }.cur
     }
 }
@@ -166,12 +166,12 @@ stacking_sort_layers(layers: [StackingLayer]) -> [StackingLayer] {
 /// Performs topmost-wins hit-testing over back-to-front [ordered] layers at `(x, y)` (returns `-1` on miss).
 stacking_hit_test(ordered: [StackingLayer], x: f64, y: f64) -> int = loop k {
     initial .hit = -1;
-    while k < ordered.len && hit < 0;
+    while k < ordered.len && .hit < 0;
     idx = ordered.len - 1 - k;
     l = if idx >= 0 && idx < ordered.len { ordered[idx] } else { dummy_layer() };
     if l.opacity > 0.0 && rect_contains_pt(l.rect, x, y) {
-        hit' = l.dom_id;
-    };
+        .hit' = l.dom_id;
+    }
 }.hit;
 
 /// Clamps [sc] scroll offsets cleanly into `[0, max(0, content - clip)]`.
@@ -214,20 +214,20 @@ stacking_build_scroll_display_list(
         eff_clip = if in_scroll && sc_clips { sc_clip_vp } else { viewport };
         vis = rect_intersect(shifted, eff_clip);
         if l.opacity <= 0.0 || rect_is_empty(vis) {
-            culled' = culled + 1;
+            .culled' = .culled + 1;
         } else if in_scroll && sc_clips {
-            c0 = cmds.push(#paintPushClip(box_id: sc.box_id, rect: eff_clip));
+            c0 = .cmds.push(#paintPushClip(box_id: sc.box_id, rect: eff_clip));
             c1 = c0.push(
                 #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
             );
-            cmds' = c1.push(#paintPopClip(box_id: sc.box_id));
-            pushes' = pushes + 1;
-            pops' = pops + 1;
+            .cmds' = c1.push(#paintPopClip(box_id: sc.box_id));
+            .pushes' = .pushes + 1;
+            .pops' = .pops + 1;
         } else {
-            cmds' = cmds.push(
+            .cmds' = .cmds.push(
                 #paintRect(box_id: l.box_id, dom_id: l.dom_id, rect: vis, color: l.color, opacity: l.opacity),
             );
-        };
+        }
     };
     PaintDisplayList(
         cmds: res.cmds,

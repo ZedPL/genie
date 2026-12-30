@@ -186,9 +186,9 @@ pipeline_build_stacking_layers(frags: [BoxFragment], sm: StyleMap) -> [StackingL
                     opacity: st.opacity,
                     scroll_parent_id: -1,
                 );
-                out' = out.push(layer);
-            };
-        };
+                .out' = .out.push(layer);
+            }
+        }
     }.out;
     stacking_sort_layers(unsorted)
 }
@@ -201,8 +201,8 @@ pipeline_encode_paint_cmds(layers: [StackingLayer]) -> [CanvasCmd] {
         l = layers[i];
         rgba = pipeline_parse_css_color(l.color, l.opacity);
         if rgba.a > 0 && l.rect.w > 0.0 && l.rect.h > 0.0 {
-            e' = canvas_fill_rect(e, l.rect, rgba);
-        };
+            .e' = canvas_fill_rect(.e, l.rect, rgba);
+        }
     }.e;
     canvas_finish(enc)
 }
@@ -223,12 +223,12 @@ local build_root_scroll_container(
         f = frags[i];
         rx = f.border_box.x + f.border_box.w;
         ry = f.border_box.y + f.border_box.h;
-        if rx > cw {
-            cw' = rx;
-        };
-        if ry > ch {
-            ch' = ry;
-        };
+        if rx > .cw {
+            .cw' = rx;
+        }
+        if ry > .ch {
+            .ch' = ry;
+        }
     };
     root_st = style_map_get(sm, dom.document_id);
     vp_rect = LayoutRect(x: 0.0, y: 0.0, w: vp_w, h: vp_h);
@@ -302,7 +302,7 @@ pipeline_repaint_dirty(doc: RenderedDocument, dirty_rect: LayoutRect, extra_cmds
         initial .out = doc.paint_cmds;
         while i < extra_cmds.len;
         c = extra_cmds[i];
-        out' = out.push(c);
+        .out' = .out.push(c);
     }.out;
     grid1 = tile_grid_invalidate_rect(doc.tiles, dirty_rect);
     (tiles1, rstats) = tile_grid_render(grid1, all_cmds);

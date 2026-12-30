@@ -58,8 +58,8 @@ tile_pixels_checksum(pxs: [int]) -> int {
         px = get_int(pxs, i, 0);
         lo = bitAnd(px, 65535);
         hi = bitAnd(px div 65536, 65535);
-        h1' = bitAnd(bitXor(h1, lo) * 16777619, 1073741823);
-        h2' = bitAnd(bitXor(h2, hi + 17) * 16777619, 1073741823);
+        .h1' = bitAnd(bitXor(.h1, lo) * 16777619, 1073741823);
+        .h2' = bitAnd(bitXor(.h2, hi + 17) * 16777619, 1073741823);
     };
     bitOr(shl(st.h1, 30), st.h2)
 }
@@ -73,8 +73,8 @@ grid_frame_checksum(tiles: [RasterTile]) -> int {
         t = tiles[i];
         c_lo = bitAnd(t.checksum, 1073741823);
         c_hi = bitAnd(t.checksum div 1073741824, 1073741823);
-        h1' = bitAnd(bitXor(h1, c_lo) * 16777619, 1073741823);
-        h2' = bitAnd(bitXor(h2, c_hi + 31) * 16777619, 1073741823);
+        .h1' = bitAnd(bitXor(.h1, c_lo) * 16777619, 1073741823);
+        .h2' = bitAnd(bitXor(.h2, c_hi + 31) * 16777619, 1073741823);
     };
     bitOr(shl(st.h1, 30), st.h2)
 }
@@ -98,10 +98,10 @@ tile_grid_new(width: int[1..], height: int[1..], bg: Rgba8) -> TileGrid {
         pxs = loop p {
             initial .buf: [int] = [];
             while p < tw * th;
-            buf' = buf.push(bg_px);
+            .buf' = .buf.push(bg_px);
         }.buf;
         cs = tile_pixels_checksum(pxs);
-        out' = out.push(
+        .out' = .out.push(
             RasterTile(
                 tx:,
                 ty:,
@@ -134,7 +134,7 @@ tile_grid_invalidate_rect(grid: TileGrid, dirty_rect: LayoutRect) -> TileGrid {
         while i < grid.tiles.len;
         t = grid.tiles[i];
         hit = !rect_is_empty(dirty_rect) && rect_intersects(tile_bounds(t), dirty_rect);
-        out' = out.push(if hit { t with { dirty = true } } else { t });
+        .out' = .out.push(if hit { t with { dirty = true } } else { t });
     }.out;
     grid with { tiles = tiles1 }
 }
@@ -145,7 +145,7 @@ tile_grid_invalidate_all(grid: TileGrid) -> TileGrid {
         initial .out: [RasterTile] = [];
         while i < grid.tiles.len;
         t = grid.tiles[i];
-        out' = out.push(t with { dirty = true });
+        .out' = .out.push(t with { dirty = true });
     }.out;
     grid with { tiles = tiles1 }
 }
@@ -213,7 +213,7 @@ local pop_clip_stack(stack: [LayoutRect], fallback: LayoutRect) -> ([LayoutRect]
             initial .out: [LayoutRect] = [];
             while i < n - 1;
             r = stack[i];
-            out' = out.push(r);
+            .out' = .out.push(r);
         }.out;
         top = if rest.len > 0 { rest[rest.len - 1] } else { fallback };
         (rest, top)
@@ -246,17 +246,17 @@ local collect_tile_cmds(cmds: [CanvasCmd], tb: LayoutRect) -> [(CanvasCmd, Layou
     cmd = cmds[i];
     match cmd {
         #cmdPushClip(rect:) -> {
-            nxt = rect_intersect(cur_clip, rect);
-            cstack' = cstack.push(nxt);
-            cur_clip' = nxt;
+            nxt = rect_intersect(.cur_clip, rect);
+            .cstack' = .cstack.push(nxt);
+            .cur_clip' = nxt;
         },
         #cmdPopClip -> {
-            (st1, top1) = pop_clip_stack(cstack, tb);
-            cstack' = st1;
-            cur_clip' = top1;
+            (st1, top1) = pop_clip_stack(.cstack, tb);
+            .cstack' = st1;
+            .cur_clip' = top1;
         },
-        _ -> if !rect_is_empty(cur_clip) && rect_intersects(cmd_bounds(cmd), cur_clip) {
-            active' = active.push((cmd, cur_clip));
+        _ -> if !rect_is_empty(.cur_clip) && rect_intersects(cmd_bounds(cmd), .cur_clip) {
+            .active' = .active.push((cmd, .cur_clip));
         },
     };
 }.active;
@@ -281,12 +281,12 @@ local rasterize_one_tile(t: RasterTile, cmds: [CanvasCmd], bg: Rgba8) -> RasterT
                 (cmd, clip) = active[ci];
                 (hit, src) = eval_cmd_pixel(cmd, wx, wy, clip);
                 if hit {
-                    col' = rgba8_blend_over(col, src);
-                };
+                    .col' = rgba8_blend_over(.col, src);
+                }
             }.col;
             rgba8_pack(c_out)
         };
-        buf' = buf.push(final_px);
+        .buf' = .buf.push(final_px);
     }.buf;
     cs = tile_pixels_checksum(pxs);
     t with { pixels = pxs, checksum = cs, dirty = false, render_count = t.render_count + 1 }
@@ -302,12 +302,12 @@ tile_grid_render(grid: TileGrid, cmds: [CanvasCmd]) -> (TileGrid, RasterStats) {
         t = grid.tiles[i];
         if t.dirty {
             t1 = rasterize_one_tile(t, cmds, grid.bg);
-            out' = out.push(t1);
-            rendered' = rendered + 1;
+            .out' = .out.push(t1);
+            .rendered' = .rendered + 1;
         } else {
-            out' = out.push(t);
-            skipped' = skipped + 1;
-        };
+            .out' = .out.push(t);
+            .skipped' = .skipped + 1;
+        }
     };
     fc = grid_frame_checksum(res.out);
     g1 = grid with { tiles = res.out };

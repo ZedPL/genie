@@ -179,7 +179,7 @@ js_env_get(h: JsHeap, env_id: int, atom_id: int) -> JsVal = loop {
     initial .found = #jsUndef;
     initial .done = false;
     initial guard = 0;
-    while cur >= 0 && cur < h.envs.len && !done && guard <= h.envs.len + 2;
+    while cur >= 0 && cur < h.envs.len && !.done && guard <= h.envs.len + 2;
     fr = h.envs[cur];
     match fr.bindings.get(atom_id) {
         #notFound -> {
@@ -187,8 +187,8 @@ js_env_get(h: JsHeap, env_id: int, atom_id: int) -> JsVal = loop {
             guard' = guard + 1;
         },
         v -> {
-            found' = v;
-            done' = true;
+            .found' = v;
+            .done' = true;
         },
     };
 }.found;
@@ -203,15 +203,15 @@ js_env_set(h: JsHeap, env_id: int, atom_id: int, val: JsVal, create_here: bool) 
             initial .hit = env_id;
             initial .done = false;
             initial guard = 0;
-            while cur >= 0 && cur < h.envs.len && !done && guard <= h.envs.len + 2;
+            while cur >= 0 && cur < h.envs.len && !.done && guard <= h.envs.len + 2;
             fr = h.envs[cur];
             if fr.bindings.contains(atom_id) {
-                hit' = cur;
-                done' = true;
+                .hit' = cur;
+                .done' = true;
             } else {
                 cur' = fr.parent;
                 guard' = guard + 1;
-            };
+            }
         }.hit
     };
     fr0 = if target_id >= 0 && target_id < h.envs.len { h.envs[target_id] } else {
@@ -237,11 +237,11 @@ local shape_add_prop(h: JsHeap, shape_id: int[0..], prop_atom: int) -> (JsHeap, 
         #notFound -> {
             cached_child = loop i {
                 initial .hit = -1;
-                while i < sh.transitions.len && hit < 0;
+                while i < sh.transitions.len && .hit < 0;
                 (a, cid) = sh.transitions[i];
                 if a == prop_atom {
-                    hit' = cid;
-                };
+                    .hit' = cid;
+                }
             }.hit;
             if cached_child >= 0 {
                 new_sh = if cached_child >= 0 && cached_child < h.shapes.len { h.shapes[cached_child] } else {
@@ -295,7 +295,7 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
                 initial .new_ic = ic;
                 initial .done = false;
                 initial guard = 0;
-                while cur_id >= 0 && cur_id < h.objs.len && !done && guard <= h.objs.len + 2;
+                while cur_id >= 0 && cur_id < h.objs.len && !.done && guard <= h.objs.len + 2;
                 co = h.objs[cur_id];
                 sh = shape_at(h.shapes, co.shape_id);
                 match sh.prop_map.get(prop_atom) {
@@ -304,11 +304,11 @@ js_get_prop_ic(h: JsHeap, obj_id: int, prop_atom: int, ic: IcSlot) -> (JsVal, Ic
                         guard' = guard + 1;
                     },
                     slot -> {
-                        out_val' = if slot >= 0 && slot < co.slots.len { co.slots[slot] } else { #jsUndef };
+                        .out_val' = if slot >= 0 && slot < co.slots.len { co.slots[slot] } else { #jsUndef };
                         if cur_id == obj_id {
-                            new_ic' = IcSlot(expected_shape: co.shape_id, slot_offset: slot, hits: ic.hits);
-                        };
-                        done' = true;
+                            .new_ic' = IcSlot(expected_shape: co.shape_id, slot_offset: slot, hits: ic.hits);
+                        }
+                        .done' = true;
                     },
                 };
             };
@@ -335,8 +335,8 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
     if ob.kind is #okArray && arr_idx >= 0 {
         padded = loop {
             initial .d = ob.dense;
-            while d.len <= arr_idx;
-            d' = d.push(#jsUndef);
+            while .d.len <= arr_idx;
+            .d' = .d.push(#jsUndef);
         }.d;
         d2: [JsVal] = if arr_idx >= 0 && arr_idx < padded.len { padded.set(arr_idx, val) } else { padded };
         objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = d2 });
@@ -346,8 +346,8 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
         next_d = if new_len < ob.dense.len { ob.dense.slice(0, new_len) } else {
             loop {
                 initial .d = ob.dense;
-                while d.len < new_len;
-                d' = d.push(#jsUndef);
+                while .d.len < new_len;
+                .d' = .d.push(#jsUndef);
             }.d
         };
         objs1: [JsObj] = h.objs.set(obj_id, ob with { dense = next_d });
@@ -357,8 +357,8 @@ js_set_prop_atom(h: JsHeap, obj_id: int, prop_atom: int, val: JsVal) -> JsHeap =
         ob1 = if obj_id >= 0 && obj_id < h1.objs.len { h1.objs[obj_id] } else { ob };
         slots_pad = loop {
             initial .s = ob1.slots;
-            while s.len <= slot;
-            s' = s.push(#jsUndef);
+            while .s.len <= slot;
+            .s' = .s.push(#jsUndef);
         }.s;
         slots2: [JsVal] = if slot >= 0 && slot < slots_pad.len { slots_pad.set(slot, val) } else {
             slots_pad
@@ -384,19 +384,19 @@ js_has_prop_atom(h: JsHeap, obj_id: int, prop_atom: int) -> bool {
         initial cur_id = obj_id;
         initial .hit = false;
         initial guard = 0;
-        while cur_id >= 0 && cur_id < h.objs.len && !hit && guard <= h.objs.len + 2;
+        while cur_id >= 0 && cur_id < h.objs.len && !.hit && guard <= h.objs.len + 2;
         co = h.objs[cur_id];
         if co.kind is #okArray && (pname == "length" || arr_idx >= 0 && arr_idx < co.dense.len) {
-            hit' = true;
+            .hit' = true;
         } else {
             sh = shape_at(h.shapes, co.shape_id);
             if sh.prop_map.contains(prop_atom) {
-                hit' = true;
+                .hit' = true;
             } else {
                 cur_id' = co.proto;
                 guard' = guard + 1;
-            };
-        };
+            }
+        }
     }.hit
 }
 
@@ -407,7 +407,7 @@ js_own_keys(h: JsHeap, obj_id: int) -> [Utf8String] = if obj_id < 0 || obj_id >=
         loop i {
             initial .ks: [Utf8String] = [];
             while i < ob.dense.len;
-            ks' = ks.push(int_to_dec(i));
+            .ks' = .ks.push(int_to_dec(i));
         }.ks
     } else { [] };
     // Collect shape ancestor chain reverse -> insertion order.
@@ -418,8 +418,8 @@ js_own_keys(h: JsHeap, obj_id: int) -> [Utf8String] = if obj_id < 0 || obj_id >=
         while cur_sh > 0 && cur_sh < h.shapes.len && guard <= h.shapes.len;
         sh = h.shapes[cur_sh];
         if sh.prop_atom >= 0 {
-            as0' = as0.push(sh.prop_atom);
-        };
+            .as0' = .as0.push(sh.prop_atom);
+        }
         cur_sh' = sh.parent;
         guard' = guard + 1;
     }.as0;
@@ -427,7 +427,7 @@ js_own_keys(h: JsHeap, obj_id: int) -> [Utf8String] = if obj_id < 0 || obj_id >=
         initial j = rev_atoms.len - 1;
         initial .out: [Utf8String] = arr_keys;
         while j >= 0;
-        out' = out.push(js_atom_name(h.atoms, get_int(rev_atoms, j, -1)));
+        .out' = .out.push(js_atom_name(h.atoms, get_int(rev_atoms, j, -1)));
         j' = j - 1;
     }.out
 };

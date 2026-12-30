@@ -72,7 +72,7 @@ env_find_var(h: JsHeap, env_id: int, atom: int) -> (JsVal, bool) {
         initial .found = false;
         initial .out = #jsUndef;
         initial guard = 0;
-        while cur >= 0 && cur < h.envs.len && !found && guard <= h.envs.len + 2;
+        while cur >= 0 && cur < h.envs.len && !.found && guard <= h.envs.len + 2;
         fr = h.envs[cur];
         match fr.bindings.get(atom) {
             #notFound -> {
@@ -80,8 +80,8 @@ env_find_var(h: JsHeap, env_id: int, atom: int) -> (JsVal, bool) {
                 guard' = guard + 1;
             },
             v -> {
-                out' = v;
-                found' = true;
+                .out' = v;
+                .found' = true;
             },
         };
     };
@@ -118,14 +118,14 @@ vm_set_var(h: JsHeap, env_id: int, atom: int[0..], val: JsVal, create: bool) -> 
         initial cur = env_id;
         initial .hit = -1;
         initial guard = 0;
-        while cur >= 0 && cur < h.envs.len && hit < 0 && guard <= h.envs.len + 2;
+        while cur >= 0 && cur < h.envs.len && .hit < 0 && guard <= h.envs.len + 2;
         fr = h.envs[cur];
         if fr.bindings.contains(atom) {
-            hit' = cur;
+            .hit' = cur;
         } else {
             cur' = fr.parent;
             guard' = guard + 1;
-        };
+        }
     }.hit;
     if hit_env >= 0 { js_env_set(h, hit_env, atom, val, true) } else { js_prop_set_global(h, atom, val) }
 };

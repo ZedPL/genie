@@ -155,46 +155,46 @@ local sort_cascade_decls(xs: [CascadeDecl]) -> [CascadeDecl] {
     n = xs.len;
     already_sorted = loop i {
         initial .ok = true;
-        while i + 1 < n && ok;
+        while i + 1 < n && .ok;
         da = xs[i];
         db = xs[i + 1];
         if !cascade_overrides(da, db) {
-            ok' = false;
-        };
+            .ok' = false;
+        }
     }.ok;
     if already_sorted || n <= 1 { xs } else {
         loop {
             initial width = 1;
             initial .arr = xs;
             while width < n;
-            arr' = loop {
+            .arr' = loop {
                 initial lo = 0;
                 initial .next: [CascadeDecl] = [];
                 while lo < n;
                 mid = min(lo + width, n);
                 hi = min(lo + width * 2, n);
-                next' = loop {
+                .next' = loop {
                     initial l = lo;
                     initial r = mid;
-                    initial .acc = next;
+                    initial .acc = .next;
                     while l < mid || r < hi;
                     if l < mid && r < hi {
-                        dl = if l >= 0 && l < arr.len { arr[l] } else { dummy };
-                        dr = if r >= 0 && r < arr.len { arr[r] } else { dummy };
+                        dl = if l >= 0 && l < .arr.len { .arr[l] } else { dummy };
+                        dr = if r >= 0 && r < .arr.len { .arr[r] } else { dummy };
                         if !cascade_overrides(dl, dr) {
-                            acc' = acc.push(dr);
+                            .acc' = .acc.push(dr);
                             r' = r + 1;
                         } else {
-                            acc' = acc.push(dl);
+                            .acc' = .acc.push(dl);
                             l' = l + 1;
-                        };
+                        }
                     } else if l < mid {
-                        acc' = acc.push(if l >= 0 && l < arr.len { arr[l] } else { dummy });
+                        .acc' = .acc.push(if l >= 0 && l < .arr.len { .arr[l] } else { dummy });
                         l' = l + 1;
                     } else {
-                        acc' = acc.push(if r >= 0 && r < arr.len { arr[r] } else { dummy });
+                        .acc' = .acc.push(if r >= 0 && r < .arr.len { .arr[r] } else { dummy });
                         r' = r + 1;
-                    };
+                    }
                 }.acc;
                 lo' = hi;
             }.next;
@@ -248,12 +248,12 @@ local match_one_rule(
                 if cid >= 0 && cid < complexes.len {
                     cx = complexes[cid];
                     if complex_sel_matches(sheet.sel_pool, cx, a, eid, bloom, true, ui, 0) {
-                        if !hit || spec_cmp(cx.spec, best_sp) > 0 {
-                            hit' = true;
-                            best_sp' = cx.spec;
-                        };
-                    };
-                };
+                        if !.hit || spec_cmp(cx.spec, .best_sp) > 0 {
+                            .hit' = true;
+                            .best_sp' = cx.spec;
+                        }
+                    }
+                }
             };
             if !best.hit { (keys0, decls0) } else {
                 lrank = stylesheet_layer_rank(sheet, r.layer_name);
@@ -270,7 +270,7 @@ local match_one_rule(
                     initial .ds = decls0;
                     while di < r.decls.len;
                     d = r.decls[di];
-                    ds' = ds.push(
+                    .ds' = .ds.push(
                         CascadeDecl(
                             prop: d.prop,
                             raw_val: d.raw_val,
@@ -303,9 +303,9 @@ local collect_matched_rules(
         initial .keys: [MatchedRuleKey] = [];
         initial .decls: [CascadeDecl] = [];
         while ri < sheet.rules.len;
-        (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, keys, decls);
-        keys' = k1;
-        decls' = d1;
+        (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, .keys, .decls);
+        .keys' = k1;
+        .decls' = d1;
     };
     (res.keys, res.decls)
 }
@@ -325,9 +325,9 @@ local collect_matched_rule_subset(
         initial .decls: [CascadeDecl] = [];
         while ci < cand_ids.len;
         ri = cand_ids[ci];
-        (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, keys, decls);
-        keys' = k1;
-        decls' = d1;
+        (k1, d1) = match_one_rule(sheet, a, eid, bloom, env, ui, ri, .keys, .decls);
+        .keys' = k1;
+        .decls' = d1;
     };
     (res.keys, res.decls)
 }
@@ -349,7 +349,7 @@ local finish_cascade_element(
         initial .ds = mdecls;
         while ii < inline_decls.len;
         d = inline_decls[ii];
-        ds' = ds.push(
+        .ds' = .ds.push(
             CascadeDecl(
                 prop: d.prop,
                 raw_val: d.raw_val,
@@ -369,8 +369,8 @@ local finish_cascade_element(
         while vi < sorted.len;
         cd = sorted[vi];
         if str_starts_with(cd.prop, "--") {
-            m' = m.set(cd.prop, css_resolve_var(cd.raw_val, m, 0));
-        };
+            .m' = .m.set(cd.prop, css_resolve_var(cd.raw_val, .m, 0));
+        }
     }.m;
     st_vars = base_st with { custom_vars = vars_final, rule_node_id = rnode_id };
     st_final = loop pi {
@@ -378,11 +378,11 @@ local finish_cascade_element(
         while pi < sorted.len;
         cd = sorted[pi];
         if !str_starts_with(cd.prop, "--") {
-            exp_v = css_resolve_var(cd.raw_val, cur.custom_vars, 0);
-            cur' = if str_trim_ascii(exp_v) == "inherit" {
-                copy_inherited_prop(cur, parent_st, cd.prop)
-            } else { css_apply_property(cur, cd.prop, exp_v, env) };
-        };
+            exp_v = css_resolve_var(cd.raw_val, .cur.custom_vars, 0);
+            .cur' = if str_trim_ascii(exp_v) == "inherit" {
+                copy_inherited_prop(.cur, parent_st, cd.prop)
+            } else { css_apply_property(.cur, cd.prop, exp_v, env) };
+        }
     }.cur;
     (rt1, st_final)
 }

@@ -50,15 +50,15 @@ local decode_w64_list(hx: Utf8String, count: int) -> [W64] {
             initial .acc = 0;
             while j < 8;
             d = ascii_hex_val(b_get(bs, base + j)) else #invalidHex -> @sentinel 0;
-            acc' = u32(bitOr(shl(acc, 4), d));
+            .acc' = u32(bitOr(shl(.acc, 4), d));
         }.acc;
         lo = loop j {
             initial .acc = 0;
             while j < 8;
             d = ascii_hex_val(b_get(bs, base + 8 + j)) else #invalidHex -> @sentinel 0;
-            acc' = u32(bitOr(shl(acc, 4), d));
+            .acc' = u32(bitOr(shl(.acc, 4), d));
         }.acc;
-        out' = out.push(W64(hi:, lo:));
+        .out' = .out.push(W64(hi:, lo:));
     }.out
 }
 
@@ -115,18 +115,18 @@ local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
                 bitOr(shl(b_u8(blk, off + 6), 8), b_u8(blk, off + 7)),
             ),
         );
-        w' = w.push(W64(hi:, lo:));
+        .w' = .w.push(W64(hi:, lo:));
     }.w;
     w80 = loop {
         initial i = 16;
         initial .w = w0;
         while i < 80;
-        x0 = w64_at(w, i - 15);
-        x1 = w64_at(w, i - 2);
+        x0 = w64_at(.w, i - 15);
+        x1 = w64_at(.w, i - 2);
         s0 = w64_xor(w64_xor(w64_rotr(x0, 1), w64_rotr(x0, 8)), w64_shr(x0, 7));
         s1 = w64_xor(w64_xor(w64_rotr(x1, 19), w64_rotr(x1, 61)), w64_shr(x1, 6));
-        nw = w64_add(w64_add(w64_at(w, i - 16), s0), w64_add(w64_at(w, i - 7), s1));
-        w' = w.push(nw);
+        nw = w64_add(w64_add(w64_at(.w, i - 16), s0), w64_add(w64_at(.w, i - 7), s1));
+        .w' = .w.push(nw);
         i' = i + 1;
     }.w;
     st = loop i {
@@ -139,20 +139,20 @@ local sha512_block(h: [W64], blk: [int], ktbl: [W64]) -> [W64] {
         initial .g = w64_at(h, 6);
         initial .hv = w64_at(h, 7);
         while i < 80;
-        s1 = w64_xor(w64_xor(w64_rotr(e, 14), w64_rotr(e, 18)), w64_rotr(e, 41));
-        ch = w64_xor(w64_and(e, f), w64_and(w64_not(e), g));
-        t1 = w64_add(w64_add(hv, s1), w64_add(ch, w64_add(w64_at(ktbl, i), w64_at(w80, i))));
-        s0 = w64_xor(w64_xor(w64_rotr(a, 28), w64_rotr(a, 34)), w64_rotr(a, 39));
-        maj = w64_xor(w64_xor(w64_and(a, b), w64_and(a, c)), w64_and(b, c));
+        s1 = w64_xor(w64_xor(w64_rotr(.e, 14), w64_rotr(.e, 18)), w64_rotr(.e, 41));
+        ch = w64_xor(w64_and(.e, .f), w64_and(w64_not(.e), .g));
+        t1 = w64_add(w64_add(.hv, s1), w64_add(ch, w64_add(w64_at(ktbl, i), w64_at(w80, i))));
+        s0 = w64_xor(w64_xor(w64_rotr(.a, 28), w64_rotr(.a, 34)), w64_rotr(.a, 39));
+        maj = w64_xor(w64_xor(w64_and(.a, .b), w64_and(.a, .c)), w64_and(.b, .c));
         t2 = w64_add(s0, maj);
-        hv' = g;
-        g' = f;
-        f' = e;
-        e' = w64_add(d, t1);
-        d' = c;
-        c' = b;
-        b' = a;
-        a' = w64_add(t1, t2);
+        .hv' = .g;
+        .g' = .f;
+        .f' = .e;
+        .e' = w64_add(.d, t1);
+        .d' = .c;
+        .c' = .b;
+        .b' = .a;
+        .a' = w64_add(t1, t2);
     };
     [
         w64_add(w64_at(h, 0), st.a),
@@ -171,28 +171,28 @@ sha512_bytes(msg: [int]) -> [int] {
     p1 = msg.push(128);
     padded0 = loop {
         initial .p = p1;
-        while bitAnd(p.len, 127) != 112;
-        p' = p.push(0);
+        while bitAnd(.p.len, 127) != 112;
+        .p' = .p.push(0);
     }.p;
     bit_len = msg.len * 8;
     padded = loop i {
         initial .p = padded0;
         while i < 16;
         b = if i < 8 { 0 } else { bitAnd(shr(bit_len, max(0, (15 - i) * 8)), 255) };
-        p' = p.push(b);
+        .p' = .p.push(b);
     }.p;
     ktbl = sha512_k();
     nblocks = padded.len / 128;
     hs = loop bi {
         initial .h = sha512_iv();
         while bi < nblocks;
-        h' = sha512_block(h, padded.slice(bi * 128, (bi + 1) * 128), ktbl);
+        .h' = sha512_block(.h, padded.slice(bi * 128, (bi + 1) * 128), ktbl);
     }.h;
     loop wi {
         initial .out: [int] = [];
         while wi < 8;
         w = w64_at(hs, wi);
-        out' = out
+        .out' = .out
             .push(bitAnd(shr(w.hi, 24), 255))
             .push(bitAnd(shr(w.hi, 16), 255))
             .push(bitAnd(shr(w.hi, 8), 255))
@@ -209,16 +209,16 @@ hmac_sha512(key: [int], msg: [int]) -> [int] {
     k0 = if key.len > 128 { sha512_bytes(key) } else { key };
     k128 = loop {
         initial .k = k0;
-        while k.len < 128;
-        k' = k.push(0);
+        while .k.len < 128;
+        .k' = .k.push(0);
     }.k;
     pads = loop i {
         initial .ipad: [int] = [];
         initial .opad: [int] = [];
         while i < 128;
         kb = b_u8(k128, i);
-        ipad' = ipad.push(bitXor(kb, 54));
-        opad' = opad.push(bitXor(kb, 92));
+        .ipad' = .ipad.push(bitXor(kb, 54));
+        .opad' = .opad.push(bitXor(kb, 92));
     };
     inner = sha512_bytes(concat_ints(pads.ipad, msg));
     sha512_bytes(concat_ints(pads.opad, inner))

@@ -17,7 +17,7 @@ install_props_table(h0: JsHeap, oid: int, pairs: [(Utf8String, JsVal)]) -> JsHea
     initial .h = h0;
     while i < pairs.len;
     (k, v) = pairs[i];
-    h' = js_set_prop_str(h, oid, k, v);
+    .h' = js_set_prop_str(.h, oid, k, v);
 }.h;
 
 local install_ctor(
@@ -52,7 +52,7 @@ local install_ctors(
     initial .h = h0;
     while i < pairs.len;
     (name, tag, st) = pairs[i];
-    h' = install_ctor(h, goid, name, tag, st);
+    .h' = install_ctor(.h, goid, name, tag, st);
 }.h;
 
 local storage_methods() -> [(Utf8String, Utf8String)] = [
@@ -254,15 +254,15 @@ install_browser_globals(w0: BrowserWindow) -> BrowserWindow {
         initial .out: [JsVal] = [];
         while i < nv.brands.len;
         br = nv.brands[i];
-        (hn, boid0) = js_alloc_plain(hh);
+        (hn, boid0) = js_alloc_plain(.hh);
         boid = max(0, boid0);
         hn2 = install_props_table(
             hn,
             boid,
             [("brand", #jsStr(v: br.brand)), ("version", #jsStr(v: br.version))],
         );
-        hh' = hn2;
-        out' = out.push(#jsObj(id: boid));
+        .hh' = hn2;
+        .out' = .out.push(#jsObj(id: boid));
     };
     (h13, br_arr) = js_alloc_array(brand_vals.hh, brand_vals.out);
     (h14, uad_id0) = alloc_tagged_methods_obj(h13, "uaData", 0, []);

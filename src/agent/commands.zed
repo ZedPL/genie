@@ -197,7 +197,7 @@ agent_cmd_select(
             chosen = loop i {
                 initial .found = "";
                 initial .matched = false;
-                while i < descs.len && !matched;
+                while i < descs.len && !.matched;
                 oid = descs[i];
                 on = agent_node_or_dummy(s.win.arena, oid);
                 if on.kind is #element && str_to_ascii_lower(on.tag) == "option" {
@@ -205,10 +205,10 @@ agent_cmd_select(
                         else #notFound -> @sentinel dom_text_content(s.win.arena, oid);
                     ot = str_trim_ascii(dom_text_content(s.win.arena, oid));
                     if ov == opt_val || ot == opt_val {
-                        found' = ov;
-                        matched' = true;
-                    };
-                };
+                        .found' = ov;
+                        .matched' = true;
+                    }
+                }
             };
             if !chosen.matched { err_res(s, "OptionNotFound: " ++ opt_val) } else {
                 w1 = win_mark_dom_dirty(
@@ -371,16 +371,16 @@ agent_cmd_wait(s: AgentSession, arg: Utf8String) -> AgentCmdResult {
         st = loop i {
             initial .w = s.win;
             initial .found = -1;
-            while i < 40 && found < 0;
-            w_l = win_ensure_layout(w);
+            while i < 40 && .found < 0;
+            w_l = win_ensure_layout(.w);
             nid = agent_find_dom_by_selector(w_l, arg);
             tree = ax_tree_build(w_l, w_l.arena.document_id, true);
             if nid >= 0 && tree.dom_to_ax.contains(nid) {
-                w' = w_l;
-                found' = nid;
+                .w' = w_l;
+                .found' = nid;
             } else {
-                w' = win_tick(w_l, 50.0);
-            };
+                .w' = win_tick(w_l, 50.0);
+            }
         };
         if st.found >= 0 { ok_res(s with { win = st.w }, "visible " ++ arg) } else {
             err_res(s with { win = st.w }, "WaitTimeout: " ++ arg)

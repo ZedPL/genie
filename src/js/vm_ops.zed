@@ -112,7 +112,7 @@ dummy_frame() -> JsFrame = #fkCode(
 vm_alloc_regs(n: int) -> [JsVal] = loop i {
     initial .out = empty_vals_v();
     while i < max(1, n);
-    out' = out.push(#jsUndef);
+    .out' = .out.push(#jsUndef);
 }.out;
 
 /// Reads virtual register [r] from [regs].
@@ -136,9 +136,9 @@ js_vm_new(code: JsModuleCode) -> JsVm {
         row = loop k {
             initial .cs = empty_ics_v();
             while k < max(1, fp.ic_count);
-            cs' = cs.push(ic_slot_empty());
+            .cs' = .cs.push(ic_slot_empty());
         }.cs;
-        out' = out.push(row);
+        .out' = .out.push(row);
     }.out;
     JsVm(
         heap: h1,
@@ -178,12 +178,12 @@ local pow_int(base: int, exp: int) -> int = loop {
     initial .res = 1;
     initial .b = base;
     initial .e = exp;
-    while e > 0;
-    if bitAnd(e, 1) == 1 {
-        res' = res * b;
+    while .e > 0;
+    if bitAnd(.e, 1) == 1 {
+        .res' = .res * .b;
     }
-    b' = b * b;
-    e' = shr(e, 1);
+    .b' = .b * .b;
+    .e' = shr(.e, 1);
 }.res;
 
 /// Evaluates ES2024+ binary arithmetic, bitwise, relational, and `in`/`instanceof` operators.
@@ -297,9 +297,9 @@ vm_eval_binop(h: JsHeap, op_kind: int, a: JsVal, b: JsVal) -> JsVal = if op_kind
                 initial cur = obj_or_dummy(h, oid).proto;
                 initial .found = false;
                 initial guard = 0;
-                while cur >= 0 && cur < h.objs.len && !found && guard <= h.objs.len;
+                while cur >= 0 && cur < h.objs.len && !.found && guard <= h.objs.len;
                 if cur == target_proto {
-                    found' = true;
+                    .found' = true;
                 } else {
                     cur' = h.objs[cur].proto;
                 }
@@ -433,7 +433,7 @@ vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
             loop i {
                 initial .out = empty_vals_v();
                 while i < bs.len;
-                out' = out.push(
+                .out' = .out.push(
                     if is_values { #jsStr(v: str_slice_bytes(s, i, i + 1)) } else {
                         #jsStr(v: int_to_dec(i))
                     },
@@ -449,7 +449,7 @@ vm_collect_iter(h: JsHeap, obj_v: JsVal, is_values: bool) -> (JsHeap, JsVal) {
                 loop i {
                     initial .out = empty_vals_v();
                     while i < ks.len;
-                    out' = out.push(#jsStr(v: ks[i]));
+                    .out' = .out.push(#jsStr(v: ks[i]));
                 }.out
             }
         },
@@ -480,8 +480,8 @@ vm_spread_into(h: JsHeap, target: JsVal, src: JsVal) -> JsHeap = match target {
                         initial .hc = h;
                         while i < ks.len;
                         k = ks[i];
-                        (hc1, v) = js_get_prop_str(hc, sid, k);
-                        hc' = js_set_prop_str(hc1, tid, k, v);
+                        (hc1, v) = js_get_prop_str(.hc, sid, k);
+                        .hc' = js_set_prop_str(hc1, tid, k, v);
                     }.hc
                 },
                 _ -> h,

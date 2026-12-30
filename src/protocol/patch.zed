@@ -84,12 +84,12 @@ local attr_find(pairs: [(Utf8String, Utf8String)], k: Utf8String) -> (bool, Utf8
     st = loop i {
         initial .hit = false;
         initial .v = "";
-        while i < pairs.len && !hit;
+        while i < pairs.len && !.hit;
         p = pairs[i];
         if p[0] == k {
-            hit' = true;
-            v' = p[1];
-        };
+            .hit' = true;
+            .v' = p[1];
+        }
     };
     (st.hit, st.v)
 }
@@ -104,8 +104,8 @@ local collect_doc_css(a: DomArena) -> Utf8String {
         nid = get_int(ids, i, -1);
         nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
         if nd.kind is #element && nd.tag == "style" {
-            out' = out.push(dom_text_content(a, nid));
-        };
+            .out' = .out.push(dom_text_content(a, nid));
+        }
     }.out;
     join_strs(css_parts, "\n")
 }
@@ -133,18 +133,18 @@ local collect_live_mirror_nodes(a: DomArena) -> [LiveMirrorNode] {
         initial stack: [(int, int, int)] = [(a.document_id, -1, -1)];
         initial .out = empty_live_nodes();
         initial .guard = 0;
-        while stack.len > 0 && guard <= a.nodes.len * 4;
+        while stack.len > 0 && .guard <= a.nodes.len * 4;
         (rest, top) = stack.pop();
         (nid, pid, sib) = top;
-        out' = out.push(LiveMirrorNode(nid:, parent_nid: pid, next_sib_nid: sib));
+        .out' = .out.push(LiveMirrorNode(nid:, parent_nid: pid, next_sib_nid: sib));
         kids0 = dom_flattened_children(a, nid);
         vis_kids = loop ki {
             initial .ks: [int] = [];
             while ki < kids0.len;
             cid = get_int(kids0, ki, -1);
             if should_mirror_node(a, cid) {
-                ks' = ks.push(cid);
-            };
+                .ks' = .ks.push(cid);
+            }
         }.ks;
         stack' = loop {
             initial r = vis_kids.len - 1;
@@ -152,10 +152,10 @@ local collect_live_mirror_nodes(a: DomArena) -> [LiveMirrorNode] {
             while r >= 0;
             cid = get_int(vis_kids, r, -1);
             nsib = if r + 1 < vis_kids.len { get_int(vis_kids, r + 1, -1) } else { -1 };
-            s' = s.push((cid, nid, nsib));
+            .s' = .s.push((cid, nid, nsib));
             r' = r - 1;
         }.s;
-        guard' = guard + 1;
+        .guard' = .guard + 1;
     };
     st.out
 }
@@ -169,10 +169,10 @@ local build_sanitized_attrs(w: BrowserWindow, nid: int) -> ([(Utf8String, Utf8St
         at = nd.attrs[i];
         ln = str_to_ascii_lower(at.name);
         if ln == "style" {
-            style_v' = at.value;
+            .style_v' = at.value;
         } else if abi_is_safe_attr(ln, at.value) {
-            ps' = ps.push((ln, at.value));
-        };
+            .ps' = .ps.push((ln, at.value));
+        }
     };
     disp = cssom_get_computed_style(w.styles, nid, "display");
     full_style = if disp == "none" && !str_contains(out.style_v, "display") {
@@ -185,8 +185,8 @@ local mirror_node_set(arr: [DomNodeMirror], h: int, m: DomNodeMirror) -> [DomNod
     padded = if arr.len > h { arr } else {
         loop {
             initial .a = arr;
-            while a.len <= h;
-            a' = a.push(dummy_node_mirror());
+            while .a.len <= h;
+            .a' = .a.push(dummy_node_mirror());
         }.a
     };
     if h >= 0 && h < padded.len { padded.set(h, m) } else { padded }
@@ -204,8 +204,8 @@ local diff_attrs(
         op = old_ps[i];
         (still, _) = attr_find(new_ps, op[0]);
         if !still {
-            ops' = ops.push(#poRemoveAttr(handle: h, name: op[0]));
-        };
+            .ops' = .ops.push(#poRemoveAttr(handle: h, name: op[0]));
+        }
     }.ops;
     loop i {
         initial .ops = ops1;
@@ -213,8 +213,8 @@ local diff_attrs(
         np = new_ps[i];
         (had, old_v) = attr_find(old_ps, np[0]);
         if !had || old_v != np[1] {
-            ops' = ops.push(#poSetAttr(handle: h, name: np[0], value: np[1]));
-        };
+            .ops' = .ops.push(#poSetAttr(handle: h, name: np[0], value: np[1]));
+        }
     }.ops
 }
 
@@ -237,8 +237,8 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
         initial .out: [int] = [];
         while i < live.len;
         item = live[i];
-        (ht', h) = handle_assign(ht, w.arena, item.nid);
-        out' = out.push(h);
+        (.ht', h) = handle_assign(.ht, w.arena, item.nid);
+        .out' = .out.push(h);
     };
     ht1 = pass0.ht;
     live_hs = pass0.out;
@@ -260,7 +260,7 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
         while i < live.len;
         item = live[i];
         h = get_int(live_hs, i, 0);
-        seen' = set_int(seen, h, 1);
+        .seen' = set_int(.seen, h, 1);
         if item.nid > 0 && h >= 1 {
             nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
             nbh = m_base.nodes_by_h;
@@ -269,12 +269,12 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
             if is_new {
                 if nd.kind is #element {
                     out_tag = if nd.tag == "iframe" { "div" } else { nd.tag };
-                    ops' = push_op(ops, #poCreateElem(handle: h, tag: out_tag, ns: ns_to_str(nd.ns)));
+                    .ops' = push_op(.ops, #poCreateElem(handle: h, tag: out_tag, ns: ns_to_str(nd.ns)));
                 } else {
-                    ops' = push_op(ops, #poCreateText(handle: h, text: nd.text));
-                };
-            };
-        };
+                    .ops' = push_op(.ops, #poCreateText(handle: h, text: nd.text));
+                }
+            }
+        }
     };
     p2 = loop i {
         initial .ops: [PatchOp] = p1.ops;
@@ -283,14 +283,14 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
         item = live[i];
         h = get_int(live_hs, i, 0);
         if item.nid == 0 && h >= 1 {
-            mir' = mirror_node_set(
-                mir,
+            .mir' = mirror_node_set(
+                .mir,
                 h,
                 dummy_node_mirror() with { active = true, gen = 1, kind_elem = true },
             );
         } else if item.nid > 0 && h >= 1 {
             nd = dom_get_node(w.arena, item.nid) else #outOfBounds -> @sentinel dom_dummy_node();
-            old = if h >= 0 && h < mir.len { mir[h] } else { dummy_node_mirror() };
+            old = if h >= 0 && h < .mir.len { .mir[h] } else { dummy_node_mirror() };
             is_new = !old.active || old.gen != nd.gen;
             ph = if item.parent_nid >= 0 { handle_lookup_nid(ht1, item.parent_nid) } else { 0 };
             sh = if item.next_sib_nid >= 0 { handle_lookup_nid(ht1, item.next_sib_nid) } else { 0 };
@@ -300,8 +300,8 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
                     form_control_value(w.arena, item.nid)
                 } else { "" };
                 new_chk = form_control_checked(w.arena, item.nid);
-                oa: [PatchOp] = if is_new { diff_attrs(ops, h, [], new_attrs) } else {
-                    diff_attrs(ops, h, old.attrs, new_attrs)
+                oa: [PatchOp] = if is_new { diff_attrs(.ops, h, [], new_attrs) } else {
+                    diff_attrs(.ops, h, old.attrs, new_attrs)
                 };
                 ob: [PatchOp] = if is_new && new_style != "" || !is_new && old.style_text != new_style {
                     push_op(oa, #poSetStyleText(handle: h, css_text: new_style))
@@ -330,8 +330,8 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
                 (oe, nm)
             } else {
                 oa: [PatchOp] = if !is_new && old.text != nd.text {
-                    push_op(ops, #poSetText(handle: h, text: nd.text))
-                } else { ops };
+                    push_op(.ops, #poSetText(handle: h, text: nd.text))
+                } else { .ops };
                 ob: [PatchOp] = if is_new || old.parent_h != ph || old.next_sib_h != sh {
                     push_op(oa, #poInsertBefore(parent: ph, child: h, ref_child: sh))
                 } else { oa };
@@ -344,20 +344,20 @@ protocol_sync_dom(ht0: OpaqueHandleTable, m0: DomMirrorState, w: BrowserWindow, 
                 };
                 (ob, nm)
             };
-            ops' = o_step[0];
-            mir' = mirror_node_set(mir, h, o_step[1]);
-        };
+            .ops' = o_step[0];
+            .mir' = mirror_node_set(.mir, h, o_step[1]);
+        }
     };
     p3 = loop {
         initial h_i = 2;
         initial .ops: [PatchOp] = p2.ops;
         initial .mir = p2.mir;
-        while h_i < mir.len;
-        old = mir[h_i];
+        while h_i < .mir.len;
+        old = .mir[h_i];
         if old.active && get_int(p1.seen, h_i, 0) == 0 {
-            ops' = push_op(ops, #poRemoveNode(handle: h_i));
-            mir' = mirror_node_set(mir, h_i, dummy_node_mirror());
-        };
+            .ops' = push_op(.ops, #poRemoveNode(handle: h_i));
+            .mir' = mirror_node_set(.mir, h_i, dummy_node_mirror());
+        }
         h_i' = h_i + 1;
     };
     focus_h = if w.ui.focus_id > 0 { handle_lookup_nid(ht1, w.ui.focus_id) } else { 0 };

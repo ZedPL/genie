@@ -78,7 +78,7 @@ evt_compute_path(a: DomArena, target_nid: int) -> [int] {
         initial .out: [int] = [];
         initial guard = 0;
         while cur >= 0 && cur < a.nodes.len && guard <= a.nodes.len;
-        out' = out.push(cur);
+        .out' = .out.push(cur);
         nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { dom_dummy_node() };
         cur' = nd.parent;
         guard' = guard + 1;
@@ -86,7 +86,7 @@ evt_compute_path(a: DomArena, target_nid: int) -> [int] {
     loop i {
         initial .fwd: [int] = [];
         while i < rev.len;
-        fwd' = fwd.push(get_int(rev, rev.len - 1 - i, -1));
+        .fwd' = .fwd.push(get_int(rev, rev.len - 1 - i, -1));
     }.fwd
 }
 
@@ -105,7 +105,7 @@ local deliver_on_node(
         initial .ps = out0.prop_stopped;
         initial .is_ = false;
         initial .rem = out0.removed_once_ids;
-        while li < listeners.len && !is_;
+        while li < listeners.len && !.is_;
         ls = listeners[li];
         phase_ok = match phase {
             #phaseCapture -> ls.capture,
@@ -114,21 +114,21 @@ local deliver_on_node(
             #phaseNone -> false,
         };
         if ls.target_nid == nid && ls.tag == tag && phase_ok {
-            tr' = tr.push(DispatchRecord(listener_id: ls.id, node_id: nid, phase:, label: ls.label));
+            .tr' = .tr.push(DispatchRecord(listener_id: ls.id, node_id: nid, phase:, label: ls.label));
             if ls.once {
-                rem' = rem.push(ls.id);
-            };
+                .rem' = .rem.push(ls.id);
+            }
             (ps1, is1, dp1) = match ls.action {
-                #actNone -> (ps, is_, dp),
-                #actStopProp -> (true, is_, dp),
-                #actStopImm -> (true, true, dp),
-                #actPreventDefault -> (ps, is_, dp || cancelable && !ls.passive),
-                #actStopAndPrevent -> (true, is_, dp || cancelable && !ls.passive),
+                #actNone -> (.ps, .is_, .dp),
+                #actStopProp -> (true, .is_, .dp),
+                #actStopImm -> (true, true, .dp),
+                #actPreventDefault -> (.ps, .is_, .dp || cancelable && !ls.passive),
+                #actStopAndPrevent -> (true, .is_, .dp || cancelable && !ls.passive),
             };
-            ps' = ps1;
-            is_' = is1;
-            dp' = dp1;
-        };
+            .ps' = ps1;
+            .is_' = is1;
+            .dp' = dp1;
+        }
     };
     DispatchOutcome(
         trace: res.tr,
@@ -161,9 +161,9 @@ evt_dispatch_pure(
         // Phase 1: Capture (`0 ..< last_i`)
         after_cap = loop i {
             initial .cur = init_out;
-            while i < last_i && !cur.prop_stopped;
+            while i < last_i && !.cur.prop_stopped;
             nid = get_int(path, i, -1);
-            cur' = deliver_on_node(listeners, nid, tag, #phaseCapture, cancelable, cur);
+            .cur' = deliver_on_node(listeners, nid, tag, #phaseCapture, cancelable, .cur);
         }.cur;
         // Phase 2: Target (`last_i`)
         after_tgt = if after_cap.prop_stopped { after_cap } else {
@@ -173,9 +173,9 @@ evt_dispatch_pure(
         if !bubbles || after_tgt.prop_stopped || last_i <= 0 { after_tgt } else {
             loop step {
                 initial .cur = after_tgt;
-                while step < last_i && !cur.prop_stopped;
+                while step < last_i && !.cur.prop_stopped;
                 nid = get_int(path, last_i - 1 - step, -1);
-                cur' = deliver_on_node(listeners, nid, tag, #phaseBubble, cancelable, cur);
+                .cur' = deliver_on_node(listeners, nid, tag, #phaseBubble, cancelable, .cur);
             }.cur
         }
     }

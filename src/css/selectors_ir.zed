@@ -81,8 +81,8 @@ css_parse_nth(raw: Utf8String) -> (int, int) {
         while i < of_bs.len;
         b = b_get(of_bs, i);
         if b != 32 && b != 9 {
-            acc' = acc.push(b_str(of_bs, i, i + 1));
-        };
+            .acc' = .acc.push(b_str(of_bs, i, i + 1));
+        }
     }.acc.concat("");
     if s == "odd" { (2, 1) } else if s == "even" { (2, 0) } else if !str_contains(s, "n") {
         bval = parse_dec_int(s) else #invalidInt -> @sentinel 0;
@@ -115,59 +115,59 @@ css_collect_balanced(toks: [CssToken], i0: int, close_kind: int) -> ([CssToken],
         initial depth = 0;
         initial .out: [CssToken] = [];
         initial done = false;
-        while i < toks.len && !done;
-        tk = if i >= 0 && i < toks.len { toks[i] } else { #eof };
+        while .i < toks.len && !done;
+        tk = if .i >= 0 && .i < toks.len { toks[.i] } else { #eof };
         match tk {
             #eof -> {
                 done' = true;
             },
             #lParen -> {
                 depth' = depth + 1;
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #function(name: _) -> {
                 depth' = depth + 1;
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #lBracket -> {
                 depth' = depth + 1;
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #lBrace -> {
                 depth' = depth + 1;
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #rParen -> if close_kind == 0 && depth == 0 {
-                i' = i + 1;
+                .i' = .i + 1;
                 done' = true;
             } else {
                 depth' = max(0, depth - 1);
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #rBracket -> if close_kind == 1 && depth == 0 {
-                i' = i + 1;
+                .i' = .i + 1;
                 done' = true;
             } else {
                 depth' = max(0, depth - 1);
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             #rBrace -> if close_kind == 2 && depth == 0 {
-                i' = i + 1;
+                .i' = .i + 1;
                 done' = true;
             } else {
                 depth' = max(0, depth - 1);
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
             _ -> {
-                out' = out.push(tk);
-                i' = i + 1;
+                .out' = .out.push(tk);
+                .i' = .i + 1;
             },
         };
     };

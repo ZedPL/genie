@@ -86,8 +86,8 @@ local measure_builtin_w(txt: Utf8String, font_px: f64, mono: bool, bold_mul: f64
         b = b_get(bs, i);
         // Count leading UTF-8 bytes (`b < 128 || b >= 192`) so multi-byte codepoints count once.
         if b < 128 || b >= 192 {
-            acc' = acc + ascii_advance_em(b, mono) * font_px * bold_mul;
-        };
+            .acc' = .acc + ascii_advance_em(b, mono) * font_px * bold_mul;
+        }
         i' = i + 1;
     }.acc
 }
@@ -101,24 +101,24 @@ text_split_tokens(txt: Utf8String, preserve_ws: bool) -> [Utf8String] {
         while i < bs.len;
         b = b_get(bs, i);
         if b == 10 && preserve_ws {
-            out' = out.push("\n");
+            .out' = .out.push("\n");
             i' = i + 1;
         } else if is_ascii_ws(b) {
             j = loop {
                 initial .k = i + 1;
-                while k < bs.len && is_ascii_ws(b_get(bs, k)) && !(preserve_ws && b_get(bs, k) == 10);
-                k' = k + 1;
+                while .k < bs.len && is_ascii_ws(b_get(bs, .k)) && !(preserve_ws && b_get(bs, .k) == 10);
+                .k' = .k + 1;
             }.k;
-            out' = out.push(if preserve_ws { b_str(bs, i, j) } else { " " });
+            .out' = .out.push(if preserve_ws { b_str(bs, i, j) } else { " " });
             i' = j;
         } else {
             j = loop {
                 initial .k = i + 1;
-                while k < bs.len && !is_ascii_ws(b_get(bs, k));
-                k' = k + 1;
+                while .k < bs.len && !is_ascii_ws(b_get(bs, .k));
+                .k' = .k + 1;
             }.k;
-            out' = out.push(b_str(bs, i, j));
+            .out' = .out.push(b_str(bs, i, j));
             i' = j;
-        };
+        }
     }.out
 }

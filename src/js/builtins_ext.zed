@@ -37,8 +37,8 @@ local approx_exp(x: f64) -> f64 = if x != x { x } else if x > 709.0 { 1.0 / 0.0 
         initial .sum = 1.0;
         initial .term = 1.0;
         while i < 24;
-        term' = term * x / f64(i + 1);
-        sum' = sum + term';
+        .term' = .term * x / f64(i + 1);
+        .sum' = .sum + .term';
     }.sum
 };
 
@@ -48,16 +48,16 @@ local approx_ln(x0: f64) -> f64 = if x0 != x0 || x0 < 0.0 { 0.0 / 0.0 } else if 
     sc = loop {
         initial .v = x0;
         initial .k = 0;
-        while v > 1.4 && k < 1024;
-        v' = v * 0.5;
-        k' = k + 1;
+        while .v > 1.4 && .k < 1024;
+        .v' = .v * 0.5;
+        .k' = .k + 1;
     };
     sc2 = loop {
         initial .v = sc.v;
         initial .k = sc.k;
-        while v < 0.6 && k > -1024;
-        v' = v * 2.0;
-        k' = k - 1;
+        while .v < 0.6 && .k > -1024;
+        .v' = .v * 2.0;
+        .k' = .k - 1;
     };
     y = (sc2.v - 1.0) / (sc2.v + 1.0);
     y2 = y * y;
@@ -65,8 +65,8 @@ local approx_ln(x0: f64) -> f64 = if x0 != x0 || x0 < 0.0 { 0.0 / 0.0 } else if 
         initial .acc = 0.0;
         initial .p = y;
         while i < 16;
-        acc' = acc + p / f64(2 * i + 1);
-        p' = p * y2;
+        .acc' = .acc + .p / f64(2 * i + 1);
+        .p' = .p * y2;
     }.acc;
     2.0 * s + f64(sc2.k) * 0.6931471805599453
 };
@@ -79,9 +79,9 @@ local approx_sin(x0: f64) -> f64 {
         initial .sum = 0.0;
         initial .term = x;
         while i < 11;
-        sum' = sum + term;
+        .sum' = .sum + .term;
         d = f64((2 * i + 2) * (2 * i + 3));
-        term' = 0.0 - term * x2 / d;
+        .term' = 0.0 - .term * x2 / d;
     }.sum
 }
 
@@ -137,10 +137,12 @@ eval_math(name: Utf8String, args: [JsVal], seed: int) -> (JsVal, int) = if name 
             initial .acc = js_to_number(arg_ext(args, 0));
             while i < args.len;
             v = js_to_number(arg_ext(args, i));
-            acc' = if acc != acc || v != v { 0.0 / 0.0 } else if name == "max" {
-                if v > acc || v == 0.0 && acc == 0.0 && is_neg_zero(acc) && !is_neg_zero(v) { v } else { acc }
-            } else if v < acc || v == 0.0 && acc == 0.0 && !is_neg_zero(acc) && is_neg_zero(v) { v } else {
-                acc
+            .acc' = if .acc != .acc || v != v { 0.0 / 0.0 } else if name == "max" {
+                if v > .acc || v == 0.0 && .acc == 0.0 && is_neg_zero(.acc) && !is_neg_zero(v) { v } else {
+                    .acc
+                }
+            } else if v < .acc || v == 0.0 && .acc == 0.0 && !is_neg_zero(.acc) && is_neg_zero(v) { v } else {
+                .acc
             };
         }.acc;
         (#jsNum(v: best), seed)
@@ -166,7 +168,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
         initial .ps: [Utf8String] = [];
         while i < args.len;
         code = bitAnd(js_to_i32(arg_ext(args, i)), 255);
-        ps' = ps.push(from_codepoint(code));
+        .ps' = .ps.push(from_codepoint(code));
     }.ps;
     (h, #jsStr(v: parts.concat("")), seed)
 } else if tag == "global.isNaN" || tag == "Number.isNaN" {
@@ -239,9 +241,9 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
                     ent_id = match sob.dense[i] { #jsObj(id: k) -> k, _ -> -1 };
                     eob = obj_or_dummy(h, ent_id);
                     if eob.dense.len >= 2 {
-                        ak' = ak.push(eob.dense[0]);
-                        av' = av.push(eob.dense[1]);
-                    };
+                        .ak' = .ak.push(eob.dense[0]);
+                        .av' = .av.push(eob.dense[1]);
+                    }
                 };
                 (st_m.ak, st_m.av)
             },
@@ -259,14 +261,14 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
                     el = sob.dense[i];
                     seen = loop j {
                         initial .hit = false;
-                        while j < acc.len && !hit;
-                        if js_same_value_zero(acc[j], el) {
-                            hit' = true;
-                        };
+                        while j < .acc.len && !.hit;
+                        if js_same_value_zero(.acc[j], el) {
+                            .hit' = true;
+                        }
                     }.hit;
                     if !seen {
-                        acc' = acc.push(el);
-                    };
+                        .acc' = .acc.push(el);
+                    }
                 }.acc
             },
             _ -> empty_set_v,
@@ -280,7 +282,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
     bs = loop i {
         initial .out: [int] = [];
         while i < blen && i < 262144;
-        out' = out.push(0);
+        .out' = .out.push(0);
     }.out;
     (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
     (h1, #jsObj(id: bid), seed)
@@ -317,13 +319,13 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
                             initial .out: [int] = [];
                             while i < tlen;
                             ev = sob.dense[i];
-                            out' = out.push(bitAnd(js_to_i32(ev), 255));
+                            .out' = .out.push(bitAnd(js_to_i32(ev), 255));
                         }.out
                     } else {
                         loop i {
                             initial .out: [int] = [];
                             while i < tlen * bpe;
-                            out' = out.push(0);
+                            .out' = .out.push(0);
                         }.out
                     };
                     (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
@@ -341,7 +343,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
             bs = loop i {
                 initial .out: [int] = [];
                 while i < tlen * bpe && i < 262144;
-                out' = out.push(0);
+                .out' = .out.push(0);
             }.out;
             (h1, bid) = js_alloc_obj(h, #okArrayBuf(bytes: bs), h.obj_proto);
             (h2, tid) = js_alloc_obj(

@@ -59,7 +59,7 @@ prop_css_style_sharing_hits() -> bool {
     items = loop i {
         initial .ps: [Utf8String] = ["<!DOCTYPE html><body><ul>"];
         while i < 12;
-        ps' = ps.push("<li class=row>item</li>");
+        .ps' = .ps.push("<li class=row>item</li>");
     }.ps
         .push("<li id=unique class=row>u</li></ul></body>")
         .concat("");
@@ -163,7 +163,7 @@ prop_linear_scaling_smoke() -> bool {
     words = loop i {
         initial .ps: [Utf8String] = [];
         while i < 64;
-        ps' = ps.push("word");
+        .ps' = .ps.push("word");
     }.ps.concat(" ");
     doc = dom_parse_html("<!DOCTYPE html><body><div id=w>" ++ words ++ "</div></body>");
     sh = css_parse_stylesheet(

@@ -17,7 +17,7 @@ local aes_sbox() -> [int] {
         while i < 256;
         hi = ascii_hex_val(b_get(bs, i * 2)) else #invalidHex -> @sentinel 0;
         lo = ascii_hex_val(b_get(bs, i * 2 + 1)) else #invalidHex -> @sentinel 0;
-        out' = out.push(bitOr(shl(hi, 4), lo));
+        .out' = .out.push(bitOr(shl(hi, 4), lo));
     }.out
 }
 
@@ -48,27 +48,27 @@ local aes_expand_key(key: [int], sb: [int]) -> ([int], int) {
         initial .w: [int] = loop k {
             initial .acc: [int] = [];
             while k < nk * 4;
-            acc' = acc.push(b_at(key, k));
+            .acc' = .acc.push(b_at(key, k));
         }.acc;
         initial i = nk;
-        while w.len < need_bytes;
-        base = w.len - 4;
-        t0 = b_at(w, base);
-        t1 = b_at(w, base + 1);
-        t2 = b_at(w, base + 2);
-        t3 = b_at(w, base + 3);
+        while .w.len < need_bytes;
+        base = .w.len - 4;
+        t0 = b_at(.w, base);
+        t1 = b_at(.w, base + 1);
+        t2 = b_at(.w, base + 2);
+        t3 = b_at(.w, base + 3);
         (u0, u1, u2, u3) = if bitAnd(i, nk - 1) == 0 {
             rc = rcon_byte(shr(i, if nk == 8 { 3 } else { 2 }));
             (bitXor(sbox_at(sb, t1), rc), sbox_at(sb, t2), sbox_at(sb, t3), sbox_at(sb, t0))
         } else if nk == 8 && bitAnd(i, 7) == 4 {
             (sbox_at(sb, t0), sbox_at(sb, t1), sbox_at(sb, t2), sbox_at(sb, t3))
         } else { (t0, t1, t2, t3) };
-        p_base = w.len - nk * 4;
-        w' = w
-            .push(bitXor(b_at(w, p_base), u0))
-            .push(bitXor(b_at(w, p_base + 1), u1))
-            .push(bitXor(b_at(w, p_base + 2), u2))
-            .push(bitXor(b_at(w, p_base + 3), u3));
+        p_base = .w.len - nk * 4;
+        .w' = .w
+            .push(bitXor(b_at(.w, p_base), u0))
+            .push(bitXor(b_at(.w, p_base + 1), u1))
+            .push(bitXor(b_at(.w, p_base + 2), u2))
+            .push(bitXor(b_at(.w, p_base + 3), u3));
         i' = i + 1;
     }.w;
     (ks, nr)
@@ -77,7 +77,7 @@ local aes_expand_key(key: [int], sb: [int]) -> ([int], int) {
 local xor_round_key(st: [int], ks: [int], r: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < 16;
-    out' = out.push(bitXor(b_at(st, i), b_at(ks, r * 16 + i)));
+    .out' = .out.push(bitXor(b_at(st, i), b_at(ks, r * 16 + i)));
 }.out;
 
 local sub_and_shift(st: [int], sb: [int]) -> [int] {
@@ -114,7 +114,7 @@ local mix_columns(st: [int]) -> [int] = loop col {
     r1 = bitXor(bitXor(s1, t), xtime(bitXor(s1, s2)));
     r2 = bitXor(bitXor(s2, t), xtime(bitXor(s2, s3)));
     r3 = bitXor(bitXor(s3, t), xtime(bitXor(s3, s0)));
-    out' = out.push(r0).push(r1).push(r2).push(r3);
+    .out' = .out.push(r0).push(r1).push(r2).push(r3);
 }.out;
 
 local aes_encrypt_block(block: [int], ks: [int], nr: int, sb: [int]) -> [int] {
@@ -123,7 +123,7 @@ local aes_encrypt_block(block: [int], ks: [int], nr: int, sb: [int]) -> [int] {
         initial r = 1;
         initial .st = s0;
         while r < nr;
-        st' = xor_round_key(mix_columns(sub_and_shift(st, sb)), ks, r);
+        .st' = xor_round_key(mix_columns(sub_and_shift(.st, sb)), ks, r);
         r' = r + 1;
     }.st;
     xor_round_key(sub_and_shift(s_mid, sb), ks, nr)
@@ -140,7 +140,7 @@ local gf_bit_is_set(xs: [int], bit_idx: int) -> bool {
 local gf_xor_blocks(a: [int], b: [int]) -> [int] = loop i {
     initial .out: [int] = [];
     while i < 16;
-    out' = out.push(bitXor(b_at(a, i), b_at(b, i)));
+    .out' = .out.push(bitXor(b_at(a, i), b_at(b, i)));
 }.out;
 
 local gf_shr1_r(v: [int]) -> [int] {
@@ -151,7 +151,7 @@ local gf_shr1_r(v: [int]) -> [int] {
         cur = b_at(v, i);
         prev_lsb = if i > 0 { bitAnd(b_at(v, i - 1), 1) } else { 0 };
         nb = bitOr(shr(cur, 1), shl(prev_lsb, 7));
-        out' = out.push(bitAnd(nb, 255));
+        .out' = .out.push(bitAnd(nb, 255));
     }.out;
     if lsb != 0 {
         b0 = bitXor(b_at(shifted, 0), 225);
@@ -164,29 +164,29 @@ local gf_mul(x: [int], y: [int]) -> [int] = loop i {
     initial .v = y;
     while i < 128;
     if gf_bit_is_set(x, i) {
-        z' = gf_xor_blocks(z, v);
-    };
-    v' = gf_shr1_r(v);
+        .z' = gf_xor_blocks(.z, .v);
+    }
+    .v' = gf_shr1_r(.v);
 }.z;
 
 local push_u64_be(acc0: [int], v: int) -> [int] = loop i {
     initial .acc = acc0;
     while i < 8;
     sh = max(0, (7 - i) * 8);
-    acc' = acc.push(bitAnd(shr(v, sh), 255));
+    .acc' = .acc.push(bitAnd(shr(v, sh), 255));
 }.acc;
 
 local gcm_ghash(h: [int], aad: [int], ctext: [int]) -> [int] {
     buf = loop {
         initial .b = aad;
-        while bitAnd(b.len, 15) != 0;
-        b' = b.push(0);
+        while bitAnd(.b.len, 15) != 0;
+        .b' = .b.push(0);
     }.b;
     buf2 = concat_ints(buf, ctext);
     buf3 = loop {
         initial .b = buf2;
-        while bitAnd(b.len, 15) != 0;
-        b' = b.push(0);
+        while bitAnd(.b.len, 15) != 0;
+        .b' = .b.push(0);
     }.b;
     aad_bits = aad.len * 8;
     ct_bits = ctext.len * 8;
@@ -196,7 +196,7 @@ local gcm_ghash(h: [int], aad: [int], ctext: [int]) -> [int] {
         initial .y = zero_block16();
         while bi < blocks;
         blk = full.slice(bi * 16, (bi + 1) * 16);
-        y' = gf_mul(gf_xor_blocks(y, blk), h);
+        .y' = gf_mul(gf_xor_blocks(.y, blk), h);
     }.y
 }
 
@@ -216,14 +216,14 @@ local gcm_gctr(icb: [int], input: [int], ks: [int], nr: int, sb: [int]) -> [int]
     initial .cb = icb;
     initial .out: [int] = [];
     while off < input.len;
-    ks_blk = aes_encrypt_block(cb, ks, nr, sb);
+    ks_blk = aes_encrypt_block(.cb, ks, nr, sb);
     take = min(16, input.len - off);
-    out' = loop j {
-        initial .acc = out;
+    .out' = loop j {
+        initial .acc = .out;
         while j < take;
-        acc' = acc.push(bitXor(b_at(input, off + j), b_at(ks_blk, j)));
+        .acc' = .acc.push(bitXor(b_at(input, off + j), b_at(ks_blk, j)));
     }.acc;
-    cb' = inc32_ctr(cb);
+    .cb' = inc32_ctr(.cb);
     off' = off + 16;
 }.out;
 
@@ -236,7 +236,7 @@ gcm_ct_eq(a: [int], b: [int]) -> bool = if a.len != b.len { false } else {
     diff = loop i {
         initial .d = 0;
         while i < a.len;
-        d' = bitOr(d, bitXor(b_at(a, i), b_at(b, i)));
+        .d' = bitOr(.d, bitXor(b_at(a, i), b_at(b, i)));
     }.d;
     diff == 0
 };

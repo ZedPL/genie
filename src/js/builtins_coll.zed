@@ -27,10 +27,10 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
                 k0 = arg_c(args, 0);
                 idx = loop i {
                     initial .hit = -1;
-                    while i < keys.len && hit < 0;
+                    while i < keys.len && .hit < 0;
                     if js_same_value_zero(keys[i], k0) {
-                        hit' = i;
-                    };
+                        .hit' = i;
+                    }
                 }.hit;
                 if op == "get" {
                     (h, if idx >= 0 && idx < vals.len { vals[idx] } else { #jsUndef })
@@ -64,10 +64,10 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
                 v0 = arg_c(args, 0);
                 idx = loop i {
                     initial .hit = -1;
-                    while i < items.len && hit < 0;
+                    while i < items.len && .hit < 0;
                     if js_same_value_zero(items[i], v0) {
-                        hit' = i;
-                    };
+                        .hit' = i;
+                    }
                 }.hit;
                 if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "add" {
                     if idx >= 0 { (h, #jsObj(id: oid)) } else {
@@ -96,11 +96,11 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             #okWeakMap(entries:) -> {
                 idx = loop i {
                     initial .hit = -1;
-                    while i < entries.len && hit < 0;
+                    while i < entries.len && .hit < 0;
                     ek = entries[i][0];
                     if ek == key_id {
-                        hit' = i;
-                    };
+                        .hit' = i;
+                    }
                 }.hit;
                 if op == "get" {
                     if idx >= 0 && idx < entries.len {
@@ -120,9 +120,9 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
                         while i < entries.len;
                         if i != idx {
                             if i > idx {
-                                out' = out.push(entries[i]);
-                            };
-                        };
+                                .out' = .out.push(entries[i]);
+                            }
+                        }
                     }.out;
                     os1 = set_obj_c(h.objs, oid, ob with { kind = #okWeakMap(entries: ne) });
                     (h with { objs = os1 }, #jsBool(v: true))
@@ -136,10 +136,10 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
             #okWeakSet(ids:) -> {
                 idx = loop i {
                     initial .hit = -1;
-                    while i < ids.len && hit < 0;
+                    while i < ids.len && .hit < 0;
                     if ids[i] == key_id {
-                        hit' = i;
-                    };
+                        .hit' = i;
+                    }
                 }.hit;
                 if op == "has" { (h, #jsBool(v: idx >= 0)) } else if op == "add" && key_id >= 0 {
                     ni = if idx >= 0 { ids } else { ids.push(key_id) };
@@ -159,23 +159,23 @@ js_call_collection_method(h: JsHeap, oid: int[0..], prefix: Utf8String, op: Utf8
 /// Lexicographically sorts [items] for default `Array.prototype.sort()`.
 js_sort_vals_lex(items: [JsVal]) -> [JsVal] = loop i {
     initial .arr = items;
-    while i < arr.len;
+    while i < .arr.len;
     s1 = loop j {
-        initial .cur = arr;
+        initial .cur = .arr;
         initial pos = i;
-        while pos > 0 && pos < cur.len;
-        a = cur[pos - 1];
-        b = cur[pos];
+        while pos > 0 && pos < .cur.len;
+        a = .cur[pos - 1];
+        b = .cur[pos];
         if js_to_str(a) > js_to_str(b) {
-            t1 = cur.set(pos - 1, b);
+            t1 = .cur.set(pos - 1, b);
             t2 = if pos < t1.len { t1.set(pos, a) } else { t1 };
-            cur' = t2;
+            .cur' = t2;
             pos' = pos - 1;
         } else {
             pos' = 0;
-        };
+        }
     }.cur;
-    arr' = s1;
+    .arr' = s1;
 }.arr;
 
 /// Dispatches `TypedArray` view `getUint8`/`setUint8` over backing `ArrayBuffer`.

@@ -34,18 +34,18 @@ csp_parse(header: Utf8String) -> CspPolicy {
                 toks = split_ascii_ws(seg);
                 if toks.len > 0 {
                     name = str_to_ascii_lower(toks[0]);
-                    if !m.contains(name) {
+                    if !.m.contains(name) {
                         srcs = loop {
                             initial k = 1;
                             initial .out: [Utf8String] = [];
                             while k < toks.len;
-                            out' = out.push(toks[k]);
+                            .out' = .out.push(toks[k]);
                             k' = k + 1;
                         }.out;
-                        m' = m.set(name, srcs);
-                    };
-                };
-            };
+                        .m' = .m.set(name, srcs);
+                    }
+                }
+            }
         }.m;
         CspPolicy(directives: dirs, active: dirs.len > 0)
     }
@@ -94,13 +94,13 @@ csp_allows_url(
         #unconstrained -> true,
         srcs -> loop i {
             initial .ok = false;
-            while i < srcs.len && !ok;
+            while i < srcs.len && !.ok;
             s = srcs[i];
             if str_eq_ascii_ci(s, "'none'") {
-                ok' = false;
+                .ok' = false;
             } else if source_matches_url(s, target_url, doc_url) {
-                ok' = true;
-            };
+                .ok' = true;
+            }
         }.ok,
     }
 };
@@ -117,23 +117,23 @@ csp_allows_inline(
         srcs -> {
             has_none = loop i {
                 initial .found = false;
-                while i < srcs.len && !found;
+                while i < srcs.len && !.found;
                 if str_eq_ascii_ci(srcs[i], "'none'") {
-                    found' = true;
-                };
+                    .found' = true;
+                }
             }.found;
             if has_none { false } else {
                 loop i {
                     initial .ok = false;
-                    while i < srcs.len && !ok;
+                    while i < srcs.len && !.ok;
                     s = srcs[i];
                     if str_eq_ascii_ci(s, "'unsafe-inline'") {
-                        ok' = true;
+                        .ok' = true;
                     } else if nonce != "" && s == "'nonce-" ++ nonce ++ "'" {
-                        ok' = true;
+                        .ok' = true;
                     } else if sha256_b64 != "" && s == "'sha256-" ++ sha256_b64 ++ "'" {
-                        ok' = true;
-                    };
+                        .ok' = true;
+                    }
                 }.ok
             }
         },
@@ -146,10 +146,10 @@ csp_allows_eval(pol: CspPolicy) -> bool = if !pol.active { true } else {
         #unconstrained -> true,
         srcs -> loop i {
             initial .ok = false;
-            while i < srcs.len && !ok;
+            while i < srcs.len && !.ok;
             if str_eq_ascii_ci(srcs[i], "'unsafe-eval'") {
-                ok' = true;
-            };
+                .ok' = true;
+            }
         }.ok,
     }
 };

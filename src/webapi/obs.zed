@@ -82,11 +82,11 @@ resize_obs_new(p: ObserverPool, cb: JsVal) -> (ObserverPool, int[1..]) {
 resize_obs_observe(p: ObserverPool, obs_id: int[1..], nid: int[0..]) -> ObserverPool {
     has = loop i {
         initial .found = false;
-        while i < p.resize_watches.len && !found;
+        while i < p.resize_watches.len && !.found;
         w = p.resize_watches[i];
         if w.obs_id == obs_id && w.nid == nid {
-            found' = true;
-        };
+            .found' = true;
+        }
     }.found;
     if has { p } else {
         rw = ResizeWatch(obs_id:, nid:, last_w: -1.0, last_h: -1.0, has_prev: false);
@@ -102,8 +102,8 @@ resize_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> ObserverPoo
         w = p.resize_watches[i];
         drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
         if !drop {
-            out' = out.push(w);
-        };
+            .out' = .out.push(w);
+        }
     }.out;
     p with { resize_watches = kept }
 }
@@ -120,11 +120,11 @@ resize_obs_evaluate(p: ObserverPool, lt: LayoutTree) -> (ObserverPool, [ResizeDe
         r = cssom_get_bounding_client_rect(lt, w.nid);
         changed = !ob.disconnected && (!w.has_prev || r.w != w.last_w || r.h != w.last_h);
         if changed {
-            delivs' = delivs.push(ResizeDelivery(cb: ob.cb, nid: w.nid, width: r.w, height: r.h));
-            ws' = ws.push(w with { last_w = r.w, last_h = r.h, has_prev = true });
+            .delivs' = .delivs.push(ResizeDelivery(cb: ob.cb, nid: w.nid, width: r.w, height: r.h));
+            .ws' = .ws.push(w with { last_w = r.w, last_h = r.h, has_prev = true });
         } else {
-            ws' = ws.push(w);
-        };
+            .ws' = .ws.push(w);
+        }
     };
     (p with { resize_watches = res.ws }, res.delivs)
 }
@@ -160,8 +160,8 @@ intersect_obs_unobserve(p: ObserverPool, obs_id: int[1..], nid: int) -> Observer
         w = p.intersect_watches[i];
         drop = w.obs_id == obs_id && (nid < 0 || w.nid == nid);
         if !drop {
-            out' = out.push(w);
-        };
+            .out' = .out.push(w);
+        }
     }.out;
     p with { intersect_watches = kept }
 }
@@ -199,13 +199,13 @@ intersect_obs_evaluate(p: ObserverPool, lt: LayoutTree, vp_w: f64, vp_h: f64) ->
         is_int = iw > 0.0 && ih > 0.0 && ratio >= w.threshold;
         changed = !ob.disconnected && (!w.has_prev || is_int != w.last_intersecting);
         if changed {
-            delivs' = delivs.push(
+            .delivs' = .delivs.push(
                 IntersectDelivery(cb: ob.cb, nid: w.nid, is_intersecting: is_int, ratio:, rect: tr),
             );
-            ws' = ws.push(w with { last_intersecting = is_int, last_ratio = ratio, has_prev = true });
+            .ws' = .ws.push(w with { last_intersecting = is_int, last_ratio = ratio, has_prev = true });
         } else {
-            ws' = ws.push(w);
-        };
+            .ws' = .ws.push(w);
+        }
     };
     (p with { intersect_watches = res.ws }, res.delivs)
 }

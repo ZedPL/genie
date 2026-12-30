@@ -95,7 +95,7 @@ js_val_to_bytes(h: JsHeap, v: JsVal) -> [int] = match v {
             #okArray -> loop i {
                 initial .out: [int] = [];
                 while i < ob.dense.len;
-                out' = out.push(bitAnd(js_to_i32(ob.dense[i]), 255));
+                .out' = .out.push(bitAnd(js_to_i32(ob.dense[i]), 255));
             }.out,
             _ -> [],
         }
@@ -137,7 +137,7 @@ local join_console_args(args: [JsVal]) -> Utf8String {
     ps = loop i {
         initial .out: [Utf8String] = [];
         while i < args.len;
-        out' = out.push(js_to_str(args[i]));
+        .out' = .out.push(js_to_str(args[i]));
     }.out;
     join_strs(ps, " ")
 }
@@ -219,10 +219,10 @@ local dispatch_crypto_host(w0: BrowserWindow, tag: Utf8String, args: [JsVal]) ->
                                     initial .bs = bytes;
                                     while i < rnd.len;
                                     pos = max(0, byte_off) + i;
-                                    if pos >= 0 && pos < bs.len {
-                                        b1: [int] = bs.set(pos, rnd[i]);
-                                        bs' = b1;
-                                    };
+                                    if pos >= 0 && pos < .bs.len {
+                                        b1: [int] = .bs.set(pos, rnd[i]);
+                                        .bs' = b1;
+                                    }
                                 }.bs;
                                 objs = w0.vm.heap.objs;
                                 os1: [JsObj] = if buf_id >= 0 && buf_id < objs.len {
@@ -365,7 +365,7 @@ dispatch_env_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
             initial .out: [JsVal] = [];
             while i < es.len;
             e = es[i];
-            (h1, oid) = js_alloc_plain(h);
+            (h1, oid) = js_alloc_plain(.h);
             h2 = install_props_table(
                 h1,
                 oid,
@@ -376,8 +376,8 @@ dispatch_env_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
                     ("duration", #jsNum(v: e.duration)),
                 ],
             );
-            h' = h2;
-            out' = out.push(#jsObj(id: oid));
+            .h' = h2;
+            .out' = .out.push(#jsObj(id: oid));
         };
         (hf, aid) = js_alloc_array(res.h, res.out);
         wres(w0 with { vm = w0.vm with { heap = hf } }, #jsObj(id: aid))

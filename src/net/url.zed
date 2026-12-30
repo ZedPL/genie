@@ -63,14 +63,14 @@ local split_scheme(raw: Utf8String) -> (Utf8String, int) | #noScheme {
             initial i = 1;
             initial .colon = -1;
             initial .bad = false;
-            while i < bs.len && colon < 0 && !bad;
+            while i < bs.len && .colon < 0 && !.bad;
             b = b_get(bs, i);
             if b == 58 {
-                colon' = i;
+                .colon' = i;
             } else if is_scheme_char(b) {
                 i' = i + 1;
             } else {
-                bad' = true;
+                .bad' = true;
             }
         };
         if st.colon > 0 && !st.bad { (str_to_ascii_lower(b_str(bs, 0, st.colon)), st.colon + 1) } else {
@@ -89,14 +89,14 @@ url_normalize_path(raw_path: Utf8String) -> Utf8String = if raw_path == "" { "/"
         seg = segs[i];
         if !(seg == "." || seg == "" && i == 0 && leading_slash) {
             if seg == ".." {
-                if acc.len > 0 {
-                    (rest, _) = acc.pop() else #empty -> (acc, "");
-                    acc' = rest;
-                };
+                if .acc.len > 0 {
+                    (rest, _) = .acc.pop() else #empty -> (.acc, "");
+                    .acc' = rest;
+                }
             } else {
-                acc' = acc.push(seg);
-            };
-        };
+                .acc' = .acc.push(seg);
+            }
+        }
     }.acc;
     joined = join_strs(stack, "/");
     if leading_slash { "/" ++ joined } else { joined }
@@ -164,8 +164,8 @@ local split_auth_and_tail(after_slashes: Utf8String) -> (Utf8String, Utf8String)
     bs = after_slashes.bytes();
     cut = loop {
         initial .p = 0;
-        while p < bs.len && !(b_get(bs, p) == 35 || b_get(bs, p) == 47 || b_get(bs, p) == 63);
-        p' = p + 1;
+        while .p < bs.len && !(b_get(bs, .p) == 35 || b_get(bs, .p) == 47 || b_get(bs, .p) == 63);
+        .p' = .p + 1;
     }.p;
     (str_slice_bytes(after_slashes, 0, cut), str_slice_bytes(after_slashes, cut, bs.len))
 }
@@ -342,7 +342,7 @@ pct_encode(s: Utf8String, space_as_plus: bool) -> Utf8String {
         tok = if space_as_plus && b == 32 { "+" } else if is_unreserved { from_codepoint(b) } else {
             pct_escape_byte(b)
         };
-        out' = out.push(tok);
+        .out' = .out.push(tok);
     }.out;
     join_strs(parts, "")
 }
@@ -357,17 +357,17 @@ pct_decode(s: Utf8String, plus_as_space: bool) -> Utf8String {
         while i < bs.len;
         b = b_get(bs, i);
         if plus_as_space && b == 43 {
-            c0 = if i > seg { chunks.push(bs.slice(seg, i)) } else { chunks };
-            chunks' = c0.push(Bytes(32));
-            seg' = i + 1;
+            c0 = if i > .seg { .chunks.push(bs.slice(.seg, i)) } else { .chunks };
+            .chunks' = c0.push(Bytes(32));
+            .seg' = i + 1;
             i' = i + 1;
         } else if b == 37 && i + 2 < bs.len {
             d1 = ascii_hex_val(b_get(bs, i + 1)) else #invalidHex -> @sentinel -1;
             d2 = ascii_hex_val(b_get(bs, i + 2)) else #invalidHex -> @sentinel -1;
             if d1 >= 0 && d2 >= 0 {
-                c0 = if i > seg { chunks.push(bs.slice(seg, i)) } else { chunks };
-                chunks' = c0.push(Bytes(bitAnd(d1 * 16 + d2, 255)));
-                seg' = i + 3;
+                c0 = if i > .seg { .chunks.push(bs.slice(.seg, i)) } else { .chunks };
+                .chunks' = c0.push(Bytes(bitAnd(d1 * 16 + d2, 255)));
+                .seg' = i + 3;
                 i' = i + 3;
             } else {
                 i' = i + 1;
@@ -402,8 +402,8 @@ search_params_parse(query: Utf8String) -> [SearchParam] {
                         value: pct_decode(str_slice_bytes(p, eq + 1, p.byte_len), true),
                     ),
                 };
-                out' = out.push(entry);
-            };
+                .out' = .out.push(entry);
+            }
         }.out
     }
 }
@@ -414,7 +414,7 @@ search_params_serialize(params: [SearchParam]) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < params.len;
         p = params[i];
-        out' = out.push(pct_encode(p.name, true) ++ "=" ++ pct_encode(p.value, true));
+        .out' = .out.push(pct_encode(p.name, true) ++ "=" ++ pct_encode(p.value, true));
     }.out;
     join_strs(parts, "&")
 }

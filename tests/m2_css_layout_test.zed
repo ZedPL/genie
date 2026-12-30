@@ -131,8 +131,8 @@ local c3_code() -> int {
     same_rt = style_map_get(sm1, r0).rule_node_id == style_map_get(sm1, r1).rule_node_id;
     parity = loop i {
         initial .ok = sm1.hashes.len == sm8.hashes.len;
-        while i < sm1.hashes.len && ok;
-        ok' = get_int(sm1.hashes, i, 0) == get_int(sm8.hashes, i, -1);
+        while i < sm1.hashes.len && .ok;
+        .ok' = get_int(sm1.hashes, i, 0) == get_int(sm8.hashes, i, -1);
     }.ok;
     a1 = dom_set_attr(a0, r0, "data-tag", "x");
     lid = by_id(a1, "list");

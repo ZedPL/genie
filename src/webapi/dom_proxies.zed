@@ -19,7 +19,7 @@ install_method_table(h0: JsHeap, oid: int, pairs: [(Utf8String, Utf8String)]) ->
     initial .h = h0;
     while i < pairs.len;
     (mname, mtag) = pairs[i];
-    h' = js_set_prop_str(h, oid, mname, #jsNativeFn(tag: mtag, name: mname));
+    .h' = js_set_prop_str(.h, oid, mname, #jsNativeFn(tag: mtag, name: mname));
 }.h;
 
 /// Allocates a plain host object tagged with `(__web_kind, __web_id)` and [methods].
@@ -120,7 +120,7 @@ local shadow_methods() -> [(Utf8String, Utf8String)] {
     loop i {
         initial .out = d;
         while i < e.len;
-        out' = out.push(e[i]);
+        .out' = .out.push(e[i]);
     }.out
 }
 
@@ -227,10 +227,10 @@ camel_to_kebab(s: Utf8String) -> Utf8String {
         while i < bs.len;
         b = b_get(bs, i);
         if b >= 65 && b <= 90 {
-            p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-            parts' = p0.push("-").push(from_codepoint(b + 32));
-            seg' = i + 1;
-        };
+            p0 = if i > .seg { .parts.push(b_str(bs, .seg, i)) } else { .parts };
+            .parts' = p0.push("-").push(from_codepoint(b + 32));
+            .seg' = i + 1;
+        }
     };
     if r.seg == 0 { s } else {
         tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
@@ -246,11 +246,11 @@ inline_style_get(raw: Utf8String, prop_name: Utf8String) -> Utf8String {
         initial .found = "";
         while i < parts.len;
         seg = str_trim_ascii(parts[i]);
-        found' = match str_index_of_from(seg, ":", 0) {
-            #notFound -> found,
+        .found' = match str_index_of_from(seg, ":", 0) {
+            #notFound -> .found,
             c -> {
                 pk = str_to_ascii_lower(str_trim_ascii(str_slice_bytes(seg, 0, c)));
-                if pk == k { str_trim_ascii(str_slice_bytes(seg, c + 1, seg.byte_len)) } else { found }
+                if pk == k { str_trim_ascii(str_slice_bytes(seg, c + 1, seg.byte_len)) } else { .found }
             },
         };
     }.found
@@ -270,9 +270,9 @@ inline_style_set(raw: Utf8String, prop_name: Utf8String, val: Utf8String) -> Utf
                 c -> str_to_ascii_lower(str_trim_ascii(str_slice_bytes(seg, 0, c))),
             };
             if pk != k {
-                out' = out.push(seg);
-            };
-        };
+                .out' = .out.push(seg);
+            }
+        }
     }.out;
     kept2 = if str_trim_ascii(val) != "" { kept.push(k ++ ": " ++ str_trim_ascii(val)) } else { kept };
     join_strs(kept2, "; ")

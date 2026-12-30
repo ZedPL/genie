@@ -34,7 +34,7 @@ local install_methods(h0: JsHeap, oid: int, prefix: Utf8String, names: [Utf8Stri
     initial .h = h0;
     while i < names.len;
     nm = names[i];
-    h' = js_set_prop_str(h, max(0, oid), nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
+    .h' = js_set_prop_str(.h, max(0, oid), nm, #jsNativeFn(tag: prefix ++ nm, name: nm));
 }.h;
 
 /// Installs a global constructor object `[name]` supporting `new`/`call` via `ctor:[name]` plus static
@@ -212,7 +212,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
         items = loop i {
             initial .out = empty_vals_b();
             while i < n && i < 65536;
-            out' = out.push(#jsUndef);
+            .out' = .out.push(#jsUndef);
         }.out;
         (h1, aid) = js_alloc_array(h, items);
         (h1, #jsObj(id: aid), seed)
@@ -224,7 +224,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
                 loop i {
                     initial .out = empty_vals_b();
                     while i < bs.len;
-                    out' = out.push(#jsStr(v: str_slice_bytes(s, i, i + 1)));
+                    .out' = .out.push(#jsStr(v: str_slice_bytes(s, i, i + 1)));
                 }.out
             },
             #jsObj(id:) -> {
@@ -259,7 +259,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
         vs = loop i {
             initial .out = empty_vals_b();
             while i < ks.len;
-            out' = out.push(#jsStr(v: ks[i]));
+            .out' = .out.push(#jsStr(v: ks[i]));
         }.out;
         (h1, aid) = js_alloc_array(h, vs);
         (h1, #jsObj(id: aid), seed)
@@ -268,9 +268,9 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
             initial .hc = h;
             initial .out = empty_vals_b();
             while i < ks.len;
-            (hc1, v) = js_get_prop_str(hc, oid, ks[i]);
-            hc' = hc1;
-            out' = out.push(v);
+            (hc1, v) = js_get_prop_str(.hc, oid, ks[i]);
+            .hc' = hc1;
+            .out' = .out.push(v);
         };
         (hf, aid) = js_alloc_array(st.hc, st.out);
         (hf, #jsObj(id: aid), seed)
@@ -280,10 +280,10 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
             initial .out = empty_vals_b();
             while i < ks.len;
             k = ks[i];
-            (hc1, v) = js_get_prop_str(hc, oid, k);
+            (hc1, v) = js_get_prop_str(.hc, oid, k);
             (hc2, pair_id) = js_alloc_array(hc1, [#jsStr(v: k), v]);
-            hc' = hc2;
-            out' = out.push(#jsObj(id: pair_id));
+            .hc' = hc2;
+            .out' = .out.push(#jsObj(id: pair_id));
         };
         (hf, aid) = js_alloc_array(st.hc, st.out);
         (hf, #jsObj(id: aid), seed)
@@ -297,15 +297,15 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
             while j < args.len;
             src_oid = match arg_at(args, j) { #jsObj(id:) -> id, _ -> -1 };
             if src_oid >= 0 {
-                ks = js_own_keys(hc, src_oid);
-                hc' = loop k {
-                    initial .h2 = hc;
+                ks = js_own_keys(.hc, src_oid);
+                .hc' = loop k {
+                    initial .h2 = .hc;
                     while k < ks.len;
                     key = ks[k];
-                    (h3, v) = js_get_prop_str(h2, src_oid, key);
-                    h2' = js_set_prop_str(h3, t_oid, key, v);
+                    (h3, v) = js_get_prop_str(.h2, src_oid, key);
+                    .h2' = js_set_prop_str(h3, t_oid, key, v);
                 }.h2;
-            };
+            }
             j' = j + 1;
         }.hc;
         (hf, #jsObj(id: t_oid), seed)
@@ -321,18 +321,18 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
             while i < keys.len;
             k = js_to_str(keys[i]);
             v = if i >= 0 && i < vals.len { vals[i] } else { #jsUndef };
-            hc' = js_set_prop_str(hc, oid, k, v);
+            .hc' = js_set_prop_str(.hc, oid, k, v);
         }.hc,
         _ -> loop i {
             initial .hc = h1;
             while i < ob.dense.len;
             p_id = match ob.dense[i] { #jsObj(id:) -> id, _ -> -1 };
-            pob = obj_at(hc.objs, p_id);
+            pob = obj_at(.hc.objs, p_id);
             if pob.dense.len >= 2 {
                 k = js_to_str(pob.dense[0]);
                 v = pob.dense[1];
-                hc' = js_set_prop_str(hc, oid, k, v);
-            };
+                .hc' = js_set_prop_str(.hc, oid, k, v);
+            }
         }.hc,
     };
     (h_out, #jsObj(id: oid), seed)
@@ -364,7 +364,7 @@ js_call_pure_builtin(h: JsHeap, tag: Utf8String, _this_v: JsVal, args: [JsVal], 
     line = loop i {
         initial .out: [Utf8String] = [];
         while i < args.len;
-        out' = out.push(js_to_str(arg_at(args, i)));
+        .out' = .out.push(js_to_str(arg_at(args, i)));
     }.out.concat(" ");
     (_, log_v) = js_get_prop_str(h, h.global_obj, "__console_logs");
     lid = match log_v { #jsObj(id:) -> id, _ -> -1 };

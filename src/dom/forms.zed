@@ -49,20 +49,20 @@ form_control_value(a: DomArena, eid: int) -> Utf8String = match dom_get_node(a, 
                 initial .has_first = false;
                 initial .sel_v = "";
                 initial .has_sel = false;
-                while i < opts.len && !has_sel;
+                while i < opts.len && !.has_sel;
                 oid = get_int(opts, i, -1);
                 onode = fm_node(a, oid);
                 if onode.kind is #element && onode.tag == "option" {
                     ov = fm_attr(a, oid, "value", dom_text_content(a, oid));
-                    if !has_first {
-                        first_v' = ov;
-                        has_first' = true;
-                    };
+                    if !.has_first {
+                        .first_v' = ov;
+                        .has_first' = true;
+                    }
                     if dom_has_attr(a, oid, "selected") {
-                        sel_v' = ov;
-                        has_sel' = true;
-                    };
-                };
+                        .sel_v' = ov;
+                        .has_sel' = true;
+                    }
+                }
             };
             if st.has_sel { st.sel_v } else { st.first_v }
         }
@@ -165,12 +165,12 @@ form_is_valid(a: DomArena, form_id: int) -> bool {
     descs = dom_descendants_preorder(a, form_id, false);
     loop i {
         initial .ok = true;
-        while i < descs.len && ok;
+        while i < descs.len && .ok;
         cid = get_int(descs, i, -1);
         cn = fm_node(a, cid);
         if cn.kind is #element && (cn.tag == "input" || cn.tag == "select" || cn.tag == "textarea") {
-            ok' = form_check_validity(a, cid).valid;
-        };
+            .ok' = form_check_validity(a, cid).valid;
+        }
     }.ok
 }
 
@@ -195,9 +195,9 @@ form_collect_data(a: DomArena, form_id: int) -> [FormFieldEntry] {
                         && (str_eq_ascii_ci(itype, "checkbox") || str_eq_ascii_ci(itype, "radio")) {
                         fm_attr(a, cid, "value", "on")
                     } else { form_control_value(a, cid) };
-                    out' = out.push(FormFieldEntry(name: fname, value: v));
-                };
-            };
-        };
+                    .out' = .out.push(FormFieldEntry(name: fname, value: v));
+                }
+            }
+        }
     }.out
 }

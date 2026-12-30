@@ -65,10 +65,10 @@ vm_new(prog: JsProgram, bridge: DomBridge, budget: VmBudget) -> VmState = VmStat
 local push_call_frame(vm: VmState, fn_idx: int, closure_id: int, args: [JsVal]) -> VmState {
     if vm.frames.len >= vm.budget.max_frames {
         return vm_fail(vm, #frameOverflow);
-    };
+    }
     if fn_idx < 0 || fn_idx >= vm.prog.funcs.len {
         return vm_fail(vm, #invalidTarget);
-    };
+    }
     proto = if fn_idx >= 0 && fn_idx < vm.prog.funcs.len { vm.prog.funcs[fn_idx] } else {
         JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: [])
     };
@@ -101,9 +101,9 @@ local trim_vals(xs: [JsVal], new_len: int) -> [JsVal] {
     target = if new_len > 0 { new_len } else { 0 };
     loop {
         initial .cur = xs;
-        while cur.len > target && cur.len > 0;
-        (nxt, _) = cur.pop();
-        cur' = nxt;
+        while .cur.len > target && .cur.len > 0;
+        (nxt, _) = .cur.pop();
+        .cur' = nxt;
     }.cur
 }
 
@@ -169,17 +169,17 @@ local exec_call(vm: VmState, argc: int) -> VmState {
         initial .cur = vm;
         initial .rev: [JsVal] = [];
         while i < argc;
-        (c1, arg) = vm_pop(cur);
-        cur' = c1;
-        rev' = rev.push(arg);
+        (c1, arg) = vm_pop(.cur);
+        .cur' = c1;
+        .rev' = .rev.push(arg);
     };
     (vm1, callee) = vm_pop(popped.cur);
     if vm1.status != #ok {
         return vm1;
-    };
+    }
     if callee.tag != #vClosure {
         return vm_fail(vm1, #typeError);
-    };
+    }
     args = loop i {
         initial out: [JsVal] = [];
         while i < popped.rev.len;
@@ -299,28 +299,28 @@ local run_loop(vm: VmState) -> (VmState, JsVal) {
         initial .cur = vm;
         initial .out = js_undef();
         initial done = false;
-        _ = out;
-        if done || cur.status != #ok || cur.frames.len == 0 {
+        _ = .out;
+        if done || .cur.status != #ok || .cur.frames.len == 0 {
             break;
-        };
-        b_res = budget_charge_fuel(cur.budget, 1);
+        }
+        b_res = budget_charge_fuel(.cur.budget, 1);
         cur1 = match b_res {
-            #outOfFuel -> vm_fail(cur, #outOfFuel),
+            #outOfFuel -> vm_fail(.cur, #outOfFuel),
             b1 -> VmState(
-                prog: cur.prog,
-                heap: cur.heap,
-                bridge: cur.bridge,
+                prog: .cur.prog,
+                heap: .cur.heap,
+                bridge: .cur.bridge,
                 budget: b1,
-                stack: cur.stack,
-                locals: cur.locals,
-                globals: cur.globals,
-                frames: cur.frames,
-                status: cur.status,
+                stack: .cur.stack,
+                locals: .cur.locals,
+                globals: .cur.globals,
+                frames: .cur.frames,
+                status: .cur.status,
             ),
         };
         if cur1.status != #ok {
-            cur' = cur1;
-            out' = js_undef();
+            .cur' = cur1;
+            .out' = js_undef();
             done' = true;
         } else {
             fr = if cur1.frames.len > 0 { cur1.frames[cur1.frames.len - 1] } else {
@@ -331,18 +331,18 @@ local run_loop(vm: VmState) -> (VmState, JsVal) {
             } else { JsFuncProto(name: "", arity: 0, n_locals: 0, consts: [], code: []) };
             if fr.pc < 0 || fr.pc >= proto.code.len {
                 (c2, rv, fin) = exec_ret(cur1);
-                cur' = c2;
-                out' = rv;
+                .cur' = c2;
+                .out' = rv;
                 done' = fin;
             } else {
                 inst = proto.code[fr.pc];
                 c_adv = set_top_pc(cur1, fr.pc + 1);
                 (c2, rv, fin) = exec_instr(c_adv, inst, proto, fr);
-                cur' = c2;
-                out' = rv;
+                .cur' = c2;
+                .out' = rv;
                 done' = fin;
-            };
-        };
+            }
+        }
     };
     (res.cur, res.out)
 }
@@ -352,7 +352,7 @@ vm_run_entry(vm: VmState) -> (VmState, JsVal) {
     vm1 = push_call_frame(vm, vm.prog.entry_fn, -1, []);
     if vm1.status != #ok {
         return (vm1, js_undef());
-    };
+    }
     run_loop(vm1)
 }
 
@@ -360,14 +360,14 @@ vm_run_entry(vm: VmState) -> (VmState, JsVal) {
 vm_invoke_closure(vm: VmState, closure_id: int, args: [JsVal]) -> (VmState, JsVal) {
     if vm.status != #ok {
         return (vm, js_undef());
-    };
+    }
     match heap_get_closure(vm.heap, closure_id) {
         #invalidTarget -> (vm_fail(vm, #invalidTarget), js_undef()),
         cl -> {
             vm1 = push_call_frame(vm, cl.fn_idx, closure_id, args);
             if vm1.status != #ok {
                 return (vm1, js_undef());
-            };
+            }
             run_loop(vm1)
         },
     }
@@ -447,7 +447,7 @@ vm_dispatch_event(vm: VmState, target_id: int, event_type: Utf8String, bubbles: 
 ) {
     if vm.status != #ok || !vm.bridge.caps.allow_events {
         return (vm, dom_event_idle());
-    };
+    }
     plan = dom_build_dispatch_plan(vm.bridge, target_id, event_type, bubbles);
     init_ev = DomEvent(
         event_type:,
@@ -484,7 +484,7 @@ vm_dispatch_event(vm: VmState, target_id: int, event_type: Utf8String, bubbles: 
         step = plan[i];
         if cur.status == #ok && !cur.bridge.active_event.stopped {
             cur' = dispatch_one_step(cur, step);
-        };
+        }
         cur'
     };
     (res, res.bridge.active_event)

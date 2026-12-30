@@ -43,16 +43,14 @@ local empty_sps() -> [SearchParam] = [];
 local empty_sp_pairs() -> [(Utf8String, Utf8String)] = [];
 
 local sp_list_get(w: BrowserWindow, spid: int) -> [SearchParam] {
-    item = if spid >= 0 && spid < w.search_params_list.len { w.search_params_list[spid] } else {
-        ("", empty_sp_pairs(), -1)
-    };
+    item = w.search_params_list[spid] else #outOfBounds -> ("", empty_sp_pairs(), -1);
     (raw, pairs, _) = item;
     if pairs.len == 0 && raw != "" { search_params_parse(raw) } else {
         loop i {
             initial .out = empty_sps();
             while i < pairs.len;
             (k, v) = pairs[i];
-            out' = out.push(SearchParam(name: k, value: v));
+            .out' = .out.push(SearchParam(name: k, value: v));
         }.out
     }
 }
@@ -64,7 +62,7 @@ local sp_list_put(w: BrowserWindow, spid: int, ps: [SearchParam]) -> BrowserWind
             initial .out: [(Utf8String, Utf8String)] = [];
             while i < ps.len;
             p = ps[i];
-            out' = out.push((p.name, p.value));
+            .out' = .out.push((p.name, p.value));
         }.out;
         raw = search_params_serialize(ps);
         next_l = w.search_params_list.set(spid, (raw, pairs, lid));
@@ -113,7 +111,9 @@ seed_headers_from_js(h: JsHeap, base: HttpHeaders, v: JsVal) -> HttpHeaders = ma
                 aid = ks[i];
                 kn = if aid >= 0 { js_atom_name(h.atoms, aid) } else { "" };
                 (_, kv) = js_get_prop_str(h, oid, kn);
-                out' = if kn != "" && !(kv is #jsUndef) { headers_set(out, kn, js_to_str(kv)) } else { out };
+                .out' = if kn != "" && !(kv is #jsUndef) { headers_set(.out, kn, js_to_str(kv)) } else {
+                    .out
+                };
             }.out
         }
     },
@@ -227,11 +227,11 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
         if tag == "web.net.spGet" {
             found = loop i {
                 initial .hit: JsVal = #jsNull;
-                while i < ps.len && hit is #jsNull;
+                while i < ps.len && .hit is #jsNull;
                 p = ps[i];
                 if p.name == k {
-                    hit' = #jsStr(v: p.value);
-                };
+                    .hit' = #jsStr(v: p.value);
+                }
             }.hit;
             wres(w0, found)
         } else if tag == "web.net.spGetAll" {
@@ -240,18 +240,18 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
                 while i < ps.len;
                 p = ps[i];
                 if p.name == k {
-                    out' = out.push(#jsStr(v: p.value));
-                };
+                    .out' = .out.push(#jsStr(v: p.value));
+                }
             }.out;
             (h1, aid) = js_alloc_array(w0.vm.heap, vals);
             wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))
         } else if tag == "web.net.spHas" {
             has = loop i {
                 initial .h = false;
-                while i < ps.len && !h;
+                while i < ps.len && !.h;
                 if ps[i].name == k {
-                    h' = true;
-                };
+                    .h' = true;
+                }
             }.h;
             wres(w0, #jsBool(v: has))
         } else if tag == "web.net.spAppend" {
@@ -262,8 +262,8 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
                 while i < ps.len;
                 p = ps[i];
                 if p.name != k {
-                    out' = out.push(p);
-                };
+                    .out' = .out.push(p);
+                }
             }.out;
             wres(sp_list_put(w0, spid, kept.push(SearchParam(name: k, value: v))), #jsUndef)
         } else if tag == "web.net.spDelete" {
@@ -272,8 +272,8 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
                 while i < ps.len;
                 p = ps[i];
                 if p.name != k {
-                    out' = out.push(p);
-                };
+                    .out' = .out.push(p);
+                }
             }.out;
             wres(sp_list_put(w0, spid, kept), #jsUndef)
         } else { wres(w0, #jsStr(v: search_params_serialize(ps))) }
@@ -326,7 +326,7 @@ dispatch_url_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
             jvs = loop i {
                 initial .out: [JsVal] = [];
                 while i < vs.len;
-                out' = out.push(#jsStr(v: vs[i]));
+                .out' = .out.push(#jsStr(v: vs[i]));
             }.out;
             (h1, aid) = js_alloc_array(w0.vm.heap, jvs);
             wres(w0 with { vm = w0.vm with { heap = h1 } }, #jsObj(id: aid))

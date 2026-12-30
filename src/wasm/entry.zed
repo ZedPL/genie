@@ -15,7 +15,7 @@ main(m: MainArgs) -> int {
             while i < m.args.len;
             req = m.args[i];
             out_line = if req != "" {
-                (s', resp) = bridge_handle_json(s, req);
+                (.s', resp) = bridge_handle_json(.s, req);
                 resp ++ "\n"
             } else { "" };
             m.stdout <- out_line;

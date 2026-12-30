@@ -16,9 +16,9 @@ local find_key_idx(area: StorageArea, key: Utf8String) -> int[0..] | #notFound {
     st = loop {
         initial i = 0;
         initial .hit = -1;
-        while i < area.keys.len && hit < 0;
+        while i < area.keys.len && .hit < 0;
         if get_str(area.keys, i, "") == key {
-            hit' = i;
+            .hit' = i;
         } else {
             i' = i + 1;
         }
@@ -57,15 +57,15 @@ storage_area_remove(area: StorageArea, key: Utf8String) -> StorageArea = match f
             initial .out: [Utf8String] = [];
             while i < area.keys.len;
             if i != idx {
-                out' = out.push(get_str(area.keys, i, ""));
-            };
+                .out' = .out.push(get_str(area.keys, i, ""));
+            }
         }.out;
         next_vals = loop i {
             initial .out: [Utf8String] = [];
             while i < area.values.len;
             if i != idx {
-                out' = out.push(get_str(area.values, i, ""));
-            };
+                .out' = .out.push(get_str(area.values, i, ""));
+            }
         }.out;
         StorageArea(keys: next_keys, values: next_vals)
     },

@@ -96,11 +96,11 @@ local resolve_idrefs_text(arena: DomArena, idrefs: Utf8String) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < ids.len;
         ref_id = ids[i];
-        out' = match dom_get_element_by_id(arena, arena.document_id, ref_id) {
-            #notFound -> out,
+        .out' = match dom_get_element_by_id(arena, arena.document_id, ref_id) {
+            #notFound -> .out,
             target -> {
                 t = collapse_ascii_ws(dom_text_content(arena, target));
-                if t == "" { out } else { out.push(t) }
+                if t == "" { .out } else { .out.push(t) }
             },
         };
     }.out;
@@ -112,12 +112,12 @@ local svg_child_title(arena: DomArena, nid: int) -> Utf8String {
     kids = dom_children(arena, nid);
     loop i {
         initial .found = "";
-        while i < kids.len && found == "";
+        while i < kids.len && .found == "";
         kid = kids[i];
         knd = node_or_dummy(arena, kid);
-        found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
+        .found' = if knd.kind is #element && str_to_ascii_lower(knd.tag) == "title" {
             collapse_ascii_ws(dom_text_content(arena, kid))
-        } else { found };
+        } else { .found };
     }.found
 }
 
@@ -186,32 +186,32 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
         initial .nodes: [AxNode] = [];
         initial .dom_to_ax: Map(int, int) = {};
         initial .focusable: [int] = [];
-        while dom_stack.len > 0;
-        top_i = dom_stack.len - 1;
-        nid = dom_stack[top_i];
-        par_ax = if top_i >= 0 && top_i < par_stack.len { par_stack[top_i] } else { -1 };
+        while .dom_stack.len > 0;
+        top_i = .dom_stack.len - 1;
+        nid = .dom_stack[top_i];
+        par_ax = if top_i >= 0 && top_i < .par_stack.len { .par_stack[top_i] } else { -1 };
         pop_dom = loop j {
             initial .o: [int] = [];
             while j < top_i;
-            v = dom_stack[j];
-            o' = o.push(v);
+            v = .dom_stack[j];
+            .o' = .o.push(v);
         }.o;
         pop_par = loop j {
             initial .o: [int] = [];
             while j < top_i;
-            v = if j < par_stack.len { par_stack[j] } else { -1 };
-            o' = o.push(v);
+            v = if j < .par_stack.len { .par_stack[j] } else { -1 };
+            .o' = .o.push(v);
         }.o;
         if is_pruned_dom_node(arena, nid) {
-            dom_stack' = pop_dom;
-            par_stack' = pop_par;
+            .dom_stack' = pop_dom;
+            .par_stack' = pop_par;
         } else {
             role = aria_resolve_role(arena, nid);
             st = aria_extract_state(arena, nid, role);
             name = ax_compute_name(arena, nid, role);
             do_emit = should_emit_node(role, name, st);
             (nodes1, d2a1, foc1, next_par) = if do_emit {
-                ax_id = nodes.len;
+                ax_id = .nodes.len;
                 desc_txt = ax_compute_description(arena, nid);
                 b = bounds_by_dom.get(nid) else #notFound -> @sentinel rect_zero();
                 node = AxNode(
@@ -225,11 +225,11 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
                     state: st,
                     bounds: b,
                 );
-                n_push = nodes.push(node);
+                n_push = .nodes.push(node);
                 n_linked = link_parent_child(n_push, par_ax, ax_id);
-                f_next = if st.focusable { focusable.push(ax_id) } else { focusable };
-                (n_linked, dom_to_ax.set(nid, ax_id), f_next, ax_id)
-            } else { (nodes, dom_to_ax, focusable, par_ax) };
+                f_next = if st.focusable { .focusable.push(ax_id) } else { .focusable };
+                (n_linked, .dom_to_ax.set(nid, ax_id), f_next, ax_id)
+            } else { (.nodes, .dom_to_ax, .focusable, par_ax) };
             // For leaf inline <svg>, stop descending into pure vector primitives once <svg> is emitted
             nd = node_or_dummy(arena, nid);
             is_svg_leaf = nd.kind is #element && str_to_ascii_lower(nd.tag) == "svg";
@@ -240,14 +240,14 @@ ax_build_tree(arena: DomArena, bounds_by_dom: Map(int, LayoutRect)) -> AxTree {
                 while k < kids.len;
                 rev_i = kids.len - 1 - k;
                 kid = if rev_i >= 0 && rev_i < kids.len { kids[rev_i] } else { -1 };
-                ds' = ds.push(kid);
-                ps' = ps.push(next_par);
+                .ds' = .ds.push(kid);
+                .ps' = .ps.push(next_par);
             };
-            dom_stack' = pushed.ds;
-            par_stack' = pushed.ps;
-            nodes' = nodes1;
-            dom_to_ax' = d2a1;
-            focusable' = foc1;
+            .dom_stack' = pushed.ds;
+            .par_stack' = pushed.ps;
+            .nodes' = nodes1;
+            .dom_to_ax' = d2a1;
+            .focusable' = foc1;
         }
     };
     root_id = if walk.nodes.len > 0 { 0 } else { -1 };
@@ -261,7 +261,7 @@ ax_query_by_role(tree: AxTree, role: AriaRole) -> [int] {
         initial .out: [int] = [];
         while i < tree.nodes.len;
         nd = tree.nodes[i];
-        out' = if aria_role_name(nd.role) == target { out.push(nd.ax_id) } else { out };
+        .out' = if aria_role_name(nd.role) == target { .out.push(nd.ax_id) } else { .out };
     }.out
 }
 
@@ -270,7 +270,7 @@ ax_query_by_name(tree: AxTree, name: Utf8String) -> [int] = loop i {
     initial .out: [int] = [];
     while i < tree.nodes.len;
     nd = tree.nodes[i];
-    out' = if nd.name == name { out.push(nd.ax_id) } else { out };
+    .out' = if nd.name == name { .out.push(nd.ax_id) } else { .out };
 }.out;
 
 /// Serializes [tree] into a deterministic multi-line text snapshot (O(n) via `[Utf8String]` + `join_strs`).
@@ -293,7 +293,7 @@ ax_serialize_snapshot(tree: AxTree) -> Utf8String {
         flag_s = if flags7.len > 0 { " [" ++ join_strs(flags7, ",") ++ "]" } else { "" };
         desc_s = if nd.description != "" { " desc=" ++ nd.description } else { "" };
         line = aria_role_name(nd.role) ++ " \"" ++ nd.name ++ "\"" ++ flag_s ++ desc_s;
-        out' = out.push(line);
+        .out' = .out.push(line);
     }.out;
     join_strs(lines, "\n")
 }
@@ -306,8 +306,8 @@ ax_tree_checksum(tree: AxTree) -> int {
         initial .h2 = 18751813;
         while i < bs.len;
         b = b_get(bs, i);
-        h1' = bitAnd(bitXor(h1, b) * 16777619, 1073741823);
-        h2' = bitAnd(bitXor(h2, b + 29) * 16777619, 1073741823);
+        .h1' = bitAnd(bitXor(.h1, b) * 16777619, 1073741823);
+        .h2' = bitAnd(bitXor(.h2, b + 29) * 16777619, 1073741823);
     };
     bitOr(shl(st.h1, 30), st.h2)
 }

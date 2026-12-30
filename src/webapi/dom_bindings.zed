@@ -79,14 +79,14 @@ local qsa_subtree(w: BrowserWindow, root_nid: int, sel_text: Utf8String, first_o
     bl = bloom_new();
     loop i {
         initial .out: [int] = [];
-        while i < desc_ids.len && !(first_only && out.len > 0);
+        while i < desc_ids.len && !(first_only && .out.len > 0);
         nid = desc_ids[i];
         nd = db_node(w.arena, nid);
         if nid >= 0 && nd.kind is #element {
             if sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
-                out' = out.push(nid);
-            };
-        };
+                .out' = .out.push(nid);
+            }
+        }
     }.out
 }
 
@@ -215,13 +215,13 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
             initial cur = eid;
             initial .hit = -1;
             initial guard = 0;
-            while cur >= 0 && hit < 0 && guard <= w0.arena.nodes.len;
+            while cur >= 0 && .hit < 0 && guard <= w0.arena.nodes.len;
             nd = db_node(w0.arena, cur);
             if nd.kind is #element && sel_list_matches(sp, lid, w0.arena, cur, bl, false, ui) {
-                hit' = cur;
+                .hit' = cur;
             } else {
                 cur' = nd.parent;
-            };
+            }
             guard' = guard + 1;
         }.hit;
         wrap_win_node(w0, found)
@@ -260,8 +260,8 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
                 id1 = nodes[i];
                 nd = db_node(w0.arena, id1);
                 if nd.kind is #element {
-                    out' = out.push(id1);
-                };
+                    .out' = .out.push(id1);
+                }
             }.out
         } else { nodes };
         wrap_win_list(w0, filtered)
@@ -277,14 +277,14 @@ dispatch_dom_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: [JsVa
             ar1 = loop i {
                 initial .a = w0.arena;
                 while i < args.len;
-                a' = dom_class_add(a, nid, js_to_str(args[i]));
+                .a' = dom_class_add(.a, nid, js_to_str(args[i]));
             }.a;
             wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
         } else if tag == "web.dom.classRemove" {
             ar1 = loop i {
                 initial .a = w0.arena;
                 while i < args.len;
-                a' = dom_class_remove(a, nid, js_to_str(args[i]));
+                .a' = dom_class_remove(.a, nid, js_to_str(args[i]));
             }.a;
             wres(win_mark_dom_dirty(w0 with { arena = ar1 }), #jsUndef)
         } else {

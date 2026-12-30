@@ -128,8 +128,8 @@ loop_clear_timer(el: EventLoop, timer_id: int) -> EventLoop {
         t = el.tasks[i];
         t1 = if t.id == timer_id { t with { canceled = true } } else { t };
         if !t1.canceled {
-            out' = out.push(t1);
-        };
+            .out' = .out.push(t1);
+        }
     }.out;
     el with { tasks = ts }
 }
@@ -157,13 +157,13 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
         while i < el.tasks.len;
         t = el.tasks[i];
         if !t.canceled && t.due_ms <= el.now_ms {
-            better = best_i < 0 || t.due_ms < best_due || t.due_ms == best_due && t.order < best_ord;
+            better = .best_i < 0 || t.due_ms < best_due || t.due_ms == best_due && t.order < best_ord;
             if better {
-                best_i' = i;
+                .best_i' = i;
                 best_due' = t.due_ms;
                 best_ord' = t.order;
-            };
-        };
+            }
+        }
     };
     if best.best_i < 0 { (el, #none) } else {
         chosen = if best.best_i >= 0 && best.best_i < el.tasks.len { el.tasks[best.best_i] } else {
@@ -185,11 +185,11 @@ loop_take_due_timer(el: EventLoop) -> (EventLoop, LoopTask | #none) {
             if j == best.best_i {
                 if t.kind is #tkInterval {
                     next_due = fmax(el.now_ms + t.interval_ms, t.due_ms + t.interval_ms);
-                    out' = out.push(t with { due_ms = next_due, order = el.seq_counter });
-                };
+                    .out' = .out.push(t with { due_ms = next_due, order = el.seq_counter });
+                }
             } else if !t.canceled {
-                out' = out.push(t);
-            };
+                .out' = .out.push(t);
+            }
         }.out;
         (el with { tasks = next_tasks, seq_counter = el.seq_counter + 1 }, chosen)
     }
@@ -200,9 +200,9 @@ loop_next_wake_ms(el: EventLoop) -> f64 = loop i {
     initial .best = -1.0;
     while i < el.tasks.len;
     t = el.tasks[i];
-    if !t.canceled && (best < 0.0 || t.due_ms < best) {
-        best' = t.due_ms;
-    };
+    if !t.canceled && (.best < 0.0 || t.due_ms < .best) {
+        .best' = t.due_ms;
+    }
 }.best;
 
 /// Advances virtual clock forward by [delta_ms] (`>= 0.0`).
@@ -232,8 +232,8 @@ loop_cancel_animation_frame(el: EventLoop, raf_id: int) -> EventLoop {
         r = el.rafs[i];
         r1 = if r.id == raf_id { r with { canceled = true } } else { r };
         if !r1.canceled {
-            out' = out.push(r1);
-        };
+            .out' = .out.push(r1);
+        }
     }.out;
     el with { rafs = rs }
 }
@@ -245,8 +245,8 @@ loop_take_raf_batch(el: EventLoop) -> (EventLoop, [RafEntry]) {
         while i < el.rafs.len;
         r = el.rafs[i];
         if !r.canceled {
-            out' = out.push(r);
-        };
+            .out' = .out.push(r);
+        }
     }.out;
     (el with { rafs = empty_rafs(), raf_ticks = el.raf_ticks + 1 }, batch)
 }
@@ -283,6 +283,6 @@ perf_get_entries(el: EventLoop, name: Utf8String, entry_type: Utf8String) -> [Pe
     match_n = name == "" || e.name == name;
     match_t = entry_type == "" || e.entry_type == entry_type;
     if match_n && match_t {
-        out' = out.push(e);
-    };
+        .out' = .out.push(e);
+    }
 }.out;

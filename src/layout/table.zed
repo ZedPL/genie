@@ -37,18 +37,18 @@ local collect_table_rows(tree: LayoutBoxTree, table_box: LayoutBox) -> [int] = l
     cid = get_int(table_box.children, i, -1);
     cb = box_or_dummy(tree, cid);
     if cb.kind is #tableRow {
-        out' = out.push(cid);
+        .out' = .out.push(cid);
     } else if cb.kind is #tableRowGroup {
-        out' = loop j {
-            initial .acc = out;
+        .out' = loop j {
+            initial .acc = .out;
             while j < cb.children.len;
             rcid = get_int(cb.children, j, -1);
             rcb = box_or_dummy(tree, rcid);
             if rcb.kind is #tableRow {
-                acc' = acc.push(rcid);
-            };
+                .acc' = .acc.push(rcid);
+            }
         }.acc;
-    };
+    }
 }.out;
 
 /// Collects all nested `#tableCell` box IDs under [table_bx].
@@ -61,13 +61,13 @@ table_collect_cell_ids(tree: LayoutBoxTree, table_bx: LayoutBox) -> [int] {
         (rest_s, bid) = stack.pop();
         cb = box_or_dummy(tree, bid);
         if cb.kind is #tableCell {
-            out' = out.push(bid);
+            .out' = .out.push(bid);
             stack' = rest_s;
         } else if cb.kind is #tableRow || cb.kind is #tableRowGroup {
             stack' = concat_ints(rest_s, cb.children);
         } else {
             stack' = rest_s;
-        };
+        }
         guard' = guard + 1;
     }.out
 }
@@ -94,9 +94,9 @@ table_solve_container(
             rb = box_or_dummy(tree, rid);
             next_st = loop ci {
                 initial .c_col = 0;
-                initial .c_occ = occ;
-                initial .c_max = max_cols;
-                initial .c_cells = cells;
+                initial .c_occ = .occ;
+                initial .c_max = .max_cols;
+                initial .c_cells = .cells;
                 while ci < rb.children.len;
                 cid = get_int(rb.children, ci, -1);
                 cb = box_or_dummy(tree, cid);
@@ -104,12 +104,12 @@ table_solve_container(
                     cspan = read_cell_span(a, cb.dom_id, "colspan");
                     rspan = read_cell_span(a, cb.dom_id, "rowspan");
                     col = loop {
-                        initial .k = c_col;
-                        while k < 64
-                            && if ri * 64 + k < c_occ.len { get_bool(c_occ, ri * 64 + k, false) } else {
+                        initial .k = .c_col;
+                        while .k < 64
+                            && if ri * 64 + .k < .c_occ.len { get_bool(.c_occ, ri * 64 + .k, false) } else {
                                 false
                             };
-                        k' = k + 1;
+                        .k' = .k + 1;
                     }.k;
                     m_st = loop m {
                         initial .w0 = 80.0;
@@ -117,9 +117,9 @@ table_solve_container(
                         while m < cell_sizes.len;
                         (sid, sw, sh) = cell_sizes[m];
                         if sid == cid {
-                            w0' = fmax(1.0, sw);
-                            h0' = fmax(1.0, sh);
-                        };
+                            .w0' = fmax(1.0, sw);
+                            .h0' = fmax(1.0, sh);
+                        }
                     };
                     mw = m_st.w0;
                     mh = m_st.h0;
@@ -127,27 +127,27 @@ table_solve_container(
                     eff_w = if spec_w > 0.0 { spec_w } else { mw };
                     need = (ri + rspan + 1) * 64 + col + cspan + 1;
                     c_occ_pad = loop {
-                        initial .o = c_occ;
-                        while o.len < need;
-                        o' = o.push(false);
+                        initial .o = .c_occ;
+                        while .o.len < need;
+                        .o' = .o.push(false);
                     }.o;
-                    c_occ' = loop dr {
+                    .c_occ' = loop dr {
                         initial .o = c_occ_pad;
                         while dr < rspan;
-                        o' = loop dc {
-                            initial .o2 = o;
+                        .o' = loop dc {
+                            initial .o2 = .o;
                             while dc < cspan;
-                            o2' = set_bool(o2, (ri + dr) * 64 + (col + dc), true);
+                            .o2' = set_bool(.o2, (ri + dr) * 64 + (col + dc), true);
                         }.o2;
                     }.o;
-                    c_max' = max(c_max, col + cspan);
-                    c_cells' = c_cells.push((cid, ri, col, rspan, cspan, eff_w, mh));
-                    c_col' = col + cspan;
-                };
+                    .c_max' = max(.c_max, col + cspan);
+                    .c_cells' = .c_cells.push((cid, ri, col, rspan, cspan, eff_w, mh));
+                    .c_col' = col + cspan;
+                }
             };
-            occ' = next_st.c_occ;
-            max_cols' = next_st.c_max;
-            cells' = next_st.c_cells;
+            .occ' = next_st.c_occ;
+            .max_cols' = next_st.c_max;
+            .cells' = next_st.c_cells;
         };
         cols = max(1, placed.max_cols);
         is_fixed = table_box.style.table_layout == "fixed";
@@ -156,7 +156,7 @@ table_solve_container(
             loop c {
                 initial .out: [f64] = [];
                 while c < cols;
-                out' = out.push(w_each);
+                .out' = .out.push(w_each);
             }.out
         } else {
             raw_ws = loop c {
@@ -167,15 +167,15 @@ table_solve_container(
                     while k < placed.cells.len;
                     (_, _, ic, _, ics, ew, _) = placed.cells[k];
                     if ic == c && ics == 1 {
-                        m' = fmax(m, ew);
-                    };
+                        .m' = fmax(.m, ew);
+                    }
                 }.m;
-                out' = out.push(mx);
+                .out' = .out.push(mx);
             }.out;
             tot_raw = loop c {
                 initial .s = 0.0;
                 while c < raw_ws.len;
-                s' = s + raw_ws[c];
+                .s' = .s + raw_ws[c];
             }.s;
             scale = if tot_raw > 0.0 && !(table_box.style.width is #auto) {
                 avail_w / tot_raw
@@ -183,7 +183,7 @@ table_solve_container(
             loop c {
                 initial .out: [f64] = [];
                 while c < raw_ws.len;
-                out' = out.push(raw_ws[c] * scale);
+                .out' = .out.push(raw_ws[c] * scale);
             }.out
         };
         row_hs = loop r {
@@ -194,25 +194,25 @@ table_solve_container(
                 while k < placed.cells.len;
                 (_, ir, _, irs, _, _, eh) = placed.cells[k];
                 if ir == r && irs == 1 {
-                    m' = fmax(m, eh);
-                };
+                    .m' = fmax(.m, eh);
+                }
             }.m;
-            out' = out.push(mx);
+            .out' = .out.push(mx);
         }.out;
         // Compute offsets and final rectangles.
         col_x = loop c {
             initial .ax = 0.0;
             initial .out: [f64] = [];
             while c < col_ws.len;
-            out' = out.push(ax);
-            ax' = ax + col_ws[c];
+            .out' = .out.push(.ax);
+            .ax' = .ax + col_ws[c];
         };
         row_y = loop r {
             initial .ay = 0.0;
             initial .out: [f64] = [];
             while r < row_hs.len;
-            out' = out.push(ay);
-            ay' = ay + row_hs[r];
+            .out' = .out.push(.ay);
+            .ay' = .ay + row_hs[r];
         };
         c_rects = loop k {
             initial .out: [(int, LayoutRect)] = [];
@@ -223,14 +223,14 @@ table_solve_container(
             w = loop sc {
                 initial .s = 0.0;
                 while sc < ics;
-                s' = s + f64_at(col_ws, ic + sc);
+                .s' = .s + f64_at(col_ws, ic + sc);
             }.s;
             h = loop sr {
                 initial .s = 0.0;
                 while sr < irs;
-                s' = s + f64_at(row_hs, ir + sr);
+                .s' = .s + f64_at(row_hs, ir + sr);
             }.s;
-            out' = out.push((cid, LayoutRect(x:, y:, w:, h:)));
+            .out' = .out.push((cid, LayoutRect(x:, y:, w:, h:)));
         }.out;
         r_rects = loop r {
             initial .out: [(int, LayoutRect)] = [];
@@ -238,7 +238,7 @@ table_solve_container(
             rid = get_int(row_ids, r, -1);
             ry = f64_at(row_y.out, r);
             rh = f64_at(row_hs, r);
-            out' = out.push((rid, LayoutRect(x: 0.0, y: ry, w: col_x.ax, h: rh)));
+            .out' = .out.push((rid, LayoutRect(x: 0.0, y: ry, w: col_x.ax, h: rh)));
         }.out;
         TableLayoutResult(
             cell_placements: c_rects,

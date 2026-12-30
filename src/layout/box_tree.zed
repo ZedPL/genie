@@ -116,10 +116,10 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
             while i < bx.children.len;
             ck = box_or_dummy(t0, get_int(bx.children, i, -1)).kind;
             if box_is_inline_level(ck) {
-                has_inline' = true;
+                .has_inline' = true;
             } else {
-                has_block' = true;
-            };
+                .has_block' = true;
+            }
         };
         if !(counts.has_block && counts.has_inline) { t0 } else {
             st = loop i {
@@ -128,11 +128,11 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
                 initial .cur_anon = -1;
                 while i < bx.children.len;
                 cid = get_int(bx.children, i, -1);
-                cb = box_or_dummy(t, cid);
+                cb = box_or_dummy(.t, cid);
                 if box_is_inline_level(cb.kind) {
-                    (t1, anon_id) = if cur_anon >= 0 { (t, cur_anon) } else {
+                    (t1, anon_id) = if .cur_anon >= 0 { (.t, .cur_anon) } else {
                         (ta, aid) = alloc_box(
-                            t,
+                            .t,
                             -1,
                             #anonBlock,
                             box_id,
@@ -141,16 +141,16 @@ local fixup_mixed_children(t0: LayoutBoxTree, box_id: int) -> LayoutBoxTree = if
                         );
                         (ta, aid)
                     };
-                    cur_anon' = anon_id;
+                    .cur_anon' = anon_id;
                     t2 = attach_child_box(t1, anon_id, cid);
-                    t' = t2;
-                    if cur_anon < 0 {
-                        new_kids' = new_kids.push(anon_id);
-                    };
+                    .t' = t2;
+                    if .cur_anon < 0 {
+                        .new_kids' = .new_kids.push(anon_id);
+                    }
                 } else {
-                    cur_anon' = -1;
-                    new_kids' = new_kids.push(cid);
-                };
+                    .cur_anon' = -1;
+                    .new_kids' = .new_kids.push(cid);
+                }
             };
             // Replace `bx.children` with wrapped child list cleanly.
             bx_now = box_or_dummy(st.t, box_id);
@@ -168,19 +168,19 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
     init_map = loop i {
         initial .out: [int] = [];
         while i < a.nodes.len;
-        out' = out.push(-1);
+        .out' = .out.push(-1);
     }.out;
     t0 = LayoutBoxTree(boxes: [], dom_to_box: init_map, root_box: 0);
     // Find root element ID under document.
     doc_kids = dom_flattened_children(a, a.document_id);
     root_eid = loop i {
         initial .hit = -1;
-        while i < doc_kids.len && hit < 0;
+        while i < doc_kids.len && .hit < 0;
         nid = get_int(doc_kids, i, -1);
         nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
         if nd.kind is #element {
-            hit' = nid;
-        };
+            .hit' = nid;
+        }
     }.hit;
     if root_eid < 0 { t0 } else {
         // Stack of `(dom_id, target_parent_box_id)`.
@@ -191,7 +191,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
             initial j = r_kids.len - 1;
             initial .s: [(int, int)] = [];
             while j >= 0;
-            s' = s.push((get_int(r_kids, j, -1), rbox));
+            .s' = .s.push((get_int(r_kids, j, -1), rbox));
             j' = j - 1;
         }.s;
         t_built = loop {
@@ -203,14 +203,14 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
             (nid, pbox) = frame;
             nd = dom_get_node(a, nid) else #outOfBounds -> @sentinel dom_dummy_node();
             if nd.kind is #text {
-                parent_st = box_or_dummy(t, pbox).style;
+                parent_st = box_or_dummy(.t, pbox).style;
                 keep = parent_st.white_space == "pre"
                     || parent_st.white_space == "pre-wrap"
                     || str_trim_ascii(nd.text) != "";
                 if keep {
-                    (t_nx, tid) = alloc_box(t, nid, #textRun, pbox, nd.text, parent_st);
-                    t' = attach_child_box(t_nx, pbox, tid);
-                };
+                    (t_nx, tid) = alloc_box(.t, nid, #textRun, pbox, nd.text, parent_st);
+                    .t' = attach_child_box(t_nx, pbox, tid);
+                }
                 stack' = rest_s;
             } else if nd.kind is #element {
                 st = style_map_get(sm, nid);
@@ -222,26 +222,26 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
                         initial j = kids.len - 1;
                         initial .s = rest_s;
                         while j >= 0;
-                        s' = s.push((get_int(kids, j, -1), pbox));
+                        .s' = .s.push((get_int(kids, j, -1), pbox));
                         j' = j - 1;
                     }.s;
                 } else {
                     kind = display_to_box_kind(st.display);
-                    (t_a, bid) = alloc_box(t, nid, kind, pbox, "", st);
+                    (t_a, bid) = alloc_box(.t, nid, kind, pbox, "", st);
                     t_b = attach_child_box(t_a, pbox, bid);
-                    t' = t_b;
+                    .t' = t_b;
                     kids = dom_flattened_children(a, nid);
                     stack' = loop {
                         initial j = kids.len - 1;
                         initial .s = rest_s;
                         while j >= 0;
-                        s' = s.push((get_int(kids, j, -1), bid));
+                        .s' = .s.push((get_int(kids, j, -1), bid));
                         j' = j - 1;
                     }.s;
-                };
+                }
             } else {
                 stack' = rest_s;
-            };
+            }
             guard' = guard + 1;
         }.t;
         // Apply anonymous block fixup across all block containers bottom-up / in index order.
@@ -249,7 +249,7 @@ build_layout_box_tree(a: DomArena, sm: StyleMap) -> LayoutBoxTree {
             initial idx = t_built.boxes.len - 1;
             initial .cur = t_built;
             while idx >= 0;
-            cur' = fixup_mixed_children(cur, idx);
+            .cur' = fixup_mixed_children(.cur, idx);
             idx' = idx - 1;
         }.cur
     }

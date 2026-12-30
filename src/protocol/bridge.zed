@@ -104,12 +104,12 @@ local find_pending_req(reqs: [FetchRequest], req_id: int) -> FetchRequest {
             signal_id: -1,
         );
         initial .hit = false;
-        while i < reqs.len && !hit;
+        while i < reqs.len && !.hit;
         r = reqs[i];
         if r.id == req_id {
-            found' = r;
-            hit' = true;
-        };
+            .found' = r;
+            .hit' = true;
+        }
     };
     st.found
 }
@@ -123,7 +123,7 @@ local parse_resp_headers(h: JsHeap, v: JsVal) -> HttpHeaders {
                 initial .hs = base;
                 while i < ob.dense.len;
                 row = ob.dense[i];
-                hs' = match row {
+                .hs' = match row {
                     #jsObj(id: rid) -> {
                         rob = if rid >= 0 && rid < h.objs.len { h.objs[rid] } else { dummy_js_obj() };
                         k = match if rob.dense.len > 0 { rob.dense[0] } else { #jsNull } {
@@ -134,9 +134,9 @@ local parse_resp_headers(h: JsHeap, v: JsVal) -> HttpHeaders {
                             #jsStr(v:) -> v,
                             _ -> "",
                         };
-                        if k != "" { headers_append(hs, k, val) } else { hs }
+                        if k != "" { headers_append(.hs, k, val) } else { .hs }
                     },
-                    _ -> hs,
+                    _ -> .hs,
                 };
             }.hs
         },
@@ -149,7 +149,7 @@ local encode_pending_fetch(w: BrowserWindow) -> Utf8String {
         initial .out: [Utf8String] = [];
         while i < w.net.pending.len;
         r = w.net.pending[i];
-        out' = out.push(
+        .out' = .out.push(
             "{\"id\":"
                 ++ int_to_dec(r.id)
                 ++ ",\"method\":"
@@ -171,7 +171,7 @@ local encode_new_console(w: BrowserWindow, from_idx: int[0..]) -> (Utf8String, i
         initial .out: [Utf8String] = [];
         while i >= 0 && i < entries.len;
         e = entries[i];
-        out' = out.push("{\"level\":" ++ j_s(e.level) ++ ",\"text\":" ++ j_s(e.text) ++ "}");
+        .out' = .out.push("{\"level\":" ++ j_s(e.level) ++ ",\"text\":" ++ j_s(e.text) ++ "}");
         i' = i + 1;
     }.out;
     ("[" ++ join_strs(ps, ",") ++ "]", entries.len)

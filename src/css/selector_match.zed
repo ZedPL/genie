@@ -51,11 +51,11 @@ local space_list_has(hay: Utf8String, needle: Utf8String, ci: bool) -> bool = if
     ws = split_ascii_ws(hay);
     loop i {
         initial .hit = false;
-        while i < ws.len && !hit;
+        while i < ws.len && !.hit;
         w = ws[i];
         if if ci { str_eq_ascii_ci(w, needle) } else { w == needle } {
-            hit' = true;
-        };
+            .hit' = true;
+        }
     }.hit
 };
 
@@ -91,10 +91,10 @@ local elem_sibling_pos(a: DomArena, eid: int) -> (int, int) {
         sibs = dom_child_elements(a, en.parent);
         pos = loop i {
             initial .hit = 0;
-            while i < sibs.len && hit == 0;
+            while i < sibs.len && .hit == 0;
             if sibs[i] == eid {
-                hit' = i + 1;
-            };
+                .hit' = i + 1;
+            }
         }.hit;
         (pos, sibs.len)
     }
@@ -151,13 +151,13 @@ local match_pseudo(
     descs = dom_descendants_preorder(a, eid, false);
     loop i {
         initial .hit = false;
-        while i < descs.len && !hit;
+        while i < descs.len && !.hit;
         did = descs[i];
         if did >= 0 {
             if sel_list_matches_rec(pool, sub_list, a, did, bloom, false, ui, depth + 1) {
-                hit' = true;
-            };
-        };
+                .hit' = true;
+            }
+        }
     }.hit
 } else { false };
 
@@ -179,8 +179,8 @@ local match_compound_rec(
         } else { "" };
         loop i {
             initial .ok = true;
-            while i < comp.simples.len && ok;
-            ok' = match comp.simples[i] {
+            while i < comp.simples.len && .ok;
+            .ok' = match comp.simples[i] {
                 #universal -> true,
                 #type(tag:) -> str_eq_ascii_ci(node.tag, tag),
                 #id(name:) -> dom_attr_id(a, eid) == name,
@@ -209,14 +209,14 @@ local prev_elem_sibling(a: DomArena, eid: int) -> int = loop {
     initial cur = match dom_get_node(a, eid) { #outOfBounds -> -1, n -> n.prev_sibling };
     initial .hit = -1;
     initial guard = 0;
-    while cur >= 0 && hit < 0 && guard <= a.nodes.len;
+    while cur >= 0 && .hit < 0 && guard <= a.nodes.len;
     cn = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { dom_dummy_node() };
     if cn.kind is #element {
-        hit' = cur;
+        .hit' = cur;
     } else {
         cur' = cn.prev_sibling;
         guard' = guard + 1;
-    };
+    }
 }.hit;
 
 /// Matches a [ComplexSel] right-to-left starting from [comp_idx] against DOM node [eid].
@@ -248,13 +248,13 @@ local match_complex_from(
                 initial anc = en.parent;
                 initial .hit = false;
                 initial guard = 0;
-                while anc >= 0 && !hit && guard <= a.nodes.len;
+                while anc >= 0 && !.hit && guard <= a.nodes.len;
                 if match_complex_from(pool, cx, comp_idx - 1, a, anc, bloom, false, ui, depth) {
-                    hit' = true;
+                    .hit' = true;
                 } else {
                     anc' = match dom_get_node(a, anc) { #outOfBounds -> -1, n -> n.parent };
                     guard' = guard + 1;
-                };
+                }
             }.hit,
             #nextSibling -> {
                 ps = prev_elem_sibling(a, eid);
@@ -266,13 +266,13 @@ local match_complex_from(
                 initial ps = prev_elem_sibling(a, eid);
                 initial .hit = false;
                 initial guard = 0;
-                while ps >= 0 && !hit && guard <= a.nodes.len;
+                while ps >= 0 && !.hit && guard <= a.nodes.len;
                 if match_complex_from(pool, cx, comp_idx - 1, a, ps, bloom, false, ui, depth) {
-                    hit' = true;
+                    .hit' = true;
                 } else {
                     ps' = prev_elem_sibling(a, ps);
                     guard' = guard + 1;
-                };
+                }
             }.hit,
         }
     }
@@ -308,12 +308,12 @@ local sel_list_matches_rec(
     cids = pool.lists[list_id];
     loop i {
         initial .hit = false;
-        while i < cids.len && !hit;
+        while i < cids.len && !.hit;
         cid = cids[i];
         if cid >= 0 && cid < pool.complexes.len {
             cx = pool.complexes[cid];
-            hit' = complex_sel_matches(pool, cx, a, eid, bloom, has_bloom, ui, depth);
-        };
+            .hit' = complex_sel_matches(pool, cx, a, eid, bloom, has_bloom, ui, depth);
+        }
     }.hit
 };
 

@@ -123,11 +123,11 @@ prop_js_pe_futamura_specialization() -> bool {
     r_js = eval_int("let acc = 0; for (let i = 0; i < 100; i++) acc += i * 3; acc;");
     has_fused = loop i {
         initial .hit = false;
-        while i < plan.ops.len && !hit;
+        while i < plan.ops.len && !.hit;
         sop = plan.ops[i];
         if match sop { #spMulAddAcc(acc: _, a: _, b: _) -> true, _ -> false } {
-            hit' = true;
-        };
+            .hit' = true;
+        }
     }.hit;
     // 3 * sum_{i=0..99} i = 3 * 4950 = 14850; fused plan has fewer ops than raw bytecode.
     r_interp == 14850

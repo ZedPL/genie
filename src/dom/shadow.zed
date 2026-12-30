@@ -60,16 +60,16 @@ local find_slot_for_name(a: DomArena, shadow_id: int, sname: Utf8String) -> int 
     st = loop {
         initial i = 0;
         initial .hit = -1;
-        while i < descs.len && hit < 0;
+        while i < descs.len && .hit < 0;
         nid = get_int(descs, i, -1);
         nd = node_or_dummy(a, nid);
         if nd.kind is #element && nd.ns is #html && nd.tag == "slot" {
             nm = attr_or(a, nid, "name");
             if nm == sname {
-                hit' = nid;
+                .hit' = nid;
             } else {
                 i' = i + 1;
-            };
+            }
         } else {
             i' = i + 1;
         }
@@ -86,10 +86,10 @@ dom_distribute_slots(a: DomArena, host_id: int) -> DomArena = match dom_get_node
             initial .cur = a;
             while i < kids.len;
             cid = get_int(kids, i, -1);
-            cn = node_or_dummy(cur, cid);
-            sname = if cn.kind is #element { attr_or(cur, cid, "slot") } else { "" };
-            slot_id = find_slot_for_name(cur, host.shadow_root, sname) else #none -> @sentinel -1;
-            cur' = dom_put_node(cur, cid, cn with { assigned_slot = slot_id });
+            cn = node_or_dummy(.cur, cid);
+            sname = if cn.kind is #element { attr_or(.cur, cid, "slot") } else { "" };
+            slot_id = find_slot_for_name(.cur, host.shadow_root, sname) else #none -> @sentinel -1;
+            .cur' = dom_put_node(.cur, cid, cn with { assigned_slot = slot_id });
         }.cur
     },
 };
@@ -103,10 +103,10 @@ dom_slot_assigned_nodes(a: DomArena, slot_id: int, flatten: bool) -> [int] = mat
             initial cur = sn.parent;
             initial guard = 0;
             initial .hid = -1;
-            while cur >= 0 && hid < 0 && guard <= a.nodes.len;
+            while cur >= 0 && .hid < 0 && guard <= a.nodes.len;
             cn = node_or_dummy(a, cur);
             if cn.kind is #shadowRoot {
-                hid' = cn.parent;
+                .hid' = cn.parent;
             } else {
                 cur' = cn.parent;
                 guard' = guard + 1;
@@ -120,8 +120,8 @@ dom_slot_assigned_nodes(a: DomArena, slot_id: int, flatten: bool) -> [int] = mat
                 cid = get_int(kids, i, -1);
                 cn = node_or_dummy(a, cid);
                 if cn.assigned_slot == slot_id {
-                    out' = out.push(cid);
-                };
+                    .out' = .out.push(cid);
+                }
             }.out
         };
         if assigned.len > 0 || !flatten { assigned } else { dom_children(a, slot_id) }
@@ -211,10 +211,10 @@ ce_enqueue_attr_changed(
     def -> {
         obs = loop i {
             initial .hit = false;
-            while i < def.observed_attrs.len && !hit;
+            while i < def.observed_attrs.len && !.hit;
             if def.observed_attrs[i] == attr {
-                hit' = true;
-            };
+                .hit' = true;
+            }
         }.hit;
         if obs {
             reg with {

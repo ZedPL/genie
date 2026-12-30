@@ -106,15 +106,15 @@ evt_add_listener(
     if !(cb is #jsObj) && !(cb is #jsNativeFn) { reg } else {
         dup = loop i {
             initial .found = false;
-            while i < reg.listeners.len && !found;
+            while i < reg.listeners.len && !.found;
             l = reg.listeners[i];
             if !l.removed
                 && l.target_nid == target_nid
                 && l.etype == etype
                 && l.capture == capture
                 && same_fn_identity(l.cb, cb) {
-                found' = true;
-            };
+                .found' = true;
+            }
         }.found;
         if dup { reg } else {
             lid = reg.listeners.len + 1;
@@ -151,7 +151,7 @@ evt_remove_listener(
             && l.etype == etype
             && l.capture == capture
             && same_fn_identity(l.cb, cb);
-        out' = out.push(if hit { l with { removed = true } } else { l });
+        .out' = .out.push(if hit { l with { removed = true } } else { l });
     }.out;
     reg with { listeners = next_ls }
 }
@@ -177,24 +177,24 @@ evt_build_propagation_path(a: DomArena, start_nid: int, composed: bool) -> ([int
             initial .retgts = empty_ids_e();
             initial .hit_shadow_stop = false;
             initial guard = 0;
-            while cur >= 0 && !hit_shadow_stop && guard <= a.nodes.len + 4;
+            while cur >= 0 && !.hit_shadow_stop && guard <= a.nodes.len + 4;
             nd = dom_get_node(a, cur) else #outOfBounds -> @sentinel dom_dummy_node();
-            path' = path.push(cur);
-            retgts' = retgts.push(cur_target);
+            .path' = .path.push(cur);
+            .retgts' = .retgts.push(cur_target);
             if nd.kind is #shadowRoot {
                 if !composed {
-                    hit_shadow_stop' = true;
+                    .hit_shadow_stop' = true;
                 } else {
                     // Cross ShadowRoot into host and retarget `event.target` to the shadow host!
                     host_id = nd.parent;
                     cur' = host_id;
                     cur_target' = host_id;
-                };
+                }
             } else if nd.kind is #document || cur == a.document_id {
                 cur' = -1;
             } else {
                 cur' = nd.parent;
-            };
+            }
             guard' = guard + 1;
         };
         if res.hit_shadow_stop { (res.path, res.retgts) } else {
@@ -286,10 +286,10 @@ evt_composed_path_for_viewer(a: DomArena, ev: EventDispatchState) -> [int] {
         is_closed_sr = nid >= 0 && nd.kind is #shadowRoot && nd.shadow_mode is #closed;
         if is_closed_sr {
             // Closed ShadowRoot & its internal shadow children are stripped from public composedPath()!
-            out' = empty_ids_e();
+            .out' = empty_ids_e();
         } else {
-            out' = out.push(nid);
-        };
+            .out' = .out.push(nid);
+        }
     }.out
 }
 
@@ -304,6 +304,6 @@ evt_matching_listeners(
     while i < reg.listeners.len;
     l = reg.listeners[i];
     if !l.removed && l.target_nid == target_nid && l.etype == etype && l.capture == want_capture {
-        out' = out.push(l);
-    };
+        .out' = .out.push(l);
+    }
 }.out;

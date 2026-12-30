@@ -142,13 +142,13 @@ local qoi_decode_pixels(data: [int], total_px: int, chunk_end: int) -> [int] | M
         initial ia = fill_ints(QOI_CFG[#tableSize], 0);
         initial .out: [int] = [];
         initial .trunc = false;
-        while px < total_px && !trunc;
+        while px < total_px && !.trunc;
         if run > 0 {
             run' = run - 1;
-            out' = out.push(r).push(g).push(b).push(a);
+            .out' = .out.push(r).push(g).push(b).push(a);
             px' = px + 1;
         } else if pos >= chunk_end {
-            trunc' = true;
+            .trunc' = true;
         } else {
             (nr, ng, nb, na, npos, nrun, upd, is_trunc) = qoi_decode_opcode(
                 data,
@@ -164,33 +164,33 @@ local qoi_decode_pixels(data: [int], total_px: int, chunk_end: int) -> [int] | M
                 ia,
             );
             if is_trunc {
-                trunc' = true;
+                .trunc' = true;
             } else {
                 if upd {
                     h = qoi_hash(nr, ng, nb, na);
                     if h >= 0 && h < ir.len {
                         ir' = ir.set(h, nr);
-                    };
+                    }
                     if h >= 0 && h < ig.len {
                         ig' = ig.set(h, ng);
-                    };
+                    }
                     if h >= 0 && h < ib.len {
                         ib' = ib.set(h, nb);
-                    };
+                    }
                     if h >= 0 && h < ia.len {
                         ia' = ia.set(h, na);
-                    };
-                };
+                    }
+                }
                 r' = nr;
                 g' = ng;
                 b' = nb;
                 a' = na;
                 pos' = npos;
                 run' = nrun;
-                out' = out.push(nr).push(ng).push(nb).push(na);
+                .out' = .out.push(nr).push(ng).push(nb).push(na);
                 px' = px + 1;
-            };
-        };
+            }
+        }
     };
     if res.trunc { #truncatedInput } else { res.out }
 }
@@ -275,13 +275,13 @@ qoi_encode(width: int, height: int, channels: int, rgba: [int]) -> [int] | Media
             if nr == r && ng == g && nb == b && na == a {
                 next_run = run + 1;
                 if next_run == 62 || px == total_px - 1 {
-                    out' = out.push(bitOr(QOI_CFG[#tagRun], next_run - 1));
+                    .out' = .out.push(bitOr(QOI_CFG[#tagRun], next_run - 1));
                     run' = 0;
                 } else {
                     run' = next_run;
-                };
+                }
             } else {
-                o0 = if run > 0 { out.push(bitOr(QOI_CFG[#tagRun], run - 1)) } else { out };
+                o0 = if run > 0 { .out.push(bitOr(QOI_CFG[#tagRun], run - 1)) } else { .out };
                 run' = 0;
                 h = qoi_hash(nr, ng, nb, na);
                 hr = if h >= 0 && h < ir.len { ir[h] } else { -1 };
@@ -289,27 +289,27 @@ qoi_encode(width: int, height: int, channels: int, rgba: [int]) -> [int] | Media
                 hb = if h >= 0 && h < ib.len { ib[h] } else { -1 };
                 ha = if h >= 0 && h < ia.len { ia[h] } else { -1 };
                 if hr == nr && hg == ng && hb == nb && ha == na {
-                    out' = o0.push(bitOr(QOI_CFG[#tagIndex], h));
+                    .out' = o0.push(bitOr(QOI_CFG[#tagIndex], h));
                 } else {
                     if h >= 0 && h < ir.len {
                         ir' = ir.set(h, nr);
-                    };
+                    }
                     if h >= 0 && h < ig.len {
                         ig' = ig.set(h, ng);
-                    };
+                    }
                     if h >= 0 && h < ib.len {
                         ib' = ib.set(h, nb);
-                    };
+                    }
                     if h >= 0 && h < ia.len {
                         ia' = ia.set(h, na);
-                    };
-                    out' = qoi_push_delta(o0, r, g, b, a, nr, ng, nb, na);
-                };
+                    }
+                    .out' = qoi_push_delta(o0, r, g, b, a, nr, ng, nb, na);
+                }
                 r' = nr;
                 g' = ng;
                 b' = nb;
                 a' = na;
-            };
+            }
             px' = px + 1;
         };
         res.out.push(0).push(0).push(0).push(0).push(0).push(0).push(0).push(1)

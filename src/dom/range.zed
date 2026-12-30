@@ -64,7 +64,7 @@ range_delete_contents(a: DomArena, r: DomRange) -> (DomArena, DomRange) = if ran
                 initial i = lo;
                 initial .cur = a;
                 while i < hi;
-                cur' = dom_remove_child(cur, r.start_node, get_int(kids, i, -1));
+                .cur' = dom_remove_child(.cur, r.start_node, get_int(kids, i, -1));
                 i' = i + 1;
             }.cur;
             (a1, range_collapse(r, true))
@@ -122,9 +122,9 @@ tree_walker_next_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #
     cur_pos = loop {
         initial i = 0;
         initial .hit = -1;
-        while i < all.len && hit < 0;
+        while i < all.len && .hit < 0;
         if get_int(all, i, -1) == tw.current_id {
-            hit' = i;
+            .hit' = i;
         } else {
             i' = i + 1;
         }
@@ -133,10 +133,10 @@ tree_walker_next_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #
         nxt = loop {
             initial i = cur_pos + 1;
             initial .hit = -1;
-            while i < all.len && hit < 0;
+            while i < all.len && .hit < 0;
             cand = get_int(all, i, -1);
             if walker_matches(a, cand, tw.what_to_show) {
-                hit' = cand;
+                .hit' = cand;
             } else {
                 i' = i + 1;
             }
@@ -151,9 +151,9 @@ tree_walker_prev_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #
     cur_pos = loop {
         initial i = 0;
         initial .hit = -1;
-        while i < all.len && hit < 0;
+        while i < all.len && .hit < 0;
         if get_int(all, i, -1) == tw.current_id {
-            hit' = i;
+            .hit' = i;
         } else {
             i' = i + 1;
         }
@@ -162,10 +162,10 @@ tree_walker_prev_node(a: DomArena, tw: TreeWalker) -> (TreeWalker, int[0..]) | #
         prv = loop {
             initial i = cur_pos - 1;
             initial .hit = -1;
-            while i >= 0 && hit < 0;
+            while i >= 0 && .hit < 0;
             cand = get_int(all, i, -1);
             if walker_matches(a, cand, tw.what_to_show) {
-                hit' = cand;
+                .hit' = cand;
             } else {
                 i' = i - 1;
             }
@@ -221,9 +221,9 @@ mutation_observe(
     idx = loop {
         initial i = 0;
         initial .hit = -1;
-        while i < reg.observers.len && hit < 0;
+        while i < reg.observers.len && .hit < 0;
         if reg.observers[i].id == obs_id {
-            hit' = i;
+            .hit' = i;
         } else {
             i' = i + 1;
         }
@@ -263,10 +263,10 @@ mutation_deliver(a: DomArena, reg: MutationRegistry) -> (DomArena, MutationRegis
                         #characterData -> obs.char_old_value,
                         #childList -> false,
                     };
-                    p' = p.push(if keep_old { rec } else { rec with { old_value = "" } });
-                };
+                    .p' = .p.push(if keep_old { rec } else { rec with { old_value = "" } });
+                }
             }.p;
-            out' = out.push(obs with { pending = matched });
+            .out' = .out.push(obs with { pending = matched });
         }.out;
         (a with { mutations = [] }, reg with { observers = next_obs })
     }
@@ -280,11 +280,11 @@ mutation_take_records(reg: MutationRegistry, obs_id: int[0..]) -> ([MutationReco
         while i < reg.observers.len;
         obs = reg.observers[i];
         if obs.id == obs_id {
-            taken' = obs.pending;
-            out' = out.push(obs with { pending = [] });
+            .taken' = obs.pending;
+            .out' = .out.push(obs with { pending = [] });
         } else {
-            out' = out.push(obs);
-        };
+            .out' = .out.push(obs);
+        }
     };
     (st.taken, reg with { observers = st.out })
 }

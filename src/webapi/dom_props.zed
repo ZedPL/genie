@@ -79,9 +79,9 @@ wrap_dom_list(w0: BrowserWindow, nids: [int]) -> (BrowserWindow, JsVal) {
         initial .w = w0;
         initial .arr: [JsVal] = [];
         while i < nids.len;
-        (w1, v) = wrap_dom_node(w, nids[i]);
-        w' = w1;
-        arr' = arr.push(v);
+        (w1, v) = wrap_dom_node(.w, nids[i]);
+        .w' = w1;
+        .arr' = .arr.push(v);
     };
     (h1, aoid) = js_alloc_array(res.w.vm.heap, res.arr);
     (res.w with { vm = res.w.vm with { heap = h1 } }, #jsObj(id: aoid))
@@ -204,13 +204,13 @@ local handle_dom_get_node(w0: BrowserWindow, nid: int, target: JsVal, prop: Utf8
         eid_s = loop {
             initial cur = if fwd { nd.next_sibling } else { nd.prev_sibling };
             initial .found = -1;
-            while cur >= 0 && found < 0;
+            while cur >= 0 && .found < 0;
             cn = dp_node(w0.arena, cur);
             if cn.kind is #element {
-                found' = cur;
+                .found' = cur;
             } else {
                 cur' = if fwd { cn.next_sibling } else { cn.prev_sibling };
-            };
+            }
         }.found;
         wrap_win_node(w0, eid_s)
     } else if prop == "mode" && nd.kind is #shadowRoot {
@@ -440,9 +440,9 @@ dispatch_dom_prop_host(w0: BrowserWindow, tag: Utf8String, this_v: JsVal, args: 
             initial .w = w1;
             initial .out: [JsVal] = [];
             while i < rs.len;
-            rr = rect_to_js_obj(w, rs[i]);
-            w' = rr.w;
-            out' = out.push(rr.val);
+            rr = rect_to_js_obj(.w, rs[i]);
+            .w' = rr.w;
+            .out' = .out.push(rr.val);
         };
         (h1, aid) = js_alloc_array(r_res.w.vm.heap, r_res.out);
         wres(r_res.w with { vm = r_res.w.vm with { heap = h1 } }, #jsObj(id: aid))

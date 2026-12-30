@@ -84,19 +84,19 @@ js_dom_script_run(
         initial .pc = 0;
         initial .steps: int[0..] = 0;
         initial .halt: ScriptHalt = #ok;
-        while pc >= 0 && pc < ops.len && steps < max_fuel && halt is #ok;
-        op = ops[pc];
-        (a1, v1, s1, tr1, npc) = exec_one_op(cur_a, listeners, cur_v, cur_s, cur_tr, pc, op);
-        cur_a' = a1;
-        cur_v' = v1;
-        cur_s' = s1;
-        cur_tr' = tr1;
-        steps' = steps + 1;
+        while .pc >= 0 && .pc < ops.len && .steps < max_fuel && .halt is #ok;
+        op = ops[.pc];
+        (a1, v1, s1, tr1, npc) = exec_one_op(.cur_a, listeners, .cur_v, .cur_s, .cur_tr, .pc, op);
+        .cur_a' = a1;
+        .cur_v' = v1;
+        .cur_s' = s1;
+        .cur_tr' = tr1;
+        .steps' = .steps + 1;
         if npc < 0 || npc > ops.len {
-            halt' = #badPc;
+            .halt' = #badPc;
         } else {
-            pc' = npc;
-        };
+            .pc' = npc;
+        }
     };
     final_halt = if !(res.halt is #ok) { res.halt } else if res.pc < ops.len { #outOfFuel } else { #ok };
     ScriptState(

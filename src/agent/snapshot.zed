@@ -59,10 +59,10 @@ snapshot_json_esc(s: Utf8String) -> Utf8String {
             "\\r"
         } else if b == 9 { "\\t" } else { "" };
         if esc != "" {
-            p1 = if i > start { parts.push(b_str(bs, start, i)) } else { parts };
-            parts' = p1.push(esc);
-            start' = i + 1;
-        };
+            p1 = if i > .start { .parts.push(b_str(bs, .start, i)) } else { .parts };
+            .parts' = p1.push(esc);
+            .start' = i + 1;
+        }
         i' = i + 1;
     };
     if st.parts.len == 0 { s } else {
@@ -80,12 +80,12 @@ local resolve_scope_dom_id(w: BrowserWindow, sel_text: Utf8String) -> int | #noM
         ui = ui_state_empty();
         hit_id = loop i {
             initial .found = -1;
-            while i < descs.len && found < 0;
+            while i < descs.len && .found < 0;
             nid = descs[i];
             nd = if nid >= 0 && nid < w.arena.nodes.len { w.arena.nodes[nid] } else { dom_dummy_node() };
             if nid >= 0 && nd.kind is #element && sel_list_matches(sp, lid, w.arena, nid, bl, false, ui) {
-                found' = nid;
-            };
+                .found' = nid;
+            }
         }.found;
         if hit_id < 0 { #noMatch } else { hit_id }
     }
@@ -97,7 +97,7 @@ local is_ref_eligible(ax: AxNode, opts: SnapshotOptions) -> bool = ax.interactiv
 local indent_spaces(depth: int) -> Utf8String = loop i {
     initial .ps: [Utf8String] = [];
     while i < depth;
-    ps' = ps.push("  ");
+    .ps' = .ps.push("  ");
 }.ps.concat("");
 
 local format_ax_line(ax: AxNode, ref_str: Utf8String, depth: int) -> Utf8String {
@@ -128,26 +128,26 @@ local subtree_has_ref(tree: AxTree, ax_id: int, opts: SnapshotOptions) -> bool =
     initial stack = [ax_id];
     initial .hit = false;
     initial guard = 0;
-    while stack.len > 0 && !hit && guard <= tree.nodes.len * 2;
+    while stack.len > 0 && !.hit && guard <= tree.nodes.len * 2;
     (rest, cur) = stack.pop();
     guard' = guard + 1;
     if cur >= 0 && cur < tree.nodes.len {
         ax = tree.nodes[cur];
         if is_ref_eligible(ax, opts) || !opts.interactive_only && ax.role != "generic" {
-            hit' = true;
+            .hit' = true;
         } else {
             ch = ax.children;
             stack' = loop {
                 initial j = ch.len - 1;
                 initial .s = rest;
                 while j >= 0 && j < ch.len;
-                s' = s.push(ch[j]);
+                .s' = .s.push(ch[j]);
                 j' = j - 1;
             }.s;
-        };
+        }
     } else {
         stack' = rest;
-    };
+    }
 }.hit;
 
 /// Computes structural line-by-line delta (`+` added / `-` removed) between [prev] and [curr].
@@ -155,28 +155,28 @@ local compute_snapshot_delta(prev: [Utf8String], curr: [Utf8String]) -> Utf8Stri
     prev_set = loop i {
         initial .m: Map(Utf8String, bool) = Map();
         while i < prev.len;
-        m' = m.set(prev[i], true);
+        .m' = .m.set(prev[i], true);
     }.m;
     curr_set = loop i {
         initial .m: Map(Utf8String, bool) = Map();
         while i < curr.len;
-        m' = m.set(curr[i], true);
+        .m' = .m.set(curr[i], true);
     }.m;
     rems = loop i {
         initial .out: [Utf8String] = [];
         while i < prev.len;
         l = prev[i];
         if l != "" && !curr_set.contains(l) {
-            out' = out.push("- " ++ l);
-        };
+            .out' = .out.push("- " ++ l);
+        }
     }.out;
     adds = loop i {
         initial .out = rems;
         while i < curr.len;
         l = curr[i];
         if l != "" && !prev_set.contains(l) {
-            out' = out.push("+ " ++ l);
-        };
+            .out' = .out.push("+ " ++ l);
+        }
     }.out;
     if adds.len == 0 { "(no changes)" } else { join_strs(adds, "\n") }
 }
@@ -212,7 +212,7 @@ local build_snapshot_json(
             ++ ",\"height\":"
             ++ f64_to_str(ax.box_rect.h)
             ++ "}}";
-        out' = out.push(entry);
+        .out' = .out.push(entry);
     }.out;
     d_fld = if delta_mode { ",\"delta\":\"" ++ snapshot_json_esc(delta_txt) ++ "\"" } else { "" };
     "{\"tree\":\""
@@ -254,8 +254,8 @@ agent_take_snapshot(
                 while i < tree.nodes.len;
                 ax = tree.nodes[i];
                 if is_ref_eligible(ax, opts) {
-                    out' = out.push(ax);
-                };
+                    .out' = .out.push(ax);
+                }
             }.out;
             (reg1, cand_refs) = refs_sync(reg0, w.arena, cands, opts.scope_selector != "");
             // Map dom_id -> canonical ref_id for rendering:
@@ -265,8 +265,8 @@ agent_take_snapshot(
                 ax = cands[i];
                 rk = if i < cand_refs.len { cand_refs[i] } else { "" };
                 if rk != "" {
-                    m' = m.set(ax.dom_id, rk);
-                };
+                    .m' = .m.set(ax.dom_id, rk);
+                }
             }.m;
             // Pass 2: DFS preorder traversal applying `-i`, `-c`, and `-d` depth pruning cleanly.
             rts = tree.roots;
@@ -274,7 +274,7 @@ agent_take_snapshot(
                 initial j = rts.len - 1;
                 initial .s: [(int, int)] = [];
                 while j >= 0 && j < rts.len;
-                s' = s.push((rts[j], 0));
+                .s' = .s.push((rts[j], 0));
                 j' = j - 1;
             }.s;
             render = loop {
@@ -302,21 +302,21 @@ agent_take_snapshot(
                         } else { rk != "" || ax.role != "generic" || ax.name != "" || ax.children.len > 1 };
                         child_depth = if keep_line && !opts.interactive_only { depth + 1 } else { depth };
                         if keep_line {
-                            lines' = lines.push(format_ax_line(ax, rk, depth));
+                            .lines' = .lines.push(format_ax_line(ax, rk, depth));
                             if rk != "" {
-                                metas' = metas.push((rk, ax));
-                            };
-                        };
+                                .metas' = .metas.push((rk, ax));
+                            }
+                        }
                         ch = ax.children;
                         stack' = loop {
                             initial j = ch.len - 1;
                             initial .s = rest;
                             while j >= 0 && j < ch.len;
-                            s' = s.push((ch[j], child_depth));
+                            .s' = .s.push((ch[j], child_depth));
                             j' = j - 1;
                         }.s;
-                    };
-                };
+                    }
+                }
             };
             body_txt = if render.lines.len == 0 { "(empty)" } else { join_strs(render.lines, "\n") };
             d_txt = if opts.delta_mode { compute_snapshot_delta(prev_lines, render.lines) } else { "" };
@@ -348,16 +348,18 @@ agent_parse_cmd_argv(line: Utf8String) -> [Utf8String] {
         b = b_get(bs, i);
         is_ws = b == 32 || b == 9 || b == 10 || b == 13;
         (next_in_q, next_cur, next_has, flushed) = if in_q != 0 {
-            if b == in_q { (0, cur, has_tok, out) } else { (in_q, cur ++ b_str(bs, i, i + 1), has_tok, out) }
-        } else if b == 34 || b == 39 { (b, cur, true, out) } else if is_ws {
-            if has_tok { (0, "", false, out.push(cur)) } else { (0, cur, false, out) }
-        } else { (0, cur ++ b_str(bs, i, i + 1), true, out) };
+            if b == in_q { (0, cur, has_tok, .out) } else {
+                (in_q, cur ++ b_str(bs, i, i + 1), has_tok, .out)
+            }
+        } else if b == 34 || b == 39 { (b, cur, true, .out) } else if is_ws {
+            if has_tok { (0, "", false, .out.push(cur)) } else { (0, cur, false, .out) }
+        } else { (0, cur ++ b_str(bs, i, i + 1), true, .out) };
         in_q' = next_in_q;
         cur' = next_cur;
         has_tok' = next_has;
         ni = i + 1;
         i' = ni;
-        out' = if ni == bs.len && next_has { flushed.push(next_cur) } else { flushed };
+        .out' = if ni == bs.len && next_has { flushed.push(next_cur) } else { flushed };
     }.out
 }
 
@@ -367,18 +369,18 @@ agent_parse_snap_opts(argv: [Utf8String]) -> SnapshotOptions = loop i {
     while i < argv.len;
     a = argv[i];
     if a == "-i" || a == "--interactive" {
-        o' = o with { interactive_only = true };
+        .o' = .o with { interactive_only = true };
     } else if a == "-c" || a == "--compact" {
-        o' = o with { compact = true };
+        .o' = .o with { compact = true };
     } else if a == "-u" || a == "--cursor" {
-        o' = o with { include_cursor = true };
+        .o' = .o with { include_cursor = true };
     } else if a == "--delta" {
-        o' = o with { delta_mode = true };
+        .o' = .o with { delta_mode = true };
     } else if a == "--json" {
-        o' = o with { json_mode = true };
+        .o' = .o with { json_mode = true };
     } else if (a == "-d" || a == "--depth") && i + 1 < argv.len {
-        o' = o with { max_depth = parse_dec_int(argv[i + 1]) else #invalidInt -> @sentinel -1 };
+        .o' = .o with { max_depth = parse_dec_int(argv[i + 1]) else #invalidInt -> @sentinel -1 };
     } else if (a == "-s" || a == "--selector") && i + 1 < argv.len {
-        o' = o with { scope_selector = argv[i + 1] };
-    };
+        .o' = .o with { scope_selector = argv[i + 1] };
+    }
 }.o;

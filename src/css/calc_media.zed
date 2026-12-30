@@ -15,8 +15,8 @@ css_eval_calc_toks(toks: [CssToken], env: CssEnv, em_px: f64, pct_base: f64, dep
             while i < toks.len;
             tk = toks[i];
             if !(tk is #ws || tk is #eof) {
-                out' = out.push(tk);
-            };
+                .out' = .out.push(tk);
+            }
         }.out;
         parse_add_expr(non_ws, 0, non_ws.len, env, em_px, pct_base, depth)
     }
@@ -36,7 +36,7 @@ local parse_add_expr(
         initial par = 0;
         initial .op_idx = -1;
         initial .is_sub = false;
-        while j > lo && op_idx < 0;
+        while j > lo && .op_idx < 0;
         tk = tok_at(toks, j);
         if tk is #rParen {
             par' = par + 1;
@@ -45,10 +45,10 @@ local parse_add_expr(
         } else if par == 0 && tk is #delim {
             ch = match tk { #delim(ch:) -> ch };
             if ch == "+" || ch == "-" {
-                op_idx' = j;
-                is_sub' = ch == "-";
-            };
-        };
+                .op_idx' = j;
+                .is_sub' = ch == "-";
+            }
+        }
         j' = j - 1;
     };
     if sp.op_idx > lo {
@@ -72,7 +72,7 @@ local parse_mul_expr(
         initial par = 0;
         initial .op_idx = -1;
         initial .is_div = false;
-        while j > lo && op_idx < 0;
+        while j > lo && .op_idx < 0;
         tk = tok_at(toks, j);
         if tk is #rParen {
             par' = par + 1;
@@ -81,10 +81,10 @@ local parse_mul_expr(
         } else if par == 0 && tk is #delim {
             ch = match tk { #delim(ch:) -> ch };
             if ch == "*" || ch == "/" {
-                op_idx' = j;
-                is_div' = ch == "/";
-            };
-        };
+                .op_idx' = j;
+                .is_div' = ch == "/";
+            }
+        }
         j' = j - 1;
     };
     if sp.op_idx > lo {
@@ -107,9 +107,9 @@ local split_top_commas(toks: [CssToken], lo: int, hi: int) -> [(int, int)] {
         } else if tk is #rParen {
             par' = max(0, par - 1);
         } else if tk is #comma && par == 0 {
-            spans' = spans.push((start, j));
-            start' = j + 1;
-        };
+            .spans' = .spans.push((.start, j));
+            .start' = j + 1;
+        }
         j' = j + 1;
     };
     if st.start < hi { st.spans.push((st.start, hi)) } else { st.spans }
@@ -143,7 +143,7 @@ local parse_atom_expr(
                     while i < args.len;
                     (a0, b0) = args[i];
                     v = parse_add_expr(toks, a0, b0, env, em_px, pct_base, depth + 1);
-                    best' = if !has || v < best { v } else { best };
+                    .best' = if !has || v < .best { v } else { .best };
                     has' = true;
                 }.best
             } else if fn_name == "max" && args.len >= 1 {
@@ -153,7 +153,7 @@ local parse_atom_expr(
                     while i < args.len;
                     (a0, b0) = args[i];
                     v = parse_add_expr(toks, a0, b0, env, em_px, pct_base, depth + 1);
-                    best' = if !has || v > best { v } else { best };
+                    .best' = if !has || v > .best { v } else { .best };
                     has' = true;
                 }.best
             } else if fn_name == "clamp" && args.len >= 3 {
@@ -182,8 +182,8 @@ css_parse_len(raw: Utf8String, env: CssEnv, em_px: f64) -> CssLen {
             while i < raw_toks.len;
             tk = raw_toks[i];
             if !(tk is #ws || tk is #eof) {
-                out' = out.push(tk);
-            };
+                .out' = .out.push(tk);
+            }
         }.out;
         match tok_at(toks, 0) {
             #number(val:, is_int: _) -> #px(v: val),

@@ -195,7 +195,7 @@ js_lookup_intrinsic_prop(h: JsHeap, recv: JsVal, prop: Utf8String) -> (JsVal, bo
 local strs_to_vals(xs: [Utf8String]) -> [JsVal] = loop i {
     initial .out = empty_vals_m();
     while i < xs.len;
-    out' = out.push(#jsStr(v: xs[i]));
+    .out' = .out.push(#jsStr(v: xs[i]));
 }.out;
 
 local set_dense_m(h: JsHeap, oid: int[0..], ob: JsObj, nd: [JsVal]) -> JsHeap = h with {
@@ -248,7 +248,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
     rep = loop i {
         initial .acc: [Utf8String] = [];
         while i < cnt && i < 65536;
-        acc' = acc.push(s);
+        .acc' = .acc.push(s);
     }.acc.concat("");
     (h, #jsStr(v: rep))
 } else if op == "split" {
@@ -258,7 +258,7 @@ local call_str_method(h: JsHeap, s: Utf8String, op: Utf8String, args: [JsVal]) -
         loop i {
             initial .out = empty_vals_m();
             while i < bs.len;
-            out' = out.push(#jsStr(v: b_str(bs, i, i + 1)));
+            .out' = .out.push(#jsStr(v: b_str(bs, i, i + 1)));
         }.out
     } else { strs_to_vals(s.split(sep)) };
     (h1, aid) = js_alloc_array(h, parts);
@@ -352,14 +352,14 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
             while i < ob.dense.len;
             el = ob.dense[i];
             piece = if el is #jsNull || el is #jsUndef { "" } else { js_to_str(el) };
-            out' = out.push(piece);
+            .out' = .out.push(piece);
         }.out.concat(sep);
         (h, #jsStr(v: s))
     } else if op == "concat" {
         nd = loop i {
             initial .acc = ob.dense;
             while i < args.len;
-            acc' = push_flat_m(h, acc, arg_m(args, i));
+            .acc' = push_flat_m(h, .acc, arg_m(args, i));
         }.acc;
         (h1, aid) = js_alloc_array(h, nd);
         (h1, #jsObj(id: aid))
@@ -367,12 +367,12 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
         tgt = arg_m(args, 0);
         hit = loop i {
             initial .pos = -1;
-            while i < ob.dense.len && pos < 0;
+            while i < ob.dense.len && .pos < 0;
             el = ob.dense[i];
             ok = if op == "includes" { js_same_value_zero(el, tgt) } else { js_strict_eq(el, tgt) };
             if ok {
-                pos' = i;
-            };
+                .pos' = i;
+            }
         }.pos;
         (h, if op == "includes" { #jsBool(v: hit >= 0) } else { #jsInt(v: hit) })
     } else if op == "reverse" {
@@ -380,7 +380,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
             initial .out = empty_vals_m();
             while i < ob.dense.len;
             ri = ob.dense.len - 1 - i;
-            out' = out.push(if ri >= 0 && ri < ob.dense.len { ob.dense[ri] } else { #jsUndef });
+            .out' = .out.push(if ri >= 0 && ri < ob.dense.len { ob.dense[ri] } else { #jsUndef });
         }.out;
         (set_dense_m(h, oid, ob, rev), #jsObj(id: oid))
     } else if op == "at" {
@@ -391,7 +391,7 @@ local call_arr_method(h: JsHeap, oid: int[0..], op: Utf8String, args: [JsVal]) -
         nd = loop i {
             initial .acc = empty_vals_m();
             while i < ob.dense.len;
-            acc' = push_flat_m(h, acc, ob.dense[i]);
+            .acc' = push_flat_m(h, .acc, ob.dense[i]);
         }.acc;
         (h1, aid) = js_alloc_array(h, nd);
         (h1, #jsObj(id: aid))

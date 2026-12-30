@@ -41,15 +41,15 @@ local find_positioned_ancestor_box(tree: LayoutBoxTree, box_id: int) -> int = lo
     initial .hit = tree.root_box;
     initial .done = false;
     initial guard = 0;
-    while cur >= 0 && cur < tree.boxes.len && !done && guard <= tree.boxes.len;
+    while cur >= 0 && cur < tree.boxes.len && !.done && guard <= tree.boxes.len;
     cb = tree.boxes[cur];
     if cb.style.position != "static" || cur == tree.root_box {
-        hit' = cur;
-        done' = true;
+        .hit' = cur;
+        .done' = true;
     } else {
         cur' = cb.parent;
         guard' = guard + 1;
-    };
+    }
 }.hit;
 
 /// Applies `position: relative`, `absolute`, `fixed`, and `sticky` offsets cleanly across the tree.
@@ -71,7 +71,7 @@ local apply_positioning_pass(
         if pos == "absolute" || pos == "fixed" {
             (cb_x, cb_y, cb_w, cb_h) = if pos == "fixed" { (0.0, 0.0, env.vp_w, env.vp_h) } else {
                 anc_id = find_positioned_ancestor_box(tree, bx.id);
-                af = eng_frag(cur, anc_id);
+                af = eng_frag(.cur, anc_id);
                 (
                     af.border_box.x + af.border.left,
                     af.border_box.y + af.border.top,
@@ -92,7 +92,7 @@ local apply_positioning_pass(
             b_px = css_len_to_px(st.bottom, cb_h, 0.0);
             fw = if has_l && has_r && st.width is #auto { fmax(0.0, cb_w - l_px - r_px) } else { -1.0 };
             fh = if has_t && has_b && st.height is #auto { fmax(0.0, cb_h - t_px - b_px) } else { -1.0 };
-            c1 = layout_box_rec(a, tree, bx.id, cb_w, cb_h, fw, fh, tm, env, cur, workers, 1);
+            c1 = layout_box_rec(a, tree, bx.id, cb_w, cb_h, fw, fh, tm, env, .cur, workers, 1);
             f0 = eng_frag(c1, bx.id);
             tx = if has_l { cb_x + l_px } else if has_r { cb_x + cb_w - r_px - f0.border_box.w } else {
                 f0.border_box.x
@@ -100,8 +100,8 @@ local apply_positioning_pass(
             ty = if has_t { cb_y + t_px } else if has_b { cb_y + cb_h - b_px - f0.border_box.h } else {
                 f0.border_box.y
             };
-            cur' = shift_box_subtree(tree, c1, bx.id, tx - f0.border_box.x, ty - f0.border_box.y);
-        };
+            .cur' = shift_box_subtree(tree, c1, bx.id, tx - f0.border_box.x, ty - f0.border_box.y);
+        }
     }.cur;
     // Pass B: visual offsets for `relative` and `sticky` (without perturbing sibling flow).
     loop i {
@@ -110,7 +110,7 @@ local apply_positioning_pass(
         bx = tree.boxes[i];
         st = bx.style;
         if st.position == "relative" {
-            pf = eng_frag(cur, max(0, bx.parent));
+            pf = eng_frag(.cur, max(0, bx.parent));
             dx = if !(st.left is #auto) {
                 css_len_to_px(st.left, pf.content_box.w, 0.0)
             } else if !(st.right is #auto) { 0.0 - css_len_to_px(st.right, pf.content_box.w, 0.0) } else {
@@ -121,18 +121,18 @@ local apply_positioning_pass(
             } else if !(st.bottom is #auto) { 0.0 - css_len_to_px(st.bottom, pf.content_box.h, 0.0) } else {
                 0.0
             };
-            cur' = shift_box_subtree(tree, cur, bx.id, dx, dy);
+            .cur' = shift_box_subtree(tree, .cur, bx.id, dx, dy);
         } else if st.position == "sticky" {
-            pf = eng_frag(cur, max(0, bx.parent));
-            f0 = eng_frag(cur, bx.id);
+            pf = eng_frag(.cur, max(0, bx.parent));
+            f0 = eng_frag(.cur, bx.id);
             top_off = if !(st.top is #auto) { css_len_to_px(st.top, pf.content_box.h, 0.0) } else { 0.0 };
             sticky_y = fclamp(
                 fmax(f0.border_box.y, scroll_y + top_off),
                 f0.border_box.y,
                 fmax(f0.border_box.y, pf.content_box.y + pf.content_box.h - f0.border_box.h),
             );
-            cur' = shift_box_subtree(tree, cur, bx.id, 0.0, sticky_y - f0.border_box.y);
-        };
+            .cur' = shift_box_subtree(tree, .cur, bx.id, 0.0, sticky_y - f0.border_box.y);
+        }
     }.cur
 }
 
@@ -142,19 +142,19 @@ local update_scroll_extents(tree: LayoutBoxTree, frags0: [BoxFragment]) -> [BoxF
     initial .cur = frags0;
     while i >= 0 && i < tree.boxes.len;
     bx = tree.boxes[i];
-    f0 = eng_frag(cur, i);
+    f0 = eng_frag(.cur, i);
     ext = loop k {
         initial .mw = f0.border_box.w - edges_horiz(f0.border);
         initial .mh = f0.border_box.h - edges_vert(f0.border);
         while k < bx.children.len;
         cid = get_int(bx.children, k, -1);
-        cf = eng_frag(cur, cid);
+        cf = eng_frag(.cur, cid);
         rel_r = cf.border_box.x + cf.border_box.w - (f0.border_box.x + f0.border.left);
         rel_b = cf.border_box.y + cf.border_box.h - (f0.border_box.y + f0.border.top);
-        mw' = fmax(mw, rel_r);
-        mh' = fmax(mh, rel_b);
+        .mw' = fmax(.mw, rel_r);
+        .mh' = fmax(.mh, rel_b);
     };
-    cur' = put_frag(cur, i, f0 with { scroll_w = ext.mw, scroll_h = ext.mh });
+    .cur' = put_frag(.cur, i, f0 with { scroll_w = ext.mw, scroll_h = ext.mh });
     i' = i - 1;
 }.cur;
 
@@ -170,19 +170,19 @@ local merge_stack_runs(frags: [BoxFragment], arr: [int], lo: int, mid: int, hi: 
         zl = eng_frag(frags, il).z_index;
         zr = eng_frag(frags, ir).z_index;
         if zr < zl {
-            out' = out.push(ir);
+            .out' = .out.push(ir);
             r' = r + 1;
         } else {
-            out' = out.push(il);
+            .out' = .out.push(il);
             l' = l + 1;
-        };
+        }
     } else if l < mid {
-        out' = out.push(get_int(arr, l, 0));
+        .out' = .out.push(get_int(arr, l, 0));
         l' = l + 1;
     } else {
-        out' = out.push(get_int(arr, r, 0));
+        .out' = .out.push(get_int(arr, r, 0));
         r' = r + 1;
-    };
+    }
 }.out;
 
 /// Builds paint stacking order sorted deterministically by `z_index`, then tree order (`O(N log N)`).
@@ -195,27 +195,27 @@ local build_stacking_order(frags: [BoxFragment]) -> [int] {
         while i < n;
         z = frags[i].z_index;
         if i > 0 && z < prev_z {
-            sorted' = false;
-        };
+            .sorted' = false;
+        }
         prev_z' = z;
-        out' = out.push(i);
+        .out' = .out.push(i);
     };
     if st0.sorted || n <= 1 { st0.out } else {
         loop {
             initial width = 1;
             initial .arr = st0.out;
             while width < n;
-            arr' = loop {
+            .arr' = loop {
                 initial lo = 0;
                 initial .next: [int] = [];
                 while lo < n;
                 mid = min(lo + width, n);
                 hi = min(lo + width * 2, n);
-                merged = merge_stack_runs(frags, arr, lo, mid, hi);
-                next' = loop k {
-                    initial .acc = next;
+                merged = merge_stack_runs(frags, .arr, lo, mid, hi);
+                .next' = loop k {
+                    initial .acc = .next;
                     while k < merged.len;
-                    acc' = acc.push(get_int(merged, k, 0));
+                    .acc' = .acc.push(get_int(merged, k, 0));
                 }.acc;
                 lo' = hi;
             }.next;
@@ -250,7 +250,7 @@ layout_document_at_scroll(
             initial .out: [BoxFragment] = [];
             while i < tree.boxes.len;
             bx = tree.boxes[i];
-            out' = out.push(dummy_fragment() with { box_id = i, dom_id = bx.dom_id });
+            .out' = .out.push(dummy_fragment() with { box_id = i, dom_id = bx.dom_id });
         }.out;
         f_flow = layout_box_rec(
             a,

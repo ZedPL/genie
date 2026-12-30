@@ -90,7 +90,7 @@ sdom_valid(a: SandboxDom, nid: int) -> bool = nid >= 0 && nid < a.nodes.len;
 sdom_get_text(a: SandboxDom, nid: int) -> Utf8String {
     if !sdom_valid(a, nid) {
         return "";
-    };
+    }
     nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
     nd.text
 }
@@ -99,7 +99,7 @@ sdom_get_text(a: SandboxDom, nid: int) -> Utf8String {
 sdom_has_class(a: SandboxDom, nid: int, tok: Utf8String) -> bool {
     if !sdom_valid(a, nid) || tok == "" {
         return false;
-    };
+    }
     nd = if nid >= 0 && nid < a.nodes.len { a.nodes[nid] } else { sdom_dummy() };
     loop i {
         initial ok = false;
@@ -142,7 +142,7 @@ dom_bridge_new(arena: SandboxDom, caps: DomCaps) -> DomBridge = DomBridge(
 dom_bridge_query_id(b: DomBridge, id_str: Utf8String) -> int {
     if !b.caps.allow_query {
         return -1;
-    };
+    }
     loop i {
         initial found = -1;
         while i < b.arena.nodes.len;
@@ -156,7 +156,7 @@ dom_bridge_query_id(b: DomBridge, id_str: Utf8String) -> int {
 local dom_bridge_query_many(b: DomBridge, mode: int, needle: Utf8String) -> [int] {
     if !b.caps.allow_query {
         return [];
-    };
+    }
     loop i {
         initial out: [int] = [];
         while i < b.arena.nodes.len;
@@ -196,7 +196,7 @@ local bridge_put_node(b: DomBridge, nid: int, nd: SandboxDomNode) -> DomBridge {
 dom_bridge_set_text(b: DomBridge, nid: int, txt: Utf8String) -> DomBridge | #denied {
     if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
         return #denied;
-    };
+    }
     nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
     nd1 = SandboxDomNode(
         id: nd.id,
@@ -213,10 +213,10 @@ dom_bridge_set_text(b: DomBridge, nid: int, txt: Utf8String) -> DomBridge | #den
 dom_bridge_class_add(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #denied {
     if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
         return #denied;
-    };
+    }
     if tok == "" || sdom_has_class(b.arena, nid, tok) {
         return b;
-    };
+    }
     nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
     nd1 = SandboxDomNode(
         id: nd.id,
@@ -233,7 +233,7 @@ dom_bridge_class_add(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #de
 dom_bridge_class_remove(b: DomBridge, nid: int, tok: Utf8String) -> DomBridge | #denied {
     if !b.caps.allow_mutate || !sdom_valid(b.arena, nid) {
         return #denied;
-    };
+    }
     nd = if nid >= 0 && nid < b.arena.nodes.len { b.arena.nodes[nid] } else { sdom_dummy() };
     cls1 = loop i {
         initial out: [Utf8String] = [];
@@ -267,7 +267,7 @@ dom_bridge_add_listener(
 ) -> DomBridge | #denied {
     if !b.caps.allow_events || !sdom_valid(b.arena, nid) {
         return #denied;
-    };
+    }
     ls = b.listeners.push(DomListener(node_id: nid, event_type:, closure_id:, capture:, order: b.next_order));
     DomBridge(
         arena: b.arena,
@@ -330,15 +330,15 @@ dom_bridge_prevent_default(b: DomBridge) -> DomBridge {
 dom_ancestor_chain(a: SandboxDom, target_id: int) -> [int] {
     if !sdom_valid(a, target_id) {
         return [];
-    };
+    }
     rev = loop {
         initial cur = target_id;
         initial .acc: [int] = [];
         initial steps = 0;
         if cur < 0 || steps >= a.nodes.len {
             break;
-        };
-        acc' = acc.push(cur);
+        }
+        .acc' = .acc.push(cur);
         nd = if cur >= 0 && cur < a.nodes.len { a.nodes[cur] } else { sdom_dummy() };
         cur' = nd.parent;
         steps' = steps + 1;
@@ -365,14 +365,14 @@ dom_build_dispatch_plan(
     n = chain.len;
     if n == 0 {
         return [];
-    };
+    }
     sched = loop i {
         initial .ids: [int] = [];
         initial .phases: [int] = [];
         while i + 1 < n;
         nid = chain[i];
-        ids' = ids.push(nid);
-        phases' = phases.push(1);
+        .ids' = .ids.push(nid);
+        .phases' = .phases.push(1);
     };
     ids1 = sched.ids.push(target_id);
     ph1 = sched.phases.push(2);
@@ -383,8 +383,8 @@ dom_build_dispatch_plan(
             while i + 1 < n;
             ci = n - 2 - i;
             nid = if ci >= 0 && ci < chain.len { chain[ci] } else { -1 };
-            ids' = ids.push(nid);
-            phases' = phases.push(3);
+            .ids' = .ids.push(nid);
+            .phases' = .phases.push(3);
         }
     } else {
         {

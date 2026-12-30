@@ -78,21 +78,21 @@ text_collapse_whitespace(raw: Utf8String, ws_mode: Utf8String) -> Utf8String {
             while i < bs.len;
             b = b_get(bs, i);
             if is_ascii_ws(b) {
-                if parts.len > 0 {
-                    need_sp' = true;
-                };
+                if .parts.len > 0 {
+                    .need_sp' = true;
+                }
                 i' = i + 1;
             } else {
                 j = loop {
                     initial .k = i + 1;
-                    while k < bs.len && !is_ascii_ws(b_get(bs, k));
-                    k' = k + 1;
+                    while .k < bs.len && !is_ascii_ws(b_get(bs, .k));
+                    .k' = .k + 1;
                 }.k;
-                p0 = if need_sp { parts.push(" ") } else { parts };
-                parts' = p0.push(b_str(bs, i, j));
-                need_sp' = false;
+                p0 = if .need_sp { .parts.push(" ") } else { .parts };
+                .parts' = p0.push(b_str(bs, i, j));
+                .need_sp' = false;
                 i' = j;
-            };
+            }
         };
         r.parts.concat("")
     }
@@ -149,33 +149,43 @@ local wrap_tokens_loop(
         while ti < toks.len;
         tok = toks[ti];
         if preserve_ws && tok == "\n" {
-            (l1, r1) = flush_line(lines, rects, cur_parts, cur_w, origin_x, cur_y, lh, ascent, descent);
-            lines' = l1;
-            rects' = r1;
-            max_w' = fmax(max_w, cur_w);
-            cur_parts' = [];
-            cur_w' = 0.0;
-            cur_y' = cur_y + lh;
-        } else if preserve_ws || tok != " " || cur_parts.len > 0 {
+            (l1, r1) = flush_line(.lines, .rects, .cur_parts, .cur_w, origin_x, .cur_y, lh, ascent, descent);
+            .lines' = l1;
+            .rects' = r1;
+            .max_w' = fmax(.max_w, .cur_w);
+            .cur_parts' = [];
+            .cur_w' = 0.0;
+            .cur_y' = .cur_y + lh;
+        } else if preserve_ws || tok != " " || .cur_parts.len > 0 {
             tw = text_measure_run(tm, st, tok).width;
-            if allow_wrap && cur_parts.len > 0 && cur_w + tw > max_width {
-                (l1, r1) = flush_line(lines, rects, cur_parts, cur_w, origin_x, cur_y, lh, ascent, descent);
-                lines' = l1;
-                rects' = r1;
-                max_w' = fmax(max_w, cur_w);
-                cur_y' = cur_y + lh;
+            if allow_wrap && .cur_parts.len > 0 && .cur_w + tw > max_width {
+                (l1, r1) = flush_line(
+                    .lines,
+                    .rects,
+                    .cur_parts,
+                    .cur_w,
+                    origin_x,
+                    .cur_y,
+                    lh,
+                    ascent,
+                    descent,
+                );
+                .lines' = l1;
+                .rects' = r1;
+                .max_w' = fmax(.max_w, .cur_w);
+                .cur_y' = .cur_y + lh;
                 if !preserve_ws && tok == " " {
-                    cur_parts' = [];
-                    cur_w' = 0.0;
+                    .cur_parts' = [];
+                    .cur_w' = 0.0;
                 } else {
-                    cur_parts' = [tok];
-                    cur_w' = tw;
-                };
+                    .cur_parts' = [tok];
+                    .cur_w' = tw;
+                }
             } else {
-                cur_parts' = cur_parts.push(tok);
-                cur_w' = cur_w + tw;
-            };
-        };
+                .cur_parts' = .cur_parts.push(tok);
+                .cur_w' = .cur_w + tw;
+            }
+        }
     };
     if r.cur_parts.len > 0 || r.lines.len == 0 {
         (l1, r1) = flush_line(r.lines, r.rects, r.cur_parts, r.cur_w, origin_x, r.cur_y, lh, ascent, descent);
@@ -238,9 +248,9 @@ paint_shaped_paragraph(
         ln = para.lines[i];
         rc = rect_intersect(LayoutRect(x: ln.x, y: ln.y, w: ln.width, h: ln.height), vp);
         if ln.text == "" || rect_is_empty(rc) {
-            culled' = culled + 1;
+            .culled' = .culled + 1;
         } else {
-            cmds' = cmds.push(
+            .cmds' = .cmds.push(
                 #paintText(
                     box_id:,
                     dom_id:,
@@ -251,7 +261,7 @@ paint_shaped_paragraph(
                     opacity: st.opacity,
                 ),
             );
-        };
+        }
     };
     dl0 with { cmds = res.cmds, culled_count = res.culled }
 }

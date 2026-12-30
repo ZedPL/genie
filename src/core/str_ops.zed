@@ -29,7 +29,7 @@ partition_chunks(total_items: int, workers: int) -> [ChunkSpan] = if total_items
         initial .out: [ChunkSpan] = [];
         while wid < w;
         sz = if wid < rem { base + 1 } else { base };
-        out' = out.push(ChunkSpan(worker: wid, start: off, end: off + sz));
+        .out' = .out.push(ChunkSpan(worker: wid, start: off, end: off + sz));
         off' = off + sz;
         wid' = wid + 1;
     }.out
@@ -69,21 +69,21 @@ set_bool(xs: [bool], idx: int, val: bool) -> [bool] = if idx >= 0 && idx < xs.le
 fill_ints(n: int, val: int) -> [int] = loop i {
     initial .out: [int] = [];
     while i < n;
-    out' = out.push(val);
+    .out' = .out.push(val);
 }.out;
 
 /// Allocates `[Utf8String]` of length `max(0, n)` filled with [val].
 fill_strs(n: int, val: Utf8String) -> [Utf8String] = loop i {
     initial .out: [Utf8String] = [];
     while i < n;
-    out' = out.push(val);
+    .out' = .out.push(val);
 }.out;
 
 /// Allocates `[bool]` of length `max(0, n)` filled with [val].
 fill_bools(n: int, val: bool) -> [bool] = loop i {
     initial .out: [bool] = [];
     while i < n;
-    out' = out.push(val);
+    .out' = .out.push(val);
 }.out;
 
 /// Reads raw byte at [pos] in [bs], returning `0` when out of bounds.
@@ -130,11 +130,11 @@ str_to_ascii_lower(s: Utf8String) -> Utf8String {
     bs = s.bytes();
     first = loop i {
         initial .hit = -1;
-        while i < bs.len && hit < 0;
+        while i < bs.len && .hit < 0;
         b = b_get(bs, i);
         if b >= 65 && b <= 90 {
-            hit' = i;
-        };
+            .hit' = i;
+        }
     }.hit;
     if first < 0 { s } else {
         r = loop {
@@ -144,10 +144,10 @@ str_to_ascii_lower(s: Utf8String) -> Utf8String {
             while i < bs.len;
             b = b_get(bs, i);
             if b >= 65 && b <= 90 {
-                p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-                parts' = p_base.push(from_codepoint(b + 32));
-                seg' = i + 1;
-            };
+                p_base = if i > .seg { .parts.push(b_str(bs, .seg, i)) } else { .parts };
+                .parts' = p_base.push(from_codepoint(b + 32));
+                .seg' = i + 1;
+            }
             i' = i + 1;
         };
         tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
@@ -160,11 +160,11 @@ str_to_ascii_upper(s: Utf8String) -> Utf8String {
     bs = s.bytes();
     first = loop i {
         initial .hit = -1;
-        while i < bs.len && hit < 0;
+        while i < bs.len && .hit < 0;
         b = b_get(bs, i);
         if b >= 97 && b <= 122 {
-            hit' = i;
-        };
+            .hit' = i;
+        }
     }.hit;
     if first < 0 { s } else {
         r = loop {
@@ -174,10 +174,10 @@ str_to_ascii_upper(s: Utf8String) -> Utf8String {
             while i < bs.len;
             b = b_get(bs, i);
             if b >= 97 && b <= 122 {
-                p_base = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-                parts' = p_base.push(from_codepoint(b - 32));
-                seg' = i + 1;
-            };
+                p_base = if i > .seg { .parts.push(b_str(bs, .seg, i)) } else { .parts };
+                .parts' = p_base.push(from_codepoint(b - 32));
+                .seg' = i + 1;
+            }
             i' = i + 1;
         };
         tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
@@ -192,8 +192,8 @@ str_eq_ascii_ci(a: Utf8String, b: Utf8String) -> bool {
     if ba.len != bb.len { false } else {
         loop i {
             initial .ok = true;
-            while i < ba.len && ok;
-            ok' = ascii_lower_b(b_get(ba, i)) == ascii_lower_b(b_get(bb, i));
+            while i < ba.len && .ok;
+            .ok' = ascii_lower_b(b_get(ba, i)) == ascii_lower_b(b_get(bb, i));
         }.ok
     }
 }
@@ -205,8 +205,8 @@ str_starts_with(s: Utf8String, prefix: Utf8String) -> bool {
     if bp.len > bs.len { false } else {
         loop i {
             initial .ok = true;
-            while i < bp.len && ok;
-            ok' = b_get(bs, i) == b_get(bp, i);
+            while i < bp.len && .ok;
+            .ok' = b_get(bs, i) == b_get(bp, i);
         }.ok
     }
 }
@@ -218,8 +218,8 @@ str_starts_with_ci(s: Utf8String, prefix: Utf8String) -> bool {
     if bp.len > bs.len { false } else {
         loop i {
             initial .ok = true;
-            while i < bp.len && ok;
-            ok' = ascii_lower_b(b_get(bs, i)) == ascii_lower_b(b_get(bp, i));
+            while i < bp.len && .ok;
+            .ok' = ascii_lower_b(b_get(bs, i)) == ascii_lower_b(b_get(bp, i));
         }.ok
     }
 }
@@ -232,8 +232,8 @@ str_ends_with(s: Utf8String, suffix: Utf8String) -> bool {
         off = bs.len - bx.len;
         loop i {
             initial .ok = true;
-            while i < bx.len && ok;
-            ok' = b_get(bs, off + i) == b_get(bx, i);
+            while i < bx.len && .ok;
+            .ok' = b_get(bs, off + i) == b_get(bx, i);
         }.ok
     }
 }
@@ -243,12 +243,12 @@ bytes_find_byte(bs: Bytes, target: int, from_i: int) -> int {
     st = loop {
         initial i = max(0, from_i);
         initial .hit = -1;
-        while i < bs.len && hit < 0;
+        while i < bs.len && .hit < 0;
         if b_get(bs, i) == target {
-            hit' = i;
+            .hit' = i;
         } else {
             i' = i + 1;
-        };
+        }
     };
     st.hit
 }
@@ -266,15 +266,15 @@ str_index_of_from(hay: Utf8String, needle: Utf8String, from_byte: int) -> int[0.
             initial i = start;
             initial .found = false;
             initial .hit = 0;
-            while i <= limit && !found;
+            while i <= limit && !.found;
             matched = loop j {
                 initial .m = true;
-                while j < bn.len && m;
-                m' = b_get(bh, i + j) == b_get(bn, j);
+                while j < bn.len && .m;
+                .m' = b_get(bh, i + j) == b_get(bn, j);
             }.m;
             if matched {
-                found' = true;
-                hit' = i;
+                .found' = true;
+                .hit' = i;
             } else {
                 i' = i + 1;
             }
@@ -292,15 +292,15 @@ str_last_index_of(hay: Utf8String, needle: Utf8String) -> int[0..] | #notFound {
             initial i = bh.len - bn.len;
             initial .found = false;
             initial .hit = 0;
-            while i >= 0 && !found;
+            while i >= 0 && !.found;
             matched = loop j {
                 initial .m = true;
-                while j < bn.len && m;
-                m' = b_get(bh, i + j) == b_get(bn, j);
+                while j < bn.len && .m;
+                .m' = b_get(bh, i + j) == b_get(bn, j);
             }.m;
             if matched {
-                found' = true;
-                hit' = i;
+                .found' = true;
+                .hit' = i;
             } else {
                 i' = i - 1;
             }
@@ -317,13 +317,13 @@ str_trim_ascii(s: Utf8String) -> Utf8String {
     bs = s.bytes();
     lo = loop {
         initial .p = 0;
-        while p < bs.len && is_ascii_ws(b_get(bs, p));
-        p' = p + 1;
+        while .p < bs.len && is_ascii_ws(b_get(bs, .p));
+        .p' = .p + 1;
     }.p;
     hi = loop {
         initial .p = bs.len;
-        while p > lo && is_ascii_ws(b_get(bs, p - 1));
-        p' = p - 1;
+        while .p > lo && is_ascii_ws(b_get(bs, .p - 1));
+        .p' = .p - 1;
     }.p;
     b_str(bs, lo, hi)
 }
@@ -340,11 +340,11 @@ str_replace_all(s: Utf8String, pat: Utf8String, rep: Utf8String) -> Utf8String =
         while pos <= bs.len;
         match str_index_of_from(s, pat, pos) {
             #notFound -> {
-                out' = out.push(b_str(bs, pos, bs.len));
+                .out' = .out.push(b_str(bs, pos, bs.len));
                 pos' = bs.len + 1;
             },
             hit -> {
-                out' = out.push(b_str(bs, pos, hit)).push(rep);
+                .out' = .out.push(b_str(bs, pos, hit)).push(rep);
                 pos' = hit + plen;
             },
         };
@@ -361,18 +361,18 @@ split_ascii_ws(s: Utf8String) -> [Utf8String] {
         while p < bs.len;
         p1 = loop {
             initial .k = p;
-            while k < bs.len && is_ascii_ws(b_get(bs, k));
-            k' = k + 1;
+            while .k < bs.len && is_ascii_ws(b_get(bs, .k));
+            .k' = .k + 1;
         }.k;
         if p1 >= bs.len {
             p' = p1;
         } else {
             p2 = loop {
                 initial .k = p1;
-                while k < bs.len && !is_ascii_ws(b_get(bs, k));
-                k' = k + 1;
+                while .k < bs.len && !is_ascii_ws(b_get(bs, .k));
+                .k' = .k + 1;
             }.k;
-            out' = out.push(b_str(bs, p1, p2));
+            .out' = .out.push(b_str(bs, p1, p2));
             p' = p2;
         }
     }.out
@@ -394,13 +394,13 @@ parse_dec_int(s: Utf8String) -> int | #invalidInt {
                 initial i = start;
                 initial .val = 0;
                 initial .ok = true;
-                while i < bs.len && ok;
+                while i < bs.len && .ok;
                 b = b_get(bs, i);
                 if is_ascii_digit_b(b) {
-                    val' = val * 10 + (b - 48);
+                    .val' = .val * 10 + (b - 48);
                     i' = i + 1;
                 } else {
-                    ok' = false;
+                    .ok' = false;
                 }
             };
             if !st.ok { #invalidInt } else if neg { -st.val } else { st.val }
@@ -417,13 +417,13 @@ parse_hex_int(s: Utf8String) -> int[0..] | #invalidInt {
             initial i = 0;
             initial .val = 0;
             initial .ok = true;
-            while i < bs.len && ok;
+            while i < bs.len && .ok;
             match ascii_hex_val(b_get(bs, i)) {
                 #invalidHex -> {
-                    ok' = false;
+                    .ok' = false;
                 },
                 d -> {
-                    val' = val * 16 + d;
+                    .val' = .val * 16 + d;
                     i' = i + 1;
                 },
             };
@@ -452,8 +452,8 @@ safe_fnv60_bytes(bs: Bytes) -> int {
         initial .h2 = 18751813;
         while i < bs.len;
         b = b_get(bs, i);
-        h1' = bitAnd(bitXor(h1, b) * 16777619, 1073741823);
-        h2' = bitAnd(bitXor(h2, b + 17) * 16777619, 1073741823);
+        .h1' = bitAnd(bitXor(.h1, b) * 16777619, 1073741823);
+        .h2' = bitAnd(bitXor(.h2, b + 17) * 16777619, 1073741823);
     };
     bitOr(shl(st.h1, 30), st.h2)
 }
@@ -462,18 +462,18 @@ safe_fnv60_bytes(bs: Bytes) -> int {
 bytes_concat_balanced(parts: [Bytes]) -> Bytes = if parts.len == 0 { Bytes() } else {
     res = loop {
         initial .cur = parts;
-        while cur.len > 1;
-        cur' = loop {
+        while .cur.len > 1;
+        .cur' = loop {
             initial i = 0;
             initial .nxt: [Bytes] = [];
-            while i < cur.len;
-            a = cur[i];
-            if i + 1 < cur.len {
-                b = cur[i + 1];
-                nxt' = nxt.push(a ++ b);
+            while i < .cur.len;
+            a = .cur[i];
+            if i + 1 < .cur.len {
+                b = .cur[i + 1];
+                .nxt' = .nxt.push(a ++ b);
             } else {
-                nxt' = nxt.push(a);
-            };
+                .nxt' = .nxt.push(a);
+            }
             i' = i + 2;
         }.nxt;
     }.cur;

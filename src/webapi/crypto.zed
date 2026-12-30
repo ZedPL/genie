@@ -29,9 +29,9 @@ crypto_random_bytes(rng0: CryptoRng, count: int[0..]) -> (CryptoRng, [int]) {
         initial .p = rng0;
         initial .out: [int] = [];
         while i < count;
-        (p1, r) = rng_step(p);
-        p' = p1;
-        out' = out.push(bitAnd(shr(r, 17), 255));
+        (p1, r) = rng_step(.p);
+        .p' = p1;
+        .out' = .out.push(bitAnd(shr(r, 17), 255));
         i' = i + 1;
     };
     (res.p, res.out)
@@ -42,7 +42,7 @@ hex_encode_u8(data: [int]) -> Utf8String {
     parts = loop i {
         initial .acc: [Utf8String] = [];
         while i < data.len;
-        acc' = acc.push(byte_to_hex(bitAnd(data[i], 255)));
+        .acc' = .acc.push(byte_to_hex(bitAnd(data[i], 255)));
     }.acc;
     parts.concat("")
 }
@@ -164,18 +164,18 @@ local sha256_block(h: [int], blk: [int], ktbl: [int]) -> [int] {
             bitOr(shl(b_u8(blk, off), 24), shl(b_u8(blk, off + 1), 16)),
             bitOr(shl(b_u8(blk, off + 2), 8), b_u8(blk, off + 3)),
         );
-        w' = w.push(u32(word));
+        .w' = .w.push(u32(word));
     }.w;
     w64 = loop {
         initial i = 16;
         initial .w = w0;
         while i < 64;
-        x0 = int_at(w, i - 15);
-        x1 = int_at(w, i - 2);
+        x0 = int_at(.w, i - 15);
+        x1 = int_at(.w, i - 2);
         s0 = bitXor(bitXor(rotr32(x0, 7), rotr32(x0, 18)), shr32(x0, 3));
         s1 = bitXor(bitXor(rotr32(x1, 17), rotr32(x1, 19)), shr32(x1, 10));
-        nw = u32(int_at(w, i - 16) + s0 + int_at(w, i - 7) + s1);
-        w' = w.push(nw);
+        nw = u32(int_at(.w, i - 16) + s0 + int_at(.w, i - 7) + s1);
+        .w' = .w.push(nw);
         i' = i + 1;
     }.w;
     st = loop i {
@@ -188,20 +188,20 @@ local sha256_block(h: [int], blk: [int], ktbl: [int]) -> [int] {
         initial .g = int_at(h, 6);
         initial .hv = int_at(h, 7);
         while i < 64;
-        s1 = bitXor(bitXor(rotr32(e, 6), rotr32(e, 11)), rotr32(e, 25));
-        ch = bitXor(bitAnd(e, f), bitAnd(u32(bitXor(e, 4294967295)), g));
-        t1 = u32(hv + s1 + ch + int_at(ktbl, i) + int_at(w64, i));
-        s0 = bitXor(bitXor(rotr32(a, 2), rotr32(a, 13)), rotr32(a, 22));
-        maj = bitXor(bitXor(bitAnd(a, b), bitAnd(a, c)), bitAnd(b, c));
+        s1 = bitXor(bitXor(rotr32(.e, 6), rotr32(.e, 11)), rotr32(.e, 25));
+        ch = bitXor(bitAnd(.e, .f), bitAnd(u32(bitXor(.e, 4294967295)), .g));
+        t1 = u32(.hv + s1 + ch + int_at(ktbl, i) + int_at(w64, i));
+        s0 = bitXor(bitXor(rotr32(.a, 2), rotr32(.a, 13)), rotr32(.a, 22));
+        maj = bitXor(bitXor(bitAnd(.a, .b), bitAnd(.a, .c)), bitAnd(.b, .c));
         t2 = u32(s0 + maj);
-        hv' = g;
-        g' = f;
-        f' = e;
-        e' = u32(d + t1);
-        d' = c;
-        c' = b;
-        b' = a;
-        a' = u32(t1 + t2);
+        .hv' = .g;
+        .g' = .f;
+        .f' = .e;
+        .e' = u32(.d + t1);
+        .d' = .c;
+        .c' = .b;
+        .b' = .a;
+        .a' = u32(t1 + t2);
     };
     [
         u32(int_at(h, 0) + st.a),
@@ -220,27 +220,27 @@ sha256_bytes(msg: [int]) -> [int] {
     p1 = msg.push(128);
     padded0 = loop {
         initial .p = p1;
-        while bitAnd(p.len, 63) != 56;
-        p' = p.push(0);
+        while bitAnd(.p.len, 63) != 56;
+        .p' = .p.push(0);
     }.p;
     bit_len = msg.len * 8;
     padded = loop i {
         initial .p = padded0;
         while i < 8;
-        p' = p.push(bitAnd(shr(bit_len, max(0, (7 - i) * 8)), 255));
+        .p' = .p.push(bitAnd(shr(bit_len, max(0, (7 - i) * 8)), 255));
     }.p;
     ktbl = sha256_k();
     nblocks = padded.len / 64;
     hs = loop bi {
         initial .h = sha256_iv();
         while bi < nblocks;
-        h' = sha256_block(h, padded.slice(bi * 64, (bi + 1) * 64), ktbl);
+        .h' = sha256_block(.h, padded.slice(bi * 64, (bi + 1) * 64), ktbl);
     }.h;
     loop wi {
         initial .out: [int] = [];
         while wi < 8;
         w = int_at(hs, wi);
-        out' = out
+        .out' = .out
             .push(bitAnd(shr(w, 24), 255))
             .push(bitAnd(shr(w, 16), 255))
             .push(bitAnd(shr(w, 8), 255))
@@ -253,16 +253,16 @@ hmac_sha256(key: [int], msg: [int]) -> [int] {
     k0 = if key.len > 64 { sha256_bytes(key) } else { key };
     k64 = loop {
         initial .k = k0;
-        while k.len < 64;
-        k' = k.push(0);
+        while .k.len < 64;
+        .k' = .k.push(0);
     }.k;
     pads = loop i {
         initial .ipad: [int] = [];
         initial .opad: [int] = [];
         while i < 64;
         kb = b_u8(k64, i);
-        ipad' = ipad.push(bitXor(kb, 54));
-        opad' = opad.push(bitXor(kb, 92));
+        .ipad' = .ipad.push(bitXor(kb, 54));
+        .opad' = .opad.push(bitXor(kb, 92));
     };
     inner = sha256_bytes(concat_ints(pads.ipad, msg));
     sha256_bytes(concat_ints(pads.opad, inner))

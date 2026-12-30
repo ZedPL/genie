@@ -52,30 +52,30 @@ local parse_rx_class(bs: Bytes, p0: int, ns0: [RxNode]) -> (int, [RxNode], int[0
         initial .rs: [(int, int)] = [];
         initial .shs: [int] = [];
         initial done = false;
-        while p < n && !done;
-        b = b_get(bs, p);
-        if b == 93 && p > start_p {
-            p' = p + 1;
+        while .p < n && !done;
+        b = b_get(bs, .p);
+        if b == 93 && .p > start_p {
+            .p' = .p + 1;
             done' = true;
-        } else if b == 92 && p + 1 < n {
-            nb = b_get(bs, p + 1);
+        } else if b == 92 && .p + 1 < n {
+            nb = b_get(bs, .p + 1);
             sk = short_kind(nb);
             if sk > 0 && sk <= 6 {
-                shs' = shs.push(sk);
-                p' = p + 2;
+                .shs' = .shs.push(sk);
+                .p' = .p + 2;
             } else {
                 ch = if nb == 110 { 10 } else if nb == 114 { 13 } else if nb == 116 { 9 } else { nb };
-                rs' = rs.push((ch, ch));
-                p' = p + 2;
-            };
-        } else if p + 2 < n && b_get(bs, p + 1) == 45 && b_get(bs, p + 2) != 93 {
-            hi = b_get(bs, p + 2);
-            rs' = rs.push((b, max(b, hi)));
-            p' = p + 3;
+                .rs' = .rs.push((ch, ch));
+                .p' = .p + 2;
+            }
+        } else if .p + 2 < n && b_get(bs, .p + 1) == 45 && b_get(bs, .p + 2) != 93 {
+            hi = b_get(bs, .p + 2);
+            .rs' = .rs.push((b, max(b, hi)));
+            .p' = .p + 3;
         } else {
-            rs' = rs.push((b, b));
-            p' = p + 1;
-        };
+            .rs' = .rs.push((b, b));
+            .p' = .p + 1;
+        }
     };
     (ns1, nid) = rx_add(ns0, #rxClass(neg:, ranges: st.rs, shorts: st.shs));
     (st.p, ns1, nid)
@@ -86,10 +86,10 @@ local parse_rx_int(bs: Bytes, p0: int) -> (int, int) {
         initial .p = p0;
         initial .acc = 0;
         initial .any = false;
-        while p < bs.len && is_ascii_digit_b(b_get(bs, p));
-        acc' = acc * 10 + (b_get(bs, p) - 48);
-        any' = true;
-        p' = p + 1;
+        while .p < bs.len && is_ascii_digit_b(b_get(bs, .p));
+        .acc' = .acc * 10 + (b_get(bs, .p) - 48);
+        .any' = true;
+        .p' = .p + 1;
     };
     (st.p, if st.any { st.acc } else { -1 })
 }
@@ -160,12 +160,12 @@ local parse_rx_seq(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: in
         initial .caps: int[0..] = caps0;
         initial .items: [int] = [];
         initial done = false;
-        while p < n && !done;
-        b = b_get(bs, p);
+        while .p < n && !done;
+        b = b_get(bs, .p);
         if b == 124 || b == 41 {
             done' = true;
         } else {
-            (p1, ns1, atom_id, caps1) = parse_rx_atom(bs, p, ns, caps, depth);
+            (p1, ns1, atom_id, caps1) = parse_rx_atom(bs, .p, .ns, .caps, depth);
             if p1 < n {
                 qb = b_get(bs, p1);
                 (p2, min_c, max_c, has_q) = if qb == 42 { (p1 + 1, 0, 100000, true) } else if qb == 43 {
@@ -184,23 +184,23 @@ local parse_rx_seq(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: in
                     lazy = p2 < n && b_get(bs, p2) == 63;
                     p3 = if lazy { p2 + 1 } else { p2 };
                     (ns2, rid) = rx_add(ns1, #rxRep(sub: atom_id, min_c:, max_c:, lazy:));
-                    items' = items.push(rid);
-                    ns' = ns2;
-                    caps' = caps1;
-                    p' = p3;
+                    .items' = .items.push(rid);
+                    .ns' = ns2;
+                    .caps' = caps1;
+                    .p' = p3;
                 } else {
-                    items' = items.push(atom_id);
-                    ns' = ns1;
-                    caps' = caps1;
-                    p' = p1;
-                };
+                    .items' = .items.push(atom_id);
+                    .ns' = ns1;
+                    .caps' = caps1;
+                    .p' = p1;
+                }
             } else {
-                items' = items.push(atom_id);
-                ns' = ns1;
-                caps' = caps1;
-                p' = p1;
-            };
-        };
+                .items' = .items.push(atom_id);
+                .ns' = ns1;
+                .caps' = caps1;
+                .p' = p1;
+            }
+        }
     };
     (ns_fin, seq_id) = rx_add(st.ns, #rxSeq(items: st.items));
     (st.p, ns_fin, seq_id, st.caps)
@@ -219,12 +219,12 @@ local parse_rx_alt(bs: Bytes, p0: int, ns0: [RxNode], caps0: int[0..], depth: in
         initial .ns = ns1;
         initial .caps: int[0..] = caps1;
         initial .alts = [first_id];
-        while p < n && b_get(bs, p) == 124;
-        (pa, nsa, bid, ca) = parse_rx_seq(bs, p + 1, ns, caps, depth);
-        alts' = alts.push(bid);
-        ns' = nsa;
-        caps' = ca;
-        p' = pa;
+        while .p < n && b_get(bs, .p) == 124;
+        (pa, nsa, bid, ca) = parse_rx_seq(bs, .p + 1, .ns, .caps, depth);
+        .alts' = .alts.push(bid);
+        .ns' = nsa;
+        .caps' = ca;
+        .p' = pa;
     };
     if st.alts.len == 1 { (st.p, st.ns, first_id, st.caps) } else {
         (ns_f, aid) = rx_add(st.ns, #rxAlt(branches: st.alts));

@@ -163,7 +163,7 @@ local inflate_stored_block(br: BitReader, out: [int], max_out: int) -> ([int], B
                 initial i = 0;
                 initial .acc = out;
                 while i < blen;
-                acc' = acc.push(b_at(ab.data, start + i));
+                .acc' = .acc.push(b_at(ab.data, start + i));
                 i' = i + 1;
             }.acc;
             nbr = BitReader(
@@ -230,72 +230,72 @@ local inflate_huffman_block(br: BitReader, lt: HuffTree, dt: HuffTree, out: [int
         initial .acc = out;
         initial .done = false;
         initial .err: #ok | MediaError = #ok;
-        while !done && err == #ok;
-        match huff_decode(cur_br, lt) {
+        while !.done && .err == #ok;
+        match huff_decode(.cur_br, lt) {
             (sym, b1) -> {
                 if sym < 256 {
-                    if acc.len >= max_out {
-                        err' = #imageTooLarge;
+                    if .acc.len >= max_out {
+                        .err' = #imageTooLarge;
                     } else {
-                        acc' = acc.push(sym);
-                        cur_br' = b1;
-                    };
+                        .acc' = .acc.push(sym);
+                        .cur_br' = b1;
+                    }
                 } else if sym == 256 {
-                    cur_br' = b1;
-                    done' = true;
+                    .cur_br' = b1;
+                    .done' = true;
                 } else if sym > 285 {
-                    err' = #corruptImage;
+                    .err' = #corruptImage;
                 } else {
                     match decode_lz77_pair(b1, sym, dt, lb, le, db, de) {
                         (mlen, dist, b4) -> {
-                            cur_br' = b4;
-                            if dist <= 0 || dist > acc.len {
-                                err' = #corruptImage;
-                            } else if acc.len + mlen > max_out {
-                                err' = #imageTooLarge;
+                            .cur_br' = b4;
+                            if dist <= 0 || dist > .acc.len {
+                                .err' = #corruptImage;
+                            } else if .acc.len + mlen > max_out {
+                                .err' = #imageTooLarge;
                             } else {
-                                acc' = loop {
+                                .acc' = loop {
                                     initial k = 0;
-                                    initial .o = acc;
+                                    initial .o = .acc;
                                     while k < mlen;
-                                    src_i = o.len - dist;
-                                    o' = o.push(if src_i >= 0 && src_i < o.len { o[src_i] } else { 0 });
+                                    src_i = .o.len - dist;
+                                    .o' = .o.push(if src_i >= 0 && src_i < .o.len { .o[src_i] } else { 0 });
                                     k' = k + 1;
                                 }.o;
-                            };
+                            }
                         },
                         #imageTooLarge -> {
-                            err' = #imageTooLarge;
+                            .err' = #imageTooLarge;
                         },
                         #corruptChecksum -> {
-                            err' = #corruptChecksum;
+                            .err' = #corruptChecksum;
                         },
                         #corruptImage -> {
-                            err' = #corruptImage;
+                            .err' = #corruptImage;
                         },
                         #unsupportedFormat -> {
-                            err' = #unsupportedFormat;
+                            .err' = #unsupportedFormat;
                         },
                         #truncatedInput -> {
-                            err' = #truncatedInput;
+                            .err' = #truncatedInput;
                         },
                     };
-                };
+                }
             },
             #imageTooLarge -> {
-                err' = #imageTooLarge;
+                .err' = #imageTooLarge;
             },
             #corruptChecksum -> {
-                err' = #corruptChecksum;
+                .err' = #corruptChecksum;
             },
             #corruptImage -> {
-                err' = #corruptImage;
+                .err' = #corruptImage;
             },
             #unsupportedFormat -> {
-                err' = #unsupportedFormat;
+                .err' = #unsupportedFormat;
             },
             #truncatedInput -> {
-                err' = #truncatedInput;
+                .err' = #truncatedInput;
             },
         };
     };
@@ -350,47 +350,47 @@ zlib_decompress(data: [int], max_out: int) -> [int] | MediaError {
                 initial .out: [int] = [];
                 initial .bfinal = 0;
                 initial .err: #ok | MediaError = #ok;
-                while bfinal == 0 && err == #ok;
-                match br_read(cur_br, 3) {
+                while .bfinal == 0 && .err == #ok;
+                match br_read(.cur_br, 3) {
                     (hdr, b1) -> {
-                        bfinal' = bitAnd(hdr, 1);
+                        .bfinal' = bitAnd(hdr, 1);
                         btype = shr(hdr, 1);
-                        match inflate_block(btype, b1, out, max_out) {
+                        match inflate_block(btype, b1, .out, max_out) {
                             (no, nb) -> {
-                                out' = no;
-                                cur_br' = nb;
+                                .out' = no;
+                                .cur_br' = nb;
                             },
                             #imageTooLarge -> {
-                                err' = #imageTooLarge;
+                                .err' = #imageTooLarge;
                             },
                             #corruptChecksum -> {
-                                err' = #corruptChecksum;
+                                .err' = #corruptChecksum;
                             },
                             #corruptImage -> {
-                                err' = #corruptImage;
+                                .err' = #corruptImage;
                             },
                             #unsupportedFormat -> {
-                                err' = #unsupportedFormat;
+                                .err' = #unsupportedFormat;
                             },
                             #truncatedInput -> {
-                                err' = #truncatedInput;
+                                .err' = #truncatedInput;
                             },
                         };
                     },
                     #imageTooLarge -> {
-                        err' = #imageTooLarge;
+                        .err' = #imageTooLarge;
                     },
                     #corruptChecksum -> {
-                        err' = #corruptChecksum;
+                        .err' = #corruptChecksum;
                     },
                     #corruptImage -> {
-                        err' = #corruptImage;
+                        .err' = #corruptImage;
                     },
                     #unsupportedFormat -> {
-                        err' = #unsupportedFormat;
+                        .err' = #unsupportedFormat;
                     },
                     #truncatedInput -> {
-                        err' = #truncatedInput;
+                        .err' = #truncatedInput;
                     },
                 };
             };
@@ -419,12 +419,12 @@ zlib_compress_stored(raw: [int]) -> [int] {
         rem = n - pos;
         blen = if rem > 65535 { 65535 } else { rem };
         is_last = if pos + blen >= n { 1 } else { 0 };
-        o1 = push_u16_le(push_u16_le(out.push(is_last), blen), bitXor(blen, 65535));
-        out' = loop {
+        o1 = push_u16_le(push_u16_le(.out.push(is_last), blen), bitXor(blen, 65535));
+        .out' = loop {
             initial i = 0;
             initial .o = o1;
             while i < blen;
-            o' = o.push(b_at(raw, pos + i));
+            .o' = .o.push(b_at(raw, pos + i));
             i' = i + 1;
         }.o;
         pos' = if blen == 0 { 1 } else { pos + blen };
@@ -438,7 +438,7 @@ local rev_bits(v: int, nbits: int) -> int = loop {
     initial .acc = 0;
     while i < nbits;
     sh = if i < 0 { 0 } else { i };
-    acc' = bitOr(shl(acc, 1), bitAnd(shr(v, sh), 1));
+    .acc' = bitOr(shl(.acc, 1), bitAnd(shr(v, sh), 1));
     i' = i + 1;
 }.acc;
 
@@ -457,21 +457,21 @@ zlib_compress_fixed_huffman(raw: [int]) -> [int] {
             if b <= 143 { (rev_bits(48 + b, 8), 8) } else { (rev_bits(400 + (b - 144), 9), 9) }
         };
         (bits, nb) = code_pair;
-        sh = if bc < 0 { 0 } else { bc };
-        bb1 = bitOr(bb, shl(bits, sh));
-        bc1 = bc + nb;
+        sh = if .bc < 0 { 0 } else { .bc };
+        bb1 = bitOr(.bb, shl(bits, sh));
+        bc1 = .bc + nb;
         flushed = loop {
-            initial .o = out;
+            initial .o = .out;
             initial .b = bb1;
             initial .c = bc1;
-            while c >= 8;
-            o' = o.push(bitAnd(b, 255));
-            b' = shr(b, 8);
-            c' = c - 8;
+            while .c >= 8;
+            .o' = .o.push(bitAnd(.b, 255));
+            .b' = shr(.b, 8);
+            .c' = .c - 8;
         };
-        out' = flushed.o;
-        bb' = flushed.b;
-        bc' = flushed.c;
+        .out' = flushed.o;
+        .bb' = flushed.b;
+        .bc' = flushed.c;
         i' = i + 1;
     };
     final_out = if st.bc > 0 { st.out.push(bitAnd(st.bb, 255)) } else { st.out };

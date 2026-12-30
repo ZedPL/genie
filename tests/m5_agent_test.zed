@@ -14,7 +14,7 @@ local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String
     lines = snap_out.split("\n");
     loop i {
         initial .found = "";
-        while i < lines.len && found == "";
+        while i < lines.len && .found == "";
         ln = lines[i];
         if str_contains(ln, needle) && str_contains(ln, "[ref=@e") {
             parts = ln.split("[ref=");
@@ -22,10 +22,10 @@ local find_ref_by_substr(snap_out: Utf8String, needle: Utf8String) -> Utf8String
                 tail = parts[1];
                 end_p = tail.split("]");
                 if end_p.len >= 1 {
-                    found' = end_p[0];
-                };
-            };
-        };
+                    .found' = end_p[0];
+                }
+            }
+        }
     }.found
 }
 
@@ -60,19 +60,19 @@ prop_agent_ax_tree_accname_visibility_pruning() -> bool {
     // Collect serialized summary checks
     has_u = loop i {
         initial .ok = false;
-        while i < tree.nodes.len && !ok;
+        while i < tree.nodes.len && !.ok;
         n = tree.nodes[i];
         if n.role == "textbox" && n.name == "User Name" && n.value == "alice" && n.states.required {
-            ok' = true;
-        };
+            .ok' = true;
+        }
     }.ok;
     pw_masked = loop i {
         initial .ok = false;
-        while i < tree.nodes.len && !ok;
+        while i < tree.nodes.len && !.ok;
         n = tree.nodes[i];
         if n.role == "textbox" && n.name == "Password" && n.value == "***" {
-            ok' = true;
-        };
+            .ok' = true;
+        }
     }.ok;
     snap = agent_cmd_snapshot(s0 with { win = w1 }, snapshot_default_opts()).output;
     has_u

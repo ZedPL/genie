@@ -31,7 +31,7 @@ fb_new(width: int[1..], height: int[1..], bg: Rgba) -> Framebuffer {
     pixels = loop i {
         initial .out: [int] = [];
         while i < total;
-        out' = out.push(packed);
+        .out' = .out.push(packed);
     }.out;
     Framebuffer(width:, height:, pixels:, clear_color: bg)
 }
@@ -43,7 +43,7 @@ fb_clear(fb: Framebuffer, bg: Rgba) -> Framebuffer {
     pxs = loop i {
         initial .buf = fb.pixels;
         while i < n;
-        buf' = if i < buf.len { buf.set(i, packed) } else { buf };
+        .buf' = if i < .buf.len { .buf.set(i, packed) } else { .buf };
     }.buf;
     Framebuffer(width: fb.width, height: fb.height, pixels: pxs, clear_color: bg)
 }
@@ -62,8 +62,8 @@ fb_checksum(fb: Framebuffer) -> int {
         px = get_int(fb.pixels, i, 0);
         lo = bitAnd(px, 65535);
         hi = bitAnd(px div 65536, 65535);
-        h1' = bitAnd(bitXor(h1, lo) * 16777619, 1073741823);
-        h2' = bitAnd(bitXor(h2, hi + 17) * 16777619, 1073741823);
+        .h1' = bitAnd(bitXor(.h1, lo) * 16777619, 1073741823);
+        .h2' = bitAnd(bitXor(.h2, hi + 17) * 16777619, 1073741823);
     };
     bitOr(shl(st.h1, 30), st.h2)
 }
@@ -109,11 +109,11 @@ raster_clear_rect(fb: Framebuffer, state: CanvasState, x: f64, y: f64, w: f64, h
     pxs = loop py {
         initial .buf = fb.pixels;
         while py < iy1;
-        buf' = if py < iy0 { buf } else {
+        .buf' = if py < iy0 { .buf } else {
             loop px {
-                initial .row = buf;
+                initial .row = .buf;
                 while px < ix1;
-                row' = if px < ix0 { row } else { write_px(row, py * fw + px, packed) };
+                .row' = if px < ix0 { .row } else { write_px(.row, py * fw + px, packed) };
             }.row
         };
     }.buf;
@@ -138,10 +138,10 @@ raster_fill_edges(
             initial .max_y = f64(cy0);
             while i < edges.len;
             e = edges[i];
-            min_x' = fmin(min_x, fmin(e.x0, e.x1));
-            min_y' = fmin(min_y, fmin(e.y0, e.y1));
-            max_x' = fmax(max_x, fmax(e.x0, e.x1));
-            max_y' = fmax(max_y, fmax(e.y0, e.y1));
+            .min_x' = fmin(.min_x, fmin(e.x0, e.x1));
+            .min_y' = fmin(.min_y, fmin(e.y0, e.y1));
+            .max_x' = fmax(.max_x, fmax(e.x0, e.x1));
+            .max_y' = fmax(.max_y, fmax(e.y0, e.y1));
         };
         ix0 = f64_to_int_trunc(fmax(f64(cx0), bb.min_x));
         iy0 = f64_to_int_trunc(fmax(f64(cy0), bb.min_y));
@@ -152,12 +152,12 @@ raster_fill_edges(
         pxs = loop py {
             initial .buf = fb.pixels;
             while py < iy1;
-            buf' = if py < iy0 { buf } else {
+            .buf' = if py < iy0 { .buf } else {
                 sy = f64(py) + 0.5;
                 loop px {
-                    initial .row = buf;
+                    initial .row = .buf;
                     while px < ix1;
-                    row' = if px < ix0 { row } else {
+                    .row' = if px < ix0 { .row } else {
                         sx = f64(px) + 0.5;
                         wind = loop ei {
                             initial .w_acc = 0;
@@ -165,14 +165,14 @@ raster_fill_edges(
                             e = edges[ei];
                             up = e.y0 <= sy && e.y1 > sy;
                             dn = e.y1 <= sy && e.y0 > sy;
-                            w_acc' = if up || dn {
+                            .w_acc' = if up || dn {
                                 dy = e.y1 - e.y0;
                                 ix = e.x0 + (sy - e.y0) * (e.x1 - e.x0) / dy;
-                                if sx < ix { if up { w_acc + 1 } else { w_acc - 1 } } else { w_acc }
-                            } else { w_acc };
+                                if sx < ix { if up { .w_acc + 1 } else { .w_acc - 1 } } else { .w_acc }
+                            } else { .w_acc };
                         }.w_acc;
                         inside = match rule { #nonZero -> wind != 0, #evenOdd -> bitAnd(wind, 1) != 0 };
-                        if inside { blend_px(row, fw, py * fw + px, eff, packed) } else { row }
+                        if inside { blend_px(.row, fw, py * fw + px, eff, packed) } else { .row }
                     };
                 }.row
             };
@@ -197,11 +197,11 @@ raster_fill_rect(fb: Framebuffer, state: CanvasState, x: f64, y: f64, w: f64, h:
         pxs = loop py {
             initial .buf = fb.pixels;
             while py < iy1;
-            buf' = if py < iy0 { buf } else {
+            .buf' = if py < iy0 { .buf } else {
                 loop px {
-                    initial .row = buf;
+                    initial .row = .buf;
                     while px < ix1;
-                    row' = if px < ix0 { row } else { blend_px(row, fw, py * fw + px, eff, packed) };
+                    .row' = if px < ix0 { .row } else { blend_px(.row, fw, py * fw + px, eff, packed) };
                 }.row
             };
         }.buf;
@@ -249,12 +249,12 @@ raster_line_world(
         pxs = loop py {
             initial .buf = fb.pixels;
             while py < iy1;
-            buf' = if py < iy0 { buf } else {
+            .buf' = if py < iy0 { .buf } else {
                 sy = f64(py) + 0.5;
                 loop px {
-                    initial .row = buf;
+                    initial .row = .buf;
                     while px < ix1;
-                    row' = if px < ix0 { row } else {
+                    .row' = if px < ix0 { .row } else {
                         sx = f64(px) + 0.5;
                         t_raw = if len_sq <= 0.000001 { 0.0 } else {
                             ((sx - x0) * dx + (sy - y0) * dy) / len_sq
@@ -263,8 +263,8 @@ raster_line_world(
                         nx = x0 + t * dx - sx;
                         ny = y0 + t * dy - sy;
                         if nx * nx + ny * ny <= half_sq {
-                            blend_px(row, fw, py * fw + px, eff, packed)
-                        } else { row }
+                            blend_px(.row, fw, py * fw + px, eff, packed)
+                        } else { .row }
                     };
                 }.row
             };
@@ -284,42 +284,42 @@ flatten_path_edges(segs: [PathSeg], state: CanvasState, close_open: bool) -> [Po
         initial .has_sub = false;
         while i < segs.len;
         seg = segs[i];
-        (out', cx', cy', sx', sy', has_sub') = match seg {
+        (.out', .cx', .cy', .sx', .sy', .has_sub') = match seg {
             #segMove(x:, y:) -> {
                 (wx, wy) = mat2d_apply(state.transform, x, y);
-                o2 = if close_open && has_sub && (cx != sx || cy != sy) {
-                    out.push(PolyEdge(x0: cx, y0: cy, x1: sx, y1: sy))
-                } else { out };
+                o2 = if close_open && .has_sub && (.cx != .sx || .cy != .sy) {
+                    .out.push(PolyEdge(x0: .cx, y0: .cy, x1: .sx, y1: .sy))
+                } else { .out };
                 (o2, wx, wy, wx, wy, true)
             },
             #segLine(x:, y:) -> {
                 (wx, wy) = mat2d_apply(state.transform, x, y);
-                o2 = if has_sub { out.push(PolyEdge(x0: cx, y0: cy, x1: wx, y1: wy)) } else { out };
-                (o2, wx, wy, if has_sub { sx } else { wx }, if has_sub { sy } else { wy }, true)
+                o2 = if .has_sub { .out.push(PolyEdge(x0: .cx, y0: .cy, x1: wx, y1: wy)) } else { .out };
+                (o2, wx, wy, if .has_sub { .sx } else { wx }, if .has_sub { .sy } else { wy }, true)
             },
             #segQuad(cx: qcx, cy: qcy, x:, y:) -> {
                 (wcx, wcy) = mat2d_apply(state.transform, qcx, qcy);
                 (wx, wy) = mat2d_apply(state.transform, x, y);
                 q = loop k {
-                    initial .qo = out;
-                    initial .px = cx;
-                    initial .py = cy;
+                    initial .qo = .out;
+                    initial .px = .cx;
+                    initial .py = .cy;
                     while k < 8;
                     t = f64(k + 1) / 8.0;
                     mt = 1.0 - t;
-                    nx = mt * mt * cx + 2.0 * mt * t * wcx + t * t * wx;
-                    ny = mt * mt * cy + 2.0 * mt * t * wcy + t * t * wy;
-                    qo' = qo.push(PolyEdge(x0: px, y0: py, x1: nx, y1: ny));
-                    px' = nx;
-                    py' = ny;
+                    nx = mt * mt * .cx + 2.0 * mt * t * wcx + t * t * wx;
+                    ny = mt * mt * .cy + 2.0 * mt * t * wcy + t * t * wy;
+                    .qo' = .qo.push(PolyEdge(x0: .px, y0: .py, x1: nx, y1: ny));
+                    .px' = nx;
+                    .py' = ny;
                 };
-                (q.qo, wx, wy, sx, sy, true)
+                (q.qo, wx, wy, .sx, .sy, true)
             },
             #segClose -> {
-                o2 = if has_sub && (cx != sx || cy != sy) {
-                    out.push(PolyEdge(x0: cx, y0: cy, x1: sx, y1: sy))
-                } else { out };
-                (o2, sx, sy, sx, sy, false)
+                o2 = if .has_sub && (.cx != .sx || .cy != .sy) {
+                    .out.push(PolyEdge(x0: .cx, y0: .cy, x1: .sx, y1: .sy))
+                } else { .out };
+                (o2, .sx, .sy, .sx, .sy, false)
             },
         };
     };
@@ -357,6 +357,6 @@ raster_stroke_path(fb: Framebuffer, state: CanvasState, segs: [PathSeg]) -> Fram
         initial .cur = fb;
         while i < edges.len;
         e = edges[i];
-        cur' = raster_line_world(cur, state, e.x0, e.y0, e.x1, e.y1, c, lw);
+        .cur' = raster_line_world(.cur, state, e.x0, e.y0, e.x1, e.y1, c, lw);
     }.cur
 }

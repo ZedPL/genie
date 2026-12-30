@@ -18,20 +18,20 @@ local rx_char_matches(prog: RxProg, nd: RxNode, b: int[0..=255]) -> bool = match
     #rxClass(neg:, ranges:, shorts:) -> {
         hit_r = loop i {
             initial .ok = false;
-            while i < ranges.len && !ok;
+            while i < ranges.len && !.ok;
             (lo, hi) = ranges[i];
             if prog.ignore_case {
                 lb = ascii_lower_b(b);
-                ok' = lb >= fold_lo(lo) && lb <= fold_lo(hi);
+                .ok' = lb >= fold_lo(lo) && lb <= fold_lo(hi);
             } else {
-                ok' = b >= lo && b <= hi;
-            };
+                .ok' = b >= lo && b <= hi;
+            }
         }.ok;
         hit_s = if hit_r { true } else {
             loop i {
                 initial .ok = false;
-                while i < shorts.len && !ok;
-                ok' = rx_match_short(get_int(shorts, i, 0), b);
+                while i < shorts.len && !.ok;
+                .ok' = rx_match_short(get_int(shorts, i, 0), b);
             }.ok
         };
         if neg { !hit_s } else { hit_s }
@@ -45,14 +45,14 @@ local set_cap_slot(caps: [(int, int)], cid: int, lo: int, hi: int) -> [(int, int
 local concat_work(a: [RxWork], b: [RxWork]) -> [RxWork] = loop i {
     initial .out = a;
     while i < b.len;
-    out' = out.push(b[i]);
+    .out' = .out.push(b[i]);
 }.out;
 
 local prepend_nodes(ns: [int], rest: [RxWork]) -> [RxWork] = concat_work(
     loop i {
         initial .out: [RxWork] = [];
         while i < ns.len;
-        out' = out.push(#wNode(nid: get_int(ns, i, -1)));
+        .out' = .out.push(#wNode(nid: get_int(ns, i, -1)));
     }.out,
     rest,
 );
@@ -154,14 +154,14 @@ local rx_run(
                         initial .ok = false;
                         initial .ep = pos;
                         initial .cs = caps;
-                        while i < branches.len && !ok;
+                        while i < branches.len && !.ok;
                         w2 = concat_work([#wNode(nid: get_int(branches, i, -1))], rest);
                         (mok, mep, mcs) = rx_run(prog, bs, pos, w2, cstarts, caps, depth + 1);
                         if mok {
-                            ok' = true;
-                            ep' = mep;
-                            cs' = mcs;
-                        };
+                            .ok' = true;
+                            .ep' = mep;
+                            .cs' = mcs;
+                        }
                     };
                     (r.ok, r.ep, r.cs)
                 },
@@ -183,12 +183,12 @@ js_regex_exec(pat: Utf8String, flags: Utf8String, input: Utf8String, start_pos: 
     init_caps = loop i {
         initial .cs: [(int, int)] = [];
         while i <= prog.num_caps;
-        cs' = cs.push((-1, -1));
+        .cs' = .cs.push((-1, -1));
     }.cs;
     init_starts = loop i {
         initial .ss: [int] = [];
         while i <= prog.num_caps;
-        ss' = ss.push(-1);
+        .ss' = .ss.push(-1);
     }.ss;
     max_s = if sticky { start_pos } else { bs.len };
     hit = loop {
@@ -197,22 +197,22 @@ js_regex_exec(pat: Utf8String, flags: Utf8String, input: Utf8String, start_pos: 
         initial .ms = 0;
         initial .me = 0;
         initial .mc = init_caps;
-        while p <= max_s && !ok;
-        (mok, ep, cs_out) = rx_run(prog, bs, p, [#wNode(nid: prog.root)], init_starts, init_caps, 0);
+        while .p <= max_s && !.ok;
+        (mok, ep, cs_out) = rx_run(prog, bs, .p, [#wNode(nid: prog.root)], init_starts, init_caps, 0);
         if mok {
-            ok' = true;
-            ms' = p;
-            me' = ep;
-            mc' = set_cap_slot(cs_out, 0, p, ep);
-        };
-        p' = p + 1;
+            .ok' = true;
+            .ms' = .p;
+            .me' = ep;
+            .mc' = set_cap_slot(cs_out, 0, .p, ep);
+        }
+        .p' = .p + 1;
     };
     if !hit.ok { (false, -1, -1, []) } else {
         texts = loop i {
             initial .out: [Utf8String] = [];
             while i < hit.mc.len;
             (lo, hi) = hit.mc[i];
-            out' = out.push(if lo >= 0 && hi >= lo && hi <= bs.len { b_str(bs, lo, hi) } else { "" });
+            .out' = .out.push(if lo >= 0 && hi >= lo && hi <= bs.len { b_str(bs, lo, hi) } else { "" });
         }.out;
         (true, hit.ms, hit.me, texts)
     }

@@ -47,45 +47,45 @@ reset_insertion_mode(tb: TreeBuilder) -> TreeBuilder {
         initial i = tb.open_elems.len - 1;
         initial .m: InsertionMode = #inBody;
         initial .done = false;
-        while i >= 0 && !done;
+        while i >= 0 && !.done;
         nid = get_int(tb.open_elems, i, -1);
         nd = node_or_dummy(tb.arena, nid);
         last = i == 0;
         if nd.tag == "select" {
-            m' = #inSelect;
-            done' = true;
+            .m' = #inSelect;
+            .done' = true;
         } else if (nd.tag == "td" || nd.tag == "th") && !last {
-            m' = #inCell;
-            done' = true;
+            .m' = #inCell;
+            .done' = true;
         } else if nd.tag == "tr" {
-            m' = #inRow;
-            done' = true;
+            .m' = #inRow;
+            .done' = true;
         } else if nd.tag == "tbody" || nd.tag == "thead" || nd.tag == "tfoot" {
-            m' = #inTableBody;
-            done' = true;
+            .m' = #inTableBody;
+            .done' = true;
         } else if nd.tag == "caption" {
-            m' = #inCaption;
-            done' = true;
+            .m' = #inCaption;
+            .done' = true;
         } else if nd.tag == "table" {
-            m' = #inTable;
-            done' = true;
+            .m' = #inTable;
+            .done' = true;
         } else if nd.tag == "template" {
-            m' = if tb.template_modes.len > 0 { tb.template_modes[tb.template_modes.len - 1] } else {
+            .m' = if tb.template_modes.len > 0 { tb.template_modes[tb.template_modes.len - 1] } else {
                 #inTemplate
             };
-            done' = true;
+            .done' = true;
         } else if nd.tag == "head" && !last {
-            m' = #inHead;
-            done' = true;
+            .m' = #inHead;
+            .done' = true;
         } else if nd.tag == "body" {
-            m' = #inBody;
-            done' = true;
+            .m' = #inBody;
+            .done' = true;
         } else if nd.tag == "html" {
-            m' = if tb.head_id < 0 { #beforeHead } else { #afterHead };
-            done' = true;
+            .m' = if tb.head_id < 0 { #beforeHead } else { #afterHead };
+            .done' = true;
         } else if last {
-            m' = #inBody;
-            done' = true;
+            .m' = #inBody;
+            .done' = true;
         } else {
             i' = i - 1;
         }
@@ -111,14 +111,14 @@ tb_merge_html_attrs(tb: TreeBuilder, attrs: [DomAttr]) -> TreeBuilder {
             cand = attrs[i];
             has = loop j {
                 initial .h = false;
-                while j < cur.len && !h;
-                if cur[j].name == cand.name {
-                    h' = true;
-                };
+                while j < .cur.len && !.h;
+                if .cur[j].name == cand.name {
+                    .h' = true;
+                }
             }.h;
             if !has {
-                cur' = cur.push(cand);
-            };
+                .cur' = .cur.push(cand);
+            }
         }.cur;
         tb with { arena = dom_put_node(tb.arena, root_html, hn with { attrs = merged }) }
     }
@@ -129,13 +129,13 @@ tb_pop_until_table_ctx(tb: TreeBuilder) -> TreeBuilder {
     st = loop {
         initial .stack = tb.open_elems;
         initial .done = false;
-        while stack.len > 0 && !done;
-        nd = node_or_dummy(tb.arena, get_int(stack, stack.len - 1, -1));
+        while .stack.len > 0 && !.done;
+        nd = node_or_dummy(tb.arena, get_int(.stack, .stack.len - 1, -1));
         if nd.ns is #html && (nd.tag == "table" || nd.tag == "template" || nd.tag == "html") {
-            done' = true;
+            .done' = true;
         } else {
-            stack' = stack.slice(0, stack.len - 1);
-        };
+            .stack' = .stack.slice(0, .stack.len - 1);
+        }
     };
     tb with { open_elems = st.stack }
 }
@@ -183,13 +183,13 @@ step_foreign_token(tb: TreeBuilder, tok: HtmlToken) -> (TreeBuilder, bool) = mat
         popped = loop {
             initial .t = tb;
             initial .done = false;
-            while t.open_elems.len > 0 && !done;
-            cur_n = node_or_dummy(t.arena, tb_current_id(t));
+            while .t.open_elems.len > 0 && !.done;
+            cur_n = node_or_dummy(.t.arena, tb_current_id(.t));
             if cur_n.ns is #html {
-                done' = true;
+                .done' = true;
             } else {
-                t' = tb_pop_one(t);
-            };
+                .t' = tb_pop_one(.t);
+            }
         }.t;
         (popped, true)
     } else {
@@ -204,13 +204,13 @@ step_foreign_token(tb: TreeBuilder, tok: HtmlToken) -> (TreeBuilder, bool) = mat
                 initial i = tb.open_elems.len - 1;
                 initial .pos = -1;
                 initial .stop = false;
-                while i >= 0 && !stop;
+                while i >= 0 && !.stop;
                 nd = node_or_dummy(tb.arena, get_int(tb.open_elems, i, -1));
                 if nd.ns is #html {
-                    stop' = true;
+                    .stop' = true;
                 } else if nd.tag == name {
-                    pos' = i;
-                    stop' = true;
+                    .pos' = i;
+                    .stop' = true;
                 } else {
                     i' = i - 1;
                 }

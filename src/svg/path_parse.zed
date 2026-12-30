@@ -20,10 +20,10 @@ svg_parse_f64_at(bs: Bytes, pos: int) -> (f64, int, bool) {
     n = bs.len;
     p0 = loop i {
         initial .idx = pos;
-        while idx < n;
-        b = b_get(bs, idx);
+        while .idx < n;
+        b = b_get(bs, .idx);
         if is_ascii_ws(b) || b == 44 {
-            idx' = idx + 1;
+            .idx' = .idx + 1;
         } else {
             break;
         }
@@ -35,12 +35,12 @@ svg_parse_f64_at(bs: Bytes, pos: int) -> (f64, int, bool) {
             initial .idx = p1;
             initial .acc = 0.0;
             initial .digits = 0;
-            while idx < n;
-            b = b_get(bs, idx);
+            while .idx < n;
+            b = b_get(bs, .idx);
             if is_ascii_digit_b(b) {
-                acc' = acc * 10.0 + f64(b - 48);
-                digits' = digits + 1;
-                idx' = idx + 1;
+                .acc' = .acc * 10.0 + f64(b - 48);
+                .digits' = .digits + 1;
+                .idx' = .idx + 1;
             } else {
                 break;
             }
@@ -51,13 +51,13 @@ svg_parse_f64_at(bs: Bytes, pos: int) -> (f64, int, bool) {
                 initial .acc = 0.0;
                 initial .scale = 0.1;
                 initial .digits = 0;
-                while idx < n;
-                b = b_get(bs, idx);
+                while .idx < n;
+                b = b_get(bs, .idx);
                 if is_ascii_digit_b(b) {
-                    acc' = acc + f64(b - 48) * scale;
-                    scale' = scale * 0.1;
-                    digits' = digits + 1;
-                    idx' = idx + 1;
+                    .acc' = .acc + f64(b - 48) * .scale;
+                    .scale' = .scale * 0.1;
+                    .digits' = .digits + 1;
+                    .idx' = .idx + 1;
                 } else {
                     break;
                 }
@@ -85,13 +85,13 @@ svg_parse_numbers(raw: Utf8String) -> [f64] {
     loop i {
         initial .pos = 0;
         initial .out: [f64] = [];
-        while pos < n;
-        (v, next_pos, ok) = svg_parse_f64_at(bs, pos);
-        if !ok || next_pos <= pos {
+        while .pos < n;
+        (v, next_pos, ok) = svg_parse_f64_at(bs, .pos);
+        if !ok || next_pos <= .pos {
             break;
         } else {
-            out' = out.push(v);
-            pos' = next_pos;
+            .out' = .out.push(v);
+            .pos' = next_pos;
         }
     }.out
 }
@@ -121,7 +121,7 @@ svg_parse_points(raw: Utf8String, closed: bool) -> [PathSeg] {
         iy = ix + 1;
         x = if ix >= 0 && ix < nums.len { nums[ix] } else { 0.0 } + 0.0;
         y = if iy >= 0 && iy < nums.len { nums[iy] } else { 0.0 } + 0.0;
-        out' = if i == 0 { out.push(#segMove(x:, y:)) } else { out.push(#segLine(x:, y:)) };
+        .out' = if i == 0 { .out.push(#segMove(x:, y:)) } else { .out.push(#segLine(x:, y:)) };
     }.out;
     if closed && pairs >= 2 { segs.push(#segClose) } else { segs }
 }
@@ -134,15 +134,15 @@ svg_parse_transform(raw: Utf8String) -> Mat2D {
     loop i {
         initial .pos = 0;
         initial .mat = mat2d_identity();
-        while pos < n;
+        while .pos < n;
         p_name = loop k {
-            initial .idx = pos;
-            while idx < n;
-            b = b_get(bs, idx);
+            initial .idx = .pos;
+            while .idx < n;
+            b = b_get(bs, .idx);
             if is_ascii_alpha_b(b) {
                 break;
             } else {
-                idx' = idx + 1;
+                .idx' = .idx + 1;
             }
         }.idx;
         if p_name >= n {
@@ -150,13 +150,13 @@ svg_parse_transform(raw: Utf8String) -> Mat2D {
         } else {
             p_lparen = loop k {
                 initial .idx = p_name;
-                while idx < n && b_get(bs, idx) != 40;
-                idx' = idx + 1;
+                while .idx < n && b_get(bs, .idx) != 40;
+                .idx' = .idx + 1;
             }.idx;
             p_rparen = loop k {
                 initial .idx = p_lparen + 1;
-                while idx < n && b_get(bs, idx) != 41;
-                idx' = idx + 1;
+                while .idx < n && b_get(bs, .idx) != 41;
+                .idx' = .idx + 1;
             }.idx;
             if p_lparen >= n || p_rparen >= n {
                 break;
@@ -180,8 +180,8 @@ svg_parse_transform(raw: Utf8String) -> Mat2D {
                     f = args[5];
                     Mat2D(a:, b:, c:, d:, e:, f:)
                 } else { mat2d_identity() };
-                mat' = mat2d_mul(mat, step_m);
-                pos' = p_rparen + 1;
+                .mat' = mat2d_mul(.mat, step_m);
+                .pos' = p_rparen + 1;
             }
         }
     }.mat
@@ -192,10 +192,10 @@ local skip_sep(bs: Bytes, pos: int) -> int {
     n = bs.len;
     loop i {
         initial .idx = pos;
-        while idx < n;
-        b = b_get(bs, idx);
+        while .idx < n;
+        b = b_get(bs, .idx);
         if is_ascii_ws(b) || b == 44 {
-            idx' = idx + 1;
+            .idx' = .idx + 1;
         } else {
             break;
         }
@@ -214,34 +214,34 @@ svg_parse_path_d(raw: Utf8String) -> [PathSeg] {
         initial .sx = 0.0;
         initial .sy = 0.0;
         initial .out: [PathSeg] = [];
-        while pos < n;
-        p0 = skip_sep(bs, pos);
+        while .pos < n;
+        p0 = skip_sep(bs, .pos);
         if p0 >= n {
             break;
         } else {
             b0 = b_get(bs, p0);
-            (cur_cmd, p1) = if is_ascii_alpha_b(b0) { (b0, p0 + 1) } else { (cmd, p0) };
+            (cur_cmd, p1) = if is_ascii_alpha_b(b0) { (b0, p0 + 1) } else { (.cmd, p0) };
             if cur_cmd == 90 || cur_cmd == 122 {
-                out' = out.push(#segClose);
-                cx' = sx;
-                cy' = sy;
-                cmd' = 0;
-                pos' = p1;
+                .out' = .out.push(#segClose);
+                .cx' = .sx;
+                .cy' = .sy;
+                .cmd' = 0;
+                .pos' = p1;
             } else if cur_cmd == 77 || cur_cmd == 109 {
                 (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
                 (y0, p3, ok2) = svg_parse_f64_at(bs, p2);
                 if !ok1 || !ok2 {
                     break;
                 } else {
-                    nx = if cur_cmd == 109 { cx + x0 } else { x0 };
-                    ny = if cur_cmd == 109 { cy + y0 } else { y0 };
-                    out' = out.push(#segMove(x: nx, y: ny));
-                    cx' = nx;
-                    cy' = ny;
-                    sx' = nx;
-                    sy' = ny;
-                    cmd' = if cur_cmd == 109 { 108 } else { 76 };
-                    pos' = p3;
+                    nx = if cur_cmd == 109 { .cx + x0 } else { x0 };
+                    ny = if cur_cmd == 109 { .cy + y0 } else { y0 };
+                    .out' = .out.push(#segMove(x: nx, y: ny));
+                    .cx' = nx;
+                    .cy' = ny;
+                    .sx' = nx;
+                    .sy' = ny;
+                    .cmd' = if cur_cmd == 109 { 108 } else { 76 };
+                    .pos' = p3;
                 }
             } else if cur_cmd == 76 || cur_cmd == 108 {
                 (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
@@ -249,35 +249,35 @@ svg_parse_path_d(raw: Utf8String) -> [PathSeg] {
                 if !ok1 || !ok2 {
                     break;
                 } else {
-                    nx = if cur_cmd == 108 { cx + x0 } else { x0 };
-                    ny = if cur_cmd == 108 { cy + y0 } else { y0 };
-                    out' = out.push(#segLine(x: nx, y: ny));
-                    cx' = nx;
-                    cy' = ny;
-                    cmd' = cur_cmd;
-                    pos' = p3;
+                    nx = if cur_cmd == 108 { .cx + x0 } else { x0 };
+                    ny = if cur_cmd == 108 { .cy + y0 } else { y0 };
+                    .out' = .out.push(#segLine(x: nx, y: ny));
+                    .cx' = nx;
+                    .cy' = ny;
+                    .cmd' = cur_cmd;
+                    .pos' = p3;
                 }
             } else if cur_cmd == 72 || cur_cmd == 104 {
                 (x0, p2, ok1) = svg_parse_f64_at(bs, p1);
                 if !ok1 {
                     break;
                 } else {
-                    nx = if cur_cmd == 104 { cx + x0 } else { x0 };
-                    out' = out.push(#segLine(x: nx, y: cy));
-                    cx' = nx;
-                    cmd' = cur_cmd;
-                    pos' = p2;
+                    nx = if cur_cmd == 104 { .cx + x0 } else { x0 };
+                    .out' = .out.push(#segLine(x: nx, y: .cy));
+                    .cx' = nx;
+                    .cmd' = cur_cmd;
+                    .pos' = p2;
                 }
             } else if cur_cmd == 86 || cur_cmd == 118 {
                 (y0, p2, ok1) = svg_parse_f64_at(bs, p1);
                 if !ok1 {
                     break;
                 } else {
-                    ny = if cur_cmd == 118 { cy + y0 } else { y0 };
-                    out' = out.push(#segLine(x: cx, y: ny));
-                    cy' = ny;
-                    cmd' = cur_cmd;
-                    pos' = p2;
+                    ny = if cur_cmd == 118 { .cy + y0 } else { y0 };
+                    .out' = .out.push(#segLine(x: .cx, y: ny));
+                    .cy' = ny;
+                    .cmd' = cur_cmd;
+                    .pos' = p2;
                 }
             } else if cur_cmd == 81 || cur_cmd == 113 {
                 (qcx, p2, ok1) = svg_parse_f64_at(bs, p1);
@@ -288,18 +288,18 @@ svg_parse_path_d(raw: Utf8String) -> [PathSeg] {
                     break;
                 } else {
                     is_rel = cur_cmd == 113;
-                    wcx = if is_rel { cx + qcx } else { qcx };
-                    wcy = if is_rel { cy + qcy } else { qcy };
-                    wx = if is_rel { cx + qx } else { qx };
-                    wy = if is_rel { cy + qy } else { qy };
-                    out' = out.push(#segQuad(cx: wcx, cy: wcy, x: wx, y: wy));
-                    cx' = wx;
-                    cy' = wy;
-                    cmd' = cur_cmd;
-                    pos' = p5;
+                    wcx = if is_rel { .cx + qcx } else { qcx };
+                    wcy = if is_rel { .cy + qcy } else { qcy };
+                    wx = if is_rel { .cx + qx } else { qx };
+                    wy = if is_rel { .cy + qy } else { qy };
+                    .out' = .out.push(#segQuad(cx: wcx, cy: wcy, x: wx, y: wy));
+                    .cx' = wx;
+                    .cy' = wy;
+                    .cmd' = cur_cmd;
+                    .pos' = p5;
                 }
             } else {
-                pos' = p1 + 1;
+                .pos' = p1 + 1;
             }
         }
     }.out

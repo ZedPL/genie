@@ -28,8 +28,8 @@ local list_max_spec(pool: SelPool, list_id: int) -> Specificity = if list_id < 0
         cid = cids[i];
         if cid >= 0 && cid < pool.complexes.len {
             cx = pool.complexes[cid];
-            best' = spec_max(best, cx.spec);
-        };
+            .best' = spec_max(.best, cx.spec);
+        }
     }.best
 };
 
@@ -45,8 +45,8 @@ local parse_attr_sel(inner: [CssToken]) -> SimpleSel {
         while i < inner.len;
         tk = inner[i];
         if !(tk is #ws) {
-            out' = out.push(tk);
-        };
+            .out' = .out.push(tk);
+        }
     }.out;
     aname = if no_ws.len > 0 { match no_ws[0] { #ident(val:) -> str_to_ascii_lower(val), _ -> "" } } else {
         ""
@@ -85,35 +85,35 @@ local split_top_level_commas(toks: [CssToken]) -> [[CssToken]] {
             match tk {
                 #lParen -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #function(name: _) -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #lBracket -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #rParen -> {
                     depth' = max(0, depth - 1);
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #rBracket -> {
                     depth' = max(0, depth - 1);
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #comma -> if depth == 0 {
-                    groups' = groups.push(cur);
-                    cur' = [];
+                    .groups' = .groups.push(.cur);
+                    .cur' = [];
                 } else {
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 _ -> {
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
             };
-        };
+        }
     };
     if st.cur.len > 0 { st.groups.push(st.cur) } else { st.groups }
 }
@@ -144,20 +144,20 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
         initial .cls_ks: [Utf8String] = [];
         initial .sp = spec_zero();
         initial done = false;
-        while i >= 0 && i < toks.len && !done;
-        tk = toks[i];
+        while .i >= 0 && .i < toks.len && !done;
+        tk = toks[.i];
         match tk {
             #delim(ch:) -> if ch == "*" {
-                simples' = simples.push(#universal);
-                i' = i + 1;
-            } else if ch == "." && i + 1 < toks.len {
-                nxt_i = i + 1;
+                .simples' = .simples.push(#universal);
+                .i' = .i + 1;
+            } else if ch == "." && .i + 1 < toks.len {
+                nxt_i = .i + 1;
                 match if nxt_i >= 0 && nxt_i < toks.len { toks[nxt_i] } else { #eof } {
                     #ident(val:) -> {
-                        simples' = simples.push(#class(name: val));
-                        cls_ks' = cls_ks.push(val);
-                        sp' = spec_add(sp, Specificity(a: 0, b: 1, c: 0));
-                        i' = i + 2;
+                        .simples' = .simples.push(#class(name: val));
+                        .cls_ks' = .cls_ks.push(val);
+                        .sp' = spec_add(.sp, Specificity(a: 0, b: 1, c: 0));
+                        .i' = .i + 2;
                     },
                     _ -> {
                         done' = true;
@@ -168,58 +168,60 @@ local parse_compound(pool0: SelPool, toks: [CssToken], i0: int, depth: int) -> (
             },
             #ident(val:) -> {
                 ltag = str_to_ascii_lower(val);
-                simples' = simples.push(#type(tag: ltag));
-                tag_k' = ltag;
-                sp' = spec_add(sp, Specificity(a: 0, b: 0, c: 1));
-                i' = i + 1;
+                .simples' = .simples.push(#type(tag: ltag));
+                .tag_k' = ltag;
+                .sp' = spec_add(.sp, Specificity(a: 0, b: 0, c: 1));
+                .i' = .i + 1;
             },
             #hash(val:, is_id: _) -> {
-                simples' = simples.push(#id(name: val));
-                id_k' = val;
-                sp' = spec_add(sp, Specificity(a: 1, b: 0, c: 0));
-                i' = i + 1;
+                .simples' = .simples.push(#id(name: val));
+                .id_k' = val;
+                .sp' = spec_add(.sp, Specificity(a: 1, b: 0, c: 0));
+                .i' = .i + 1;
             },
             #lBracket -> {
-                (inner, nxt) = collect_balanced_toks(toks, i + 1, 1);
-                simples' = simples.push(parse_attr_sel(inner));
-                sp' = spec_add(sp, Specificity(a: 0, b: 1, c: 0));
-                i' = nxt;
+                (inner, nxt) = collect_balanced_toks(toks, .i + 1, 1);
+                .simples' = .simples.push(parse_attr_sel(inner));
+                .sp' = spec_add(.sp, Specificity(a: 0, b: 1, c: 0));
+                .i' = nxt;
             },
             #colon -> {
                 // Handle `::pseudo-element` or `:pseudo-class[(...)]`.
-                nxt_i = i + 1;
-                j0 = if nxt_i >= 0 && nxt_i < toks.len && toks[nxt_i] is #colon { i + 2 } else { i + 1 };
-                is_pe = j0 == i + 2;
+                nxt_i = .i + 1;
+                j0 = if nxt_i >= 0 && nxt_i < toks.len && toks[nxt_i] is #colon { .i + 2 } else { .i + 1 };
+                is_pe = j0 == .i + 2;
                 nxt_tk = if j0 >= 0 && j0 < toks.len { toks[j0] } else { #eof };
                 match nxt_tk {
                     #ident(val:) -> {
                         pname = str_to_ascii_lower(val);
-                        simples' = simples.push(#pseudo(name: pname, nth_a: 0, nth_b: 0, sub_list: -1));
+                        .simples' = .simples.push(#pseudo(name: pname, nth_a: 0, nth_b: 0, sub_list: -1));
                         add_sp = if is_pe { Specificity(a: 0, b: 0, c: 1) } else {
                             Specificity(a: 0, b: 1, c: 0)
                         };
-                        sp' = spec_add(sp, add_sp);
-                        i' = j0 + 1;
+                        .sp' = spec_add(.sp, add_sp);
+                        .i' = j0 + 1;
                     },
                     #function(name:) -> {
                         pname = str_to_ascii_lower(name);
                         (arg_toks, nxt) = collect_balanced_toks(toks, j0 + 1, 0);
                         if (pname == "is" || pname == "where" || pname == "not" || pname == "has")
                             && depth < 6 {
-                            (p2, sub_id) = sel_parse_tokens_rec(pool, arg_toks, depth + 1);
-                            simples' = simples.push(
+                            (p2, sub_id) = sel_parse_tokens_rec(.pool, arg_toks, depth + 1);
+                            .simples' = .simples.push(
                                 #pseudo(name: pname, nth_a: 0, nth_b: 0, sub_list: sub_id),
                             );
                             add_sp = if pname == "where" { spec_zero() } else { list_max_spec(p2, sub_id) };
-                            sp' = spec_add(sp, add_sp);
-                            pool' = p2;
+                            .sp' = spec_add(.sp, add_sp);
+                            .pool' = p2;
                         } else {
                             // `:nth-child(An+B)` / `:nth-last-child(An+B)` / `:lang(...)`
                             (na, nb) = parse_nth_from_toks(arg_toks);
-                            simples' = simples.push(#pseudo(name: pname, nth_a: na, nth_b: nb, sub_list: -1));
-                            sp' = spec_add(sp, Specificity(a: 0, b: 1, c: 0));
-                        };
-                        i' = nxt;
+                            .simples' = .simples.push(
+                                #pseudo(name: pname, nth_a: na, nth_b: nb, sub_list: -1),
+                            );
+                            .sp' = spec_add(.sp, Specificity(a: 0, b: 1, c: 0));
+                        }
+                        .i' = nxt;
                     },
                     _ -> {
                         done' = true;
@@ -248,7 +250,7 @@ local parse_nth_from_toks(toks: [CssToken]) -> (int, int) {
             #ws -> " ",
             _ -> "",
         };
-        out' = out.push(piece);
+        .out' = .out.push(piece);
     }.out.concat("");
     if raw == "" { (0, 0) } else { css_parse_nth(raw) }
 }
@@ -301,47 +303,47 @@ local parse_complex(pool0: SelPool, toks: [CssToken], depth: int) -> (SelPool, C
         initial saw_ws = false;
         initial .pending_comb: int = -1;
         initial done = false;
-        while i >= 0 && i < toks.len && !done;
-        tk = toks[i];
+        while .i >= 0 && .i < toks.len && !done;
+        tk = toks[.i];
         match tk {
             #ws -> {
-                if pending_comb < 0 && comps.len > 0 {
+                if .pending_comb < 0 && .comps.len > 0 {
                     saw_ws' = true;
-                };
-                i' = i + 1;
+                }
+                .i' = .i + 1;
             },
             #delim(ch:) -> if ch == ">" {
-                pending_comb' = 1;
+                .pending_comb' = 1;
                 saw_ws' = false;
-                i' = i + 1;
+                .i' = .i + 1;
             } else if ch == "+" {
-                pending_comb' = 2;
+                .pending_comb' = 2;
                 saw_ws' = false;
-                i' = i + 1;
+                .i' = .i + 1;
             } else if ch == "~" {
-                pending_comb' = 3;
+                .pending_comb' = 3;
                 saw_ws' = false;
-                i' = i + 1;
+                .i' = .i + 1;
             } else if is_compound_start(tk) {
                 (p1, c1, cb1, s1, ah1, nxt, stop) = append_compound_step(
-                    pool,
+                    .pool,
                     toks,
-                    i,
+                    .i,
                     depth,
-                    comps,
-                    combs,
-                    sp,
-                    anc_hashes,
-                    pending_comb,
+                    .comps,
+                    .combs,
+                    .sp,
+                    .anc_hashes,
+                    .pending_comb,
                     saw_ws,
                 );
-                pool' = p1;
-                comps' = c1;
-                combs' = cb1;
-                sp' = s1;
-                anc_hashes' = ah1;
-                i' = nxt;
-                pending_comb' = -1;
+                .pool' = p1;
+                .comps' = c1;
+                .combs' = cb1;
+                .sp' = s1;
+                .anc_hashes' = ah1;
+                .i' = nxt;
+                .pending_comb' = -1;
                 saw_ws' = false;
                 done' = stop;
             } else {
@@ -349,24 +351,24 @@ local parse_complex(pool0: SelPool, toks: [CssToken], depth: int) -> (SelPool, C
             },
             _ -> if is_compound_start(tk) {
                 (p1, c1, cb1, s1, ah1, nxt, stop) = append_compound_step(
-                    pool,
+                    .pool,
                     toks,
-                    i,
+                    .i,
                     depth,
-                    comps,
-                    combs,
-                    sp,
-                    anc_hashes,
-                    pending_comb,
+                    .comps,
+                    .combs,
+                    .sp,
+                    .anc_hashes,
+                    .pending_comb,
                     saw_ws,
                 );
-                pool' = p1;
-                comps' = c1;
-                combs' = cb1;
-                sp' = s1;
-                anc_hashes' = ah1;
-                i' = nxt;
-                pending_comb' = -1;
+                .pool' = p1;
+                .comps' = c1;
+                .combs' = cb1;
+                .sp' = s1;
+                .anc_hashes' = ah1;
+                .i' = nxt;
+                .pending_comb' = -1;
                 saw_ws' = false;
                 done' = stop;
             } else {
@@ -385,7 +387,7 @@ local collect_comp_hashes(acc0: [int], c: CompoundSel) -> [int] {
     loop i {
         initial .out = a2;
         while i < c.class_keys.len;
-        out' = out.push(bloom_key_hash(2, c.class_keys[i]));
+        .out' = .out.push(bloom_key_hash(2, c.class_keys[i]));
     }.out
 }
 
@@ -397,14 +399,14 @@ local sel_parse_tokens_rec(pool0: SelPool, toks: [CssToken], depth: int) -> (Sel
         initial .cids: [int] = [];
         while i < groups.len;
         grp = groups[i];
-        (p1, cx) = parse_complex(p, grp, depth);
+        (p1, cx) = parse_complex(.p, grp, depth);
         if cx.compounds.len > 0 {
             cid = p1.complexes.len;
-            p' = p1 with { complexes = p1.complexes.push(cx) };
-            cids' = cids.push(cid);
+            .p' = p1 with { complexes = p1.complexes.push(cx) };
+            .cids' = .cids.push(cid);
         } else {
-            p' = p1;
-        };
+            .p' = p1;
+        }
     };
     lid = st.p.lists.len;
     (st.p with { lists = st.p.lists.push(st.cids) }, lid)

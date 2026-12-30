@@ -141,8 +141,8 @@ ast_get_stmt(a: JsAstArena, id: int) -> JsStmt = if id < 0 || id >= a.stmts.len 
 /// Returns `true` when any AST index in [eids] references an `#exSpread` node.
 ast_exprs_have_spread(ast: JsAstArena, eids: [int]) -> bool = loop i {
     initial .hit = false;
-    while i < eids.len && !hit;
+    while i < eids.len && !.hit;
     if ast_get_expr(ast, get_int(eids, i, -1)) is #exSpread {
-        hit' = true;
-    };
+        .hit' = true;
+    }
 }.hit;

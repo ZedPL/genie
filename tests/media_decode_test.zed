@@ -19,10 +19,10 @@ local bytes_eq(a: [int], b: [int]) -> bool {
         loop {
             initial i = 0;
             initial .ok = true;
-            while i < a.len && ok;
+            while i < a.len && .ok;
             if b_at(a, i) != b_at(b, i) {
-                ok' = false;
-            };
+                .ok' = false;
+            }
             i' = i + 1;
         }.ok
     }
@@ -37,7 +37,7 @@ local make_pattern_rgba(w: int, h: int, opaque: bool) -> [int] = loop {
     g = if i >= 4 && i < 10 { 84 } else { bitAnd(i * 31 + 11, 255) };
     b = if i >= 4 && i < 10 { 126 } else { bitAnd(i * 7 + 3, 255) };
     a = if opaque { 255 } else if bitAnd(i, 3) == 0 { 180 } else { 255 };
-    out' = out.push(r).push(g).push(b).push(a);
+    .out' = .out.push(r).push(g).push(b).push(a);
     i' = i + 1;
 }.out;
 
@@ -130,13 +130,12 @@ local dynamic_fixture_expected_rgba() -> [int] = loop {
     initial y = 0;
     initial .out: [int] = [];
     while y < 12;
-    out' = loop {
+    .out' = loop {
         initial x = 0;
-        initial .o = out;
+        initial .o = .out;
         while x < 16;
-        o' = if (x + y) mod 5 == 0 { o.push(17).push(17).push(17).push(255) } else if (x * 3 + y) mod 7 == 0 {
-            o.push(42).push(99).push(17).push(255)
-        } else { o.push(0).push(0).push(0).push(255) };
+        .o' = if (x + y) mod 5 == 0 { .o.push(17).push(17).push(17).push(255) } else if (x * 3 + y) mod 7
+            == 0 { .o.push(42).push(99).push(17).push(255) } else { .o.push(0).push(0).push(0).push(255) };
         x' = x + 1;
     }.o;
     y' = y + 1;
@@ -151,13 +150,13 @@ local hex_chunks_to_bytes(chunks: [Utf8String]) -> [int] = loop {
     initial .out: [int] = [];
     while c < chunks.len;
     raw = chunks[c].bytes();
-    out' = loop {
+    .out' = loop {
         initial i = 0;
-        initial .o = out;
+        initial .o = .out;
         while i + 1 < raw.len;
         hi = hex_nib(raw[i]);
         lo = hex_nib(raw[i + 1]);
-        o' = o.push(hi * 16 + lo);
+        .o' = .o.push(hi * 16 + lo);
         i' = i + 2;
     }.o;
     c' = c + 1;
@@ -197,7 +196,7 @@ local corrupt_png_adler_with_valid_crc(png: [int]) -> [int] {
         initial i = 0;
         initial .out = prefix;
         while i < tail.len;
-        out' = out.push(b_at(tail, i));
+        .out' = .out.push(b_at(tail, i));
         i' = i + 1;
     }.out
 }

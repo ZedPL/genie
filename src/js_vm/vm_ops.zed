@@ -79,7 +79,7 @@ vm_fail(vm: VmState, err: VmError) -> VmState = VmState(
 vm_push(vm: VmState, v: JsVal) -> VmState {
     if vm.stack.len >= vm.budget.max_stack {
         return vm_fail(vm, #stackOverflow);
-    };
+    }
     VmState(
         prog: vm.prog,
         heap: vm.heap,
@@ -97,7 +97,7 @@ vm_push(vm: VmState, v: JsVal) -> VmState {
 vm_pop(vm: VmState) -> (VmState, JsVal) {
     if vm.stack.len == 0 {
         return (vm_fail(vm, #stackOverflow), js_undef());
-    };
+    }
     (st1, top) = vm.stack.pop() else #empty -> @sentinel (([], js_undef()));
     vm1 = VmState(
         prog: vm.prog,
@@ -119,10 +119,10 @@ exec_arith_cmp(vm: VmState, op: JsOp) -> VmState {
     (vm2, lhs) = vm_pop(vm1);
     if vm2.status != #ok {
         return vm2;
-    };
+    }
     if (op == #opDiv || op == #opMod) && rhs.num == 0 {
         return vm_fail(vm2, #divByZero);
-    };
+    }
     res = match op {
         #opAdd -> if lhs.tag == #vStr || rhs.tag == #vStr { js_str(js_to_str(lhs) ++ js_to_str(rhs)) } else {
             js_num(lhs.num + rhs.num)
@@ -153,7 +153,7 @@ exec_unary(vm: VmState, op: JsOp) -> VmState {
     (vm1, v) = vm_pop(vm);
     if vm1.status != #ok {
         return vm1;
-    };
+    }
     match op {
         #opNeg -> vm_push(vm1, js_num(0 - v.num)),
         #opNot -> vm_push(vm1, js_bool(!js_is_truthy(v))),

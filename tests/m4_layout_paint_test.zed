@@ -57,9 +57,9 @@ prop_paint_rect_clip_and_cull() -> bool {
     off_id = dom_get_element_by_id(doc, doc.document_id, "off") else #notFound -> @sentinel -1;
     no_off_cmd = loop i {
         initial .ok = true;
-        while i < dl.cmds.len && ok;
+        while i < dl.cmds.len && .ok;
         c = dl.cmds[i];
-        ok' = match c {
+        .ok' = match c {
             #paintRect(box_id: _, dom_id:, rect: _, color: _, opacity: _) -> dom_id != off_id,
             _ -> true,
         };
@@ -95,9 +95,9 @@ prop_paint_flex_grid_display_list() -> bool {
             ),
             _ -> (0, 0, 0),
         };
-        rects' = rects + dr;
-        borders' = borders + db;
-        texts' = texts + dt;
+        .rects' = .rects + dr;
+        .borders' = .borders + db;
+        .texts' = .texts + dt;
     };
     counts.rects >= 4 && counts.borders >= 4 && counts.texts >= 4 && dl.push_clips == dl.pop_clips
 }
@@ -144,9 +144,9 @@ prop_paint_overflow_hidden_clipping() -> bool {
             _ -> (false, true),
         };
         if df {
-            found' = true;
-            ok' = ok && dok;
-        };
+            .found' = true;
+            .ok' = .ok && dok;
+        }
     };
     dl.push_clips >= 1 && dl.push_clips == dl.pop_clips && clipped_ok.found && clipped_ok.ok
 }

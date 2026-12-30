@@ -82,14 +82,14 @@ shift_box_subtree_impl(
         initial guard = 0;
         while stack.len > 0 && guard <= tree.boxes.len * 2;
         (rest_s, bid) = stack.pop();
-        if bid >= 0 && bid < frags.len && bid < tree.boxes.len {
-            f0 = frags[bid];
-            frags' = put_frag_impl(frags, bid, frag_translate(f0, dx, dy));
+        if bid >= 0 && bid < .frags.len && bid < tree.boxes.len {
+            f0 = .frags[bid];
+            .frags' = put_frag_impl(.frags, bid, frag_translate(f0, dx, dy));
             bx = tree.boxes[bid];
             stack' = concat_ints(rest_s, bx.children);
         } else {
             stack' = rest_s;
-        };
+        }
         guard' = guard + 1;
     }.frags
 };
@@ -131,26 +131,26 @@ place_ifc_pieces(
     initial .cur = f1;
     while i < piece_rects.len;
     (pid, r) = piece_rects[i];
-    if pid >= 0 && pid < cur.len {
+    if pid >= 0 && pid < .cur.len {
         pb = lf_box(tree.boxes, pid);
         if pb.kind is #inlineBlock {
-            pf = cur[pid];
-            cur' = shift_box_subtree_impl(
+            pf = .cur[pid];
+            .cur' = shift_box_subtree_impl(
                 tree,
-                cur,
+                .cur,
                 pid,
                 r.x + pf.margin.left - pf.border_box.x,
                 r.y + pf.margin.top - pf.border_box.y,
             );
         } else {
-            pf = cur[pid];
-            cur' = put_frag_impl(
-                cur,
+            pf = .cur[pid];
+            .cur' = put_frag_impl(
+                .cur,
                 pid,
                 pf with { border_box = r, content_box = r, line_rects = pf.line_rects.push(r) },
             );
-        };
-    };
+        }
+    }
 }.cur;
 
 /// Positions a laid-out floated child [cid] into [floats] and shifts its subtree into place.
@@ -269,15 +269,15 @@ finalize_box_fragment(
             cid = get_int(bx.children, ci, -1);
             cb = lf_box(tree.boxes, cid);
             if !box_is_out_of_flow_impl(cb) {
-                cur' = shift_box_subtree_impl(tree, cur, cid, ox, oy);
-            };
+                .cur' = shift_box_subtree_impl(tree, .cur, cid, ox, oy);
+            }
         }.cur
     } else { f_after };
     shifted_lines = loop li {
         initial .out: [LayoutRect] = [];
         while li < lines.len;
         lr = lines[li];
-        out' = out.push(lr with { x = lr.x + ox, y = lr.y + oy });
+        .out' = .out.push(lr with { x = lr.x + ox, y = lr.y + oy });
     }.out;
     frag = BoxFragment(
         box_id: bx.id,

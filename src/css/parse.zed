@@ -61,10 +61,10 @@ local clamp01(x: f64) -> f64 = if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else {
 local register_layer(layers: [Utf8String], name: Utf8String) -> [Utf8String] = if name == "" { layers } else {
     exists = loop i {
         initial .hit = false;
-        while i < layers.len && !hit;
+        while i < layers.len && !.hit;
         if layers[i] == name {
-            hit' = true;
-        };
+            .hit' = true;
+        }
     }.hit;
     if exists { layers } else { layers.push(name) }
 };
@@ -75,10 +75,10 @@ stylesheet_layer_rank(sheet: CssStylesheet, layer_name: Utf8String) -> int = if 
 } else {
     loop i {
         initial .rank = sheet.layer_order.len;
-        while i < sheet.layer_order.len && rank == sheet.layer_order.len;
+        while i < sheet.layer_order.len && .rank == sheet.layer_order.len;
         if sheet.layer_order[i] == layer_name {
-            rank' = i;
-        };
+            .rank' = i;
+        }
     }.rank
 };
 
@@ -110,7 +110,7 @@ css_tokens_to_text(toks: [CssToken]) -> Utf8String {
             #rBrace -> "}",
             #eof -> "",
         };
-        out' = out.push(piece);
+        .out' = .out.push(piece);
     }.out.concat("");
     str_trim_ascii(s)
 }
@@ -133,37 +133,37 @@ local split_decls_tokens(toks: [CssToken]) -> [[CssToken]] {
             match tk {
                 #lParen -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #function(name: _) -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #lBrace -> {
                     depth' = depth + 1;
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #rParen -> {
                     depth' = max(0, depth - 1);
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #rBrace -> {
                     depth' = max(0, depth - 1);
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 #semicolon -> if depth == 0 {
-                    if cur.len > 0 {
-                        groups' = groups.push(cur);
-                        cur' = [];
-                    };
+                    if .cur.len > 0 {
+                        .groups' = .groups.push(.cur);
+                        .cur' = [];
+                    }
                 } else {
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
                 _ -> {
-                    cur' = cur.push(tk);
+                    .cur' = .cur.push(tk);
                 },
             };
-        };
+        }
     };
     if st.cur.len > 0 { st.groups.push(st.cur) } else { st.groups }
 }
@@ -175,17 +175,17 @@ local strip_important(vtoks: [CssToken]) -> ([CssToken], bool) {
         while i < vtoks.len;
         tk = vtoks[i];
         if !(tk is #ws && (i == 0 || i == vtoks.len - 1)) {
-            out' = out.push(tk);
-        };
+            .out' = .out.push(tk);
+        }
     }.out;
     // Find non-ws tokens at the tail.
     non_ws_idx = loop {
         initial j = clean.len - 1;
         initial .idxs: [int] = [];
-        while j >= 0 && idxs.len < 2;
+        while j >= 0 && .idxs.len < 2;
         if !(clean[j] is #ws) {
-            idxs' = idxs.push(j);
-        };
+            .idxs' = .idxs.push(j);
+        }
         j' = j - 1;
     }.idxs;
     if non_ws_idx.len == 2 {
@@ -210,10 +210,10 @@ css_parse_decl_list_toks(toks: [CssToken], base_order: int) -> [CssDecl] {
         // Find first top-level `#colon`.
         cpos = loop j {
             initial .hit = -1;
-            while j < chunk.len && hit < 0;
+            while j < chunk.len && .hit < 0;
             if chunk[j] is #colon {
-                hit' = j;
-            };
+                .hit' = j;
+            }
         }.hit;
         if cpos > 0 {
             prop_raw = css_tokens_to_text(chunk.slice(0, cpos));
@@ -221,11 +221,11 @@ css_parse_decl_list_toks(toks: [CssToken], base_order: int) -> [CssDecl] {
             (val_toks, important) = strip_important(chunk.slice(cpos + 1, chunk.len));
             raw_val = css_tokens_to_text(val_toks);
             if prop != "" {
-                out' = out.push(
+                .out' = .out.push(
                     CssDecl(prop:, raw_val:, tokens: val_toks, important:, order: base_order + i),
                 );
-            };
-        };
+            }
+        }
     }.out
 }
 
@@ -249,13 +249,13 @@ local parse_keyframes_body(toks: [CssToken]) -> [KeyframeStop] {
             lb = loop {
                 initial .k = i;
                 initial done = false;
-                while k < toks.len && !done;
-                t = tok_at_p(toks, k);
+                while .k < toks.len && !done;
+                t = tok_at_p(toks, .k);
                 if t is #lBrace || t is #eof {
                     done' = true;
                 } else {
-                    k' = k + 1;
-                };
+                    .k' = .k + 1;
+                }
             }.k;
             if lb >= toks.len {
                 i' = toks.len;
@@ -264,23 +264,23 @@ local parse_keyframes_body(toks: [CssToken]) -> [KeyframeStop] {
                 (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
                 decls = css_parse_decl_list_toks(body, 0);
                 // Extract each offset keyword/percentage in prelude (`from`, `to`, `50%`).
-                stops' = loop p {
-                    initial .s0 = stops;
+                .stops' = loop p {
+                    initial .s0 = .stops;
                     while p < prelude.len;
                     pt = prelude[p];
-                    s0' = match pt {
+                    .s0' = match pt {
                         #ident(val:) -> if str_eq_ascii_ci(val, "from") {
-                            s0.push(KeyframeStop(offset: 0.0, decls:))
+                            .s0.push(KeyframeStop(offset: 0.0, decls:))
                         } else if str_eq_ascii_ci(val, "to") {
-                            s0.push(KeyframeStop(offset: 1.0, decls:))
-                        } else { s0 },
-                        #percentage(val:) -> s0.push(KeyframeStop(offset: clamp01(val / 100.0), decls:)),
-                        _ -> s0,
+                            .s0.push(KeyframeStop(offset: 1.0, decls:))
+                        } else { .s0 },
+                        #percentage(val:) -> .s0.push(KeyframeStop(offset: clamp01(val / 100.0), decls:)),
+                        _ -> .s0,
                     };
                 }.s0;
                 i' = after_b;
-            };
-        };
+            }
+        }
     };
     st.stops
 }
@@ -302,8 +302,8 @@ local join_cond(prev: Utf8String, add: Utf8String) -> Utf8String = if prev == ""
 /// Skips whitespace tokens from [i0].
 local skip_css_ws(toks: [CssToken], i0: int) -> int = loop {
     initial .i = i0;
-    while i < toks.len && tok_at_p(toks, i) is #ws;
-    i' = i + 1;
+    while .i < toks.len && tok_at_p(toks, .i) is #ws;
+    .i' = .i + 1;
 }.i;
 
 /// Parses one CSS token stream inside [ctx] into [sheet].
@@ -315,50 +315,50 @@ local parse_rules_rec(
     loop {
         initial .i = skip_css_ws(toks, 0);
         initial .sh = sheet0;
-        while i < toks.len;
-        tk = toks[i];
+        while .i < toks.len;
+        tk = toks[.i];
         if tk is #eof {
-            i' = toks.len;
+            .i' = toks.len;
         } else if tk is #ws || tk is #semicolon {
-            i' = i + 1;
+            .i' = .i + 1;
         } else {
             match tk {
                 #atKeyword(name:) -> {
                     aname = str_to_ascii_lower(name);
                     scan = loop {
-                        initial .k = i + 1;
+                        initial .k = .i + 1;
                         initial .term = 0;
-                        while k < toks.len && term == 0;
-                        t = tok_at_p(toks, k);
+                        while .k < toks.len && .term == 0;
+                        t = tok_at_p(toks, .k);
                         if t is #lBrace {
-                            term' = 1;
+                            .term' = 1;
                         } else if t is #semicolon {
-                            term' = 2;
+                            .term' = 2;
                         } else if t is #eof {
-                            term' = 3;
+                            .term' = 3;
                         } else {
-                            k' = k + 1;
-                        };
+                            .k' = .k + 1;
+                        }
                     };
-                    prelude = toks.slice(i + 1, scan.k);
+                    prelude = toks.slice(.i + 1, scan.k);
                     if scan.term == 2 {
                         // `@layer a, b, c;` statement
                         if aname == "layer" {
                             names_raw = css_tokens_to_text(prelude).split(",");
                             layers1 = loop li {
-                                initial .ls = sh.layer_order;
+                                initial .ls = .sh.layer_order;
                                 while li < names_raw.len;
-                                ls' = register_layer(ls, str_trim_ascii(names_raw[li]));
+                                .ls' = register_layer(.ls, str_trim_ascii(names_raw[li]));
                             }.ls;
-                            sh' = sh with { layer_order = layers1 };
-                        };
-                        i' = scan.k + 1;
+                            .sh' = .sh with { layer_order = layers1 };
+                        }
+                        .i' = scan.k + 1;
                     } else if scan.term == 1 {
                         (body, after_b) = css_collect_balanced(toks, scan.k + 1, 2);
                         pre_txt = css_tokens_to_text(prelude);
                         if aname == "keyframes" || aname == "-webkit-keyframes" {
                             kf = CssKeyframes(name: pre_txt, stops: parse_keyframes_body(body));
-                            sh' = sh with { keyframes = sh.keyframes.push(kf) };
+                            .sh' = .sh with { keyframes = .sh.keyframes.push(kf) };
                         } else {
                             nxt_ctx = if aname == "layer" {
                                 lname = if pre_txt == "" { "(anon)" } else { pre_txt };
@@ -377,36 +377,36 @@ local parse_rules_rec(
                                 }
                             } else { ctx with { depth = ctx.depth + 1 } };
                             sh_pre = if aname == "layer" && pre_txt != "" {
-                                sh with { layer_order = register_layer(sh.layer_order, pre_txt) }
-                            } else { sh };
-                            sh' = parse_rules_rec(sh_pre, body, nxt_ctx);
-                        };
-                        i' = after_b;
+                                .sh with { layer_order = register_layer(.sh.layer_order, pre_txt) }
+                            } else { .sh };
+                            .sh' = parse_rules_rec(sh_pre, body, nxt_ctx);
+                        }
+                        .i' = after_b;
                     } else {
-                        i' = toks.len;
-                    };
+                        .i' = toks.len;
+                    }
                 },
                 _ -> {
                     lb = loop {
-                        initial .k = i;
+                        initial .k = .i;
                         initial done = false;
-                        while k < toks.len && !done;
-                        t = tok_at_p(toks, k);
+                        while .k < toks.len && !done;
+                        t = tok_at_p(toks, .k);
                         if t is #lBrace || t is #eof {
                             done' = true;
                         } else {
-                            k' = k + 1;
-                        };
+                            .k' = .k + 1;
+                        }
                     }.k;
                     if lb >= toks.len {
-                        i' = toks.len;
+                        .i' = toks.len;
                     } else {
-                        sel_toks = toks.slice(i, lb);
+                        sel_toks = toks.slice(.i, lb);
                         (body, after_b) = css_collect_balanced(toks, lb + 1, 2);
-                        (sp1, sel_lid) = sel_parse_tokens(sh.sel_pool, sel_toks);
-                        decls = css_parse_decl_list_toks(body, sh.next_order * 100);
+                        (sp1, sel_lid) = sel_parse_tokens(.sh.sel_pool, sel_toks);
+                        decls = css_parse_decl_list_toks(body, .sh.next_order * 100);
                         rule = CssRule(
-                            id: sh.rules.len,
+                            id: .sh.rules.len,
                             sel_list_id: max(0, sel_lid),
                             decls:,
                             origin: ctx.origin,
@@ -414,18 +414,18 @@ local parse_rules_rec(
                             media_query: ctx.media,
                             supports_query: ctx.supports,
                             container_query: ctx.container,
-                            order: sh.next_order,
+                            order: .sh.next_order,
                         );
-                        sh' = sh with {
+                        .sh' = .sh with {
                             sel_pool = sp1,
-                            rules = sh.rules.push(rule),
-                            next_order = sh.next_order + 1,
+                            rules = .sh.rules.push(rule),
+                            next_order = .sh.next_order + 1,
                         };
-                        i' = after_b;
-                    };
+                        .i' = after_b;
+                    }
                 },
             };
-        };
+        }
     }.sh
 };
 

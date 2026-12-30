@@ -192,12 +192,12 @@ local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8Stri
             labels = dom_get_elements_by_tag(a, a.document_id, "label");
             loop i {
                 initial .found = "";
-                while i < labels.len && found == "";
+                while i < labels.len && .found == "";
                 lid = labels[i];
                 fattr = ax_attr(a, lid, "for", "");
                 if fattr == eid {
-                    found' = norm_ws(dom_text_content(a, lid));
-                };
+                    .found' = norm_ws(dom_text_content(a, lid));
+                }
             }.found
         };
         if by_for != "" { by_for } else {
@@ -206,13 +206,13 @@ local label_text_for_control(a: DomArena, nid: int, tag: Utf8String) -> Utf8Stri
                 initial cur = ax_dom_node(a, nid).parent;
                 initial .found = "";
                 initial guard = 0;
-                while cur >= 0 && found == "" && guard <= a.nodes.len;
+                while cur >= 0 && .found == "" && guard <= a.nodes.len;
                 pn = ax_dom_node(a, cur);
                 if pn.kind is #element && str_to_ascii_lower(pn.tag) == "label" {
-                    found' = norm_ws(dom_text_content(a, cur));
+                    .found' = norm_ws(dom_text_content(a, cur));
                 } else {
                     cur' = pn.parent;
-                };
+                }
                 guard' = guard + 1;
             }.found
         }
@@ -237,9 +237,9 @@ local compute_ax_name(
             if ref_id >= 0 && ref_id != nd.id {
                 t = norm_ws(dom_text_content(a, ref_id));
                 if t != "" {
-                    out' = out.push(t);
-                };
-            };
+                    .out' = .out.push(t);
+                }
+            }
         }.out;
         join_strs(parts, " ")
     };
@@ -375,7 +375,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
                 initial j = kids.len - 1;
                 initial .s = rest_s;
                 while j >= 0 && j < kids.len;
-                s' = s.push((kids[j], parent_ax, ancestor_ok));
+                .s' = .s.push((kids[j], parent_ax, ancestor_ok));
                 j' = j - 1;
             }.s;
         } else {
@@ -416,14 +416,14 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
                     && role != ""
                     && role != "presentation";
                 (next_parent_ax, next_nodes, next_roots, next_map, next_rnc) = if !keep_self {
-                    (parent_ax, nodes, roots, dom_to_ax, rn_counts)
+                    (parent_ax, .nodes, .roots, .dom_to_ax, .rn_counts)
                 } else {
                     name = compute_ax_name(a, nd, role, itype, c_inter);
                     (states, val_s) = compute_ax_states_and_value(a, nd, role, itype, lvl);
-                    ax_id = nodes.len;
+                    ax_id = .nodes.len;
                     rn_k = role ++ "|" ++ name;
-                    nth = max(0, rn_counts.get(rn_k) else #notFound -> @sentinel 0);
-                    rn2 = rn_counts.set(rn_k, nth + 1);
+                    nth = max(0, .rn_counts.get(rn_k) else #notFound -> @sentinel 0);
+                    rn2 = .rn_counts.set(rn_k, nth + 1);
                     ax_n = AxNode(
                         id: ax_id,
                         dom_id: nid,
@@ -441,28 +441,28 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
                         tag: tag_l,
                         input_type: itype,
                     );
-                    ns1 = nodes.push(ax_n);
+                    ns1 = .nodes.push(ax_n);
                     ns2 = if parent_ax >= 0 && parent_ax < ns1.len {
                         old_kids = ns1[parent_ax].children;
                         set_ax_children(ns1, max(0, parent_ax), old_kids.push(ax_id))
                     } else { ns1 };
-                    rs1 = if parent_ax < 0 { roots.push(ax_id) } else { roots };
-                    (ax_id, ns2, rs1, dom_to_ax.set(nid, ax_id), rn2)
+                    rs1 = if parent_ax < 0 { .roots.push(ax_id) } else { .roots };
+                    (ax_id, ns2, rs1, .dom_to_ax.set(nid, ax_id), rn2)
                 };
-                nodes' = next_nodes;
-                roots' = next_roots;
-                dom_to_ax' = next_map;
-                rn_counts' = next_rnc;
+                .nodes' = next_nodes;
+                .roots' = next_roots;
+                .dom_to_ax' = next_map;
+                .rn_counts' = next_rnc;
                 kids = dom_flattened_children(a, nid);
                 stack' = loop {
                     initial j = kids.len - 1;
                     initial .s = rest_s;
                     while j >= 0 && j < kids.len;
-                    s' = s.push((kids[j], next_parent_ax, self_vis));
+                    .s' = .s.push((kids[j], next_parent_ax, self_vis));
                     j' = j - 1;
                 }.s;
-            };
-        };
+            }
+        }
     };
     // Populate `dup_count` across sibling/global `(role, name)` matches cleanly.
     final_nodes = loop i {
@@ -470,7 +470,7 @@ ax_tree_build(w: BrowserWindow, root_nid: int, include_cursor: bool) -> AxTree {
         while i < st.nodes.len;
         an = st.nodes[i];
         dc = max(1, st.rn_counts.get(an.role ++ "|" ++ an.name) else #notFound -> @sentinel 1);
-        out' = out.push(an with { dup_count = dc });
+        .out' = .out.push(an with { dup_count = dc });
     }.out;
     AxTree(nodes: final_nodes, roots: st.roots, dom_to_ax: st.dom_to_ax)
 }

@@ -6,7 +6,7 @@ import src.core.str_ops.{b_get, bytes_concat_balanced};
 bytes_to_list(bs: Bytes) -> [int] = loop i {
     initial .out: [int] = [];
     while i < bs.len;
-    out' = out.push(b_get(bs, i));
+    .out' = .out.push(b_get(bs, i));
 }.out;
 
 /// Converts a byte list (`[int]`) to raw `Bytes` (masking lower 8 bits).
@@ -14,7 +14,7 @@ bytes_from_list(xs: [int]) -> Bytes {
     chunks = loop i {
         initial .out: [Bytes] = [];
         while i < xs.len;
-        out' = out.push(Bytes(bitAnd(xs[i], 255)));
+        .out' = .out.push(Bytes(bitAnd(xs[i], 255)));
     }.out;
     bytes_concat_balanced(chunks)
 }
@@ -36,21 +36,21 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
         initial i = start_i;
         initial .out: [int] = [];
         initial .bad = false;
-        while i < bytes.len && !(fatal && bad);
+        while i < bytes.len && !(fatal && .bad);
         b0 = u8_at(bytes, i);
         if b0 < 128 {
-            out' = out.push(b0);
+            .out' = .out.push(b0);
             i' = i + 1;
         } else if b0 >= 194 && b0 <= 223 && i + 1 < bytes.len {
             b1 = u8_at(bytes, i + 1);
             if b1 >= 128 && b1 <= 191 {
-                out' = out.push(b0).push(b1);
+                .out' = .out.push(b0).push(b1);
                 i' = i + 2;
             } else {
-                bad' = true;
-                out' = out.push(239).push(191).push(189);
+                .bad' = true;
+                .out' = .out.push(239).push(191).push(189);
                 i' = i + 1;
-            };
+            }
         } else if b0 >= 224 && b0 <= 239 && i + 2 < bytes.len {
             b1 = u8_at(bytes, i + 1);
             b2 = u8_at(bytes, i + 2);
@@ -61,13 +61,13 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
                 && !(b0 == 224 && b1 < 160)
                 && !(b0 == 237 && b1 > 159);
             if ok2 {
-                out' = out.push(b0).push(b1).push(b2);
+                .out' = .out.push(b0).push(b1).push(b2);
                 i' = i + 3;
             } else {
-                bad' = true;
-                out' = out.push(239).push(191).push(189);
+                .bad' = true;
+                .out' = .out.push(239).push(191).push(189);
                 i' = i + 1;
-            };
+            }
         } else if b0 >= 240 && b0 <= 244 && i + 3 < bytes.len {
             b1 = u8_at(bytes, i + 1);
             b2 = u8_at(bytes, i + 2);
@@ -81,18 +81,18 @@ text_decode_utf8(bytes: [int], fatal: bool, ignore_bom: bool) -> Utf8String | #d
                 && !(b0 == 240 && b1 < 144)
                 && !(b0 == 244 && b1 > 143);
             if ok4 {
-                out' = out.push(b0).push(b1).push(b2).push(b3);
+                .out' = .out.push(b0).push(b1).push(b2).push(b3);
                 i' = i + 4;
             } else {
-                bad' = true;
-                out' = out.push(239).push(191).push(189);
+                .bad' = true;
+                .out' = .out.push(239).push(191).push(189);
                 i' = i + 1;
-            };
+            }
         } else {
-            bad' = true;
-            out' = out.push(239).push(191).push(189);
+            .bad' = true;
+            .out' = .out.push(239).push(191).push(189);
             i' = i + 1;
-        };
+        }
     };
     if fatal && res.bad { #decodingError } else {
         str_from_bytes(bytes_from_list(res.out)) else #badEncoding -> @sentinel ""
@@ -314,8 +314,8 @@ rs_tee(pool0: StreamPool, sid: int) -> (StreamPool, int[1..], int[1..]) {
         initial .p = p2;
         while i < src.queue.len;
         ck = src.queue[i];
-        pa = rs_enqueue(p, b1, ck);
-        p' = rs_enqueue(pa, b2, ck);
+        pa = rs_enqueue(.p, b1, ck);
+        .p' = rs_enqueue(pa, b2, ck);
     }.p;
     p4 = rs_put(p3, src with { locked = true, queue = empty_chunks(), state = #rsClosed });
     p5 = match src.state {
@@ -374,7 +374,7 @@ stream_pipe_to(pool0: StreamPool, rid: int, wid: int, close_dest: bool) -> Strea
         initial .p = pool0;
         while i < r.queue.len;
         ck = r.queue[i];
-        (p', _) = ws_write(p, wid, ck);
+        (.p', _) = ws_write(.p, wid, ck);
     }.p;
     p2 = rs_cancel(p1, rid, "piped");
     if close_dest { ws_close(p2, wid) } else { p2 }
@@ -391,7 +391,7 @@ ws_collect_text(pool: StreamPool, wid: int) -> Utf8String {
             #scStr(v:) -> v,
             #scBytes(v:) -> text_decode_utf8(v, false, false) else #decodingError -> @sentinel "",
         };
-        ps' = ps.push(part);
+        .ps' = .ps.push(part);
     }.ps;
     parts.concat("")
 }

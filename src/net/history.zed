@@ -54,7 +54,7 @@ local push_entry_truncating_forward(h: SessionHistory, entry: HistoryEntry) -> S
         initial .out: [HistoryEntry] = [];
         while i <= h.index && i < h.entries.len;
         cur = h.entries[i];
-        out' = out.push(cur);
+        .out' = .out.push(cur);
     }.out;
     next_entries = kept.push(entry);
     SessionHistory(entries: next_entries, index: max(0, next_entries.len - 1))

@@ -98,7 +98,7 @@ js_strict_eq(a: JsVal, b: JsVal) -> bool = if a.tag != b.tag { false } else {
 int_to_str(n: int) -> Utf8String {
     if n == 0 {
         return "0";
-    };
+    }
     neg = n < 0;
     mag = if neg { 0 - n } else { n };
     digits = loop {
@@ -106,7 +106,7 @@ int_to_str(n: int) -> Utf8String {
         initial .acc = "";
         if cur <= 0 {
             break;
-        };
+        }
         d = cur mod 10;
         ch = match d {
             0 -> "0",
@@ -120,7 +120,7 @@ int_to_str(n: int) -> Utf8String {
             8 -> "8",
             _ -> "9",
         };
-        acc' = ch ++ acc;
+        .acc' = ch ++ .acc;
         cur' = cur / 10;
     };
     if neg { "-" ++ digits.acc } else { digits.acc }

@@ -156,38 +156,38 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
         while k < root_kids.len;
         ri = root_kids.len - 1 - k;
         rk = if ri >= 0 && ri < root_kids.len { root_kids[ri] } else { -1 };
-        st' = st.push(rk);
+        .st' = .st.push(rk);
     }.st;
     init_styles = loop k {
         initial .st: [SvgStyle] = [];
         while k < root_kids.len;
-        st' = st.push(root_style);
+        .st' = .st.push(root_style);
     }.st;
     walk = loop step {
         initial .id_stack = init_ids;
         initial .st_stack = init_styles;
         initial .nodes: [SvgNode] = [];
         initial .count: int[0..] = 0;
-        while id_stack.len > 0;
-        top_i = id_stack.len - 1;
-        nid = id_stack[top_i];
-        p_st = if top_i >= 0 && top_i < st_stack.len { st_stack[top_i] } else { root_style };
+        while .id_stack.len > 0;
+        top_i = .id_stack.len - 1;
+        nid = .id_stack[top_i];
+        p_st = if top_i >= 0 && top_i < .st_stack.len { .st_stack[top_i] } else { root_style };
         popped_ids = loop j {
             initial .o: [int] = [];
             while j < top_i;
-            v = id_stack[j];
-            o' = o.push(v);
+            v = .id_stack[j];
+            .o' = .o.push(v);
         }.o;
         popped_sts = loop j {
             initial .o: [SvgStyle] = [];
             while j < top_i;
-            v = if j < st_stack.len { st_stack[j] } else { root_style };
-            o' = o.push(v);
+            v = if j < .st_stack.len { .st_stack[j] } else { root_style };
+            .o' = .o.push(v);
         }.o;
         nd = if nid >= 0 && nid < arena.nodes.len { arena.nodes[nid] } else { dom_dummy_node() };
         if !(nd.kind is #element) {
-            id_stack' = popped_ids;
-            st_stack' = popped_sts;
+            .id_stack' = popped_ids;
+            .st_stack' = popped_sts;
         } else {
             tag = str_to_ascii_lower(nd.tag);
             st = resolve_svg_style(arena, nid, p_st);
@@ -199,60 +199,60 @@ svg_extract_scene(arena: DomArena, svg_root_id: int) -> SvgScene {
                     while k < kids.len;
                     ki = kids.len - 1 - k;
                     kid = if ki >= 0 && ki < kids.len { kids[ki] } else { -1 };
-                    ids' = ids.push(kid);
-                    ss' = ss.push(st);
+                    .ids' = .ids.push(kid);
+                    .ss' = .ss.push(st);
                 };
-                id_stack' = pushed.ids;
-                st_stack' = pushed.ss;
+                .id_stack' = pushed.ids;
+                .st_stack' = pushed.ss;
             } else if tag == "rect" {
                 x = attr_f64(arena, nid, "x", 0.0) + 0.0;
                 y = attr_f64(arena, nid, "y", 0.0) + 0.0;
                 w = attr_f64(arena, nid, "width", 0.0) + 0.0;
                 h = attr_f64(arena, nid, "height", 0.0) + 0.0;
-                nodes' = if w > 0.0 && h > 0.0 {
-                    nodes.push(#svgRect(x: x + 0.0, y: y + 0.0, w: w + 0.0, h: h + 0.0, style: st))
-                } else { nodes };
-                count' = count + 1;
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .nodes' = if w > 0.0 && h > 0.0 {
+                    .nodes.push(#svgRect(x: x + 0.0, y: y + 0.0, w: w + 0.0, h: h + 0.0, style: st))
+                } else { .nodes };
+                .count' = .count + 1;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             } else if tag == "circle" {
                 cx = attr_f64(arena, nid, "cx", 0.0) + 0.0;
                 cy = attr_f64(arena, nid, "cy", 0.0) + 0.0;
                 r = attr_f64(arena, nid, "r", 0.0) + 0.0;
-                nodes' = if r > 0.0 {
-                    nodes.push(#svgCircle(cx: cx + 0.0, cy: cy + 0.0, r: r + 0.0, style: st))
-                } else { nodes };
-                count' = count + 1;
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .nodes' = if r > 0.0 {
+                    .nodes.push(#svgCircle(cx: cx + 0.0, cy: cy + 0.0, r: r + 0.0, style: st))
+                } else { .nodes };
+                .count' = .count + 1;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             } else if tag == "line" {
                 x1 = attr_f64(arena, nid, "x1", 0.0) + 0.0;
                 y1 = attr_f64(arena, nid, "y1", 0.0) + 0.0;
                 x2 = attr_f64(arena, nid, "x2", 0.0) + 0.0;
                 y2 = attr_f64(arena, nid, "y2", 0.0) + 0.0;
-                nodes' = nodes.push(
+                .nodes' = .nodes.push(
                     #svgLine(x1: x1 + 0.0, y1: y1 + 0.0, x2: x2 + 0.0, y2: y2 + 0.0, style: st),
                 );
-                count' = count + 1;
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .count' = .count + 1;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             } else if tag == "polygon" || tag == "polyline" {
                 pts = dom_get_attr(arena, nid, "points") else #notFound -> @sentinel "";
                 segs = svg_parse_points(pts, tag == "polygon");
-                nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
-                count' = count + 1;
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .nodes' = if segs.len > 0 { .nodes.push(#svgPath(segs:, style: st)) } else { .nodes };
+                .count' = .count + 1;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             } else if tag == "path" {
                 d_raw = dom_get_attr(arena, nid, "d") else #notFound -> @sentinel "";
                 segs = svg_parse_path_d(d_raw);
-                nodes' = if segs.len > 0 { nodes.push(#svgPath(segs:, style: st)) } else { nodes };
-                count' = count + 1;
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .nodes' = if segs.len > 0 { .nodes.push(#svgPath(segs:, style: st)) } else { .nodes };
+                .count' = .count + 1;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             } else {
-                id_stack' = popped_ids;
-                st_stack' = popped_sts;
+                .id_stack' = popped_ids;
+                .st_stack' = popped_sts;
             }
         }
     };
@@ -292,11 +292,11 @@ local render_svg_segs(ctx: Canvas2D, segs: [PathSeg], st: SvgStyle) -> Canvas2D 
         initial .cur = c0;
         while i < segs.len;
         seg = segs[i];
-        cur' = match seg {
-            #segMove(x:, y:) -> c2d_move_to(cur, x, y),
-            #segLine(x:, y:) -> c2d_line_to(cur, x, y),
-            #segQuad(cx:, cy:, x:, y:) -> c2d_quadratic_curve_to(cur, cx, cy, x, y),
-            #segClose -> c2d_close_path(cur),
+        .cur' = match seg {
+            #segMove(x:, y:) -> c2d_move_to(.cur, x, y),
+            #segLine(x:, y:) -> c2d_line_to(.cur, x, y),
+            #segQuad(cx:, cy:, x:, y:) -> c2d_quadratic_curve_to(.cur, cx, cy, x, y),
+            #segClose -> c2d_close_path(.cur),
         };
     }.cur;
     c2 = if st.has_fill { c2d_fill(c1, st.fill_rule) } else { c1 };
@@ -316,9 +316,9 @@ svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
         initial .cur = c1;
         while i < scene.nodes.len;
         node = scene.nodes[i];
-        cur' = match node {
+        .cur' = match node {
             #svgRect(x:, y:, w:, h:, style:) -> {
-                s0 = c2d_save(cur);
+                s0 = c2d_save(.cur);
                 s1 = c2d_concat_transform(s0, style.transform);
                 s2 = c2d_set_global_alpha(s1, style.opacity);
                 s3 = c2d_set_fill_style(s2, style.fill);
@@ -329,7 +329,7 @@ svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
                 c2d_restore(s7)
             },
             #svgCircle(cx:, cy:, r:, style:) -> {
-                s0 = c2d_save(cur);
+                s0 = c2d_save(.cur);
                 s1 = c2d_concat_transform(s0, style.transform);
                 s2 = c2d_set_global_alpha(s1, style.opacity);
                 s3 = c2d_set_fill_style(s2, style.fill);
@@ -339,7 +339,7 @@ svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
                 c2d_restore(s6)
             },
             #svgLine(x1:, y1:, x2:, y2:, style:) -> {
-                s0 = c2d_save(cur);
+                s0 = c2d_save(.cur);
                 s1 = c2d_concat_transform(s0, style.transform);
                 s2 = c2d_set_global_alpha(s1, style.opacity);
                 s3 = c2d_set_stroke_style(s2, style.stroke);
@@ -351,7 +351,7 @@ svg_render_to_canvas(scene: SvgScene, ctx: Canvas2D) -> Canvas2D {
                 c2d_restore(s5)
             },
             #svgPath(segs:, style:) -> {
-                s0 = c2d_save(cur);
+                s0 = c2d_save(.cur);
                 s1 = c2d_concat_transform(s0, style.transform);
                 s2 = c2d_set_global_alpha(s1, style.opacity);
                 s3 = c2d_set_fill_style(s2, style.fill);

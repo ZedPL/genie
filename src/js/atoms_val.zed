@@ -73,7 +73,7 @@ js_atoms_new() -> JsAtomTable {
         initial .t = JsAtomTable(names: empty_s, lookup: Map());
         while i < seeds.len;
         s = seeds[i];
-        t' = JsAtomTable(names: t.names.push(s), lookup: t.lookup.set(s, i));
+        .t' = JsAtomTable(names: .t.names.push(s), lookup: .t.lookup.set(s, i));
     }.t
 }
 
@@ -142,15 +142,15 @@ local parse_decimal_float(s: Utf8String) -> f64 {
             initial .acc = 0.0;
             initial .digits = 0;
             initial .bad = false;
-            while i < bs.len && b_get(bs, i) != 46 && !bad;
-            b = b_get(bs, i);
+            while .i < bs.len && b_get(bs, .i) != 46 && !.bad;
+            b = b_get(bs, .i);
             if is_ascii_digit_b(b) {
-                acc' = acc * 10.0 + f64(b - 48);
-                digits' = digits + 1;
-                i' = i + 1;
+                .acc' = .acc * 10.0 + f64(b - 48);
+                .digits' = .digits + 1;
+                .i' = .i + 1;
             } else {
-                bad' = true;
-            };
+                .bad' = true;
+            }
         };
         if st.bad { 0.0 / 0.0 } else if st.i >= bs.len {
             if st.digits == 0 { 0.0 / 0.0 } else if neg { -st.acc } else { st.acc }
@@ -161,16 +161,16 @@ local parse_decimal_float(s: Utf8String) -> f64 {
                 initial scale = 0.1;
                 initial .digits = st.digits;
                 initial .bad = false;
-                while k < bs.len && !bad;
+                while k < bs.len && !.bad;
                 b = b_get(bs, k);
                 if is_ascii_digit_b(b) {
-                    acc' = acc + f64(b - 48) * scale;
+                    .acc' = .acc + f64(b - 48) * scale;
                     scale' = scale * 0.1;
-                    digits' = digits + 1;
+                    .digits' = .digits + 1;
                     k' = k + 1;
                 } else {
-                    bad' = true;
-                };
+                    .bad' = true;
+                }
             };
             if fr.bad || fr.digits == 0 { 0.0 / 0.0 } else if neg { -fr.acc } else { fr.acc }
         }
@@ -271,8 +271,8 @@ local strip_u_zeros(s: Utf8String) -> Utf8String {
     bs = s.bytes();
     pos = loop {
         initial .i = 0;
-        while i + 1 < bs.len && b_get(bs, i) == 48;
-        i' = i + 1;
+        while .i + 1 < bs.len && b_get(bs, .i) == 48;
+        .i' = .i + 1;
     }.i;
     if bs.len == 0 { "0" } else { s.slice(pos, bs.len) }
 }
@@ -307,12 +307,12 @@ local cmp_u_dec(a: Utf8String, b: Utf8String) -> int {
     if ba.len != bb.len { if ba.len > bb.len { 1 } else { -1 } } else {
         loop i {
             initial .ord = 0;
-            while i < ba.len && ord == 0;
+            while i < ba.len && .ord == 0;
             da = b_get(ba, i);
             db = b_get(bb, i);
             if da != db {
-                ord' = if da > db { 1 } else { -1 };
-            };
+                .ord' = if da > db { 1 } else { -1 };
+            }
         }.ord
     }
 }
@@ -323,7 +323,7 @@ local rev_join_digits(rev: [Utf8String]) -> Utf8String = if rev.len == 0 { "0" }
             initial .ord: [Utf8String] = [];
             while i < rev.len;
             ri = rev.len - 1 - i;
-            ord' = ord.push(if ri >= 0 && ri < rev.len { rev[ri] } else { "" });
+            .ord' = .ord.push(if ri >= 0 && ri < rev.len { rev[ri] } else { "" });
         }.ord.concat(""),
     )
 };
@@ -341,7 +341,7 @@ local add_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
         da = if i >= 0 { max(0, b_get(ba, i) - 48) } else { 0 };
         db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
         s = da + db + carry;
-        rev' = rev.push(int_to_dec(s mod 10));
+        .rev' = .rev.push(int_to_dec(s mod 10));
         carry' = s div 10;
         i' = i - 1;
         j' = j - 1;
@@ -361,10 +361,10 @@ local sub_u_dec(a: Utf8String, b: Utf8String) -> Utf8String {
         da = max(0, b_get(ba, i) - 48) - borrow;
         db = if j >= 0 { max(0, b_get(bb, j) - 48) } else { 0 };
         if da < db {
-            rev' = rev.push(int_to_dec(da + 10 - db));
+            .rev' = .rev.push(int_to_dec(da + 10 - db));
             borrow' = 1;
         } else {
-            rev' = rev.push(int_to_dec(da - db));
+            .rev' = .rev.push(int_to_dec(da - db));
             borrow' = 0;
         }
         i' = i - 1;
@@ -399,5 +399,5 @@ js_bigint_sub_dec(a: Utf8String, b: Utf8String) -> Utf8String = js_bigint_add_de
 js_concat_vals(a: [JsVal], b: [JsVal]) -> [JsVal] = loop i {
     initial .out = a;
     while i < b.len;
-    out' = out.push(b[i]);
+    .out' = .out.push(b[i]);
 }.out;

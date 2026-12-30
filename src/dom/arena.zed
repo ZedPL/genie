@@ -214,7 +214,7 @@ dom_children(a: DomArena, pid: int) -> [int] = match dom_get_node(a, pid) {
         initial .out: [int] = [];
         while cur >= 0 && guard <= a.nodes.len;
         cn = node_or_dummy(a, cur);
-        out' = out.push(cur);
+        .out' = .out.push(cur);
         cur' = cn.next_sibling;
         guard' = guard + 1;
     }.out,
@@ -229,8 +229,8 @@ dom_child_elements(a: DomArena, pid: int) -> [int] {
         cid = all[i];
         cn = node_or_dummy(a, cid);
         if cn.kind is #element {
-            out' = out.push(cid);
-        };
+            .out' = .out.push(cid);
+        }
     }.out
 }
 
@@ -241,9 +241,9 @@ dom_is_ancestor_or_self(a: DomArena, anc: int, node: int) -> bool = if !dom_vali
         initial cur = node;
         initial guard = 0;
         initial .hit = false;
-        while cur >= 0 && !hit && guard <= a.nodes.len;
+        while cur >= 0 && !.hit && guard <= a.nodes.len;
         if cur == anc {
-            hit' = true;
+            .hit' = true;
         } else {
             cn = node_or_dummy(a, cur);
             cur' = cn.parent;
@@ -261,12 +261,12 @@ dom_get_attr(a: DomArena, eid: int, name: Utf8String) -> Utf8String | #notFound 
             initial i = 0;
             initial .found = false;
             initial .val = "";
-            while i < node.attrs.len && !found;
+            while i < node.attrs.len && !.found;
             attr = node.attrs[i];
             hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
             if hit {
-                found' = true;
-                val' = attr.value;
+                .found' = true;
+                .val' = attr.value;
             } else {
                 i' = i + 1;
             }
@@ -288,12 +288,12 @@ dom_set_attr(a: DomArena, eid: int, name: Utf8String, value: Utf8String) -> DomA
             initial i = 0;
             initial .idx = -1;
             initial .old_v = "";
-            while i < node.attrs.len && idx < 0;
+            while i < node.attrs.len && .idx < 0;
             attr = node.attrs[i];
             hit = if ci { str_eq_ascii_ci(attr.name, cname) } else { attr.name == cname };
             if hit {
-                idx' = i;
-                old_v' = attr.value;
+                .idx' = i;
+                .old_v' = attr.value;
             } else {
                 i' = i + 1;
             }
@@ -329,10 +329,10 @@ dom_remove_attr(a: DomArena, eid: int, name: Utf8String) -> DomArena = match dom
             attr = node.attrs[i];
             hit = if ci { str_eq_ascii_ci(attr.name, name) } else { attr.name == name };
             if hit {
-                removed' = true;
-                old_v' = attr.value;
+                .removed' = true;
+                .old_v' = attr.value;
             } else {
-                out' = out.push(attr);
+                .out' = .out.push(attr);
             }
         };
         if !res.removed { a } else {
@@ -372,10 +372,10 @@ dom_class_contains(a: DomArena, eid: int, token: Utf8String) -> bool {
     xs = dom_class_list(a, eid);
     loop i {
         initial .hit = false;
-        while i < xs.len && !hit;
+        while i < xs.len && !.hit;
         if xs[i] == token {
-            hit' = true;
-        };
+            .hit' = true;
+        }
     }.hit
 }
 
@@ -395,9 +395,9 @@ dom_class_remove(a: DomArena, eid: int, token: Utf8String) -> DomArena {
         while i < xs.len;
         t = xs[i];
         if t == token {
-            changed' = true;
+            .changed' = true;
         } else {
-            out' = out.push(t);
+            .out' = .out.push(t);
         }
     };
     if !kept.changed { a } else { dom_set_attr(a, eid, "class", join_strs(kept.out, " ")) }
@@ -412,10 +412,10 @@ dom_dataset_attr_name(key: Utf8String) -> Utf8String {
         while i < bs.len;
         b = bs[i];
         if b >= 65 && b <= 90 {
-            p0 = if i > seg { parts.push(b_str(bs, seg, i)) } else { parts };
-            parts' = p0.push("-").push(from_codepoint(b + 32));
-            seg' = i + 1;
-        };
+            p0 = if i > .seg { .parts.push(b_str(bs, .seg, i)) } else { .parts };
+            .parts' = p0.push("-").push(from_codepoint(b + 32));
+            .seg' = i + 1;
+        }
     };
     tail = if bs.len > r.seg { r.parts.push(b_str(bs, r.seg, bs.len)) } else { r.parts };
     tail.concat("")
