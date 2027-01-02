@@ -232,6 +232,7 @@ prop_agent_commands_e2e_form_workflow() -> bool {
     r_nw = agent_exec(s7, "network");
     r_ev = agent_exec(s7, "eval document.querySelector('.toast').textContent");
     r_ev2 = agent_exec(s7, "eval \"document.querySelector('.toast').textContent\"");
+    r_ev_uni = agent_exec(s7, "eval \"'é' + 'ü'\"");
     r_hov = agent_exec(s7, "hover " ++ re_btn);
     r_prs = agent_exec(r_hov.session, "press " ++ re_u ++ " Enter");
     r_unchk = agent_exec(r_prs.session, "uncheck " ++ re_chk);
@@ -246,6 +247,7 @@ prop_agent_commands_e2e_form_workflow() -> bool {
         && str_contains(r_nw.output, "GET https://bad.invalid/ping")
         && r_ev.output == "Saved!"
         && r_ev2.output == "Saved!"
+        && r_ev_uni.output == "éü"
         && r_hov.ok
         && r_prs.ok
         && r_unchk.output == "unchecked"

@@ -78,17 +78,17 @@ agent_resolve_target(refs: RefRegistry, win: BrowserWindow, target: Utf8String) 
 
 /// Extracts the JS source snippet following `eval` in [cmd_line], unwrapping outer matching quotes if safe.
 agent_unwrap_eval_js(cmd_line: Utf8String) -> Utf8String {
-    rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.byte_len, 4), cmd_line.byte_len));
-    if rest_js.byte_len < 2 { rest_js } else {
+    rest_js = str_trim_ascii(cmd_line.slice(min(cmd_line.len, 4), cmd_line.len));
+    if rest_js.len < 2 { rest_js } else {
         q0 = rest_js.slice(0, 1);
-        q1 = rest_js.slice(rest_js.byte_len - 1, rest_js.byte_len);
+        q1 = rest_js.slice(rest_js.len - 1, rest_js.len);
         if (q0 == "\"" || q0 == "'") && q0 == q1 {
-            inner = rest_js.slice(1, rest_js.byte_len - 1);
+            inner = rest_js.slice(1, rest_js.len - 1);
             // Keep original text if the same quote appears unescaped inside the payload.
             has_unwrapped_q = loop i {
                 initial .found = false;
                 initial .esc = false;
-                while i < inner.byte_len && !.found;
+                while i < inner.len && !.found;
                 ch = inner.slice(i, i + 1);
                 .esc' = !.esc && ch == "\\";
                 .found' = !.esc && ch == q0;
