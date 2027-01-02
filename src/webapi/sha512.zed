@@ -182,7 +182,7 @@ sha512_bytes(msg: [int]) -> [int] {
         .p' = .p.push(b);
     }.p;
     ktbl = sha512_k();
-    nblocks = padded.len / 128;
+    nblocks = padded.len div 128;
     hs = loop bi {
         initial .h = sha512_iv();
         while bi < nblocks;

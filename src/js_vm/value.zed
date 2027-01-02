@@ -121,7 +121,7 @@ int_to_str(n: int) -> Utf8String {
             _ -> "9",
         };
         .acc' = ch ++ .acc;
-        cur' = cur / 10;
+        cur' = cur div 10;
     };
     if neg { "-" ++ digits.acc } else { digits.acc }
 }

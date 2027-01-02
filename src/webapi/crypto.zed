@@ -230,7 +230,7 @@ sha256_bytes(msg: [int]) -> [int] {
         .p' = .p.push(bitAnd(shr(bit_len, max(0, (7 - i) * 8)), 255));
     }.p;
     ktbl = sha256_k();
-    nblocks = padded.len / 64;
+    nblocks = padded.len div 64;
     hs = loop bi {
         initial .h = sha256_iv();
         while bi < nblocks;

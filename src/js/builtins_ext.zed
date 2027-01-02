@@ -307,7 +307,7 @@ js_call_pure_builtin_ext(h: JsHeap, tag: Utf8String, args: [JsVal], seed: int) -
                 #okArrayBuf(bytes:) -> {
                     (h1, tid) = js_alloc_obj(
                         h,
-                        #okTypedArray(elem_kind: ek, buf_id: src_id, byte_off: 0, ta_len: bytes.len / bpe),
+                        #okTypedArray(elem_kind: ek, buf_id: src_id, byte_off: 0, ta_len: bytes.len div bpe),
                         h.obj_proto,
                     );
                     (h1, #jsObj(id: tid), seed)

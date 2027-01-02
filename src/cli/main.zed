@@ -7,7 +7,7 @@ import src.protocol.bridge.{bridge_handle_json, engine_session_new};
 
 main(m: MainArgs) -> int {
     now_ns = match clockNow() { (_, ns) -> ns, _ -> 0 };
-    now_ms = f64(now_ns / 1000000);
+    now_ms = f64(now_ns div 1000000);
     s0 = engine_session_new("https://app.genie.test/", now_ms, 42);
     a1 = if m.args.len > 1 { m.args[1] } else { "" };
     if a1 == "--eval-json" {

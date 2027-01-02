@@ -191,7 +191,7 @@ local gcm_ghash(h: [int], aad: [int], ctext: [int]) -> [int] {
     aad_bits = aad.len * 8;
     ct_bits = ctext.len * 8;
     full = push_u64_be(push_u64_be(buf3, aad_bits), ct_bits);
-    blocks = full.len / 16;
+    blocks = full.len div 16;
     loop bi {
         initial .y = zero_block16();
         while bi < blocks;
